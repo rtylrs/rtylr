@@ -24,7 +24,7 @@ const textSizes = (page: Page): Promise<{ size: number; text: string }[]> =>
     return found.sort((a, b) => a.size - b.size);
   });
 
-/** What is wrong with the controls in `scope`: too small, or something else on top of the middle. */
+/** What is wrong with the controls in `scope`: too small, narrower than its label, or covered in the middle. */
 const faultyControls = (scope: Locator): Promise<string[]> =>
   scope.evaluate((root, selector) => {
     const faults: string[] = [];
@@ -39,6 +39,10 @@ const faultyControls = (scope: Locator): Promise<string[]> =>
         element.outerHTML.slice(0, 80);
       if (Math.round(box.width) < 44 || Math.round(box.height) < 44) {
         faults.push(`${name}: ${box.width}x${box.height}`);
+      }
+      if (element.matches('button')) {
+        const over = element.scrollWidth - element.clientWidth;
+        if (over > 0) faults.push(`${name}: the label sticks out by ${over}px`);
       }
       const middle = box.x + box.width / 2;
       if (middle < 0 || middle > window.innerWidth) continue;
