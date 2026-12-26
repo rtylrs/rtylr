@@ -237,6 +237,12 @@ const OrdersTable: React.FC<{
   );
 };
 
+/** Neither a tap nor the Tab key scrolls a half hidden tab fully into the strip. */
+const showWholeTab = ({ target }: React.SyntheticEvent): void => {
+  if (!(target instanceof Element)) return;
+  target.closest('[role="tab"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+};
+
 const Orders: React.FC = () => {
   const [tab, setTab] = useState<OrderTab>('all');
   const [page, setPage] = useState(1);
@@ -416,7 +422,7 @@ const Orders: React.FC = () => {
         {/* Tabs */}
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-0">
               <CardTitle>All Orders</CardTitle>
               <Tabs
                 value={tab}
@@ -426,7 +432,11 @@ const Orders: React.FC = () => {
                   setSelectedOrder(null);
                 }}
               >
-                <TabsList>
+                <TabsList
+                  className="max-w-full scroll-px-8 overflow-x-auto sm:overflow-visible [&>button]:shrink-0"
+                  onClick={showWholeTab}
+                  onKeyUp={showWholeTab}
+                >
                   <TabsTrigger value="all">All</TabsTrigger>
                   <TabsTrigger value="pending">
                     <span className="flex items-center gap-1.5">{tabIcons.pending} Pending</span>
