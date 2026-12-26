@@ -588,6 +588,10 @@ async fn update_bill(
             }),
         ),
         Err(BillError::NotFound) => onekit_error_response(StatusCode::NOT_FOUND, "Bill not found"),
+        Err(BillError::FuturePaymentDate) => onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Payment date must not be in the future",
+        ),
         Err(BillError::InvalidStatusTransition) | Err(BillError::PaidBillImmutable) => {
             onekit_error_response(
                 StatusCode::CONFLICT,

@@ -6,7 +6,24 @@ pub enum BillError {
     ReferenceNotFound,
     InvalidStatusTransition,
     PaidBillImmutable,
+    FuturePaymentDate,
     Other(String),
+}
+
+pub(crate) fn validate_payment_date(
+    paid_on: NaiveDate,
+    timezone: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<(), BillError> {
+    // Use the same business day and UTC fallback as Finance expense postings.
+    let zone = timezone
+        .trim()
+        .parse::<chrono_tz::Tz>()
+        .unwrap_or(chrono_tz::UTC);
+    if paid_on > now.with_timezone(&zone).date_naive() {
+        return Err(BillError::FuturePaymentDate);
+    }
+    Ok(())
 }
 
 impl From<String> for BillError {
