@@ -82,6 +82,13 @@
     "promoBannerBodyPlaceholder": "Short details (optional)",
     "addBanner": "Add banner",
     "deleteBanner": "Delete the banner {{title}}",
+    "askDeleteBanner": {
+      "title": "Delete this banner?",
+      "description": "It will be removed from your menu. You cannot undo this.",
+      "keep": "Keep banner",
+      "confirm": "Delete banner"
+    },
+    "bannerPlace": "Banner {{place}} of {{total}}",
     "crmCapture": "Guest CRM capture",
     "crmCaptureHint": "Let guests optionally leave their contact info directly into your CRM.",
     "posOpsHint": "Live table service requests and branch 86 / price overrides are managed in POS.",
@@ -135,7 +142,8 @@
     "reviewUpdated": "Review updated",
     "reviewUpdateFailed": "Failed to update review",
     "reviewDeleted": "Review deleted",
-    "reviewDeleteFailed": "Failed to delete review"
+    "reviewDeleteFailed": "Failed to delete review",
+    "bannerDeleteFailed": "Failed to delete banner"
   },
   "pagesEditor": {
     "subtitle": "Enable and customize About, Gallery, Offers, and guest Reviews.",
