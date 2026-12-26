@@ -259,13 +259,11 @@ impl Ledger<'_> {
     ) -> sqlx::Result<Option<Posting>> {
         let payment = kind == "invoice_payment";
         let amount = if payment {
-            onion_platform::money::from_string(&raw)
-                .and_then(|v| v.checked_mul(10))
-                .map(CurrencyAmount)
+            CurrencyAmount::from_column(&raw)
         } else {
-            CurrencyAmount::parse(&raw).ok()
+            CurrencyAmount::parse(&raw)
         }
-        .ok_or_else(|| sqlx::Error::Protocol("invalid posting amount".into()))?;
+        .map_err(|_| sqlx::Error::Protocol("invalid posting amount".into()))?;
         let [cash, bank, sales, expenses] = match self.accounts.get(&currency) {
             Some(ids) => *ids,
             None => {

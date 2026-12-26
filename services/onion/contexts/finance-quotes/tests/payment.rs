@@ -141,3 +141,71 @@ async fn a_till_payment_settles_a_lira_tab_in_its_own_business() -> sqlx::Result
         .await?;
     Ok(())
 }
+
+/// The payment tables as they will be once amounts keep three decimals.
+async fn three_decimal_tables() -> sqlx::Result<MySqlPool> {
+    let url = std::env::var("ONION_TEST_DATABASE_URL").unwrap();
+    let pool = MySqlPool::connect(&url).await?;
+    sqlx::raw_sql(
+        "DROP DATABASE IF EXISTS threedecimaltill; CREATE DATABASE threedecimaltill;
+        CREATE TABLE threedecimaltill.finance_invoices LIKE finance_invoices;
+        CREATE TABLE threedecimaltill.finance_payments LIKE finance_payments;
+        CREATE TABLE threedecimaltill.finance_customer_payments LIKE finance_customer_payments;
+        ALTER TABLE threedecimaltill.finance_invoices MODIFY total decimal(19,3), MODIFY amount_paid decimal(19,3), MODIFY amount_due decimal(19,3);
+        ALTER TABLE threedecimaltill.finance_payments MODIFY amount decimal(19,3) NOT NULL;
+        ALTER TABLE threedecimaltill.finance_customer_payments MODIFY amount decimal(19,3) NOT NULL",
+    )
+    .execute(&pool)
+    .await?;
+    let options: sqlx::mysql::MySqlConnectOptions = url.parse()?;
+    MySqlPool::connect_with(options.database("threedecimaltill")).await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_till_payment_reads_balances_kept_with_three_decimals() -> sqlx::Result<()> {
+    let _turn = TURN.lock().await;
+    let pool = three_decimal_tables().await?;
+    sqlx::raw_sql("INSERT INTO finance_invoices(id,owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES
+        (1,1,1,8,'1','A','sent','2026-01-01','2026-01-09',100,0,100,'KWD'),
+        (2,2,2,8,'1','A','sent','2026-01-01','2026-01-09',1.235,0,1.235,'KWD')")
+        .execute(&pool).await?;
+    let pay = |business, cents, reference| {
+        apply(
+            &pool,
+            Payment {
+                business,
+                customer: 8,
+                cents,
+                currency: "KWD",
+                method: "card",
+                reference,
+                day: chrono::NaiveDate::from_ymd_opt(2026, 1, 20).unwrap(),
+                location: 0,
+            },
+        )
+    };
+    assert_eq!(pay(1, 4_000, "a").await?, 0);
+    assert_eq!(pay(1, 4_000, "a").await?, 0);
+    assert_eq!(pay(1, 6_500, "b").await?, 500);
+    assert_eq!(pay(1, 6_500, "b").await?, 500);
+    // The till counts in hundredths, so a balance it cannot hold is refused
+    // whole: rounding it would overpay the invoice or leave it open for ever.
+    assert!(pay(2, 124, "c").await.is_err());
+    let invoices: Vec<(String, String, String)> = sqlx::query_as("SELECT status,CAST(amount_paid AS CHAR),CAST(amount_due AS CHAR) FROM finance_invoices ORDER BY id")
+        .fetch_all(&pool).await?;
+    assert_eq!(
+        invoices,
+        [
+            ("paid".into(), "100.000".into(), "0.000".into()),
+            ("sent".into(), "0.000".into(), "1.235".into()),
+        ]
+    );
+    let recorded: i64 = sqlx::query_scalar("SELECT (SELECT COUNT(*) FROM finance_payments WHERE business_id=2)+(SELECT COUNT(*) FROM finance_customer_payments WHERE business_id=2)")
+        .fetch_one(&pool).await?;
+    assert_eq!(recorded, 0);
+    sqlx::raw_sql("DROP DATABASE threedecimaltill")
+        .execute(&pool)
+        .await?;
+    Ok(())
+}

@@ -32,9 +32,9 @@ fn zero_date() -> NaiveDate {
     NaiveDate::from_ymd_opt(1, 1, 1).unwrap_or_default()
 }
 
-fn parse_amount(raw: Option<String>) -> i64 {
-    raw.and_then(|value| money::from_string(&value))
-        .unwrap_or(0)
+fn parse_amount(raw: &str) -> Result<i64, BillError> {
+    money::cents_from_column(raw)
+        .ok_or_else(|| BillError::Other(format!("unreadable bill amount {raw:?}")))
 }
 
 fn optional(value: &str) -> Option<&str> {
@@ -73,9 +73,9 @@ fn bill_from_row(row: &MySqlRow) -> Result<Bill, BillError> {
             .try_get::<Option<i64>, _>(5)
             .map_err(|e| BillError::Other(e.to_string()))?,
         amount_cents: parse_amount(
-            row.try_get::<Option<String>, _>(6)
+            row.try_get(6)
                 .map_err(|e| BillError::Other(e.to_string()))?,
-        ),
+        )?,
         currency: row
             .try_get::<Option<String>, _>(7)
             .map_err(|e| BillError::Other(e.to_string()))?
@@ -278,7 +278,7 @@ impl BillRepository for SqlxBillRepository {
 
     async fn sum_by_status(&self, business_id: i64, status: &str) -> Result<i64, BillError> {
         let row = sqlx::query(
-            "SELECT CAST(COALESCE(SUM(CAST(amount AS DECIMAL(20,2))), 0) AS CHAR) \
+            "SELECT CAST(COALESCE(SUM(amount), 0) AS CHAR) \
              FROM finance_bills WHERE business_id = ? AND status = ?",
         )
         .bind(business_id)
@@ -286,12 +286,10 @@ impl BillRepository for SqlxBillRepository {
         .fetch_one(&self.pool)
         .await
         .map_err(|e| BillError::Other(e.to_string()))?;
-        let raw = row
-            .try_get::<Option<String>, _>(0)
-            .map_err(|e| BillError::Other(e.to_string()))?;
-        Ok(raw
-            .and_then(|value| money::from_string(&value))
-            .unwrap_or(0))
+        parse_amount(
+            row.try_get(0)
+                .map_err(|e| BillError::Other(e.to_string()))?,
+        )
     }
 
     async fn count_by_status(&self, business_id: i64) -> Result<HashMap<String, i64>, BillError> {
