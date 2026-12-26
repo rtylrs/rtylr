@@ -179,8 +179,6 @@
     "costPrice": "Prix de revient",
     "salePrice": "Prix de vente",
     "margin": "Marge",
-    "noStockHistory": "Aucune donnée d'historique de stock pour l'instant.",
-    "noSalesHistory": "Aucune donnée d'historique des ventes pour l'instant.",
     "barcode": "CODE-BARRES",
     "leadTime": "Délai",
     "reorderPoint": "Point de commande",
