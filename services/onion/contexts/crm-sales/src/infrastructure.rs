@@ -287,19 +287,6 @@ mod tests {
         assert_eq!(opened.title, "Example");
         assert_eq!(opened.products, sale.products);
         assert_eq!(opened.products.as_ref().unwrap().items[0].name, "Seats");
-        let mut legacy = sale.clone();
-        legacy.products = None;
-        let (_, preserved, _) = repo
-            .save_deal(1, 10, Some(opened.id), legacy)
-            .await
-            .unwrap();
-        assert_eq!(preserved.products, opened.products);
-        sale.products.as_mut().unwrap().items.clear();
-        let (_, cleared, _) = repo
-            .save_deal(1, 10, Some(opened.id), sale.clone())
-            .await
-            .unwrap();
-        assert!(cleared.products.unwrap().items.is_empty());
         assert_eq!(opened.amount, "148.08");
         let board = Board {
             pipeline: Some(opened.pipeline_id),
@@ -331,8 +318,17 @@ mod tests {
             repo.deal(2, opened.id).await,
             Err(SalesError::MissingDeal)
         ));
+        let mut legacy = sale.clone();
+        legacy.products = None;
+        let (_, preserved, _) = repo
+            .save_deal(1, 10, Some(opened.id), legacy)
+            .await
+            .unwrap();
+        assert_eq!(preserved.products, opened.products);
+        sale.products.as_mut().unwrap().items.clear();
         sale.stage_id = Some(left[0].stages[4].id);
         let (_, edited, _) = repo.save_deal(1, 10, Some(opened.id), sale).await.unwrap();
+        assert!(edited.products.as_ref().unwrap().items.is_empty());
         assert_eq!(edited.stage_id, opened.stage_id);
         assert_eq!(
             repo.deal(1, opened.id).await.unwrap().deal.as_deref(),
