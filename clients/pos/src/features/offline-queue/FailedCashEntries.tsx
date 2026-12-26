@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
-import { canSendTwice, type QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
-import { queuedOriginal } from '../../shared/stores/undoneEntries';
+import { canSendTwice, useCashMovementQueueStore, type QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
+import { finalUndoRefusal, queuedOriginal } from '../../shared/stores/undoneEntries';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { formatDate } from '../../shared/utils/format';
@@ -14,15 +14,19 @@ import { useQueuedCashText } from './useQueuedCashText';
 /**
  * Cash entries the server does not have and the till does not send by itself:
  * the cashier may have typed one again, and sending both would count it twice.
+ * An undo the server refused for good can only be dismissed.
  */
 const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entries }) => {
   const { t, i18n } = useTranslation();
   const { actionLabel, amountText } = useQueuedCashText();
   const employee = useEmployeeSessionStore((s) => s.employee);
   const online = useOfflineQueueStore((s) => s.online);
+  const dismissUndo = useCashMovementQueueStore((s) => s.dismissUndo);
   const [sendingId, setSendingId] = useState<string | null>(null);
 
-  const retryable = entries.filter(canSendTwice);
+  const retryable = entries
+    .filter(canSendTwice)
+    .map((entry) => ({ entry, refusal: finalUndoRefusal(entry) }));
   if (retryable.length === 0) return null;
 
   const cashier = (entry: QueuedCashMovement): string => {
@@ -58,7 +62,7 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
         </div>
       </div>
       <ul className="space-y-2">
-        {retryable.map((entry) => (
+        {retryable.map(({ entry, refusal }) => (
           <li
             key={entry.id}
             className="rounded-lg bg-pos-card border border-pos-border p-3 flex items-center justify-between gap-3"
@@ -76,21 +80,21 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
               <NotStoredMark id={entry.id} />
               {entry.lastError && (
                 <div className="text-xs text-destructive mt-1 break-words">
-                  {t('offlineQueue.status.failed')}
+                  {t(refusal ? 'register.undo.state.refused' : 'offlineQueue.status.failed')}
                 </div>
               )}
               {entry.action === 'void' && !entry.staged && (
-                <p className="text-xs text-pos-text mt-1">{t(queuedOriginal(entry.payload.undoes, entries) ? 'offlineQueue.undoAfterEntry' : 'offlineQueue.undoFailed')}</p>
+                <p className="text-xs text-pos-text mt-1">{t(refusal ?? (queuedOriginal(entry.payload.undoes, entries) ? 'offlineQueue.undoAfterEntry' : 'offlineQueue.undoFailed'))}</p>
               )}
             </div>
             <button
               type="button"
-              onClick={() => void send(entry.id)}
-              disabled={!online || sendingId !== null}
+              onClick={() => (refusal ? dismissUndo(entry.id) : void send(entry.id))}
+              disabled={sendingId !== null || (!online && !refusal)}
               aria-busy={sendingId === entry.id || undefined}
               className="h-11 shrink-0 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-semibold disabled:opacity-50"
             >
-              {t('offlineQueue.send')}
+              {t(refusal ? 'offlineQueue.dismiss' : 'offlineQueue.send')}
             </button>
           </li>
         ))}

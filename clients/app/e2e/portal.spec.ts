@@ -8,7 +8,7 @@ test.describe('Portal Home', () => {
   }) => {
     await stubPortalSession(page, context, { isOwner: true });
     await page.goto(PORTAL_URL);
-    await expect(page.getByRole('heading', { name: 'Welcome back, Sam' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome, Sam' })).toBeVisible();
     await page.getByRole('button', { name: 'Open command palette' }).click();
     const dialog = page.getByRole('dialog', { name: 'Search Portal' });
     await expect(dialog).toBeVisible();
@@ -39,7 +39,7 @@ test.describe('Portal Home', () => {
   }) => {
     await stubPortalSession(page, context);
     await page.goto(PORTAL_URL);
-    await expect(page.getByRole('heading', { name: 'Welcome back, Sam' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome, Sam' })).toBeVisible();
     await expect(page).toHaveURL(`${PORTAL_URL}/`);
     await expect(page.getByRole('link', { name: 'Open Insights', exact: true })).toHaveAttribute(
       'href',
@@ -62,7 +62,7 @@ test.describe('Portal Home', () => {
       appIds: ['insights', 'menu', 'recruit'],
     });
     await page.goto(PORTAL_URL);
-    await expect(page.getByRole('heading', { name: 'Welcome back, Sam' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome, Sam' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Members and access/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /Shared permissions/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /Open Menu/ })).toHaveCount(0);

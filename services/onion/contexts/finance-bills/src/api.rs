@@ -507,7 +507,7 @@ async fn create_bill(
         ),
         Err(BillError::ReferenceNotFound) => onekit_error_response(
             StatusCode::BAD_REQUEST,
-            "Purchase order is not available in this business",
+            "Supplier or purchase order is not available in this business",
         ),
         Err(_) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to create bill"),
     }

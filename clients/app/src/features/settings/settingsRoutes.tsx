@@ -78,7 +78,10 @@ export function createSettingsRoutes<TParent extends AnyRoute>(
     flag: FlagKey,
     element: React.ReactNode
   ) => settingsChild(path, <AppFlagGuard flag={flag}>{element}</AppFlagGuard>);
-  const redirectTo = <TPath extends string>(path: TPath, to: '/settings/billing' | '/extensions') =>
+  const redirectTo = <TPath extends string>(
+    path: TPath,
+    to: '/settings/billing' | '/settings/general' | '/extensions'
+  ) =>
     createRoute({
       getParentRoute: () => settingsRoute,
       path,
@@ -102,6 +105,7 @@ export function createSettingsRoutes<TParent extends AnyRoute>(
     settingsChild('/notifications', <NotificationSettings />),
     settingsChild('/businesses', <Businesses />),
     settingsChild('/general', <General />),
+    redirectTo('/business', '/settings/general'),
     settingsChild('/locations', <Locations />),
     appSettings('/currencies', FLAG_KEYS.APP_POS_REGISTER, <Currencies />),
     appSettings('/reasons', FLAG_KEYS.APP_POS_REGISTER, <Reasons />),

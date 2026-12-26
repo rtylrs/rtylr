@@ -18,6 +18,26 @@ type SetupStatus = Omit<GetSetupStatusResponse, 'config'> & {
 const workScheduleClient = createOneKitClient(WorkScheduleServiceClient, 'hr');
 const departmentClient = createOneKitClient(DepartmentServiceClient, 'hr');
 
+export function useDefaultWorkSchedule(id?: string) {
+  return useQuery({
+    queryKey: ['hr', 'work-schedules', 'default', id],
+    enabled: !!id && id !== '0',
+    queryFn: async () => {
+      let offset = 0;
+      do {
+        const { schedules = [], total = 0 } = await workScheduleClient.listWorkSchedules({
+          limit: 100,
+          offset,
+        });
+        const match = schedules.find((schedule) => String(schedule.id) === id);
+        if (match) return match;
+        offset += schedules.length;
+        if (!schedules.length || offset >= total) return null;
+      } while (true);
+    },
+  });
+}
+
 type SetupStepData = Record<string, unknown>;
 
 function requiredString(data: SetupStepData, key: string): string {

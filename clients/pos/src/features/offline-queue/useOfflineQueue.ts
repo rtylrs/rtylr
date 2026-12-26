@@ -1,19 +1,22 @@
+import { useMemo } from 'react';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { withoutDismissed } from '../../shared/stores/undoneEntries';
 import { countQueued } from './sessionQueue';
 import { sendAll, sendOneClose, sendOneEntry, sendOneOrder } from './sendQueues';
 
 export function useOfflineQueue() {
   const store = useOfflineQueueStore();
   const sessionCloseStore = useSessionCloseQueueStore();
-  const cashMovementStore = useCashMovementQueueStore();
+  const cashRows = useCashMovementQueueStore((s) => s.queue);
+  const cashMovementQueue = useMemo(() => withoutDismissed(cashRows), [cashRows]);
 
   return {
     queue: store.queue,
     sessionCloseQueue: sessionCloseStore.queue,
-    cashMovementQueue: cashMovementStore.queue,
-    totalQueued: store.queue.length + sessionCloseStore.queue.length + cashMovementStore.queue.length,
+    cashMovementQueue,
+    totalQueued: store.queue.length + sessionCloseStore.queue.length + cashMovementQueue.length,
     online: store.online,
     enqueue: store.enqueue,
     flush: async () => {

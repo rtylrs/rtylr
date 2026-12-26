@@ -485,7 +485,7 @@ const StockTransfers: React.FC = () => {
                   onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
                   disabled={newItems.length === 1}
                   aria-label={`Remove transfer item ${idx + 1}`}
-                  className="p-2 rounded-lg disabled:opacity-30"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg p-2 disabled:opacity-30 sm:h-auto sm:w-auto"
                   style={{ color: 'var(--hub-text-muted)' }}
                 >
                   <Trash2 size={14} />

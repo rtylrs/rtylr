@@ -1255,7 +1255,7 @@ impl CoreRepository for SqlxCoreRepository {
                     CAST(business_id AS SIGNED), fiscal_year_start_month, default_currency, \
                     default_timezone, CAST(default_work_schedule_id AS SIGNED), \
                     CAST(overtime_enabled AS SIGNED), CAST(overtime_multiplier AS CHAR), \
-                    CAST(directory_enabled AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
+                    CAST(directory_enabled AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at, work_week_start \
              FROM hr_company_config WHERE business_id = ?",
         )
         .bind(business_id)
@@ -1284,6 +1284,7 @@ impl CoreRepository for SqlxCoreRepository {
             overtime_enabled: bool_from_row(&row, 7)?,
             overtime_multiplier: parse_decimal(row.try_get::<Option<String>, _>(8).map_err(other)?),
             directory_enabled: bool_from_row(&row, 9)?,
+            work_week_start: row.try_get(12).map_err(other)?,
             created_at: row.try_get::<Option<NaiveDateTime>, _>(10).map_err(other)?,
             updated_at: row.try_get::<Option<NaiveDateTime>, _>(11).map_err(other)?,
         })
@@ -1298,8 +1299,8 @@ impl CoreRepository for SqlxCoreRepository {
             "INSERT INTO hr_company_config \
              (owner_id, business_id, fiscal_year_start_month, default_currency, \
               default_timezone, default_work_schedule_id, overtime_enabled, overtime_multiplier, \
-              directory_enabled) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
+              directory_enabled, work_week_start) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'Monday')) \
              ON DUPLICATE KEY UPDATE \
               fiscal_year_start_month = VALUES(fiscal_year_start_month), \
               default_currency = VALUES(default_currency), \
@@ -1308,6 +1309,7 @@ impl CoreRepository for SqlxCoreRepository {
               overtime_enabled = VALUES(overtime_enabled), \
               overtime_multiplier = VALUES(overtime_multiplier), \
               directory_enabled = VALUES(directory_enabled), \
+              work_week_start = COALESCE(?, work_week_start), \
               updated_at = NOW()",
         )
         .bind(business_id)
@@ -1319,6 +1321,8 @@ impl CoreRepository for SqlxCoreRepository {
         .bind(config.overtime_enabled)
         .bind(format!("{:.2}", config.overtime_multiplier))
         .bind(config.directory_enabled)
+        .bind(config.work_week_start.as_deref())
+        .bind(config.work_week_start.as_deref())
         .execute(&self.pool)
         .await
         .map_err(other)?;

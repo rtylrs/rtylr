@@ -270,6 +270,31 @@ test.describe('Accepting an invitation on a shared computer', () => {
   }
 });
 
+test('invite password fields stay stacked while resizing across breakpoints', async ({
+  context,
+  page,
+}) => {
+  await serve(context);
+  await page.goto(INVITE);
+  const password = page.locator('#invite-password');
+  const confirmation = page.locator('#invite-confirm');
+  await expect(confirmation).toBeVisible();
+  await password.fill(PASSWORD);
+  await confirmation.fill(PASSWORD);
+
+  for (const width of [390, 639, 640, 1023, 1024, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [first, second] = await Promise.all([password.boundingBox(), confirmation.boundingBox()]);
+    if (!first || !second) throw new Error(`Password field hidden at ${width}px`);
+    expect(second.x, `left edge at ${width}px`).toBe(first.x);
+    expect(second.width, `field width at ${width}px`).toBe(first.width);
+    expect(second.y, `confirmation below password at ${width}px`).toBeGreaterThanOrEqual(
+      first.y + first.height
+    );
+    await expect(confirmation).toHaveValue(PASSWORD);
+  }
+});
+
 test('the sign-up fields keep one column at every width', async ({ page }) => {
   await page.goto(`${AUTH_URL}/register`);
   const left = (id: string): Promise<number> =>
