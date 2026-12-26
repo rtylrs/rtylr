@@ -24,8 +24,22 @@ export interface QueuedStockUse extends Partial<FailedTries> {
   retries: number;
   status: 'pending' | 'syncing' | 'failed';
   lastError?: string;
-  /** It failed because no answer came, so the server may have it. */
+  /** It kept failing without a clear answer, so the server may have it. */
   unanswered?: boolean;
+}
+
+/**
+ * An entry somebody discarded, until the History has it. It keeps the entry's
+ * own id, so one entry is discarded once.
+ */
+export interface DiscardedStockUse {
+  id: string;
+  businessId: string;
+  /** When Discard was pressed. */
+  queuedAt: string;
+  /** The PIN sign-in of who pressed it. */
+  operatorToken: string | null;
+  entry: Pick<QueuedStockUse, 'request' | 'operatorToken' | 'cashierName' | 'lastError'>;
 }
 
 export type NewStockUse = Pick<
@@ -42,6 +56,7 @@ export type NewStockUse = Pick<
 
 interface StockUseQueueState {
   queue: QueuedStockUse[];
+  discards: DiscardedStockUse[];
 }
 
 interface StockUseQueueActions {
@@ -52,6 +67,10 @@ interface StockUseQueueActions {
   markSynced: (id: string) => void;
   /** Takes out an entry the server refused while the cashier still has the form open. */
   remove: (id: string) => void;
+  /** Takes out a refused entry for good, and keeps who did it for the History. */
+  discard: (id: string, operatorToken: string | null) => void;
+  /** Forgets a discard once the History has it, or never will. */
+  settleDiscard: (id: string) => void;
   markFailed: (id: string, error: string, unanswered?: boolean) => void;
   /** Keeps an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
@@ -59,10 +78,11 @@ interface StockUseQueueActions {
   requeueStalled: () => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedStockUse[];
+  latestDiscards: () => DiscardedStockUse[];
 }
 
 const STORED_AS = 'pos-stock-use-queue';
-const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => useStockUseQueueStore);
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue', 'discards'], () => useStockUseQueueStore);
 
 export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueActions>()(
   persist(
@@ -72,6 +92,7 @@ export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueAc
       const remove = (id: string): void => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) }));
       return {
         queue: [],
+        discards: [],
         enqueue: (entry) =>
           set((s) => ({
             queue: [
@@ -88,6 +109,22 @@ export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueAc
         retry: (id) => change(id, (q) => ({ retries: q.retries + 1, status: 'syncing' })),
         markSynced: remove,
         remove,
+        discard: (id, operatorToken) => {
+          const entry = get().latest().find((q) => q.id === id);
+          if (!entry) return;
+          const { businessId, request, cashierName, lastError } = entry;
+          const discarded: DiscardedStockUse = {
+            id,
+            businessId,
+            queuedAt: new Date().toISOString(),
+            operatorToken,
+            entry: { request, operatorToken: entry.operatorToken, cashierName, lastError },
+          };
+          // Stored before the entry goes: a crash between the two keeps both, never neither.
+          set((s) => ({ discards: s.discards.some((d) => d.id === id) ? s.discards : [...s.discards, discarded] }));
+          remove(id);
+        },
+        settleDiscard: (id) => set((s) => ({ discards: s.discards.filter((d) => d.id !== id) })),
         markFailed: (id, lastError, unanswered = false) =>
           change(id, () => ({ status: 'failed', lastError, unanswered })),
         markWaiting: (id, lastError, tries) => change(id, () => ({ status: 'pending', lastError, ...tries })),
@@ -99,13 +136,17 @@ export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueAc
           tabs.readLatest();
           return get().queue;
         },
+        latestDiscards: () => {
+          tabs.readLatest();
+          return get().discards;
+        },
       };
     }),
     {
       name: STORED_AS,
       storage: tabs.storage,
       skipHydration: true,
-      partialize: (state) => ({ queue: state.queue }),
+      partialize: ({ queue, discards }) => ({ queue, discards }),
     }
   )
 );

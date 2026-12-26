@@ -798,4 +798,10 @@ mod tests {
             Some((APP_FINANCE, "finance:tax:configure"))
         );
     }
+
+    #[test]
+    fn a_stock_entry_and_its_discard_pass_the_same_till_gate() {
+        let gate = |path| feature_permission_for_request(&Method::POST, path);
+        assert_eq!(gate("/pos/stock/v1/discards"), gate("/pos/stock/v1/waste"));
+    }
 }

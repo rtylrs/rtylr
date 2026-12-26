@@ -8,6 +8,7 @@ import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useStockUseQueueStore, type QueuedStockUse } from '../../shared/stores/stockUseQueueStore';
 import { formatDate } from '../../shared/utils/format';
 import type { StockUseKind } from '../register/registerTypes';
+import { syncPendingStockDiscards } from '../register/stock-use/stockDiscardSync';
 import { USE_REASONS } from '../register/stock-use/stockUseEntry';
 import NotStoredMark from './NotStoredMark';
 import { oldestFirst } from './queueOrder';
@@ -69,10 +70,12 @@ const QueuedStockUses: React.FC<{ entries: QueuedStockUse[] }> = ({ entries }) =
   };
 
   const removeEntry = (): void => {
-    const { latest, remove } = useStockUseQueueStore.getState();
+    const { latest, discard } = useStockUseQueueStore.getState();
+    const by = useEmployeeSessionStore.getState().employee;
     // Another tab may be sending it again by now.
-    if (removingId && canRemove(removingId, latest(), useEmployeeSessionStore.getState().employee)) {
-      remove(removingId);
+    if (removingId && canRemove(removingId, latest(), by)) {
+      discard(removingId, by?.operatorToken ?? null);
+      void syncPendingStockDiscards().catch(() => undefined);
     }
     setRemovingId(null);
   };
