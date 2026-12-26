@@ -536,6 +536,8 @@ const Segments: React.FC = () => {
   const { data: fetchedSegments } = segmentsQuery;
   const removeSegment = useDeleteSegment();
   const createSegment = useCreateSegment();
+  // `isPending` is a render late, which lets the second click of a double click through.
+  const isCreating = useRef(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const newSegmentRef = useRef<HTMLButtonElement>(null);
   const builderWasOpen = useRef(false);
@@ -567,7 +569,8 @@ const Segments: React.FC = () => {
   };
 
   const handleCreate = (name: string, description: string, rules: SegmentRule[]): void => {
-    if (createSegment.isPending) return;
+    if (isCreating.current) return;
+    isCreating.current = true;
     createSegment.mutate(
       { name, description, rules: rules.map(serializeSegmentRule) },
       {
@@ -577,6 +580,9 @@ const Segments: React.FC = () => {
         },
         onError: () => {
           toast.error(t('crm.segments.createFailed'));
+        },
+        onSettled: () => {
+          isCreating.current = false;
         },
       }
     );
