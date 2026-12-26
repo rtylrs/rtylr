@@ -179,8 +179,6 @@
     "costPrice": "سعر التكلفة",
     "salePrice": "سعر البيع",
     "margin": "هامش الربح",
-    "noStockHistory": "لا توجد بيانات لسجل المخزون بعد.",
-    "noSalesHistory": "لا توجد بيانات لسجل المبيعات بعد.",
     "barcode": "الباركود",
     "leadTime": "مهلة التوريد",
     "reorderPoint": "نقطة إعادة الطلب",
