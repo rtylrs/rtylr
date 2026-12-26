@@ -99,6 +99,8 @@ describe('typing over the quantity and tax of a line', () => {
     'abc',
     '1,2,3',
     '1,500,00',
+    '0.0001',
+    '٠٫٠٠٠٤',
     '2 5',
     '2 x 5',
     '1e5',

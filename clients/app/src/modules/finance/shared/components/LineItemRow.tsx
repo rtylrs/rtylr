@@ -88,7 +88,7 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           labelledBy={`${fieldId}-quantity-label`}
           value={item.quantity}
           step={1}
-          accepts={(v) => v > 0}
+          accepts={(v) => Number(v.toFixed(3)) > 0}
           onChange={(quantity) => onChange({ ...item, quantity })}
           disabled={disabled}
         />
