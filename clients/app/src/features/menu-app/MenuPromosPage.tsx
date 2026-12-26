@@ -60,7 +60,7 @@ const MenuPromosPage: React.FC = () => {
           )}
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Promo Banners */}
           <section
             className="rounded-xl border p-5 space-y-4"
