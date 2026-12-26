@@ -197,13 +197,14 @@
     "clicks": "النقرات"
   },
   "segments": {
-    "created": "Segment created",
-    "createFailed": "Failed to create segment",
+    "created": "أُنشئت الشريحة",
+    "createFailed": "تعذّر إنشاء الشريحة",
     "deleted": "Segment deleted",
     "deleteFailed": "Failed to delete segment",
     "deleteConfirmTitle": "Delete segment?",
     "pageTitle": "الشرائح",
     "deleteSegment": "حذف الشريحة",
+    "removeRule": "إزالة القاعدة",
     "breadcrumbNew": "جديدة",
     "activeCount_zero": "لا شرائح نشطة",
     "activeCount_one": "شريحة نشطة واحدة",
@@ -616,7 +617,12 @@
     "nameLabel": "اسم الشريحة",
     "and": "و",
     "addRule": "إضافة قاعدة",
-    "createSegment": "إنشاء الشريحة"
+    "allRules": "القواعد (يجب أن تنطبق كلها)",
+    "createSegment": "إنشاء الشريحة",
+    "required": "مطلوب",
+    "creating": "جارٍ الإنشاء…",
+    "nameMissing": "أدخل اسم الشريحة.",
+    "descriptionMissing": "أدخل وصفًا للشريحة."
   },
   "loyaltyTiers": {
     "pageTitle": "مستويات الولاء",

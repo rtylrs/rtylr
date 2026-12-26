@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { toast } from 'sonner';
 import { EmptyState } from '@voxire/ui';
 import {
@@ -14,7 +15,6 @@ import {
   Plus,
   ChevronRight,
   X,
-  Filter,
   Trash2,
 } from 'lucide-react';
 import {
@@ -22,11 +22,12 @@ import {
   useDeleteSegment,
   useCreateSegment,
 } from '../../shared/hooks/queries/useSegments';
-import { ConfirmModal } from '../../shared/components/ui';
+import { Button, ConfirmModal, Modal } from '../../shared/components/ui';
 import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import { hasQueryFailed } from '../../../../shared/lib/queryFailureUtils';
 import {
   getSegmentRuleOperators,
+  SEGMENT_OPERATOR_LABEL_KEYS,
   SEGMENT_RULE_FIELDS,
   SEGMENT_RULE_VALUES,
   serializeSegmentRule,
@@ -47,18 +48,102 @@ interface Segment {
   trendUp: boolean;
 }
 
-function RuleBuilder({
-  onClose,
-  onSave,
+/** A field of the dialog that has to be filled in: it says so, and says it again when it was not. */
+function RequiredField({
+  id,
+  label,
+  error,
+  children,
 }: {
-  onClose: () => void;
-  onSave: (name: string, rules: SegmentRule[]) => void;
+  id: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <label
+          htmlFor={id}
+          style={{
+            fontSize: '11px',
+            fontWeight: 600,
+            color: 'var(--hub-text-muted)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+          }}
+        >
+          {label}
+        </label>
+        <span style={{ fontSize: '11px', color: 'var(--hub-text-muted)' }}>
+          {t('crm.segmentBuilder.required')}
+        </span>
+      </div>
+      {children}
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function RuleBuilder({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  // Held here, not by the page: an answer that comes after this dialog closed must not reach the next one.
+  const createSegment = useCreateSegment();
+  // `isPending` is a render late, which lets the second click of a double click through.
+  const isCreating = useRef(false);
   const [rules, setRules] = useState<SegmentRule[]>([
     { id: 1, field: 'totalSpent', operator: '>', value: '500' },
   ]);
   const [segmentName, setSegmentName] = useState('');
+  const [description, setDescription] = useState('');
+  const [showMissing, setShowMissing] = useState(false);
+  const nameId = useId();
+  const descriptionId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const nameMissing = showMissing && !segmentName.trim();
+  const descriptionMissing = showMissing && !description.trim();
+
+  const create = () => {
+    if (isCreating.current) return;
+    isCreating.current = true;
+    createSegment.mutate(
+      { name: segmentName, description, rules: rules.map(serializeSegmentRule) },
+      {
+        onSuccess: () => {
+          toast.success(t('crm.segments.created'));
+          onClose();
+        },
+        onError: () => {
+          toast.error(t('crm.segments.createFailed'));
+        },
+        onSettled: () => {
+          isCreating.current = false;
+        },
+      }
+    );
+  };
+
+  const save = () => {
+    const firstMissing = !segmentName.trim()
+      ? nameRef.current
+      : !description.trim()
+        ? descriptionRef.current
+        : null;
+    if (!firstMissing) {
+      create();
+      return;
+    }
+    // The message is on the page before the focus arrives, so it is read with the field.
+    flushSync(() => setShowMissing(true));
+    firstMissing.focus();
+    document.getElementById(`${firstMissing.id}-error`)?.scrollIntoView({ block: 'nearest' });
+  };
 
   const addRule = () => {
     setRules((prev) => [...prev, { id: Date.now(), field: 'tier', operator: '=', value: 'Gold' }]);
@@ -87,141 +172,126 @@ function RuleBuilder({
   };
 
   const selectStyle: React.CSSProperties = {
-    height: '32px',
     padding: '0 10px',
     borderRadius: '7px',
     border: '1px solid var(--hub-border)',
     background: 'var(--hub-input-bg)',
     color: 'var(--hub-text)',
-    fontSize: '12px',
     cursor: 'pointer',
     outline: 'none',
   };
+  const textStyle: React.CSSProperties = {
+    width: '100%',
+    borderRadius: '8px',
+    border: '1px solid var(--hub-border)',
+    background: 'var(--hub-input-bg)',
+    color: 'var(--hub-text)',
+    outline: 'none',
+    boxSizing: 'border-box',
+  };
+  const textSize = "text-left text-[16px] sm:text-[13px] [[dir='rtl']_&]:text-right";
+  const selectSize = 'h-11 text-[16px] sm:h-8 sm:text-[12px]';
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.97 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ duration: 0.16 }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 100,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'rgba(0,0,0,0.6)',
-        backdropFilter: 'blur(4px)',
-      }}
-      onClick={onClose}
+    <Modal
+      open
+      onClose={onClose}
+      title={t('crm.segmentBuilder.title')}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {t('crmCommon.cancel')}
+          </Button>
+          <Button
+            onClick={save}
+            // Not `disabled`, which would drop the focus.
+            aria-disabled={createSegment.isPending}
+            aria-busy={createSegment.isPending}
+            style={createSegment.isPending ? { opacity: 0.6, cursor: 'progress' } : undefined}
+          >
+            {createSegment.isPending
+              ? t('crm.segmentBuilder.creating')
+              : t('crm.segmentBuilder.createSegment')}
+          </Button>
+        </>
+      }
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--hub-surface)',
-          border: '1px solid var(--hub-border)',
-          borderRadius: '16px',
-          padding: '24px',
-          width: '540px',
-          maxWidth: '90vw',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '20px',
-          boxShadow: 'var(--hub-shadow)',
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Filter size={15} style={{ color: ACCENT }} />
-            <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--hub-text)' }}>
-              {t('crm.segmentBuilder.title')}
-            </span>
-          </div>
-          <button
-            aria-label={t('crmCommon.close')}
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--hub-text-muted)',
-              padding: '4px',
-            }}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Name input */}
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '11px',
-              fontWeight: 600,
-              color: 'var(--hub-text-muted)',
-              marginBottom: '6px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
-            {t('crm.segmentBuilder.nameLabel')}
-          </label>
+      <div className="flex flex-col gap-5">
+        <RequiredField
+          id={nameId}
+          label={t('crm.segmentBuilder.nameLabel')}
+          error={nameMissing ? t('crm.segmentBuilder.nameMissing') : undefined}
+        >
           <input
+            ref={nameRef}
+            id={nameId}
+            dir="auto"
+            aria-required
+            aria-invalid={nameMissing}
+            aria-describedby={nameMissing ? `${nameId}-error` : undefined}
+            className={`${textSize} h-11 sm:h-9`}
             value={segmentName}
             onChange={(e) => setSegmentName(e.target.value)}
             placeholder="e.g. High-Value Silver Members"
+            style={{ ...textStyle, padding: '0 12px' }}
+          />
+        </RequiredField>
+
+        <RequiredField
+          id={descriptionId}
+          label={t('crm.campaigns.descriptionLabel')}
+          error={descriptionMissing ? t('crm.segmentBuilder.descriptionMissing') : undefined}
+        >
+          <textarea
+            ref={descriptionRef}
+            id={descriptionId}
+            // An empty field has no direction of its own, so its placeholder keeps the page's.
+            dir={description ? 'auto' : undefined}
+            aria-required
+            aria-invalid={descriptionMissing}
+            aria-describedby={descriptionMissing ? `${descriptionId}-error` : undefined}
+            rows={2}
+            className={`${textSize} block`}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={t('crm.segmentBuilder.descriptionPlaceholder')}
             style={{
-              width: '100%',
-              height: '36px',
-              padding: '0 12px',
-              borderRadius: '8px',
-              border: '1px solid var(--hub-border)',
-              background: 'var(--hub-input-bg)',
-              color: 'var(--hub-text)',
-              fontSize: '13px',
-              outline: 'none',
-              boxSizing: 'border-box',
+              ...textStyle,
+              padding: '10px 12px',
+              fontFamily: 'inherit',
+              resize: 'vertical',
             }}
           />
-        </div>
+        </RequiredField>
 
         {/* Rules */}
         <div>
-          <label
+          <p
             style={{
-              display: 'block',
               fontSize: '11px',
               fontWeight: 600,
               color: 'var(--hub-text-muted)',
-              marginBottom: '8px',
+              margin: '0 0 8px',
               textTransform: 'uppercase',
               letterSpacing: '0.05em',
             }}
           >
-            Rules (ALL must match)
-          </label>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {t('crm.segmentBuilder.allRules')}
+          </p>
+          <div className="crm-rule-selects flex flex-col gap-3 sm:gap-2">
             {rules.map((rule, i) => (
-              <div key={rule.id} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div key={rule.id} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                 {i > 0 && (
                   <span
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: ACCENT,
-                      width: '28px',
-                      flexShrink: 0,
-                    }}
+                    className="w-full shrink-0 sm:w-7"
+                    style={{ fontSize: '11px', fontWeight: 600, color: ACCENT }}
                   >
                     {t('crm.segmentBuilder.and')}
                   </span>
                 )}
-                {i === 0 && <div style={{ width: '28px', flexShrink: 0 }} />}
+                {i === 0 && <div className="hidden w-7 shrink-0 sm:block" />}
                 <select
+                  className={`${selectSize} w-full sm:w-auto`}
                   style={selectStyle}
                   value={rule.field}
                   onChange={(e) => updateRule(rule.id, 'field', e.target.value)}
@@ -233,15 +303,19 @@ function RuleBuilder({
                   ))}
                 </select>
                 <select
+                  className={`${selectSize} w-full sm:w-auto`}
                   style={selectStyle}
                   value={rule.operator}
                   onChange={(e) => updateRule(rule.id, 'operator', e.target.value)}
                 >
                   {getSegmentRuleOperators(rule.field).map((op) => (
-                    <option key={op}>{op}</option>
+                    <option key={op} value={op}>
+                      {t(SEGMENT_OPERATOR_LABEL_KEYS[op])}
+                    </option>
                   ))}
                 </select>
                 <select
+                  className={`${selectSize} min-w-0 flex-1 sm:flex-initial`}
                   style={selectStyle}
                   value={rule.value}
                   onChange={(e) => updateRule(rule.id, 'value', e.target.value)}
@@ -253,14 +327,14 @@ function RuleBuilder({
                 {rules.length > 1 && (
                   <button
                     type="button"
+                    aria-label={t('crm.segments.removeRule')}
                     onClick={() => removeRule(rule.id)}
+                    className="grid h-11 w-11 shrink-0 place-items-center sm:h-auto sm:w-auto sm:p-1"
                     style={{
                       background: 'none',
                       border: 'none',
                       cursor: 'pointer',
                       color: 'var(--hub-text-dim)',
-                      padding: '4px',
-                      flexShrink: 0,
                     }}
                   >
                     <X size={13} />
@@ -273,6 +347,7 @@ function RuleBuilder({
             aria-label={t('crm.segmentBuilder.addRule')}
             type="button"
             onClick={addRule}
+            className="min-h-11 sm:min-h-0"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -292,44 +367,8 @@ function RuleBuilder({
             {t('crm.segmentBuilder.addRule')}
           </button>
         </div>
-
-        {/* Actions */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '4px' }}>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: 500,
-              background: 'var(--hub-hover)',
-              color: 'var(--hub-text-muted)',
-              border: '1px solid var(--hub-border)',
-              cursor: 'pointer',
-            }}
-          >
-            {t('crmCommon.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSave(segmentName, rules)}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '8px',
-              fontSize: '13px',
-              fontWeight: 600,
-              background: 'var(--crm-action)',
-              color: 'var(--crm-on-action)',
-              border: 'none',
-              cursor: 'pointer',
-            }}
-          >
-            {t('crm.segmentBuilder.createSegment')}
-          </button>
-        </div>
       </div>
-    </motion.div>
+    </Modal>
   );
 }
 
@@ -368,8 +407,8 @@ function SegmentCard({
       }}
     >
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div
             style={{
               width: '36px',
@@ -384,16 +423,19 @@ function SegmentCard({
           >
             <Icon size={17} style={{ color: segment.color }} />
           </div>
-          <div>
-            <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--hub-text)' }}>
-              {segment.name}
+          <div className="min-w-0">
+            <div
+              className="wrap-anywhere"
+              style={{ fontSize: '14px', fontWeight: 600, color: 'var(--hub-text)' }}
+            >
+              <span dir="auto">{segment.name}</span>
             </div>
             <div style={{ fontSize: '11px', color: segment.trendUp ? '#10b981' : '#ef4444' }}>
               {segment.trend}
             </div>
           </div>
         </div>
-        <div style={{ textAlign: 'right' }}>
+        <div className="text-end">
           <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--hub-text)' }}>
             {segment.customerCount.toLocaleString()}
           </div>
@@ -403,7 +445,7 @@ function SegmentCard({
 
       {/* Description */}
       <p style={{ fontSize: '12px', color: 'var(--hub-text-muted)', lineHeight: 1.5, margin: 0 }}>
-        {segment.description}
+        <span dir="auto">{segment.description}</span>
       </p>
 
       {/* Rules preview */}
@@ -430,7 +472,9 @@ function SegmentCard({
                 flexShrink: 0,
               }}
             />
-            <span style={{ fontSize: '11px', color: 'var(--hub-text-muted)' }}>{rule}</span>
+            <span dir="ltr" style={{ fontSize: '11px', color: 'var(--hub-text-muted)' }}>
+              {rule}
+            </span>
           </div>
         ))}
       </div>
@@ -443,6 +487,7 @@ function SegmentCard({
             e.stopPropagation();
             onClick?.();
           }}
+          className="min-h-11 sm:min-h-0"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -477,6 +522,7 @@ function SegmentCard({
             }}
             disabled={deletePending}
             aria-label={t('crm.segments.deleteSegment')}
+            className="min-w-11 justify-center sm:min-w-0"
             style={{
               padding: '6px 10px',
               borderRadius: '8px',
@@ -517,8 +563,14 @@ const Segments: React.FC = () => {
   const segmentsLoading = segmentsQuery.isPending && !segmentsLoadFailed;
   const { data: fetchedSegments } = segmentsQuery;
   const removeSegment = useDeleteSegment();
-  const createSegment = useCreateSegment();
   const [builderOpen, setBuilderOpen] = useState(false);
+  const newSegmentRef = useRef<HTMLButtonElement>(null);
+  const builderWasOpen = useRef(false);
+  // The dialog has no trigger of its own to give the focus back to.
+  useEffect(() => {
+    if (builderWasOpen.current && !builderOpen) newSegmentRef.current?.focus();
+    builderWasOpen.current = builderOpen;
+  }, [builderOpen]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const segments: Segment[] = useMemo(() => {
     if (!fetchedSegments) return [];
@@ -541,22 +593,6 @@ const Segments: React.FC = () => {
     });
   };
 
-  const handleCreate = (name: string, rules: SegmentRule[]): void => {
-    if (createSegment.isPending) return;
-    createSegment.mutate(
-      { name, rules: rules.map(serializeSegmentRule) },
-      {
-        onSuccess: () => {
-          toast.success(t('crm.segments.created'));
-          setBuilderOpen(false);
-        },
-        onError: () => {
-          toast.error(t('crm.segments.createFailed'));
-        },
-      }
-    );
-  };
-
   const deleteTarget = segments.find((s) => s.id === confirmDeleteId);
 
   return (
@@ -564,7 +600,7 @@ const Segments: React.FC = () => {
       <HelmetContainer title={`${t('crm.segments.pageTitle')} · rtylr`} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1280px' }}>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
               {t('crm.segments.pageTitle')}
@@ -582,7 +618,9 @@ const Segments: React.FC = () => {
           </div>
           <button
             type="button"
+            ref={newSegmentRef}
             onClick={() => setBuilderOpen(true)}
+            className="min-h-11 whitespace-nowrap sm:min-h-0"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -620,7 +658,7 @@ const Segments: React.FC = () => {
             />
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(3,1fr)]">
             {segments.map((segment, i) => (
               <SegmentCard
                 key={segment.id}
@@ -649,11 +687,7 @@ const Segments: React.FC = () => {
           variant="danger"
         />
 
-        <AnimatePresence>
-          {builderOpen && (
-            <RuleBuilder onClose={() => setBuilderOpen(false)} onSave={handleCreate} />
-          )}
-        </AnimatePresence>
+        {builderOpen && <RuleBuilder onClose={() => setBuilderOpen(false)} />}
       </div>
     </>
   );

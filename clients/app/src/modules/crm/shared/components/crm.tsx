@@ -20,7 +20,11 @@ import {
   User,
 } from 'lucide-react';
 import { Tier, tierColor, getTier, getCustomerTier, pointsToNextTier } from '../lib/tiers';
-import { getSegmentRuleOperators, SEGMENT_RULE_FIELDS } from '../lib/segmentRules';
+import {
+  getSegmentRuleOperators,
+  SEGMENT_OPERATOR_LABEL_KEYS,
+  SEGMENT_RULE_FIELDS,
+} from '../lib/segmentRules';
 import { ACCENT, Input, Select, Button } from './ui';
 import type { TimelineEntry, Customer } from '../services/crmApi';
 
@@ -472,76 +476,78 @@ export const SMSComposer: React.FC<{
 };
 
 // ── 24. SegmentRule ─────────────────────────────────────────────
-// Keys, not labels: module scope runs before i18next has a language.
-const OPERATOR_LABEL_KEYS: Record<string, string> = {
-  '>': 'crm.segmentOperators.gt',
-  '<': 'crm.segmentOperators.lt',
-  '=': 'crm.segmentOperators.eq',
-  '!=': 'crm.segmentOperators.ne',
-};
 export const SegmentRuleRow: React.FC<{
   rule: { field: string; operator: string; value: string };
   onChange: (rule: { field: string; operator: string; value: string }) => void;
   onRemove: () => void;
 }> = ({ rule, onChange, onRemove }) => {
   const { t } = useTranslation();
+  // The shared fields set these inline, where no breakpoint could change them.
+  const unsized = { height: undefined, fontSize: undefined };
+  const size = 'h-11 text-[16px] sm:h-10 sm:text-[13px]';
   return (
     <div
+      className="flex flex-wrap items-center gap-2 sm:flex-nowrap"
       style={{
-        display: 'flex',
-        gap: '8px',
-        alignItems: 'center',
         padding: '10px',
         borderRadius: '10px',
         background: 'var(--hub-hover)',
         border: '1px solid var(--hub-border)',
       }}
     >
-      <Select
-        value={rule.field}
-        onChange={(e) => {
-          const field = e.target.value;
-          const operators = getSegmentRuleOperators(field);
-          const operator = operators.includes(rule.operator as (typeof operators)[number])
-            ? rule.operator
-            : operators[0];
-          onChange({ ...rule, field, operator });
-        }}
-        style={{ flex: 1 }}
-      >
-        {SEGMENT_RULE_FIELDS.map((field) => (
-          <option key={field} value={field}>
-            {t(`crm.segmentFields.${field}`)}
-          </option>
-        ))}
-      </Select>
-      <Select
-        value={rule.operator}
-        onChange={(e) => onChange({ ...rule, operator: e.target.value })}
-        style={{ width: '130px' }}
-      >
-        {getSegmentRuleOperators(rule.field).map((operator) => (
-          <option key={operator} value={operator}>
-            {OPERATOR_LABEL_KEYS[operator] ? t(OPERATOR_LABEL_KEYS[operator]) : operator}
-          </option>
-        ))}
-      </Select>
-      <Input
-        value={rule.value}
-        onChange={(e) => onChange({ ...rule, value: e.target.value })}
-        placeholder={t('crm.components.valuePlaceholder')}
-        style={{ width: '140px' }}
-      />
+      <div className="w-full sm:contents">
+        <Select
+          value={rule.field}
+          onChange={(e) => {
+            const field = e.target.value;
+            const operators = getSegmentRuleOperators(field);
+            const operator = operators.includes(rule.operator as (typeof operators)[number])
+              ? rule.operator
+              : operators[0];
+            onChange({ ...rule, field, operator });
+          }}
+          className={`${size} sm:flex-1`}
+          style={unsized}
+        >
+          {SEGMENT_RULE_FIELDS.map((field) => (
+            <option key={field} value={field}>
+              {t(`crm.segmentFields.${field}`)}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="w-full sm:contents">
+        <Select
+          value={rule.operator}
+          onChange={(e) => onChange({ ...rule, operator: e.target.value })}
+          className={`${size} sm:w-[130px]`}
+          style={unsized}
+        >
+          {getSegmentRuleOperators(rule.field).map((operator) => (
+            <option key={operator} value={operator}>
+              {t(SEGMENT_OPERATOR_LABEL_KEYS[operator])}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="min-w-0 flex-1 sm:contents">
+        <Input
+          value={rule.value}
+          onChange={(e) => onChange({ ...rule, value: e.target.value })}
+          placeholder={t('crm.components.valuePlaceholder')}
+          className={`${size} w-full sm:w-[140px]`}
+          style={unsized}
+        />
+      </div>
       <button
-        aria-label={t('crm.components.removeTag')}
+        aria-label={t('crm.segments.removeRule')}
         type="button"
         onClick={onRemove}
+        className="h-11 w-11 sm:h-8 sm:w-8"
         style={{
           background: 'transparent',
           border: '1px solid var(--hub-border)',
           borderRadius: '8px',
-          width: '32px',
-          height: '32px',
           cursor: 'pointer',
           color: 'var(--hub-text-muted)',
           display: 'flex',
