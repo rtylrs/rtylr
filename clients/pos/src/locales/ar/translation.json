@@ -1767,7 +1767,7 @@
       "actor_state": "من سجّلها",
       "claimed_by": "رمز الدخول باسم",
       "use_kind": "نوع العملية",
-      "made_by": "سجّل العملية",
+      "made_by": "من سجّل العملية",
       "made_by_state": "التحقق من الاسم",
       "entry_made_at": "وقت العملية",
       "discarded_at": "وقت الحذف",
