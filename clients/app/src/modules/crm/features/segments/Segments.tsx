@@ -275,7 +275,7 @@ function RuleBuilder({
                   ))}
                 </select>
                 <select
-                  className={`${selectSize} min-w-0 flex-1 sm:flex-initial`}
+                  className={`${selectSize} w-full sm:w-auto`}
                   style={selectStyle}
                   value={rule.operator}
                   onChange={(e) => updateRule(rule.id, 'operator', e.target.value)}
@@ -287,7 +287,7 @@ function RuleBuilder({
                   ))}
                 </select>
                 <select
-                  className={`${selectSize} w-28 shrink-0 sm:w-auto`}
+                  className={`${selectSize} min-w-0 flex-1 sm:flex-initial`}
                   style={selectStyle}
                   value={rule.value}
                   onChange={(e) => updateRule(rule.id, 'value', e.target.value)}
