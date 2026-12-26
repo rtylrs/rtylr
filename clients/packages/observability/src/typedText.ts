@@ -1,4 +1,4 @@
-import type { Breadcrumb, Event } from "@sentry/react";
+import type { Breadcrumb, Event, StackFrame } from "@sentry/react";
 import { cleanAddresses } from "./addresses";
 
 // The message of an error can quote what somebody typed: the name of a file, a
@@ -126,6 +126,21 @@ export function cleanStep(step: Breadcrumb): Breadcrumb {
   };
 }
 
+/** An address or an absolute path: `https://...`, `blob:https://...`, `/a.js`. */
+const SCRIPT_PLACE = /^(?:(?:blob:)?[a-z][\w+.-]*:\/)?\/\S*$/i;
+
+/**
+ * Whether a step of a stack is a real one. Chromium repeats the message on top
+ * of the stack, and Sentry takes a line of it such as "at Basma" or "paid 12/05"
+ * for a step. A real step in a script has a line and a column.
+ */
+function isRealStep({ filename, colno }: StackFrame): boolean {
+  if (filename === "<anonymous>" || filename === "[native code]") return true;
+  return (
+    filename !== undefined && colno !== undefined && SCRIPT_PLACE.test(filename)
+  );
+}
+
 /**
  * Keeps typed text out of a report. Names, stacks and pages stay. So does a
  * message without an error: we write those for the report.
@@ -159,12 +174,14 @@ export function cleanTypedText<T extends Event>(event: T): T {
             stacktrace: {
               ...value.stacktrace,
               // A script written in the page has the page's address.
-              frames: value.stacktrace.frames?.map((frame) => ({
-                ...frame,
-                ...(frame.filename && {
-                  filename: withoutValues(frame.filename),
-                }),
-              })),
+              frames: value.stacktrace.frames
+                ?.filter(isRealStep)
+                .map((frame) => ({
+                  ...frame,
+                  ...(frame.filename && {
+                    filename: withoutValues(frame.filename),
+                  }),
+                })),
             },
           }),
         })),

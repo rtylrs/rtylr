@@ -145,6 +145,55 @@ describe("an error that quotes typed text", () => {
   });
 });
 
+describe("a stack that repeats the message", () => {
+  function failedParse(text: string): unknown {
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      return error;
+    }
+  }
+
+  // Chromium puts the message on top of the stack, and Sentry reads its later
+  // lines as steps of the stack when they look like one.
+  it.each([
+    ["at", new Error('Could not save "Lunch\nat Basma owes place"')],
+    ["at, in a reply that is not JSON", failedParse("Basma\nat dollars")],
+    ["a date", new Error("Could not save Lunch\nBasma owes 12/05")],
+    ["a time", new Error("Could not save Lunch\nat Basma:10:30")],
+    [
+      "a link",
+      new Error("Could not save Lunch\nBasma owes https://example.com/dollars"),
+    ],
+    ["a script", new Error("Could not save Lunch\nBasma owes dollars1.js")],
+  ])("keeps only its real steps: %s", async (_, error) => {
+    const sdk = await start();
+    sdk.captureException(error);
+
+    const { reports, text } = await readSent(sdk);
+    expectNoTypedText(text);
+    const frames = reports[0]?.exception?.values[0]?.stacktrace?.frames ?? [];
+    expect(frames.map(({ filename }) => filename).join()).toContain(
+      "typedText.test",
+    );
+  });
+
+  it("keeps every kind of real step", () => {
+    const frames = [
+      { filename: "https://portal.rtylr.com/assets/a.js", lineno: 1, colno: 2 },
+      { filename: "blob:https://portal.rtylr.com/1b2c", lineno: 1, colno: 2 },
+      { filename: "chrome-extension://abc/a.js", lineno: 1, colno: 2 },
+      { filename: "/assets/a.js", lineno: 1, colno: 2 },
+      { filename: "<anonymous>", function: "Array.map" },
+      { filename: "[native code]", function: "map" },
+    ];
+    const report = cleanTypedText({
+      exception: { values: [{ type: "Error", stacktrace: { frames } }] },
+    });
+    expect(report.exception?.values?.[0]?.stacktrace?.frames).toEqual(frames);
+  });
+});
+
 describe("a callback that throws", () => {
   it("does not send what it was called with", () => {
     // What Sentry adds for a listener or a timer. The test page never runs it.
