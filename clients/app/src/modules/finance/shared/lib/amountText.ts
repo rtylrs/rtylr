@@ -74,7 +74,8 @@ function plainAmount(text: string, decimal: string): string {
  * thousand two hundred and thirty-four in de and 1.234 in en, and "12,5" is
  * twelve and a half rather than a hundred and twenty-five. Treating the
  * foreign separator as a group when it is not one is how "12,50" became 1250,
- * a hundred-fold overstatement of a real amount. Spaces, including the
+ * a hundred-fold overstatement of a real amount. No thousands group follows a
+ * lone zero either, so "0,125" is an eighth. Spaces, including the
  * non-breaking and narrow ones a copy carries, group everywhere.
  */
 export function amountToNumber(typed: string, decimal: string): number {
@@ -86,7 +87,8 @@ export function amountToNumber(typed: string, decimal: string): number {
   let whole = body;
   let fraction = '';
   if (at !== -1) {
-    const isGrouping = body[at] !== decimal && /^\d{3}$/.test(body.slice(at + 1));
+    const isGrouping =
+      body[at] !== decimal && /^\d{3}$/.test(body.slice(at + 1)) && !/^0?$/.test(body.slice(0, at));
     if (!isGrouping) {
       whole = body.slice(0, at);
       fraction = body.slice(at + 1);

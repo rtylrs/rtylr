@@ -7,10 +7,10 @@ import CurrencyInput from './CurrencyInput';
 import { initTestI18n } from '../testing/i18n';
 
 let minor = 0;
-const Harness: React.FC = () => {
+const Harness: React.FC<{ currency?: string }> = ({ currency = 'USD' }) => {
   const [value, setValue] = React.useState(0);
   minor = value;
-  return <CurrencyInput value={value} currency="USD" onChange={setValue} />;
+  return <CurrencyInput value={value} currency={currency} onChange={setValue} />;
 };
 
 beforeAll(async () => {
@@ -55,6 +55,26 @@ describe('CurrencyInput with an Arabic or Persian keyboard', () => {
       expect(minor).toBe(Math.round(major * 100));
     });
   });
+
+  it.each(['en', 'ar'])(
+    'reads a comma after a lone zero as a decimal mark in %s',
+    async (locale) => {
+      await i18next.changeLanguage(locale);
+      const amounts: [typed: string, fils: number][] = [
+        ['0,125', 125],
+        ['-0,125', -125],
+        ['٠،١٢٥', 125],
+        ['1,125', 1125000],
+        ['10,125', 10125000],
+      ];
+      for (const [typed, fils] of amounts) {
+        const { unmount } = render(<Harness currency="KWD" />);
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: typed } });
+        expect(minor, typed).toBe(fils);
+        unmount();
+      }
+    }
+  );
 
   it('keeps the digits as typed until the field is left, so the cursor does not jump', () => {
     render(<Harness />);
