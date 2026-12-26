@@ -1,8 +1,10 @@
 import { expectAppAction } from './support/app-appearance';
 import arFlow from '../src/modules/flow/locales/ar/flow.json' with { type: 'json' };
 import arCommon from '../src/modules/flow/locales/ar/flowCommon.json' with { type: 'json' };
+import arPriority from '../src/modules/flow/locales/ar/flowPriority.json' with { type: 'json' };
 import enFlow from '../src/modules/flow/locales/en/flow.json' with { type: 'json' };
 import enCommon from '../src/modules/flow/locales/en/flowCommon.json' with { type: 'json' };
+import enPriority from '../src/modules/flow/locales/en/flowPriority.json' with { type: 'json' };
 import { flowAuthFields } from './support/flow-auth';
 import { test, expect, type Route } from './fixtures';
 import { captureForPR, captureResponsivePair } from './support/screenshot';
@@ -237,6 +239,40 @@ test.describe('Flow - Task Detail', () => {
       })
     );
   });
+
+  for (const language of ['en', 'ar'] as const) {
+    test(`new task shows priority names and selection in ${language} @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      const flow = language === 'ar' ? arFlow : enFlow;
+      const labels = language === 'ar' ? arPriority : enPriority;
+      await context.addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      await page.route(/localhost:9999\/flow\/task\/v2\/tasks(\?.*)?$/, (route) =>
+        route.fulfill({ json: { tasks: [] } })
+      );
+      await page.goto(`${FLOW_URL}/my-issues`);
+      await page.getByRole('button', { name: flow.shell.newTask, exact: true }).first().click();
+      const dialog = page.getByRole('dialog', { name: flow.quickCreate.title });
+      const option = (name: string) => dialog.getByRole('button', { name, exact: true });
+      for (const label of Object.values(labels)) {
+        await expect(option(label).getByText(label, { exact: true })).toBeVisible();
+      }
+      await expect(option(labels.medium)).toHaveAttribute('aria-pressed', 'true');
+      await option(labels.noPriority).click();
+      await expect(option(labels.noPriority)).toHaveAttribute('aria-pressed', 'true');
+      await expect(option(labels.medium)).toHaveAttribute('aria-pressed', 'false');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
+      await captureForPR(page, `flow-priorities-${language}-${page.viewportSize()!.width}`);
+    });
+  }
 
   /**
    * Captures task detail for a PR body, and asserts what a screenshot cannot.

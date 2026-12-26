@@ -1,6 +1,6 @@
 import { flowAuthFields } from './support/flow-auth';
 import { test, expect, type Route } from './fixtures';
-import { captureResponsivePair } from './support/screenshot';
+import { captureForPR, captureResponsivePair } from './support/screenshot';
 import { stubStatuses, type WireStatus } from './support/flow-statuses';
 
 /**
@@ -9,6 +9,27 @@ import { stubStatuses, type WireStatus } from './support/flow-statuses';
 
 const FLOW_URL = process.env.FLOW_URL ?? 'http://localhost:5197/flow';
 const API_HOST = 'http://localhost:9999';
+
+const BLOCKED_BY_OPEN_TASK = {
+  groups: [
+    {
+      type: 'blocks',
+      direction: 'inward',
+      relation: 'blocked_by',
+      tasks: [
+        {
+          relation_id: '9',
+          task_id: '102',
+          identifier: 'T-102',
+          title: 'Fix navigation dropdown bug',
+          project_id: '1',
+          status: 'todo',
+          status_bucket: 'backlog',
+        },
+      ],
+    },
+  ],
+};
 
 const FAKE_USER = {
   id: '1001',
@@ -276,6 +297,46 @@ test.describe('Flow - Project Board', () => {
     );
   });
 
+  for (const [language, open, total] of [
+    ['en', '2 open', '3 tasks'],
+    ['ar', 'المفتوحة: 2', '3 مهام'],
+  ] as const) {
+    test(`project totals stay consistent across views (${language}) @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      await context.addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      const width = page.viewportSize()?.width ?? 1280;
+      // The project has three tasks, one finished. Only two rows load in the work views.
+      await page.goto(`${FLOW_URL}/projects`);
+      await expect(
+        page
+          .getByRole('button')
+          .filter({ hasText: 'Alpha Project' })
+          .getByText(total, { exact: true })
+      ).toBeVisible();
+      if (width >= 1280) await expect(page.getByText(open, { exact: true })).toBeVisible();
+      await captureForPR(page, `counts-projects-${language}-${width}`);
+      for (const view of ['', '/list']) {
+        await page.goto(`${FLOW_URL}/p/1${view}`);
+        await expect(page.getByText('Implement SSO Auth Flow').first()).toBeVisible();
+        await expect(
+          page.getByTitle(total, { exact: true }).filter({ hasText: /^3/ })
+        ).toBeVisible();
+        if (width >= 1280) await expect(page.getByText(open, { exact: true })).toBeVisible();
+        await captureForPR(page, `counts-${view ? 'list' : 'board'}-${language}-${width}`);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+          )
+        ).toBe(0);
+      }
+    });
+  }
+
   test('project board stays under the Flow route prefix', async ({ page }) => {
     await page.goto(`${FLOW_URL}/p/1`);
     await page.waitForLoadState('networkidle');
@@ -331,6 +392,11 @@ test.describe('Flow - Project Board', () => {
    * routes.
    */
   test('opens a task as a drawer over the board, and closes it @screenshots', async ({ page }) => {
+    // Reproduce a late response across the reported one-to-two-second dismissal window.
+    await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/101\/relations$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.fulfill({ json: BLOCKED_BY_OPEN_TASK });
+    });
     // The single-task endpoint, which the board itself never calls: it lists
     // tasks. Without this the drawer opens correctly and sits on "Loading
     // task…", which would have made the capture worthless while the
@@ -383,6 +449,7 @@ test.describe('Flow - Project Board', () => {
     // opens and sits on "Loading task…", which every other assertion here
     // would have accepted.
     await expect(drawer.getByText('Build SSO login screen and session handling.')).toBeVisible();
+    await expect(drawer.getByLabel('Blocked by 1 open task')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#main-content').getByText('To Do', { exact: true })).toBeVisible();
 
     // And the open task is in the URL, so back closes it and a refresh keeps it.
@@ -477,28 +544,7 @@ test.describe('Flow - Project Board', () => {
     let relationsRequests = 0;
     await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/101\/relations$/, (route) => {
       relationsRequests += 1;
-      return route.fulfill({
-        json: {
-          groups: [
-            {
-              type: 'blocks',
-              direction: 'inward',
-              relation: 'blocked_by',
-              tasks: [
-                {
-                  relation_id: '9',
-                  task_id: '102',
-                  identifier: 'T-102',
-                  title: 'Fix navigation dropdown bug',
-                  project_id: '1',
-                  status: 'todo',
-                  status_bucket: 'backlog',
-                },
-              ],
-            },
-          ],
-        },
-      });
+      return route.fulfill({ json: BLOCKED_BY_OPEN_TASK });
     });
 
     for (const path of ['/p/1', '/p/1/list']) {
