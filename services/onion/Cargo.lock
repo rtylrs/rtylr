@@ -2360,6 +2360,8 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "futures-util",
+ "onion-erp-products",
+ "onion-insights",
  "onion-platform",
  "reqwest",
  "serde",

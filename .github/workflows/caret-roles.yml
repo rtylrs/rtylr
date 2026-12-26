@@ -1,0 +1,36 @@
+name: Caret role verification
+on:
+  push:
+    branches: [verify/caret-roles]
+permissions:
+  contents: read
+jobs:
+  execution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/onion
+          cache-on-failure: true
+      - run: make -C voxie generate
+      - working-directory: services/onion
+        run: |
+          docker run -d --name fixture -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD=fixture -e MYSQL_DATABASE=verify mysql:8.4
+          for i in {1..60}; do
+            if docker exec fixture mysql -h127.0.0.1 -uroot -pfixture verify -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          if ! command -v mysql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y mysql-client
+          fi
+          env -i PATH="$PATH" DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/verify bash scripts/migrate.sh
+          cargo test --locked -p onion-caret --test roles -- --nocapture

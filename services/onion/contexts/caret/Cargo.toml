@@ -21,3 +21,7 @@ tokio.workspace = true
 tower = { version = "0.5", features = ["util"] }
 uuid = { version = "1", features = ["v4"] }
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+onion-erp-products = { path = "../erp-products" }
+onion-insights = { path = "../insights" }
