@@ -4,6 +4,37 @@ use sqlx::MySqlPool;
 
 const WORKER: i64 = 889102;
 
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn my_day_cost_uses_the_staff_record_linked_to_the_user() -> sqlx::Result<()> {
+    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+    let db = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await?;
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE cost_entries LIKE hr_time_entries;
+         ALTER TABLE cost_entries RENAME TO hr_time_entries;
+         CREATE TEMPORARY TABLE hr_employees(id BIGINT, business_id BIGINT, user_id BIGINT, hourly_rate DECIMAL(14,2));
+         INSERT INTO hr_employees VALUES (25,41,7,10),(7,41,8,90),(9,42,9,50),(10,41,11,NULL);
+         INSERT INTO hr_time_entries(owner_id,business_id,employee_id,project_id,date,duration_minutes,is_billable,source,work_day_id,logged_by) VALUES
+         (41,41,7,981,'2025-01-01',360,1,'flow',1,7),
+         (41,41,7,981,'2025-01-02',60,0,'flow',2,7),
+         (41,41,9,981,'2025-01-01',60,1,'flow',3,9),
+         (41,41,11,981,'2025-01-01',30,1,'flow',4,11),
+         (41,41,10,981,'2025-01-02',15,1,'manual',NULL,NULL),
+         (41,41,7,982,'2025-01-02',60,1,'manual',NULL,NULL);",
+    )
+    .execute(&db)
+    .await?;
+    let hr = onion_hr_timesheets::infrastructure::SqlxTimesheetRepository::new(db);
+    let cost = hr.project_cost(41, 981).await?;
+    assert_eq!((cost.cents, cost.costed_minutes), (6000, 360));
+    assert_eq!((cost.uncosted_minutes, cost.uncosted_employees), (45, 1));
+    assert_eq!(hr.project_cost(41, 982).await?.cents, 9000);
+    Ok(())
+}
+
 async fn hours(db: &MySqlPool) -> Vec<Option<String>> {
     sqlx::query_scalar("SELECT CAST(actual_hours AS CHAR) FROM flow_tasks WHERE id IN (889201,889202,889203,889204) ORDER BY id")
         .fetch_all(db)
