@@ -1,0 +1,31 @@
+name: Measure board
+on:
+  push:
+    branches: [measure/flow-board-columns]
+permissions:
+  contents: read
+jobs:
+  board:
+    runs-on: ubuntu-24.04
+    env:
+      VITEST_MAX_WORKERS: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - name: Compare on the same runner
+        run: |
+          for rev in HEAD~2 HEAD~1; do
+            git restore --source=$rev clients/app/src/modules/flow/{features/projects/ProjectBoard,shared/components/TaskCard}.tsx
+            git log -1 --oneline $rev
+            clients/app/scripts/vitest.sh run clients/app/src/modules/flow/features/projects/ProjectBoardViewSettings.test.tsx -t 'measure board' --testTimeout=90000
+          done

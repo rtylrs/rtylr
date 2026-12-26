@@ -109,7 +109,10 @@ vi.mock('../milestones/useMilestones', () => ({ useMilestones: () => plans.miles
 vi.mock('../tasks/useTaskRelations', () => ({
   useTaskRelations: () => ({ data: undefined, isPending: true }),
 }));
-vi.mock('../tasks/useLabels', () => ({ useLabels: () => plans.labels }));
+vi.mock('../tasks/useLabels', async () => {
+  const { useQuery } = await import('@tanstack/react-query');
+  return { useLabels: () => useQuery({ queryKey: ['labels'], queryFn: () => plans.labels.data, initialData: plans.labels.data, staleTime: Infinity }) };
+});
 vi.mock('./useColumns', () => ({ useMoveTaskToColumn: () => mutation }));
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -201,6 +204,19 @@ beforeEach(() => {
 });
 
 describe('Board view settings', () => {
+  it('measure board', () => {
+    tasks.data = Array.from({length: 400}, (_, i) => apiTask(String(i+1), `Card ${i}`, '9', {labels: ['7']}));
+    for (let i=0;i<4;i++){
+      const client = new QueryClient();
+      const start = performance.now();
+      const view = render(<QueryClientProvider client={client}><ProjectBoard /></QueryClientProvider>);
+      const elapsed = performance.now()-start;
+      expect(cardIds()).toHaveLength(400);
+      console.log('board mount ms', elapsed, 'label observers', client.getQueryCache().find({queryKey:['labels']})?.getObserversCount());
+      view.unmount();
+      client.clear();
+    }
+  });
   it('keeps unassigned and missing-status cards in first-column order when revealing old work', () => {
     tasks.data = [
       apiTask('1', 'Unassigned', '', { sortOrder: 3 }),
