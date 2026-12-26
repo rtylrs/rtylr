@@ -49,11 +49,20 @@ pub async fn templates(
     let result = reports::templates(p, &sort, &dir, &kind).map_err(|e| bad(&e))?;
     Ok(json_response(StatusCode::OK, &result))
 }
-pub async fn template(Path(raw): Path<String>) -> Result<Response, Response> {
-    path(&raw)?;
-    Err(onekit_error_response(
-        StatusCode::NOT_IMPLEMENTED,
-        "GetReportTemplate is not available on the OneKit path yet",
+pub async fn template(
+    State(s): State<Arc<Insights>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let id = path(&raw)?;
+    business(&s, &u, CREATE).await?;
+    let template = reports::template(id)
+        .ok_or_else(|| onekit_error_response(StatusCode::NOT_FOUND, "Report template not found"))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &GetReportTemplateResponse {
+            template: Some(Box::new(template)),
+        },
     ))
 }
 pub async fn create_template(
