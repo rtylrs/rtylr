@@ -167,6 +167,56 @@ it('opens a clone of an old invoice with an unpriced line, and lets it be correc
   expect(mocks.create.mock.calls[0][0].items).toMatchObject([{ quantity: 2, unitPrice: 40 }]);
 });
 
+describe('a clone of an old invoice with a line of no quantity', () => {
+  const openClone = async (quantity: number) => {
+    mocks.routeSearch = { clone: '9', client: undefined };
+    mocks.source = {
+      id: '9',
+      client: 'Old Client',
+      amount: 0,
+      currency: 'USD',
+      paid: 0,
+      status: 'Draft',
+      issuedDate: '2026-08-01',
+      dueDate: '2026-08-31',
+      items: [{ id: 's', description: 'Design', quantity, unitPrice: 40, taxRate: 0 }],
+    };
+    render(<NewInvoice />);
+    await screen.findByText('Old Client');
+  };
+  const quantityOf = (number: number) =>
+    within(screen.getAllByRole('row')[number]).getByLabelText('Qty');
+
+  it.each([0, 0.0004])('is not saved with a quantity of %s until it is corrected', async (old) => {
+    await openClone(old);
+    press(/Preview/);
+    press(/Save as Draft/);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(quantityOf(1)).toBeInvalid();
+    expect(quantityOf(1)).toHaveAccessibleDescription('Enter a quantity above 0');
+    expect(quantityOf(1)).toHaveFocus();
+    expect(line(1).price).toBeValid();
+
+    type(quantityOf(1), '2');
+    expect(quantityOf(1)).toBeValid();
+    press(/Preview/);
+    press(/Save as Draft/);
+    expect(mocks.create.mock.calls[0][0].items).toMatchObject([{ quantity: 2, unitPrice: 40 }]);
+  });
+
+  it.each([
+    ['ar', /المعاينة/, /حفظ كمسودة/, 'أدخل كمية أكبر من 0'],
+    ['fr', /Aperçu/, /Enregistrer comme brouillon/, 'Saisissez une quantité supérieure à 0'],
+  ])('says so in %s', async (language, preview, save, message) => {
+    await initTestI18n(language);
+    await openClone(0);
+    press(preview);
+    press(save);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    await initTestI18n('en');
+  });
+});
+
 describe('the words at the line', () => {
   afterEach(async () => {
     await initTestI18n('en');

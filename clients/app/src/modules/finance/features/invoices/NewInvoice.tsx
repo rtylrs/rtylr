@@ -50,6 +50,8 @@ const LINE_COLUMNS = [
 /** What a line needs before its invoice can be saved. */
 const missingFields = (item: LineItem): MissingField[] => [
   ...(item.description.trim() ? [] : (['description'] as const)),
+  // The server keeps three decimals of a quantity.
+  ...(Number(item.quantity.toFixed(3)) > 0 ? [] : (['quantity'] as const)),
   ...(item.unitPrice > 0 ? [] : (['price'] as const)),
 ];
 
@@ -209,11 +211,7 @@ const NewInvoice: React.FC = () => {
 
   const canProceed = () => {
     if (step === 0) return !!client;
-    if (step === 1)
-      return (
-        items.length > 0 &&
-        items.every((it) => missingFields(it).length === 0 && (it.quantity ?? 1) > 0)
-      );
+    if (step === 1) return items.length > 0 && items.every((it) => missingFields(it).length === 0);
     return true;
   };
 
