@@ -55,6 +55,15 @@ const Login: React.FC = (): React.JSX.Element => {
     });
   }, [redirectParam]);
 
+  // Back can restore this page as it was left, with the redirect already started.
+  useEffect((): (() => void) => {
+    const handlePageShow = (event: PageTransitionEvent): void => {
+      if (event.persisted) redirectStarted.current = false;
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
+
   const handleSubmit = (): void => {
     if (loading || redirectStarted.current) return;
     if (emailInvalid) {
