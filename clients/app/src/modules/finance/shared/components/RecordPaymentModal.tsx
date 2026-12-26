@@ -7,7 +7,7 @@ import Modal from './Modal';
 import CurrencyInput from './CurrencyInput';
 import { inputStyle, primaryBtn, ghostBtn, labelStyle } from '../lib/tokens';
 import { useRecordPayment } from '../../features/invoices/useInvoices';
-import { formatMoney, majorToMinor, minorToMajor, type Currency } from '../lib/money';
+import { formatMoney, fractionDigitsForCurrency, minorToMajor, type Currency } from '../lib/money';
 import { todayIso } from '../lib/date';
 
 interface RecordPaymentModalProps {
@@ -30,6 +30,16 @@ const METHODS = [
   'Stripe',
 ];
 
+/**
+ * The balance in the currency's smallest unit. The server keeps two decimals in
+ * every currency, so a JPY balance can end in a fraction: rounded, it is refused.
+ */
+function balanceInMinor(amount: number, currency: Currency): number {
+  const digits = fractionDigitsForCurrency(currency);
+  const kept = Math.max(2, digits);
+  return Math.round(amount * 10 ** kept) / 10 ** (kept - digits);
+}
+
 const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   open,
   onClose,
@@ -40,22 +50,23 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 }) => {
   const { t } = useTranslation('financeCommon');
   const resolvedCurrency = (currency || 'USD') as Currency;
-  const [value, setValue] = useState(() => majorToMinor(amount, resolvedCurrency));
+  const balance = balanceInMinor(amount, resolvedCurrency);
+  const [value, setValue] = useState(balance);
   const [method, setMethod] = useState(METHODS[0]);
   const [date, setDate] = useState(todayIso());
   const [reference, setReference] = useState('');
   const recordPayment = useRecordPayment();
 
   React.useEffect(() => {
-    if (open) setValue(majorToMinor(amount, resolvedCurrency));
-  }, [amount, open, resolvedCurrency]);
+    if (open) setValue(balance);
+  }, [balance, open, resolvedCurrency]);
 
   const handle = (): void => {
     if (value <= 0) {
       toast.error(t('financeBankAccounts.payment.amountPositive'));
       return;
     }
-    if (value > majorToMinor(amount, resolvedCurrency)) {
+    if (value > balance) {
       toast.error(t('financeBankAccounts.payment.amountExceedsDue'));
       return;
     }
