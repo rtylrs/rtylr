@@ -16,6 +16,18 @@
   "purchaseOrderApproved": "Purchase order approved",
   "inventoryAdjusted": "Inventory adjusted",
   "products": {
+    "import": {
+      "refused": "Rien n'a été enregistré. Certaines lignes ont été refusées et retirées de la liste. Corrigez-les dans votre fichier ou importez les lignes restantes.",
+      "repeated": "SKU utilisé plusieurs fois dans le fichier, lignes : {{rows}}",
+      "existing": "SKU déjà utilisé par l'un de vos produits, lignes : {{rows}}",
+      "lookupFailed": "Aucune ligne n'a été envoyée, car nous n'avons pas pu vérifier quels SKU vous avez déjà. Raison : {{reason}}",
+      "saved": "Lignes enregistrées cette fois : {{saved}}.",
+      "rowFailed": "La ligne {{row}} n'a pas été enregistrée. Raison : {{reason}}",
+      "continue": "Une nouvelle importation envoie seulement les lignes pas encore enregistrées. La ligne en échec est maintenant la dernière.",
+      "rowUnclear": "Vérifiez la ligne {{row}} : le serveur ne l'a pas confirmée, elle est peut-être déjà enregistrée. Nous ne la renverrons pas. Attendez une minute, puis cherchez son SKU dans Produits avant de l'ajouter.",
+      "left": "L'importation s'est arrêtée car vous avez quitté la page. Pour ajouter les autres lignes, importez à nouveau le même fichier : les lignes déjà enregistrées sont refusées.",
+      "noReason": "Aucun détail n'a été donné."
+    },
     "title": "Products",
     "new": "New Product",
     "create": "Create Product",
@@ -30,7 +42,7 @@
       "delete": "Delete",
       "notFound": "Product not found",
       "notFoundDescription": "The product you are looking for does not exist or has been deleted.",
-      "backToInventory": "Back to Inventory",
+      "backToInventory": "Retour à l'inventaire",
       "noActivity": "Aucune activité enregistrée pour l'instant."
     },
     "toast": {
@@ -207,6 +219,7 @@
     "comingSoon": "Supplier management is coming soon.",
     "scorecards": "Scorecards",
     "requiredFields": "Le nom du fournisseur, l'e-mail, la ville et le pays sont obligatoires",
+    "invalidEmail": "Saisissez une adresse e-mail valide, par exemple nom@example.com.",
     "created": "Fournisseur créé",
     "createFailed": "Échec de la création du fournisseur",
     "newSupplier": "Nouveau fournisseur",

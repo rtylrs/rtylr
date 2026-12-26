@@ -241,6 +241,7 @@ finance/zz_finance_bill_payments.sql	internal/modules/finance/sql/schema/finance
 erp/zz_pos_stock_uses.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
 pos/zz_pos_order_drivers.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_drivers.sql
 finance/zz_finance_settings.sql	internal/modules/finance/sql/schema/finance/zz_finance_settings.sql
+erp/zz_pos_stock_uses_cost.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses_cost.sql
 shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_settings.sql
 finance/zz_finance_expense_reviews.sql	internal/modules/finance/sql/schema/finance/zz_finance_expense_reviews.sql
 internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql

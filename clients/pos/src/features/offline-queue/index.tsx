@@ -24,6 +24,7 @@ import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import FailedCashEntries from './FailedCashEntries';
+import QueuedStockUses from './QueuedStockUses';
 import LegacyCashReviewPanel from './LegacyCashReviewPanel';
 import NotStoredMark from './NotStoredMark';
 import { oldestFirst } from './queueOrder';
@@ -86,6 +87,7 @@ const OfflineQueueScreen: React.FC = () => {
     queue,
     sessionCloseQueue,
     cashMovementQueue,
+    stockUseQueue,
     totalQueued,
     online,
     retry,
@@ -132,6 +134,7 @@ const OfflineQueueScreen: React.FC = () => {
   const canSyncAll =
     queue.length > 0 ||
     waitingEntries.length > 0 ||
+    stockUseQueue.some((q) => q.status !== 'failed') ||
     sessionCloseQueue.some((q) => q.status !== 'failed' && canSendClose(q));
 
   const [confirmingClear, setConfirmingClear] = useState<{
@@ -226,6 +229,7 @@ const OfflineQueueScreen: React.FC = () => {
         )}
         <LegacyCashReviewPanel key={origin} entries={held} online={online} />
         <FailedCashEntries entries={failedEntries} />
+        <QueuedStockUses entries={stockUseQueue} />
         {totalQueued === 0 ? (
           <EmptyState
             icon={WifiOff}

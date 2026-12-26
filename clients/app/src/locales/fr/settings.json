@@ -300,7 +300,8 @@
     "groups": {
       "out": "Sorties d’argent",
       "in": "Entrées d’argent",
-      "drawer": "Tiroir et coffre"
+      "drawer": "Tiroir et coffre",
+      "stock": "Stock"
     },
     "types": {
       "supplier_payment": {
@@ -330,6 +331,18 @@
       "swap": {
         "label": "Change de devises",
         "hint": "Changer une devise contre une autre dans le tiroir. Proposé seulement si l’entreprise accepte plusieurs devises."
+      },
+      "waste": {
+        "label": "Perte",
+        "hint": "Les articles périmés, abîmés ou perdus sortent du stock, avec un motif. Aucun mouvement d’espèces."
+      },
+      "staff_meal": {
+        "label": "Repas du personnel",
+        "hint": "Ce qu’un membre de l’équipe a mangé sort du stock, avec son nom. Aucun mouvement d’espèces et rien n’est retenu sur sa paie."
+      },
+      "used_in_service": {
+        "label": "Utilisé en service",
+        "hint": "Les articles offerts ou utilisés pendant le service sortent du stock. Aucun mouvement d’espèces."
       }
     }
   },
