@@ -90,6 +90,14 @@ beforeEach(() => {
 });
 
 describe('CycleDetail', () => {
+  it('credits subtasks on open work without counting completed parents twice', () => {
+    mocks.tasks = [
+      task({ id: '1', cycleId: '7', subtaskCount: 2, completedSubtasks: 1 }),
+      task({ id: '2', cycleId: '7', status: 'done', subtaskCount: 2, completedSubtasks: 2 }),
+    ];
+    render(<CycleDetail />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75');
+  });
   it("lists the cycle's open and done tasks, leaving out other cycles, archived and cancelled", () => {
     render(<CycleDetail />);
     expect(screen.getByText('C1')).toBeInTheDocument();

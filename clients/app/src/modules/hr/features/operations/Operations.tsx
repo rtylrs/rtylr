@@ -36,6 +36,8 @@ import { formatCurrency } from '../../shared/lib/hrNumberUtils';
 import { canHrPermission, canViewCompensation } from '../../shared/lib/hrPermissions';
 import { normalizeHrRequestStatus } from '../../shared/lib/requestStatus';
 
+import { elapsed } from '../../shared/lib/elapsed';
+
 const TABS = ['Labor Cost', 'Swap Shifts', 'Availability', 'Breaks', 'Overtime'] as const;
 
 /**
@@ -54,7 +56,7 @@ const WEEKDAY_KEYS = [
 ] as const;
 
 const Operations: React.FC = () => {
-  const { t } = useTranslation('hrCommon');
+  const { t, i18n } = useTranslation('hrCommon');
   const isMobile = useIsMobile(900);
   const showCompensation = canViewCompensation();
   const [tab, setTab] = useState<(typeof TABS)[number]>(
@@ -649,8 +651,8 @@ const Operations: React.FC = () => {
                           {new Date(b.start).toLocaleString()}
                         </td>
                         <td style={{ padding: '10px 12px', color: 'var(--hr-text-muted)' }}>
-                          {b.durationMin !== undefined
-                            ? t('hrOperations.breakMinutes', { count: b.durationMin })
+                          {b.end
+                            ? elapsed(Date.parse(b.start), Date.parse(b.end), i18n.language)
                             : t('hrOperations.breakInProgress')}
                         </td>
                         <td style={{ padding: '10px 12px' }}>

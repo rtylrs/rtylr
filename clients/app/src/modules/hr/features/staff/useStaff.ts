@@ -133,9 +133,10 @@ export function useUpdateStaff() {
   });
 }
 
-export function useStaff() {
+export function useStaff(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['hr', 'staff'],
+    enabled: options?.enabled ?? true,
     queryFn: async (): Promise<StaffMember[]> => {
       const [staffRes, departmentsRes] = await Promise.all([
         staffClient.listStaff({ search: '', departmentId: '', status: '' }),

@@ -5,6 +5,7 @@
   "new": "Nouvelle facture",
   "create": "Créer la facture",
   "vendor": "Fournisseur",
+  "suppliersUnavailable": "Impossible de charger les fournisseurs. Saisissez le nom ci-dessous.",
   "vendorPlaceholder": "Nom du fournisseur ou vendeur",
   "amount": "Montant",
   "dueDate": "Date d'échéance",

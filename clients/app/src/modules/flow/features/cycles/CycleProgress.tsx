@@ -6,14 +6,32 @@ import type { ApiCycle } from '../../shared/services/flowApi';
 import { formatShortDate } from '../../shared/lib/utils';
 import { SummaryCard } from '../projects/components/ProjectSummaryCards';
 import { useCycles } from './useCycles';
-import { cyclePercent } from './cycleModel';
+import { cyclePercent, isCurrentCycle } from './cycleModel';
+import { todayIso } from '../../shared/lib/dateUtils';
+import { useTasks } from '../tasks/useTasks';
+import { useProjectStatuses } from '../projects/useStatuses';
+import { taskBucket } from '../projects/backlog/backlogModel';
+import { apiTaskToTask } from '../../shared/lib/taskMapper';
+import type { Task } from '../../shared/stores/flowStore';
+
+export function CycleProgress({ cycle, projectId }: { cycle: ApiCycle; projectId: string }) {
+  const { data: tasks = [] } = useTasks({ projectId });
+  const { data: statuses = [] } = useProjectStatuses(projectId);
+  const byId = new Map(statuses.map((status) => [status.id, status]));
+  const open = tasks
+    .filter((task) => task.cycleId === cycle.id && !task.archived && task.completedSubtasks)
+    .map(apiTaskToTask)
+    .filter((task) => {
+      const bucket = taskBucket(task, byId);
+      return bucket !== 'done' && bucket !== 'cancelled';
+    });
+  return <CycleProgressBar cycle={cycle} open={open} />;
+}
 
 /** "3 of 8 tasks done", the percentage and a bar. */
-export const CycleProgress: React.FC<{ cycle: Pick<ApiCycle, 'scope' | 'completed'> }> = ({
-  cycle,
-}) => {
+export const CycleProgressBar: React.FC<{ cycle: ApiCycle; open: Task[] }> = ({ cycle, open }) => {
   const { t } = useTranslation();
-  const percent = cyclePercent(cycle);
+  const percent = cyclePercent(cycle, open);
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
@@ -46,7 +64,7 @@ export const CycleProgress: React.FC<{ cycle: Pick<ApiCycle, 'scope' | 'complete
 export const ActiveCycleCard: React.FC<{ projectId: string }> = ({ projectId }) => {
   const { t, i18n } = useTranslation();
   const { data: cycles = [] } = useCycles(projectId || undefined);
-  const active = cycles.find((c) => c.status === 'active');
+  const active = cycles.find((c) => isCurrentCycle(c, todayIso()));
   if (!active) return null;
   return (
     <SummaryCard title={t('flow.cycles.activeCycle')}>
@@ -69,7 +87,7 @@ export const ActiveCycleCard: React.FC<{ projectId: string }> = ({ projectId }) 
             {formatShortDate(active.endDate, i18n.language)}
           </span>
         </div>
-        <CycleProgress cycle={active} />
+        <CycleProgress cycle={active} projectId={projectId} />
       </div>
     </SummaryCard>
   );
