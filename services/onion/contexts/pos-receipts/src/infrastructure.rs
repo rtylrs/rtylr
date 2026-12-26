@@ -11,7 +11,7 @@ const RECEIPT_COLUMNS: &str = "CAST(id AS SIGNED), order_number, customer_name, 
     CAST(business_id AS SIGNED), CAST(payment_status AS CHAR), CAST(amount_paid AS CHAR), \
     CAST(change_due AS CHAR)";
 const RECEIPT_FILTER: &str =
-    "(payment_status = 'paid' OR ((session_id IS NULL OR type = 'online') \
+    "(payment_status IN ('paid', 'refunded') OR ((session_id IS NULL OR type = 'online') \
     AND status NOT IN ('cancelled', 'voided')))";
 
 #[derive(Clone)]
