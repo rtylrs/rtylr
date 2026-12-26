@@ -269,7 +269,8 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, depth = 0, rowProps, dim
             type="button"
             onClick={handleMoreClick}
             aria-label={t('flow.projectList.moreOptions')}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity h-5 w-5 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
+            // On touch the button fills the row's end padding and the gap before it.
+            className="flow-reveal-on-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] pointer-coarse:-mx-3 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
             style={{ color: 'var(--flow-text-dim)' }}
           >
             <MoreHorizontal size={13} />
