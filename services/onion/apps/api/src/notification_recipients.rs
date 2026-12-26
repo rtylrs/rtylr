@@ -457,6 +457,19 @@ async fn events_notify_only_people_whose_access_allows_it_now() {
             vec!["group"]
         );
 
+        if subject == 1 {
+            let leads = (1000..=1200).map(|id| (id, "Lead".into())).collect();
+            sales
+                .leads_assigned(b.id, b.people["owner"], b.people["group"], leads)
+                .await
+                .unwrap();
+            assert_eq!(
+                b.notified("crm.lead.team_assigned", 1200).await,
+                vec!["admin", "role"]
+            );
+            assert!(b.notified("crm.lead.assigned", 1200).await.is_empty());
+        }
+
         careers
             .notify_new_application(onion_recruit_careers::domain::ApplicationNotice {
                 business_id: b.id,

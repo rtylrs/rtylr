@@ -433,7 +433,7 @@ impl Sales {
         if moved.deal.status != "open" && self.notices.resolve(b, id, None, true).await.is_err() {
             eprintln!("crm sales: failed to clear closed deal notifications")
         }
-        if let Some(user) = moved.deal.assigned_to.filter(|v| *v > 0) {
+        if let Some(user) = moved.deal.assigned_to.filter(|v| moved.changed && *v > 0) {
             if self.notices.moved(b, actor, user, &moved).await.is_err() {
                 eprintln!("crm sales: failed to notify deal owner of stage change")
             }
@@ -529,7 +529,7 @@ impl Sales {
                     eprintln!("crm sales: failed to resolve reassigned leads")
                 }
                 if let Some(user) = next.filter(|v| *v > 0 && !changes.is_empty()) {
-                    let leads = changes.into_iter().take(200);
+                    let leads = changes.into_iter();
                     let leads = leads.map(|c| (c.id, c.title)).collect();
                     if self
                         .notices

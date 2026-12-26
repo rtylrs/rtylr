@@ -76,8 +76,10 @@ impl Notices {
         }
         let mut result = Ok(());
         for user in managers {
-            if let Err(e) = self.inbox.notify_each(&copies, user).await {
-                result = Err(e);
+            for batch in copies.chunks(200) {
+                if let Err(e) = self.inbox.notify_each(batch, user).await {
+                    result = Err(e);
+                }
             }
         }
         result
@@ -200,11 +202,13 @@ impl onion_crm_sales::application::Notices for Notices {
         user: i64,
         leads: Vec<(i64, String)>,
     ) -> Result<(), String> {
-        let events: Vec<Event> = leads
+        let mut events: Vec<Event> = leads
             .into_iter()
             .map(|(id, title)| assignment(business, actor, id, title, None))
             .collect();
         let team = self.team(user, &events).await;
+        // Preserve the existing limit on personal assignment notices.
+        events.truncate(200);
         self.personal_batch(business, user, events).await.and(team)
     }
     async fn assigned(

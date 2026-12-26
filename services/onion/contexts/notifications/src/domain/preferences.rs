@@ -42,6 +42,13 @@ pub fn defaults() -> DeliverySettings {
         paused_until: None,
     }
 }
+// Queued email and push do not recheck CRM permissions at send time.
+fn inbox_only(event: &str) -> bool {
+    matches!(
+        event,
+        "crm.lead.team_assigned" | "crm.deal.team_assigned" | "crm.deal.team_stage_changed"
+    )
+}
 pub fn validate(
     choices: &[PreferenceChoice],
     delivery: Option<&DeliverySettings>,
@@ -55,6 +62,9 @@ pub fn validate(
     for c in choices {
         if !EVENTS.iter().any(|(name, _)| *name == c.event_type) {
             return Err(format!("unknown event {:?}", c.event_type));
+        }
+        if inbox_only(&c.event_type) && c.channel != "in_app" && c.enabled {
+            return Err("CRM team alerts are available in-app only".into());
         }
         if !CHANNELS.contains(&c.channel.as_str()) {
             return Err(format!("unknown channel {:?}", c.channel));
@@ -93,6 +103,9 @@ pub fn resolve(
     let mut base = Vec::new();
     for &(event, defaults) in EVENTS {
         for (channel, default) in CHANNELS.into_iter().zip(defaults) {
+            if inbox_only(event) && channel != "in_app" {
+                continue;
+            }
             let lookup = |rows: &Choices| {
                 rows.iter()
                     .find(|(e, c, _)| e == event && c == channel)
@@ -125,6 +138,16 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn team_alerts_never_queue_external_delivery() {
+        let choice = ("crm.deal.team_assigned".into(), "email".into(), true);
+        let (mine, base) = resolve(vec![choice.clone()], vec![choice]);
+        for prefs in [mine, base] {
+            let rows: Vec<_> = prefs.iter().filter(|p| inbox_only(&p.event_type)).collect();
+            assert_eq!(rows.len(), 3);
+            assert!(rows.iter().all(|p| p.channel == "in_app" && !p.enabled));
+        }
+    }
     #[test]
     fn personal_override_does_not_change_workspace_value() {
         let choice = |v| ("flow.task.assigned".into(), "email".into(), v);
