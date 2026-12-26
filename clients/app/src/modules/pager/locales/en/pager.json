@@ -231,6 +231,7 @@
     "ringtonePlay": "Play {{tone}}",
     "orderForbidden": "Only staff who can manage orders can change orders.",
     "orderRefused": "The POS didn't accept this change. Check the order in the POS.",
+    "orderPaid": "This order is already paid, so it can't be cancelled. Refund it at the till first.",
     "orderGone": "This order no longer exists in the POS.",
     "invalidOrderSettings": "That setting wasn't accepted. Pick one of the options and try again.",
     "order": {
