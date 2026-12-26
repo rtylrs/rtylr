@@ -1,4 +1,5 @@
 import React, { useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface FormDialogProps {
@@ -16,10 +17,13 @@ const FormDialog: React.FC<FormDialogProps> = ({ open, title, onClose, children 
   const backdropRef = useDialogFocus<HTMLDivElement>({ open, onClose, initialFocusRef: panelRef });
 
   if (!open) return null;
-  return (
+  // A page slides in on entry, and a moving parent would carry this fixed layer with it.
+  // The page container stays still and holds the Operations styles.
+  // It limits the width of its direct children, hence `max-w-none!`.
+  return createPortal(
     <div
       ref={backdropRef}
-      className="fixed inset-0 flex items-center justify-center p-4"
+      className="fixed inset-0 max-w-none! flex items-center justify-center p-4"
       style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -39,7 +43,8 @@ const FormDialog: React.FC<FormDialogProps> = ({ open, title, onClose, children 
         </h3>
         {children}
       </div>
-    </div>
+    </div>,
+    document.getElementById('main-content') ?? document.body
   );
 };
 
