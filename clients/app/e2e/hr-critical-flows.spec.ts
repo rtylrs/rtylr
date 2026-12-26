@@ -148,6 +148,64 @@ test.describe('HR critical staff flows', () => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: HR_URL }]);
   });
 
+  test('Team Leave filters by staff directory membership', async ({ page }) => {
+    await installStubs(page);
+    await page.route(`${API}/hr/staff/v1/staff**`, (route) =>
+      route.fulfill({
+        json: {
+          staff: [
+            {
+              id: '7',
+              first_name: 'Avery',
+              last_name: 'Reed',
+              email: 'avery@example.test',
+              role: 'Manager',
+              status: 'Active',
+              employment_type: 'Full-time',
+            },
+          ],
+        },
+      })
+    );
+    await page.route(/localhost:9999\/hr\/employees(\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          employees: [
+            { id: '43', email: 'avery@example.test' },
+            { id: '7', email: 'former@example.test' },
+          ],
+        },
+      })
+    );
+    await page.route(`${API}/hr/leave/v1/requests**`, (route) =>
+      route.fulfill({
+        json: {
+          requests: new URL(route.request().url()).searchParams.has('employee_id')
+            ? []
+            : [
+                {
+                  id: '88',
+                  employee_id: '72',
+                  employee_name: 'Jordan Lee',
+                  leave_type_id: '3',
+                  start_date: '2026-01-12',
+                  end_date: '2026-01-12',
+                  total_days: 1,
+                  status: 'approved',
+                },
+              ],
+        },
+      })
+    );
+    await page.goto(`${HR_URL}/leave`);
+    await page.getByText('Team Leave', { exact: true }).click();
+    const filter = page.getByLabel('Filter by employee');
+    await expect(page.getByText('Jordan Lee', { exact: true })).toBeVisible();
+    await expect(filter.locator('option')).toHaveText(['All employees', 'Avery Reed']);
+    await filter.selectOption('43');
+    await expect(page.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
+  });
+
   test('payroll shows an approved run and net total', async ({ page }) => {
     await installStubs(page);
     await page.goto(`${HR_URL}/payroll`);

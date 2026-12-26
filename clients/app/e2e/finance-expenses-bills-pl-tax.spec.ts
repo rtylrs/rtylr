@@ -74,6 +74,35 @@ test.describe('Finance - Expenses list', () => {
     await seedAuth(page);
   });
 
+  for (const language of ['en', 'ar']) {
+    test(`keeps the full expense amount visible before submission in ${language}`, async ({
+      page,
+      context,
+    }) => {
+      await context.addCookies([
+        { name: 'language', value: language, url: new URL(FINANCE_URL).origin },
+      ]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.route(`${API_URL}/erp/supplier/v1/suppliers**`, (route) =>
+        route.fulfill({ json: { suppliers: [] } })
+      );
+      await page.goto(`${FINANCE_URL}/expenses/new`);
+      await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
+      const amount = page.getByPlaceholder('0.00');
+      for (const value of ['12.00', '12345678.95']) {
+        await amount.fill(value);
+        await expect(amount).toHaveValue(value);
+        expect(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await amount.blur();
+        await expect(amount).toHaveValue(String(Number(value)));
+        expect(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true
+      );
+    });
+  }
+
   test('renders two expense rows from stub data', async ({ page }) => {
     // Stub the generated finance.expenses.v1 list method.
     await page.route(`${API_URL}/finance/expenses/v1/expenses`, async (route) => {
@@ -179,6 +208,26 @@ test.describe('Finance - Expenses list', () => {
       description: 'Phone number',
       expense_date: '2026-10-19',
     });
+  });
+
+  test('submits an uncategorized expense before the first category exists', async ({ page }) => {
+    await page.route(`${API_URL}/finance/expenses/v1/categories`, (route) =>
+      route.fulfill({ json: {} })
+    );
+    let posted: unknown;
+    await page.route(`${API_URL}/finance/expenses/v1/expenses`, (route) => {
+      if (route.request().method() !== 'POST') return route.fulfill({ json: {} });
+      posted = route.request().postDataJSON();
+      return route.fulfill({ json: { expense_id: '502' } });
+    });
+    await page.goto(`${FINANCE_URL}/expenses/new`);
+    await page.getByPlaceholder('Client dinner, Uber ride...').fill('Stationery');
+    await page.getByPlaceholder('0.00').fill('12.00');
+    await expect(page.getByLabel('Category').locator('option:checked')).toHaveText('Uncategorized');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page).toHaveURL(/\/finance\/expenses$/);
+    expect(posted).toMatchObject({ description: 'Stationery', amount: 12 });
+    expect(posted).not.toHaveProperty('category_id');
   });
 
   test('says why when the server refuses a new expense', async ({ page }) => {

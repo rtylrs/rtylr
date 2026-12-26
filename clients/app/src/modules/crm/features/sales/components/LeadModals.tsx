@@ -19,7 +19,7 @@ export const ConvertLeadModal: React.FC<{
   onConverted: (deal?: Deal) => void;
 }> = ({ lead, open, onClose, onConverted }) => {
   const { t } = useTranslation();
-  const { data: pipelines = [] } = usePipelines();
+  const { data: pipelines = [], isPending: loadingPipelines } = usePipelines();
   const convert = useConvertLead();
   const [createDeal, setCreateDeal] = useState(true);
   const [title, setTitle] = useState('');
@@ -94,8 +94,12 @@ export const ConvertLeadModal: React.FC<{
           <Button variant="outline" onClick={onClose}>
             {t('crmSales.common.cancel')}
           </Button>
-          <Button onClick={submit} disabled={convert.isPending}>
-            {convert.isPending ? t('crmSales.common.saving') : t('crmSales.convert.action')}
+          <Button onClick={submit} disabled={convert.isPending || (createDeal && loadingPipelines)}>
+            {convert.isPending
+              ? t('crmSales.common.saving')
+              : createDeal && loadingPipelines
+                ? t('crmSales.common.loading')
+                : t('crmSales.convert.title')}
           </Button>
         </>
       }

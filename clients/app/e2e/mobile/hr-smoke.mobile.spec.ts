@@ -44,7 +44,7 @@ const screens: Screen[] = [
     path: '/shifts/roster',
     heading: 'Roster Builder',
     shows: (hr) => fullName(hr, 1),
-    // HR-M02: the week does not fit, and Sunday is past the edge.
+    // The week scrolls sideways, so Sunday starts past the edge.
     cutOff: (scope) => scope.getByText('Sun15', { exact: true }),
   },
   { path: '/shifts', heading: 'Shifts', shows: (hr) => fullName(hr) },
