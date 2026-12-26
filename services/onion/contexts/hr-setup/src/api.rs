@@ -237,6 +237,7 @@ struct HRConfigPayload {
     overtime_multiplier: f64,
     #[serde(skip_serializing_if = "is_false")]
     directory_enabled: bool,
+    work_week_start: String,
     #[serde(skip_serializing_if = "is_false")]
     payroll_enabled: bool,
     #[serde(skip_serializing_if = "is_false")]
@@ -278,6 +279,7 @@ fn to_config_payload(
         overtime_enabled: false,
         overtime_multiplier: 0.0,
         directory_enabled: false,
+        work_week_start: "Monday".to_string(),
         payroll_enabled: false,
         payroll_configured: false,
         payroll_period: String::new(),
@@ -314,6 +316,9 @@ fn to_config_payload(
         payload.overtime_enabled = core.overtime_enabled;
         payload.overtime_multiplier = core.overtime_multiplier;
         payload.directory_enabled = core.directory_enabled;
+        if let Some(day) = &core.work_week_start {
+            payload.work_week_start.clone_from(day);
+        }
     }
     payload
 }
@@ -383,11 +388,13 @@ struct UpsertPayload {
     overtime_enabled: bool,
     overtime_multiplier: f64,
     directory_enabled: bool,
+    work_week_start: String,
     present: std::collections::HashMap<&'static str, bool>,
     has_core_config_fields: bool,
 }
 
-const CORE_KEYS: [(&str, [&str; 2]); 8] = [
+const CORE_KEYS: [(&str, [&str; 2]); 9] = [
+    ("work_week_start", ["work_week_start", "workWeekStart"]),
     ("company_name", ["company_name", "companyName"]),
     (
         "fiscal_year_start_month",
@@ -531,6 +538,12 @@ fn parse_upsert_payload(bytes: &[u8]) -> Result<UpsertPayload, Response> {
             payload.has_core_config_fields = true;
         }
     }
+    if payload.core_field_present("work_week_start") {
+        payload.work_week_start = get_str("work_week_start", "workWeekStart")?;
+        if !matches!(payload.work_week_start.as_str(), "Monday" | "Sunday") {
+            return Err(bad());
+        }
+    }
     Ok(payload)
 }
 
@@ -646,6 +659,9 @@ pub async fn upsert_hr_config(
         if req.core_field_present("overtime_multiplier") {
             input.overtime_multiplier = req.overtime_multiplier;
         }
+        if req.core_field_present("work_week_start") {
+            input.work_week_start = Some(req.work_week_start.clone());
+        }
         if req.core_field_present("directory_enabled") {
             input.directory_enabled = req.directory_enabled;
         }
@@ -677,4 +693,24 @@ pub async fn upsert_hr_config(
             config: Some(to_config_payload(Some(&cfg), core_cfg.as_ref())),
         },
     )
+}
+
+#[cfg(test)]
+mod week_start_tests {
+    use super::*;
+
+    #[test]
+    fn week_start_accepts_both_spellings_and_preserves_omitted_values() {
+        for body in [
+            r#"{"workWeekStart":"Sunday"}"#,
+            r#"{"work_week_start":"Sunday"}"#,
+        ] {
+            let patch = parse_upsert_payload(body.as_bytes()).unwrap();
+            assert!(patch.has_core_config_fields);
+            assert_eq!(patch.work_week_start, "Sunday");
+        }
+        let other = parse_upsert_payload(br#"{"directory_enabled":true}"#).unwrap();
+        assert!(!other.core_field_present("work_week_start"));
+        assert!(parse_upsert_payload(br#"{"work_week_start":"Friday"}"#).is_err());
+    }
 }
