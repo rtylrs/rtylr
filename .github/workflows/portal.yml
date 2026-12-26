@@ -47,6 +47,9 @@ jobs:
       - run: |
           sed -i 's/width: 440/width: ${{ matrix.width }}/' app/playwright.config.ts
       - run: pnpm --filter @rtylr/portal test:e2e register-history.mobile --retries=0
+      - name: Verify location and export isolation
+        if: always() && matrix.width == 390
+        run: pnpm --filter @rtylr/portal exec vitest run RegisterHistory.test.tsx registerDateRange.test.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
