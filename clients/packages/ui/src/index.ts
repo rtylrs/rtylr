@@ -92,6 +92,7 @@ export {
 export { cn } from "./lib/cn";
 
 export * from "./app-icons";
+export { bindServiceOperation } from "./lib/serviceOperation";
 
 export {
   AppearanceProvider,
