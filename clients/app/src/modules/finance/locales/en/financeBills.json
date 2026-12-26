@@ -5,6 +5,7 @@
   "new": "New Bill",
   "create": "Create Bill",
   "vendor": "Vendor",
+  "suppliersUnavailable": "Suppliers couldn’t be loaded. Enter the vendor name below.",
   "vendorPlaceholder": "Supplier or vendor name",
   "amount": "Amount",
   "dueDate": "Due Date",

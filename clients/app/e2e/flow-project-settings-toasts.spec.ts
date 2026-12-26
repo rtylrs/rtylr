@@ -1,4 +1,5 @@
 import { flowAuthFields } from './support/flow-auth';
+import { captureForPR } from './support/screenshot';
 import { test, expect, type Page, type Route } from './fixtures';
 
 /**
@@ -203,6 +204,18 @@ async function goToSettings(page: Page): Promise<void> {
 test.describe('Flow - ProjectSettings error toasts', () => {
   test.beforeEach(async ({ context }) => {
     await primeAuthCookie(context);
+  });
+
+  test('pressing c leaves project settings open without creating a task @screenshots', async ({
+    page,
+  }) => {
+    await installBaseStubs(page);
+    await goToSettings(page);
+    await page.getByRole('heading', { name: 'Settings' }).click();
+    await page.keyboard.press('c');
+    await captureForPR(page, `work-settings-c-${page.viewportSize()?.width}`);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
   });
 
   test('saving a project update failure shows exactly one toast', async ({ page }) => {

@@ -11,6 +11,16 @@ import hrTimesheets from '../../locales/en/hrTimesheets.json';
 import Schedule from './Schedule';
 import Shifts from './Shifts';
 
+const prefs = vi.hoisted(() => ({ sunday: false }));
+vi.mock('../../shared/hooks/useHrExtras', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../shared/hooks/useHrExtras')>()),
+  useHrSettings: () => ({
+    data: {
+      workWeekStart: prefs.sunday ? 'Sunday' : 'Monday',
+      defaultWorkScheduleId: prefs.sunday ? '42' : undefined,
+    },
+  }),
+}));
 const transport = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../shared/lib/clients', () => ({ hrTransport: transport }));
 
@@ -31,12 +41,21 @@ async function renderSchedule(page = <Schedule />) {
 describe('weekly shift schedule', () => {
   let staffDirectoryDenied: boolean;
   beforeEach(() => {
+    prefs.sunday = false;
     staffDirectoryDenied = false;
     vi.setSystemTime(new Date(2026, 11, 4, 12));
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const path = String(input);
+        if (path.includes('/work-schedules'))
+          return Response.json({
+            schedules: [
+              { id: '1', start_time: '01:00', end_time: '02:00' },
+              { id: '42', start_time: '07:30', end_time: '16:30' },
+            ],
+            total: 2,
+          });
         if (path.includes('/staff/')) {
           if (staffDirectoryDenied) return new Response(null, { status: 403 });
           return Response.json({
@@ -60,6 +79,32 @@ describe('weekly shift schedule', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.resetAllMocks();
+  });
+
+  it('uses the saved Sunday week, default work hours and custom colour', async () => {
+    prefs.sunday = true;
+    transport.get.mockReturnValue(okAsync({ shifts: [], total: 0, limit: 50, offset: 0 }));
+    transport.post.mockReturnValue(okAsync({ success: true }));
+    await renderSchedule();
+    const add = (await screen.findAllByRole('button', { name: hrShifts.schedule.addShift }))[0];
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '31' } });
+    fireEvent.change(screen.getByLabelText(hrShifts.schedule.color), {
+      target: { value: '#126789' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: hrShifts.schedule.saveShift }));
+    await waitFor(() =>
+      expect(transport.post).toHaveBeenCalledWith(
+        '/hr/shifts',
+        expect.objectContaining({
+          date: '2026-11-29',
+          start_time: '07:30',
+          end_time: '16:30',
+          color: '#126789',
+        })
+      )
+    );
   });
 
   it('shows a saved Friday shift after invalidation and a fresh load, including later pages', async () => {
