@@ -24,6 +24,9 @@ describe('Register type selection', () => {
       'drop',
       'top_up',
       'swap',
+      'waste',
+      'staff_meal',
+      'used_in_service',
     ]);
   });
 

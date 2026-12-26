@@ -17,11 +17,9 @@ import {
   AuthPasswordField,
   authLinkClass,
 } from '../../shared/components/AuthField';
-import PasswordStrengthMeter, {
-  scorePassword,
-} from '../../shared/components/PasswordStrengthMeter';
+import PasswordStrengthMeter from '../../shared/components/PasswordStrengthMeter';
 import { getCookie } from '@voxire/auth';
-import { getPasswordMatchError, isEmail } from '../../shared/lib/validation';
+import { getPasswordMatchError, isEmail, isStrongPassword } from '../../shared/lib/validation';
 import { useEmailField } from '../../shared/hooks/useEmailField';
 import { verifyEmailPath } from '../email-verification/verifyEmailPath';
 
@@ -92,7 +90,8 @@ const Register: React.FC = (): React.JSX.Element => {
       if (seq === emailCheckSeq.current) setEmailTaken(false);
     }
   };
-  const pwScore = scorePassword(password);
+  const tooLong = new TextEncoder().encode(password).length > 72;
+  const validPassword = isStrongPassword(password) && !tooLong;
   const { isAuthenticated, loading, error, clearError } = useUserStore();
   const registerMutation = useRegisterRestaurant();
 
@@ -110,9 +109,20 @@ const Register: React.FC = (): React.JSX.Element => {
   // portal.
   const registeringRef = useRef(false);
 
+  // Back can restore this page as it was left, after the account was created.
+  // A request still pending keeps the guard: its own answer moves on or resets it.
+  useEffect((): (() => void) => {
+    const handlePageShow = (event: PageTransitionEvent): void => {
+      if (event.persisted && !useUserStore.getState().loading) registeringRef.current = false;
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
+
   const handleRegister = (): void => {
+    if (registeringRef.current || loading || !validPassword) return;
     if (password !== confirmPassword) {
-      notify.error('Passwords do not match');
+      notify.error(t('auth.reset.passwordsDoNotMatch'));
       return;
     }
     registeringRef.current = true;
@@ -240,6 +250,8 @@ const Register: React.FC = (): React.JSX.Element => {
           <div className="flex flex-col gap-2">
             <AuthPasswordField
               id="register-password"
+              aria-describedby="register-password-rule"
+              aria-invalid={tooLong || undefined}
               label={t('auth.common.password')}
               placeholder={t('auth.common.atLeastEight')}
               autoComplete="new-password"
@@ -247,7 +259,10 @@ const Register: React.FC = (): React.JSX.Element => {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-            {password && <PasswordStrengthMeter password={password} />}
+            <p id="register-password-rule" className="text-xs text-[#555]" aria-live="polite">
+              {tooLong ? t('auth.register.passwordTooLong') : t('auth.invite.passwordRule')}
+            </p>
+            {validPassword && <PasswordStrengthMeter password={password} />}
           </div>
 
           <AuthPasswordField
@@ -292,19 +307,21 @@ const Register: React.FC = (): React.JSX.Element => {
             variant="primary"
             className="auth-submit-button"
             fullWidth
-            loading={loading}
+            aria-busy={loading}
             height={44}
             disabled={
               !email ||
               emailInvalid ||
               emailTaken ||
-              password.length < 8 ||
-              pwScore < 2 ||
+              loading ||
+              !validPassword ||
               !!matchError ||
               !businessName.trim()
             }
           >
-            {t('auth.register.submit')}
+            <span role="status">
+              {loading ? t('auth.register.submitting') : t('auth.register.submit')}
+            </span>
           </Button>
 
           {GOOGLE_SIGN_IN_ENABLED && (

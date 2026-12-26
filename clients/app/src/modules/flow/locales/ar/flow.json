@@ -1404,6 +1404,7 @@
     "taskCount_few": "{{count}} مهام",
     "taskCount_many": "{{count}} مهمة",
     "taskCount_other": "{{count}} مهمة",
+    "openCount": "المفتوحة: {{count}}",
     "completedCount_zero": "لا مهام مكتملة",
     "completedCount_one": "مهمة مكتملة",
     "completedCount_two": "مهمتان مكتملتان",

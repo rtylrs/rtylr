@@ -7,12 +7,11 @@ import {
   type PurchaseOrder,
   usePurchaseOrders,
   useCreatePurchaseOrder,
-  fetchAllPurchaseOrders,
+  fetchPurchaseOrderExport,
   useAllPurchaseOrders,
 } from './usePurchaseOrders';
 import * as purchaseOrderQueries from './usePurchaseOrders';
 import {
-  displayPurchaseOrderStatus,
   getPurchaseOrderStatusCounts,
   purchaseOrderLabel,
   purchaseOrderStatusFilter,
@@ -24,6 +23,7 @@ import PurchaseOrderStatusBadge, {
   purchaseOrderStatusStyle,
 } from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
+import FormDialog from '../../shared/components/FormDialog';
 import PurchaseOrderLineFields, { EMPTY_LINE, type LineDraft } from './PurchaseOrderLineFields';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
@@ -190,26 +190,10 @@ const Purchasing: React.FC = () => {
 
   const filteredOrders = orders;
 
-  const toExportRows = useCallback(
-    (purchaseOrders: PurchaseOrder[]) =>
-      purchaseOrders.map((o) => ({
-        id: o.id,
-        supplier: supplierName(o.supplierId),
-        createdAt: o.createdAt,
-        expectedDelivery: o.expectedDelivery ?? '',
-        // List rows intentionally omit line items; leave the count unknown
-        // rather than exporting a misleading zero.
-        items: o.items?.length ? o.items.length : '',
-        total: o.total,
-        status: displayPurchaseOrderStatus(o.status ?? ''),
-      })),
-    [supplierName]
+  const getAllExportable = useCallback(
+    () => fetchPurchaseOrderExport(status, supplierName, t('erp.purchasing.itemsUnavailable')),
+    [status, supplierName, t]
   );
-  const exportable = useMemo(() => toExportRows(filteredOrders), [filteredOrders, toExportRows]);
-  const getAllExportable = useCallback(async () => {
-    const allFilteredOrders = await fetchAllPurchaseOrders({ status });
-    return toExportRows(allFilteredOrders);
-  }, [status, toExportRows]);
 
   const statusCounts = getPurchaseOrderStatusCounts(allOrders);
 
@@ -261,11 +245,7 @@ const Purchasing: React.FC = () => {
           {t(routeLabels['/erp/purchasing'].title)}
         </h2>
         <div className="flex items-center gap-2">
-          <ExportButton
-            data={exportable}
-            getData={getAllExportable}
-            filename="purchase-orders.csv"
-          />
+          <ExportButton data={[]} getData={getAllExportable} filename="purchase-orders.csv" />
           <button
             type="button"
             onClick={() => setShowCreate(true)}
@@ -421,129 +401,115 @@ const Purchasing: React.FC = () => {
         </div>
       </motion.div>
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
+      <FormDialog
+        open={showCreate}
+        title={t('erp.purchasing.newPurchaseOrder')}
+        onClose={() => setShowCreate(false)}
+      >
+        {(catalogFailed || needsSupplier || needsProduct) && (
+          <div role="status" className="space-y-2 text-sm" style={{ color: 'var(--hub-text)' }}>
+            {catalogFailed ? (
+              <p>{t('erp.purchasing.catalogFailed')}</p>
+            ) : (
+              <>
+                {needsSupplier && (
+                  <Link className="block underline" to="/erp/suppliers">
+                    {t('erp.purchasing.addSupplierFirst')}
+                  </Link>
+                )}
+                {needsProduct && (
+                  <Link className="block underline" to="/erp/inventory">
+                    {t('erp.purchasing.addProductFirst')}
+                  </Link>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        <select
+          disabled={needsSupplier}
+          value={newSupplierId}
+          onChange={(e) => setNewSupplierId(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
           }}
         >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80 max-h-[90vh] overflow-y-auto"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+          <option value="">{t('erp.purchasing.form.selectSupplier')}</option>
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id} dir="auto">
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <input
+          value={newPoNumber}
+          onChange={(e) => setNewPoNumber(e.target.value)}
+          placeholder={t('erp.purchasing.form.poNumber')}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
+          }}
+        />
+        <input
+          type="date"
+          value={newExpectedDelivery}
+          onChange={(e) => setNewExpectedDelivery(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
+          }}
+        />
+        <input
+          value={newNotes}
+          onChange={(e) => setNewNotes(e.target.value)}
+          placeholder={t('erpCommon.notesOptional')}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
+          }}
+        />
+        <p
+          className="text-[11px] font-semibold uppercase tracking-wide"
+          style={{ color: 'var(--hub-text-muted)' }}
+        >
+          {t('erp.purchasing.form.items')}
+        </p>
+        <PurchaseOrderLineFields items={newItems} onChange={setNewItems} products={products} />
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.purchasing.newPurchaseOrder')}
-            </h3>
-            {(catalogFailed || needsSupplier || needsProduct) && (
-              <div role="status" className="space-y-2 text-sm" style={{ color: 'var(--hub-text)' }}>
-                {catalogFailed ? (
-                  <p>{t('erp.purchasing.catalogFailed')}</p>
-                ) : (
-                  <>
-                    {needsSupplier && (
-                      <Link className="block underline" to="/erp/suppliers">
-                        {t('erp.purchasing.addSupplierFirst')}
-                      </Link>
-                    )}
-                    {needsProduct && (
-                      <Link className="block underline" to="/erp/inventory">
-                        {t('erp.purchasing.addProductFirst')}
-                      </Link>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-            <select
-              disabled={needsSupplier}
-              value={newSupplierId}
-              onChange={(e) => setNewSupplierId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            >
-              <option value="">{t('erp.purchasing.form.selectSupplier')}</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <input
-              value={newPoNumber}
-              onChange={(e) => setNewPoNumber(e.target.value)}
-              placeholder={t('erp.purchasing.form.poNumber')}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            />
-            <input
-              type="date"
-              value={newExpectedDelivery}
-              onChange={(e) => setNewExpectedDelivery(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            />
-            <input
-              value={newNotes}
-              onChange={(e) => setNewNotes(e.target.value)}
-              placeholder={t('erpCommon.notesOptional')}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            />
-            <p
-              className="text-[11px] font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--hub-text-muted)' }}
-            >
-              {t('erp.purchasing.form.items')}
-            </p>
-            <PurchaseOrderLineFields items={newItems} onChange={setNewItems} products={products} />
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreatePO}
-                disabled={
-                  createMut.isPending ||
-                  needsSupplier ||
-                  needsProduct ||
-                  !newSupplierId ||
-                  !newPoNumber.trim()
-                }
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending
-                  ? t('erp.common.creating')
-                  : t('erp.purchasing.form.createDraft')}
-              </button>
-            </div>
-          </div>
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreatePO}
+            disabled={
+              createMut.isPending ||
+              needsSupplier ||
+              needsProduct ||
+              !newSupplierId ||
+              !newPoNumber.trim()
+            }
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? t('erp.common.creating') : t('erp.purchasing.form.createDraft')}
+          </button>
         </div>
-      )}
+      </FormDialog>
 
       <PaginationControls
         page={page}
