@@ -247,6 +247,7 @@ internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	inter
 finance/zz_finance_money_precision.sql	internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql
 pos/zz_pos_session_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql
 internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql	internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
+internal/modules/crm/crm_sales/sql/migration_20261226_crm_deal_products.sql	internal/modules/crm/crm_sales/sql/migration_20261226_crm_deal_products.sql
 pos/zz_pos_order_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_money_precision.sql
 internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
 internal/modules/erp/sql/migration_20261224_category_position.sql	internal/modules/erp/sql/migration_20261224_category_position.sql

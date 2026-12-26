@@ -92,3 +92,24 @@ it('does not assign a creator outside the rep list', () => {
   render(<DealFormModal open onClose={vi.fn()} />);
   expect(screen.getByLabelText('Owner')).toHaveDisplayValue('Unassigned');
 });
+
+it('saves products and quantities with the negotiated monthly value', () => {
+  render(<DealFormModal open onClose={vi.fn()} />);
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change('Deal title', 'Service renewal');
+  change('Billing', 'monthly');
+  change('Monthly deal value', '75.50');
+  fireEvent.click(screen.getByRole('button', { name: 'Add product' }));
+  change('Product', 'Support seats');
+  change('Quantity', '0');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(mocks.create).not.toHaveBeenCalled();
+  change('Quantity', '3');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(mocks.create.mock.calls[0][0]).toMatchObject({
+    billing: 'monthly',
+    value: '75.50',
+    products: { items: [{ name: 'Support seats', quantity: 3 }] },
+  });
+});
