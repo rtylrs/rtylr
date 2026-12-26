@@ -51,7 +51,11 @@ fn id(value: &Value) -> i64 {
         .unwrap_or_else(|| panic!("not an id: {value}"))
 }
 
+/// The ids in order. A contract answer leaves an empty list out.
 fn ids(list: &Value) -> Vec<i64> {
+    if list.is_null() {
+        return Vec::new();
+    }
     let mut found: Vec<i64> = list
         .as_array()
         .unwrap_or_else(|| panic!("not a list: {list}"))
