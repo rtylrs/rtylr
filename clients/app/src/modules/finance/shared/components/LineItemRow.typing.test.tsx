@@ -57,6 +57,14 @@ describe('typing over the quantity and tax of a line', () => {
     ['1,5', 1.5],
     ['1.125', 1.125],
     ['1,234', 1234],
+    ['1,234,567', 1234567],
+    ['1.234.567', 1234567],
+    ['1,234,567.5', 1234567.5],
+    ['1 234', 1234],
+    ['١٬٢٣٤٬٥٦٧', 1234567],
+    ['0,125', 0.125],
+    ['0.001', 0.001],
+    ['5 kg', 5],
   ])('clearing the quantity and typing %s gives %d', async (typed, expected) => {
     const user = open();
     await user.clear(quantity());
@@ -73,6 +81,7 @@ describe('typing over the quantity and tax of a line', () => {
     ['0', 0],
     ['٥٫٥', 5.5],
     ['7.5', 7.5],
+    ['7,5 %', 7.5],
   ])('clearing the tax and typing %s gives %d', async (typed, expected) => {
     const user = open();
     await user.clear(tax());
@@ -82,17 +91,37 @@ describe('typing over the quantity and tax of a line', () => {
     expect(tax()).toHaveValue(String(expected));
   });
 
-  it.each(['', '0', '-3', '.', 'abc', '1,234,567'])(
-    'leaving "%s" as the quantity brings back the number the field had',
-    async (typed) => {
-      const user = open({ quantity: 12 });
-      await user.type(quantity(), `{Backspace}{Backspace}${typed}`);
-      await user.tab();
-      expect(quantity()).toHaveValue('12');
-      expect(line.quantity).toBe(12);
-      expect(seen.every((item) => item.quantity > 0)).toBe(true);
-    }
-  );
+  it.each([
+    '',
+    '0',
+    '-3',
+    '.',
+    'abc',
+    '1,2,3',
+    '1,500,00',
+    '2 5',
+    '2 x 5',
+    '1e5',
+    '1/2',
+    '\u22123',
+    '\u20133',
+  ])('leaving "%s" as the quantity brings back the number the field had', async (typed) => {
+    const user = open({ quantity: 12 });
+    await user.type(quantity(), `{Backspace}{Backspace}${typed}`);
+    await user.tab();
+    expect(quantity()).toHaveValue('12');
+    expect(line.quantity).toBe(12);
+    expect(seen.every((item) => item.quantity > 0)).toBe(true);
+  });
+
+  it.each(['2 x 5', '1e5', '\u22123', '1,2,3'])('refuses %s pasted as a tax', async (pasted) => {
+    const user = open();
+    await user.clear(tax());
+    await user.paste(pasted);
+    expect(line.taxRate).toBe(11);
+    await user.tab();
+    expect(tax()).toHaveValue('11');
+  });
 
   it('holds the number that will come back while the field is still empty', async () => {
     const user = open({ quantity: 12 });

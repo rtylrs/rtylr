@@ -125,20 +125,26 @@ export function needsReading(typed: string, decimal: string, decimals: number): 
   return more.length > 0 || fraction.length > decimals || /\D/.test(whole + fraction);
 }
 
-/** Drops the text a number cannot hold, and leaves the rest for `readQuantity` to judge. */
-export function sanitiseQuantity(raw: string): string {
-  return raw.replace(NOT_NUMERIC, '');
-}
+/** "1,234,567" and "1.234.567,89": a repeated separator with whole groups between. */
+const COMPLETE_GROUPS = /^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})+((?!\1)[.,]\d*)?$/;
+const REPEATED = /([.,]).*\1/;
+/** A space only groups thousands, so "2 5" is two numbers and "1 234.5" is one. */
+const SPACED_GROUPS = /^[1-9]\d{0,2}(\s\d{3})+([.,]\d*)?$/;
 
 /**
  * Reads a quantity or a rate, or undefined when the text is not one number.
  * These fields show a point in every language, so a point is always decimal.
- * A separator typed twice is refused: guessing at it could change the number
- * a thousand times over.
+ * Words may stand around the number, as in "5 kg", but text between digits is
+ * refused: joining them would turn "2 x 5" into 25. So is a minus, and a
+ * separator typed twice unless every group after it is complete. Guessing at
+ * those could change the number many times over.
  */
 export function readQuantity(typed: string, decimal: string): number | undefined {
-  const text = plainAmount(typed, decimal);
-  if (!/\d/.test(text) || /-/.test(text) || /([.,]).*\1/.test(text)) return undefined;
+  if (/[-\u2012\u2013\u2014\u2212]/.test(typed)) return undefined;
+  const text = plainAmount(typed, decimal).replace(/^[^\d.,]+|[^\d.,]+$/g, '');
+  if (!/\d/.test(text) || /[^\d.,\s]/.test(text)) return undefined;
+  if (/\s/.test(text) && !SPACED_GROUPS.test(text)) return undefined;
+  if (REPEATED.test(text) && !COMPLETE_GROUPS.test(text)) return undefined;
   const pointIsDecimal = text.includes('.') && !text.includes(',');
   return amountToNumber(text, pointIsDecimal ? '.' : decimal);
 }

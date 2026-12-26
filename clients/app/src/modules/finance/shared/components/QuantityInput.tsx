@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { decimalSeparator, readQuantity, sanitiseQuantity } from '../lib/amountText';
+import { decimalSeparator, readQuantity } from '../lib/amountText';
 import { inputStyle } from '../lib/tokens';
 
 interface QuantityInputProps {
@@ -40,7 +40,7 @@ const QuantityInput: React.FC<QuantityInputProps> = ({
   const [draft, setDraft] = React.useState<{ text: string; before: number } | null>(null);
 
   const handle = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const text = sanitiseQuantity(e.target.value);
+    const text = e.target.value;
     const before = draft ? draft.before : value;
     setDraft({ text, before });
     const typed = readQuantity(text, decimal);
