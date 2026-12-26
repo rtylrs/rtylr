@@ -16,7 +16,7 @@ use voxie_contracts::contracts::hub::team::members::v1::types as members;
 use voxie_contracts::contracts::hub::team::permissions::v1::types as permissions;
 use voxie_contracts::contracts::hub::user::v1::types as hub_user;
 
-use crate::authorization::{assignments_to_proto, effective_access_to_proto};
+use crate::authorization::{assignments_to_proto, effective_access_to_proto, is_tenant_app_id};
 use crate::team::domain::{
     AppRoleAssignmentInput, BulkInviteInput, Group, GroupDetail, GroupSummary, InviteUserInput,
     StaffUser, TeamError, UpdatePermissionsInput,
@@ -232,11 +232,19 @@ async fn request_access(
     if req.app.is_empty() {
         return validation_error_response(vec!["app is required".into()]);
     }
+    if !is_tenant_app_id(&req.app) {
+        return validation_error_response(vec!["app is not a known app".into()]);
+    }
     let Some(Extension(user)) = auth_user else {
         return permission_denied();
     };
+    // Someone removed from this business stays signed in while they belong to another.
+    let business_id = match resolve_business(&service, &user).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
     if service
-        .request_access(user.business_id, user.user_id, &req.app)
+        .request_access(business_id, user.user_id, &req.app)
         .await
         .is_err()
     {
@@ -252,15 +260,10 @@ async fn request_access(
         requester_name
     };
     service
-        .notify_admins_of_access_request(user.business_id, &requester_name, &req.app)
+        .notify_admins_of_access_request(business_id, &requester_name, &req.app)
         .await;
     let _ = service
-        .enqueue_access_request_email(
-            user.business_id,
-            &requester_name,
-            &requester_email,
-            &req.app,
-        )
+        .enqueue_access_request_email(business_id, &requester_name, &requester_email, &req.app)
         .await;
     json_response(
         StatusCode::OK,
