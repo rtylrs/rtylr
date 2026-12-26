@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -249,6 +249,85 @@ describe('Orders table empty state', () => {
 
     expect(screen.getByRole('button', { name: 'Cancel Order' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(updateStatusMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Orders status buttons', () => {
+  const order = (id: string, status = 'pending'): Order => ({
+    id,
+    status,
+    subtotal: 10,
+    total: 11,
+    createdAt: '2026-03-11T11:40:00Z',
+  });
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    updateStatusMutate.mockImplementation((_change, { onSuccess }) => onSuccess());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    updateStatusMutate.mockReset();
+  });
+
+  it.each(['Confirm order', 'Cancel Order'])(
+    'ignores %s right after the order opens, then sends it once',
+    (action) => {
+      setOrders([order('14')]);
+      render(<Orders />);
+      press('View');
+
+      press(action);
+      wait(400);
+      press(action);
+      expect(updateStatusMutate).not.toHaveBeenCalled();
+
+      wait(200);
+      press(action);
+      expect(updateStatusMutate).toHaveBeenCalledTimes(1);
+      expect(updateStatusMutate.mock.calls[0][0]).toEqual({
+        id: '14',
+        status: action === 'Cancel Order' ? 'cancelled' : 'confirmed',
+      });
+    }
+  );
+
+  it.each(['Start preparing', 'Cancel Order'])(
+    'ignores %s right after the order was confirmed',
+    (action) => {
+      setOrders([order('14')]);
+      render(<Orders />);
+      press('View');
+      wait(600);
+      press('Confirm order');
+      expect(updateStatusMutate).toHaveBeenCalledTimes(1);
+
+      press(action);
+      wait(400);
+      press(action);
+      expect(updateStatusMutate).toHaveBeenCalledTimes(1);
+
+      wait(200);
+      press(action);
+      expect(updateStatusMutate).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('waits again when another order opens', () => {
+    setOrders([order('14'), order('15')]);
+    render(<Orders />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0]);
+    wait(600);
+    press('Close');
+    wait(600);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[1]);
+
+    press('Confirm order');
+
     expect(updateStatusMutate).not.toHaveBeenCalled();
   });
 });
