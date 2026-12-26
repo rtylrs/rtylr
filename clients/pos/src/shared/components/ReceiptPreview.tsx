@@ -65,7 +65,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
         <>
           <div className="border-t border-dashed border-black my-2" />
           <p className="whitespace-pre-line break-words">
-            {t('orders.notes.address', { address: receipt.deliveryAddress })}
+            {t('orders.notes.addressLabel')} <bdi>{receipt.deliveryAddress}</bdi>
           </p>
         </>
       )}

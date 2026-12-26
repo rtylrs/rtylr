@@ -566,6 +566,7 @@
       "item": "⁨{{item}}⁩: ⁨{{note}}⁩",
       "heading": "ملاحظة الطلب",
       "order": "ملاحظة الطلب: ⁨{{note}}⁩",
+      "addressLabel": "عنوان التوصيل:",
       "address": "عنوان التوصيل: ⁨{{address}}⁩"
     },
     "title": "الطلبات",
