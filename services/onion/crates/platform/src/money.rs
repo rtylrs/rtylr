@@ -89,6 +89,12 @@ fn digits_only(value: &str) -> bool {
 
 impl CurrencyAmount {
     pub fn parse(value: &str) -> Result<Self, CurrencyError> {
+        Self::from_column(value).and_then(|amount| Self::from_thousandths(amount.0))
+    }
+
+    /// Reads a money column, whether it keeps two decimals or three. Unlike
+    /// `parse` it has no till limit: a stored lira amount can be larger.
+    pub fn from_column(value: &str) -> Result<Self, CurrencyError> {
         let original = value.trim();
         let negative = original.starts_with('-');
         let mut s = original.strip_prefix('-').unwrap_or(original);
@@ -110,7 +116,7 @@ impl CurrencyAmount {
         let whole_value = whole
             .parse::<i64>()
             .map_err(|_| CurrencyError::InvalidAmount)?;
-        if whole_value < 0 || whole_value > MAX_AMOUNT / SCALE {
+        if !(0..i64::MAX / SCALE).contains(&whole_value) {
             return Err(CurrencyError::InvalidAmount);
         }
         let mut fraction_value = if fraction.is_empty() {
@@ -127,7 +133,7 @@ impl CurrencyAmount {
             .checked_mul(SCALE)
             .and_then(|value| value.checked_add(fraction_value))
             .ok_or(CurrencyError::InvalidAmount)?;
-        Self::from_thousandths(if negative { -total } else { total })
+        Ok(Self(if negative { -total } else { total }))
     }
 
     pub fn from_thousandths(value: i64) -> Result<Self, CurrencyError> {
@@ -178,6 +184,11 @@ impl CurrencyAmount {
         out
     }
 
+    /// Two decimals, and the third only when the amount has one.
+    pub fn plain(self) -> String {
+        self.format(if self.fits(2) { 2 } else { MAX_MINOR_UNITS })
+    }
+
     pub fn string(self) -> String {
         self.format(MAX_MINOR_UNITS)
     }
@@ -204,5 +215,61 @@ pub fn minor_units(code: &str) -> i32 {
         3
     } else {
         2
+    }
+}
+
+/// Reads a money column for code that still counts in hundredths. An amount
+/// with a real third decimal is refused: rounded, it would change a balance.
+pub fn cents_from_column(value: &str) -> Option<i64> {
+    let amount = CurrencyAmount::from_column(value).ok()?;
+    amount.fits(2).then_some(amount.0 / 10)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_column_reads_the_same_with_two_or_three_decimals() {
+        for (two, three, cents, plain) in [
+            ("100.00", "100.000", 10_000, "100.00"),
+            ("0.00", "0.000", 0, "0.00"),
+            ("-0.05", "-0.050", -5, "-0.05"),
+            ("115.50", "115.500", 11_550, "115.50"),
+            // Beyond what a till may take, as a lira total can be.
+            (
+                "20000000000000.01",
+                "20000000000000.010",
+                2_000_000_000_000_001,
+                "20000000000000.01",
+            ),
+        ] {
+            assert_eq!(cents_from_column(two), from_string(two));
+            assert_eq!(cents_from_column(two), Some(cents));
+            assert_eq!(cents_from_column(three), Some(cents));
+            assert_eq!(
+                CurrencyAmount::from_column(two),
+                CurrencyAmount::from_column(three)
+            );
+            assert_eq!(CurrencyAmount::from_column(three).unwrap().plain(), plain);
+        }
+    }
+
+    #[test]
+    fn a_real_third_decimal_is_kept_or_refused_but_never_rounded() {
+        let amount = CurrencyAmount::from_column("1.235").unwrap();
+        assert_eq!(amount, CurrencyAmount(1_235));
+        assert_eq!(amount.plain(), "1.235");
+        assert_eq!(cents_from_column("1.235"), None);
+        assert_eq!(cents_from_column("-0.001"), None);
+    }
+
+    #[test]
+    fn text_that_is_not_an_amount_is_refused() {
+        for raw in ["", "abc", "1.2345", "1.", "1e3", "99999999999999999.000"] {
+            assert_eq!(cents_from_column(raw), None, "{raw}");
+        }
+        assert!(CurrencyAmount::parse("9999999999999.999").is_ok());
+        assert!(CurrencyAmount::parse("10000000000000").is_err());
     }
 }
