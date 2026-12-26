@@ -565,6 +565,7 @@
       "selectSupplier": "Select supplier*",
       "currency": "Order currency",
       "rateUnavailable": "Exchange rate unavailable. Choose the business currency or check currency settings.",
+      "currencyLoadFailed": "Could not load the business currency, so this order cannot be created yet. Reload the page and try again.",
       "poNumber": "PO number*",
       "items": "Items *",
       "addItem": "+ Add item",
