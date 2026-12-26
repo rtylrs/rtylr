@@ -570,6 +570,7 @@
       "selectSupplier": "Choisir un fournisseur*",
       "currency": "Devise de la commande",
       "rateUnavailable": "Taux de change indisponible. Choisissez la devise de l’entreprise ou vérifiez les paramètres de devise.",
+      "currencyLoadFailed": "Impossible de charger la devise de l’entreprise. Cette commande ne peut pas encore être créée. Rechargez la page et réessayez.",
       "poNumber": "Numéro de commande*",
       "items": "Articles *",
       "addItem": "+ Ajouter un article",
