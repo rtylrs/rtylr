@@ -133,7 +133,7 @@ function TitleCell({
           open();
         }}
         className={cn(
-          'min-w-0 flex-1 truncate rounded-sm text-start text-flow-body font-medium',
+          'min-w-0 flex-1 line-clamp-2 break-words rounded-sm text-start text-flow-body font-medium md:block md:truncate',
           checked ? 'line-through' : ''
         )}
         style={{ color: checked ? 'var(--flow-text-dim)' : 'var(--flow-text)' }}
