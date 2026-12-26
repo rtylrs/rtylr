@@ -560,7 +560,21 @@ impl SessionRepository for SqlxSessionRepository {
         Ok(counts)
     }
 
+    async fn count_cash(&self, session: &Session) -> Result<SessionCash, SessionError> {
+        let mut tx = self.lock_session(session, &session.status).await?;
+        let cash = self
+            .session_cash_on(&mut tx, session.business_id, session.id)
+            .await?;
+        tx.commit()
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        Ok(cash)
+    }
+
     async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError> {
+        if !session.is_open() {
+            return self.count_cash(session).await;
+        }
         let mut tx = self.lock_session(session, &session.status).await?;
         let mut cash = self
             .session_cash_on(&mut tx, session.business_id, session.id)
@@ -584,8 +598,12 @@ impl SessionRepository for SqlxSessionRepository {
         .bind(session.id)
         .bind(session.location_id)
         .fetch_all(&mut *tx)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
+        .await;
+        // Only the display query is optional. Drop this read-only transaction
+        // on failure; the authorized cash snapshot was already read successfully.
+        let Ok(rows) = rows else {
+            return Ok(cash);
+        };
         cash.movement_totals = rows
             .into_iter()
             .map(

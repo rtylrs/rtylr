@@ -101,6 +101,19 @@ describe('fetchSessionCash', () => {
     expect(useTillCurrencyStore.getState().drawerCurrency).toBeNull();
   });
 
+  it('keeps verified drawer access offline when the authorized snapshot omitted totals', async () => {
+    const scope = activeCloseScope() ?? undefined;
+    useRegisterSessionStore.getState().setActiveSession({ id: 7, openingFloat: 90, scope });
+    useCashDrawerStore.setState({ sessionId: 7, opened: true, openingFloat: 90, scope, cashReadable: true });
+    getSessionCash.mockResolvedValueOnce({ cash: { currency: 'USD', expectedCash: 90 } })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const snapshot = await fetchSessionCash(async () => 7);
+    expect(snapshot.movementTotals).toBeUndefined();
+    expect(snapshot.expectedCash).toBe(90);
+    await expect(fetchSessionCash(async () => 7)).rejects.toThrow('Failed to fetch');
+    expect(useCashDrawerStore.getState().cashReadable).toBe(true);
+  });
+
   it('does not restore cached amounts offline after a cash refusal', async () => {
     const scope = activeCloseScope() ?? undefined;
     useRegisterSessionStore.getState().setActiveSession({ id: 7, openingFloat: 90, scope });

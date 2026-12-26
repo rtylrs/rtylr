@@ -121,6 +121,14 @@ async fn session_timestamps_survive_cash_close_and_retry() {
     let closed = service.close(&user, input.clone()).await.unwrap();
     let saved = service.get(1, 10).await.unwrap();
     assert!(saved.closed_at.is_some());
+    let after_close = service.cash(1, &user, 10).await.unwrap();
+    assert_eq!(after_close.expected_cents(), 1234);
+    assert_eq!(after_close.currency, "EUR");
+    let payload = JsonSessionCash::from(session_cash_payload(after_close));
+    assert!(serde_json::to_value(payload)
+        .unwrap()
+        .get("movement_totals")
+        .is_none());
     let retry = service
         .close(
             &user,
@@ -2473,6 +2481,8 @@ mod open_scope;
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn an_undone_entry_leaves_every_cash_figure_as_if_it_was_never_made() {
+    // Intentionally leave the drop approved: its linked reversal alone must
+    // exclude it, even if the original's review status was never updated.
     let pool = session_pool().await;
     sqlx::raw_sql(
         "INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','USD');
@@ -2522,6 +2532,8 @@ async fn an_undone_entry_leaves_every_cash_figure_as_if_it_was_never_made() {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn movement_totals_keep_kinds_methods_and_currencies_separate() {
+    use crate::application::SessionRepository;
+
     let pool = session_pool().await;
     sqlx::raw_sql(
         "INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','USD');
@@ -2539,8 +2551,8 @@ async fn movement_totals_keep_kinds_methods_and_currencies_separate() {
                 (1,4,11,7,'drop',99,'USD','drawer',11,'safe',4,NULL,'cash'),
                 (1,5,10,7,'expense',99,'USD','outside',NULL,'outside',NULL,NULL,'cash');",
     ).execute(&pool).await.unwrap();
-    let service =
-        SessionsService::new(Arc::new(SqlxSessionRepository::new(pool)), Arc::new(Tenant));
+    let repository = Arc::new(SqlxSessionRepository::new(pool.clone()));
+    let service = SessionsService::new(repository.clone(), Arc::new(Tenant));
     let cash = service
         .cash(1, &drawer_user(&[4], Some(&[4])), 10)
         .await
@@ -2562,4 +2574,27 @@ async fn movement_totals_keep_kinds_methods_and_currencies_separate() {
             && r["payment_method"] == method
             && r["amount"] == amount));
     }
+
+    let session = service.get(1, 10).await.unwrap();
+    let blind = repository.count_cash(&session).await.unwrap();
+    assert!(blind.movement_totals.is_empty());
+
+    // Break only the optional projection on this connection's temporary table.
+    sqlx::query("ALTER TABLE pos_cash_movements RENAME COLUMN supplier_id TO hidden_supplier_id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let fallback = service
+        .cash(1, &drawer_user(&[4], Some(&[4])), 10)
+        .await
+        .unwrap();
+    assert_eq!(fallback.expected_cents(), 1070);
+    assert_eq!(fallback.other_currencies[0].expected(), CurrencyAmount(-2125));
+    assert!(fallback.movement_totals.is_empty());
+    let currencies = service
+        .count_currencies(1, &drawer_user(&[4], None), 10)
+        .await
+        .unwrap();
+    assert_eq!(currencies.base_currency, "USD");
+    assert_eq!(currencies.other_currencies, vec!["KWD"]);
 }
