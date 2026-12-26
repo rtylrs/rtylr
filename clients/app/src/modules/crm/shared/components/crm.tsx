@@ -20,7 +20,11 @@ import {
   User,
 } from 'lucide-react';
 import { Tier, tierColor, getTier, getCustomerTier, pointsToNextTier } from '../lib/tiers';
-import { getSegmentRuleOperators, SEGMENT_RULE_FIELDS } from '../lib/segmentRules';
+import {
+  getSegmentRuleOperators,
+  SEGMENT_OPERATOR_LABEL_KEYS,
+  SEGMENT_RULE_FIELDS,
+} from '../lib/segmentRules';
 import { ACCENT, Input, Select, Button } from './ui';
 import type { TimelineEntry, Customer } from '../services/crmApi';
 
@@ -472,13 +476,6 @@ export const SMSComposer: React.FC<{
 };
 
 // ── 24. SegmentRule ─────────────────────────────────────────────
-// Keys, not labels: module scope runs before i18next has a language.
-const OPERATOR_LABEL_KEYS: Record<string, string> = {
-  '>': 'crm.segmentOperators.gt',
-  '<': 'crm.segmentOperators.lt',
-  '=': 'crm.segmentOperators.eq',
-  '!=': 'crm.segmentOperators.ne',
-};
 export const SegmentRuleRow: React.FC<{
   rule: { field: string; operator: string; value: string };
   onChange: (rule: { field: string; operator: string; value: string }) => void;
@@ -528,7 +525,7 @@ export const SegmentRuleRow: React.FC<{
         >
           {getSegmentRuleOperators(rule.field).map((operator) => (
             <option key={operator} value={operator}>
-              {OPERATOR_LABEL_KEYS[operator] ? t(OPERATOR_LABEL_KEYS[operator]) : operator}
+              {t(SEGMENT_OPERATOR_LABEL_KEYS[operator])}
             </option>
           ))}
         </Select>

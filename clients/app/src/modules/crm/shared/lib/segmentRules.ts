@@ -12,6 +12,14 @@ export type SegmentRuleField = (typeof SEGMENT_RULE_FIELDS)[number];
 export const SEGMENT_RULE_OPERATORS = ['>', '<', '=', '!='] as const;
 export type SegmentRuleOperator = (typeof SEGMENT_RULE_OPERATORS)[number];
 
+// Words, not signs: a browser draws `>` as `<` in a right to left line.
+export const SEGMENT_OPERATOR_LABEL_KEYS: Record<SegmentRuleOperator, string> = {
+  '>': 'crm.segmentOperators.gt',
+  '<': 'crm.segmentOperators.lt',
+  '=': 'crm.segmentOperators.eq',
+  '!=': 'crm.segmentOperators.ne',
+};
+
 export const SEGMENT_RULE_OPERATORS_BY_FIELD: Record<
   SegmentRuleField,
   readonly SegmentRuleOperator[]
