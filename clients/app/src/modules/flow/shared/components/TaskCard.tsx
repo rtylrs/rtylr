@@ -171,7 +171,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         }}
       >
         {/* Header row */}
-        <div className="flex items-start justify-between gap-2 mb-2">
+        <div className="flex items-start justify-between gap-2 mb-2 pointer-coarse:items-center">
           <div className="flex min-w-0 items-center gap-2">
             {fields.priority && <PriorityIcon priority={task.priority} />}
             {fields.key && (
@@ -184,7 +184,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             )}
             {task.statusName && (
               <span
-                className="min-w-0 max-w-[7rem] shrink-0 truncate rounded-sm px-1.5 py-0.5 text-flow-meta font-semibold"
+                className="min-w-0 max-w-[7rem] shrink-0 truncate rounded-sm px-1.5 py-0.5 text-flow-meta font-semibold pointer-coarse:shrink"
                 style={{
                   // See Calendar: the tone is set once and read back, which also
                   // makes it observable in tests.
@@ -209,11 +209,11 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               asVersion={task.releasedAsVersion}
             />
           </div>
-          {/* Hover, and focus-within so the keyboard path survives. The drag
+          {/* Hover, and focus so the keyboard path survives. The drag
               handle is aria-hidden and pointer-only, but MoveToColumnMenu is
               how a keyboard or single-pointer user moves a card, so it has to
               come back on focus rather than only on hover (rtylr#1078). */}
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          <div className="flow-reveal-on-hover flex shrink-0 items-center gap-0.5 pointer-coarse:-me-2 pointer-coarse:gap-0">
             {controls}
           </div>
           {showProject && (project || task.projectName) && (

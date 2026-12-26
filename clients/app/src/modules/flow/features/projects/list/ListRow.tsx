@@ -133,7 +133,7 @@ function TitleCell({
           open();
         }}
         className={cn(
-          'min-w-0 flex-1 truncate rounded-sm text-start text-flow-body font-medium',
+          'min-w-0 flex-1 line-clamp-2 break-words rounded-sm text-start text-flow-body font-medium md:block md:truncate',
           checked ? 'line-through' : ''
         )}
         style={{ color: checked ? 'var(--flow-text-dim)' : 'var(--flow-text)' }}
@@ -269,7 +269,8 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, depth = 0, rowProps, dim
             type="button"
             onClick={handleMoreClick}
             aria-label={t('flow.projectList.moreOptions')}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity h-5 w-5 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
+            // On touch the button fills the row's end padding and the gap before it.
+            className="flow-reveal-on-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] pointer-coarse:-mx-3 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
             style={{ color: 'var(--flow-text-dim)' }}
           >
             <MoreHorizontal size={13} />

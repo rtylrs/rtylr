@@ -1,6 +1,7 @@
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import React, { useCallback, useMemo, useRef, useState, useEffect, Suspense } from 'react';
 import { useParams } from '@tanstack/react-router';
+import { useMediaQuery } from '@voxire/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +36,7 @@ import { handleGridKeyDown, GRID_CELL, GRID_ROW } from './list/gridKeyboard';
 import { LIST_GROUP_KEYS, type ListGroupKey } from './list/listGroupBy';
 import { useListGroupBy, useListPrefs } from './list/useListPrefs';
 import {
+  listColumn,
   nextSort,
   rowMinWidth,
   sortListTasks,
@@ -280,6 +282,14 @@ const ProjectList: React.FC = () => {
         : savedPrefs,
     [savedPrefs, dragged, projectId]
   );
+  // On a phone the title gives up width before the List slides sideways: it has
+  // two lines there. A width the person chose still wins.
+  const isWide = useMediaQuery('(min-width: 768px)');
+  const widths = useMemo<ListColumnPrefs['widths']>(
+    () => (isWide ? prefs.widths : { title: listColumn('title').minWidth, ...prefs.widths }),
+    [isWide, prefs.widths]
+  );
+  const shownPrefs = useMemo<ListColumnPrefs>(() => ({ ...prefs, widths }), [prefs, widths]);
   const labelsShown = prefs.columns.includes('labels') || prefs.sort?.column === 'labels';
   const { data: labels } = useLabels({ enabled: labelsShown });
   const labelNames = useMemo(
@@ -315,8 +325,8 @@ const ProjectList: React.FC = () => {
     });
   }, []);
   const grid = useMemo<ListGridState>(
-    () => ({ columns: prefs.columns, widths: prefs.widths, expanded, toggleExpanded, sortRows }),
-    [prefs.columns, prefs.widths, expanded, toggleExpanded, sortRows]
+    () => ({ columns: prefs.columns, widths, expanded, toggleExpanded, sortRows }),
+    [prefs.columns, widths, expanded, toggleExpanded, sortRows]
   );
   const gridColumn = useRef(0);
 
@@ -427,18 +437,18 @@ const ProjectList: React.FC = () => {
           }
         />
 
-        <div className="flex-1 overflow-auto">
+        <div className="flow-slide-cue flex-1 overflow-auto">
           <ListGridContext.Provider value={grid}>
             <div
               role="treegrid"
               aria-label={t('flow.projectList.gridLabel', { project: project.name })}
               aria-colcount={prefs.columns.length + 2}
-              style={{ minWidth: rowMinWidth(prefs) }}
+              style={{ minWidth: rowMinWidth(shownPrefs) }}
               onKeyDown={(event) => handleGridKeyDown(event, gridColumn)}
             >
               <ListHeader
                 key={projectId}
-                prefs={prefs}
+                prefs={shownPrefs}
                 onSort={sortBy}
                 onResize={resize}
                 onDrag={(column, width) => setDragged({ projectId, widths: { [column]: width } })}
