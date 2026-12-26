@@ -11,7 +11,7 @@ const RECEIPT_COLUMNS: &str = "CAST(id AS SIGNED), order_number, customer_name, 
     CAST(business_id AS SIGNED), CAST(payment_status AS CHAR), CAST(amount_paid AS CHAR), \
     CAST(change_due AS CHAR)";
 const RECEIPT_FILTER: &str =
-    "(payment_status = 'paid' OR ((session_id IS NULL OR type = 'online') \
+    "(payment_status IN ('paid', 'refunded') OR ((session_id IS NULL OR type = 'online') \
     AND status NOT IN ('cancelled', 'voided')))";
 
 #[derive(Clone)]
@@ -299,6 +299,63 @@ async fn receipts_carry_the_payment_of_the_order() -> sqlx::Result<()> {
                 .is_empty());
         }
     }
+    clear().execute(&pool).await?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_refunded_sale_of_a_cash_session_keeps_its_receipt() -> sqlx::Result<()> {
+    const BUSINESS: i64 = 8_206;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clear = || {
+        sqlx::query("DELETE FROM pos_orders WHERE business_id IN (?, ?)")
+            .bind(BUSINESS)
+            .bind(BUSINESS + 1)
+    };
+    clear().execute(&pool).await?;
+    let repository = SqlxReceiptRepository::new(pool.clone());
+    for (number, status, listed) in [
+        ("SESSION-REFUNDED", "refunded", true),
+        ("SESSION-UNPAID", "unpaid", false),
+    ] {
+        let id = sqlx::query(
+            "INSERT INTO pos_orders (owner_id, business_id, session_id, order_number, type, status, \
+                 payment_status, payment_method, amount_paid, total, paid_at) \
+             VALUES (?, ?, 5, ?, 'dine_in', IF(? = 'refunded', 'refunded', 'pending'), ?, 'cash', 50.50, 50.50, \
+                 IF(? = 'refunded', TIMESTAMP('2026-12-17 10:30:00'), NULL))",
+        )
+        .bind(BUSINESS)
+        .bind(BUSINESS)
+        .bind(number)
+        .bind(status)
+        .bind(status)
+        .bind(status)
+        .execute(&pool)
+        .await?
+        .last_insert_id() as i64;
+        let expected = listed.then_some(PaymentStatus::Refunded);
+        let list = repository.list(BUSINESS, "", "").await.unwrap();
+        let in_list = list.iter().find(|receipt| receipt.id == id);
+        assert_eq!(
+            in_list.map(|receipt| receipt.payment_status),
+            expected,
+            "list of {number}"
+        );
+        let single = repository.get(BUSINESS, id).await.unwrap();
+        assert_eq!(
+            single.map(|receipt| receipt.payment_status),
+            expected,
+            "single read of {number}"
+        );
+        assert!(repository.get(BUSINESS + 1, id).await.unwrap().is_none());
+    }
+    assert!(repository
+        .list(BUSINESS + 1, "", "")
+        .await
+        .unwrap()
+        .is_empty());
     clear().execute(&pool).await?;
     Ok(())
 }
