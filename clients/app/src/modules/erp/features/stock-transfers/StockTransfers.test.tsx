@@ -230,6 +230,19 @@ describe('StockTransfers', () => {
       expect(quantity(2)).toHaveAccessibleDescription('Enter a quantity above 0.');
     });
 
+    it('sends focus to the search when it found no product to choose', async () => {
+      fireEvent.change(product(2), { target: { value: '11' } });
+      fireEvent.change(product(1), { target: { value: '' } });
+      const search = screen.getByRole('textbox', { name: 'Search products' });
+      fireEvent.change(search, { target: { value: 'nothing like it' } });
+      expect(product(1)).toBeDisabled();
+      submit();
+
+      await waitFor(() => expect(search).toHaveFocus());
+      expect(mocks.createTransfer).not.toHaveBeenCalled();
+      expect(product(1)).toHaveAccessibleDescription('Choose a product.');
+    });
+
     it('says what is missing when it is the only line', async () => {
       fireEvent.change(quantity(1), { target: { value: '' } });
       submit();
