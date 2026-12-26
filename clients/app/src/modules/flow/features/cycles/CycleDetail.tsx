@@ -22,7 +22,7 @@ import BurndownChart from '../../shared/components/BurndownChart';
 import CycleBadge from '../../shared/components/CycleBadge';
 import { EditCycleDialog } from '../projects/backlog/CycleDialogs';
 import { buildBurndown } from './cycleModel';
-import { CycleProgress } from './CycleProgress';
+import { CycleProgressBar } from './CycleProgress';
 
 /**
  * One cycle: its tasks, progress, a burndown and what was carried over into it
@@ -189,7 +189,7 @@ const CycleDetail: React.FC = () => {
           <h2 id="cycle-progress" className="sr-only">
             {t('flow.cycles.detail.progress')}
           </h2>
-          <CycleProgress cycle={cycle} />
+          <CycleProgressBar cycle={cycle} open={open} />
         </section>
 
         {(hasPoints || (cycle.committedPoints ?? 0) > 0) && (

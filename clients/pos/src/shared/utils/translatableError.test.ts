@@ -44,6 +44,8 @@ describe('refusalText', () => {
     ['Discount exceeds your allowed limit', 'pinSettings.overLimit'],
     ['Your discount limit is 0', 'pinSettings.zeroLimit'],
     ['Your PIN is not set up at this location', 'pinSettings.notHere'],
+    ['PIN sign-in has expired: enter your PIN again', 'pinSettings.signInAgain'],
+    ['Invalid PIN sign-in', 'pinSettings.signInAgain'],
   ] as const;
 
   it.each(['en', 'ar', 'fr'] as const)("translates the PIN user's refusals in %s", async (language) => {

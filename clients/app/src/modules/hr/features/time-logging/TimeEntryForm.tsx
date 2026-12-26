@@ -176,7 +176,7 @@ const TimeEntryForm = ({
                 id="te-hours"
                 type="number"
                 min={0}
-                max={23}
+                max={prefill?.source === 'timer' ? undefined : 23}
                 value={hours}
                 onChange={(e) => setHours(e.target.value)}
                 placeholder="0"

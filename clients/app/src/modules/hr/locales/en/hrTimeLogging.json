@@ -2,6 +2,7 @@
   "title": "Time Logging",
   "subtitle": "Week of {{start}} – {{end}} · {{total}} logged",
   "addEntry": "Add Entry",
+  "saveFailed": "Could not save this time entry. Review the date and duration, then try again.",
   "created": "Time entry created",
   "deleted": "Time entry deleted",
   "employeeLookupFailed": "Your employee profile could not be loaded",
