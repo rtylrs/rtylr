@@ -143,6 +143,8 @@ describe('Variants empty state', () => {
     expect(price).toHaveFocus();
     expect(price).toBeInvalid();
     expect(price).toHaveAccessibleDescription('No price entered. Enter a price, or use 0.');
+    // Focus reads the message with the field, so an alert would say it twice.
+    expect(screen.queryByRole('alert')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Use 0 as the price' }));
     expect(price).toHaveValue(0);
