@@ -144,6 +144,9 @@ describe('useDaySummary', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.summary?.closingCash).toBe(45);
+    expect(result.current.summary?.movementTotals).toEqual([
+      expect.objectContaining({ kind: 'cash_out', amount: '5.000' }),
+    ]);
     useCashMovementQueueStore.setState({ queue: [] });
   });
 

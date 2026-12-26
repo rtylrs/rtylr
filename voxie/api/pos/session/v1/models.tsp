@@ -200,6 +200,16 @@ model SessionCash {
 
   /** other_currencies is the drawer's cash in any other currency, from Register entries only: sales are always in the session's currency. */
   other_currencies?: DrawerCurrencyCash[];
+  /** Non-void Register entries for this session. Excludes sales and refunds. */
+  movement_totals?: SessionMovementTotal[];
+}
+
+model SessionMovementTotal {
+  currency: string;
+  kind: string;
+  payment_method: string;
+  /** Exact decimal in the recorded currency, without conversion. */
+  amount: string;
 }
 
 /** DrawerCurrencyCash is what one extra currency moved into and out of the drawer. */

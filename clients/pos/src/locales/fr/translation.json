@@ -112,6 +112,8 @@
     "cashSales": "Ventes en espèces (cette caisse)",
     "cashRefunds": "Remboursements en espèces",
     "expectedInCurrency": "Attendu en {{currency}}",
+    "movementTotals": "Totaux par type de mouvement · Session en cours",
+    "deviceTotals": "Totaux par type de mouvement · Cet appareil uniquement",
     "grossSales": "Ventes brutes",
     "tips": "Pourboires",
     "actualCash": "Espèces réellement comptées",
