@@ -57,14 +57,15 @@ describe('Flow RTL layout', () => {
     // activity tabs (T-603).
     const activity = source('features/tasks/components/TaskActivityTabs.tsx');
 
-    expect(detail).toContain('lg:border-s lg:border-t-0');
+    // The rail is only drawn from 1024px, so its border needs no breakpoint.
+    expect(detail).toContain('overflow-y-auto border-s ');
     // The label popover is the shared LabelPicker now (T-338): a portalled
     // Radix popover that aligns to the reading direction itself.
     expect(activity).toContain('ms-1.5');
     expect(activity).toContain('ms-2');
 
     for (const file of [detail, activity]) {
-      expect(file).not.toContain('lg:border-l');
+      expect(file).not.toMatch(/\bborder-[lr]\b/);
       expect(file).not.toContain('left-0');
       expect(file).not.toContain('text-left');
       expect(file).not.toContain('ml-1.5');

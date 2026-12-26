@@ -69,7 +69,12 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
               >
                 {title}
               </h3>
-              <button type="button" onClick={onCancel} aria-label="Close dialog">
+              <button
+                type="button"
+                onClick={onCancel}
+                aria-label="Close dialog"
+                className="flex items-center justify-center"
+              >
                 <X size={14} style={{ color: 'var(--hub-text-muted)' }} />
               </button>
             </div>
