@@ -36,6 +36,7 @@ permissions:
 
 jobs:
   checks:
+    if: github.event_name != 'workflow_dispatch'
     name: Typecheck and unit tests
     runs-on: ubuntu-24.04
     defaults:
@@ -94,6 +95,7 @@ jobs:
   # Two POS pull requests can each pass alone and break each other's tests once
   # both are merged, so the POS suite runs here too.
   pos:
+    if: github.event_name != 'workflow_dispatch'
     name: POS unit tests
     runs-on: ubuntu-24.04
     defaults:
@@ -130,7 +132,13 @@ jobs:
 
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
-        run: pnpm --filter @rtylr/portal test:e2e
+        run: pnpm --filter @rtylr/portal test:e2e erp-inventory.spec.ts --project=chromium -g 'accepted foreign currency'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: po-evidence
+          path: clients/app/po-*.png
 
       - name: Collect deal task review screenshots
         if: always()

@@ -974,6 +974,13 @@ test.describe('ERP purchase orders flow', () => {
     await page.getByRole('combobox', { name: 'Product' }).selectOption('41');
     await page.getByLabel('Qty').fill('2');
     await page.getByLabel('Cost').fill('89500');
+    await page.screenshot({ path: 'po-lbp.png', animations: 'disabled' });
+    await page.setViewportSize({ width: 390, height: 810 });
+    await page.getByLabel('Order currency').selectOption('USD');
+    await page.getByLabel('Cost').fill('1');
+    await page.screenshot({ path: 'po-usd.png', animations: 'disabled' });
+    await page.getByLabel('Order currency').selectOption('LBP');
+    await page.getByLabel('Cost').fill('89500');
     await page.getByRole('button', { name: 'Create draft' }).click();
     await expect
       .poll(() => captured.lastPost)
