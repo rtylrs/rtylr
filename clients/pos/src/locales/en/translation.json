@@ -526,6 +526,7 @@
       "item": "{{item}}: {{note}}",
       "heading": "ORDER NOTE",
       "order": "Order note: {{note}}",
+      "addressLabel": "Delivery address:",
       "address": "Delivery address: {{address}}"
     },
     "title": "Orders",

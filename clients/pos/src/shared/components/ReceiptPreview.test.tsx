@@ -41,7 +41,8 @@ describe('ReceiptPreview notes', () => {
 
     const itemNote = screen.getByText('no sugar');
     expect(within(itemNote.parentElement!).getByText('>>')).toBeTruthy();
-    expect(isBefore(itemNote, screen.getByText('Delivery address: 12 Hamra Street'))).toBe(true);
+    expect(isBefore(itemNote, screen.getByText('12 Hamra Street'))).toBe(true);
+    expect(screen.getByText('Delivery address:')).toBeTruthy();
     expect(screen.queryByRole('note')).toBeNull();
   });
 
@@ -56,7 +57,7 @@ describe('ReceiptPreview notes', () => {
       />
     );
     expect(within(screen.getByRole('note')).getByText(heading)).toBeTruthy();
-    expect(screen.getByText(/12 Hamra Street/).textContent).toContain(label);
+    expect(screen.getByText('12 Hamra Street').parentElement?.textContent).toContain(label);
   });
 
   it('shows nothing extra without notes', () => {
