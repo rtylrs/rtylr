@@ -54,7 +54,7 @@ const PurchaseOrderLineFields: React.FC<{
         const field = (name: LineField) => {
           const problem = problemProps(id, problems, name);
           const style = problem['data-problem']
-            ? { ...FIELD, borderColor: 'var(--erp-danger)' }
+            ? { ...FIELD, border: '1px solid var(--erp-danger)' }
             : FIELD;
           return { ...problem, style };
         };
