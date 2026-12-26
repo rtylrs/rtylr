@@ -358,13 +358,6 @@ export const hrExtras = {
 
   // Benefits
   listBenefitPlans: () => hrTransport.get<BenefitPlan[]>('/hr/benefits'),
-  // Legacy, per-employee admin view used by EmployeeProfile.tsx. Self-service
-  // enrollment now goes through hr.benefit.v1 (see useMyBenefitEnrollments /
-  // useEnrollInBenefit in useHrExtras.ts) - there is no onekit RPC yet for an
-  // admin to list a specific employee's enrollments, so this stays on the
-  // legacy REST path until one exists.
-  listBenefitEnrollments: () =>
-    hrTransport.get<BenefitEnrollment[]>('/hr/benefits', { params: { type: 'enrollments' } }),
 
   // Training
   listTrainingProgress: () =>

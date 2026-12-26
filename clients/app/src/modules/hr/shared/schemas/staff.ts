@@ -19,6 +19,12 @@ export const staffMemberSchema = z.object({
  * screen had already fetched. See #875.
  */
 export const staffDetailSchema = staffMemberSchema.extend({
+  assignments: z
+    .object({
+      courseNames: z.array(z.string()).default([]),
+      benefitNames: z.array(z.string()).default([]),
+    })
+    .optional(),
   photoUrl: z.string().optional(),
   bio: z.string().optional(),
   phone: z.string().optional(),
