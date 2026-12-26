@@ -6,7 +6,7 @@ import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './mobile/support/u
 test('brand creation finishes before the catalog refresh and keeps a rejected draft', async ({
   page,
   context,
-}) => {
+}, testInfo) => {
   const unstubbed = await recordUnstubbedCalls(context);
   await stubErpWorkspace(page, context);
   await page.goto(`${ERP_URL}/brands`);
@@ -42,11 +42,13 @@ test('brand creation finishes before the catalog refresh and keeps a rejected dr
   await submit.click();
   await expect(page.getByText('Failed to create brand', { exact: true })).toHaveCount(1);
   await expect(name).toHaveValue('Test Orchard');
+  await page.screenshot({ path: `brand-error-${testInfo.project.name}.png`, animations: 'disabled' });
   try {
     await submit.click();
     await expect.poll(() => refreshing).toBe(true);
     await expect(name).toBeHidden();
     await expect(page.getByText('Brand created', { exact: true })).toBeVisible();
+    await page.screenshot({ path: `brand-success-${testInfo.project.name}.png`, animations: 'disabled' });
   } finally {
     release();
   }
