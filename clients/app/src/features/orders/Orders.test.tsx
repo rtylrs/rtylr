@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -45,10 +45,11 @@ const ordersData = vi.hoisted(() => ({
 }));
 
 const updateStatusMutate = vi.hoisted(() => vi.fn());
+const updateStatus = vi.hoisted(() => ({ isPending: false }));
 
 vi.mock('../../shared/hooks/queries/useOrders', () => ({
   useOrders: () => ordersData,
-  useUpdateOrderStatus: () => ({ mutate: updateStatusMutate, isPending: false }),
+  useUpdateOrderStatus: () => ({ mutate: updateStatusMutate, ...updateStatus }),
 }));
 
 import Orders from './Orders';
@@ -231,5 +232,180 @@ describe('Orders table empty state', () => {
     render(<Orders />);
 
     expect(screen.getByRole('button', { name: 'common.pagination.next' })).toBeEnabled();
+  });
+
+  it('opens an order on Close, never on the button that cancels it', () => {
+    setOrders([
+      {
+        id: '14',
+        status: 'pending',
+        subtotal: 10,
+        total: 11,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    render(<Orders />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+
+    expect(screen.getByRole('button', { name: 'Cancel Order' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(updateStatusMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Orders status buttons', () => {
+  const order = (id: string, status = 'pending'): Order => ({
+    id,
+    status,
+    subtotal: 10,
+    total: 11,
+    createdAt: '2026-03-11T11:40:00Z',
+  });
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    updateStatusMutate.mockImplementation((_change, { onSuccess }) => onSuccess());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    updateStatusMutate.mockReset();
+    updateStatus.isPending = false;
+  });
+
+  it.each(['Confirm order', 'Cancel Order'])(
+    'ignores %s right after the order opens, then sends it once',
+    (action) => {
+      setOrders([order('14')]);
+      render(<Orders />);
+      press('View');
+
+      press(action);
+      wait(400);
+      press(action);
+      expect(updateStatusMutate).not.toHaveBeenCalled();
+
+      wait(200);
+      press(action);
+      expect(updateStatusMutate).toHaveBeenCalledTimes(1);
+      expect(updateStatusMutate.mock.calls[0][0]).toEqual({
+        id: '14',
+        status: action === 'Cancel Order' ? 'cancelled' : 'confirmed',
+      });
+    }
+  );
+
+  it.each(['Start preparing', 'Cancel Order'])(
+    'ignores %s right after the order was confirmed',
+    (action) => {
+      setOrders([order('14')]);
+      render(<Orders />);
+      press('View');
+      wait(600);
+      press('Confirm order');
+      expect(updateStatusMutate).toHaveBeenCalledTimes(1);
+
+      press(action);
+      wait(400);
+      press(action);
+      expect(updateStatusMutate).toHaveBeenCalledTimes(1);
+
+      wait(200);
+      press(action);
+      expect(updateStatusMutate).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('waits again when another order opens', () => {
+    setOrders([order('14'), order('15')]);
+    render(<Orders />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0]);
+    wait(600);
+    press('Close');
+    wait(600);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[1]);
+
+    press('Confirm order');
+
+    expect(updateStatusMutate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a late answer about one order off the order that is open now', () => {
+    updateStatusMutate.mockReset();
+    setOrders([order('14'), order('15')]);
+    render(<Orders />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0]);
+    wait(600);
+    press('Confirm order');
+    const [, { onSuccess }] = updateStatusMutate.mock.calls[0];
+    press('Close');
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[1]);
+    wait(600);
+
+    act(() => onSuccess());
+
+    const dialog = within(screen.getByRole('dialog', { name: 'Order #15' }));
+    expect(dialog.getByText('Pending')).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'Start preparing' })).not.toBeInTheDocument();
+    // Nothing changed under the finger, so the tap counts at once.
+    press('Confirm order');
+    expect(updateStatusMutate).toHaveBeenCalledTimes(2);
+    expect(updateStatusMutate.mock.calls[1][0]).toEqual({ id: '15', status: 'confirmed' });
+  });
+
+  it('can be used again at once after a change failed', () => {
+    updateStatusMutate.mockReset();
+    setOrders([order('14')]);
+    const { rerender } = render(<Orders />);
+    press('View');
+    wait(600);
+    press('Confirm order');
+    updateStatus.isPending = true;
+    rerender(<Orders />);
+    expect(screen.getByRole('button', { name: 'Confirm order' })).toBeDisabled();
+
+    updateStatus.isPending = false;
+    rerender(<Orders />);
+    press('Confirm order');
+
+    expect(updateStatusMutate).toHaveBeenCalledTimes(2);
+    expect(updateStatusMutate.mock.calls[1][0]).toEqual({ id: '14', status: 'confirmed' });
+  });
+});
+
+describe('Orders focus after an order closes', () => {
+  const orders: Order[] = ['14', '15'].map((id) => ({
+    id,
+    status: 'pending',
+    subtotal: 10,
+    total: 11,
+    createdAt: '2026-03-11T11:40:00Z',
+  }));
+
+  it('returns to the View button of that order', async () => {
+    setOrders(orders);
+    render(<Orders />);
+    const view = screen.getAllByRole('button', { name: 'View' })[1];
+    fireEvent.click(view);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await vi.waitFor(() => expect(view).toHaveFocus());
+  });
+
+  it('goes to the selected tab when the order has left the list', async () => {
+    setOrders(orders);
+    const { rerender } = render(<Orders />);
+    fireEvent.click(screen.getByRole('tab', { name: /Pending/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[1]);
+    setOrders([orders[0], { ...orders[1], status: 'confirmed' }]);
+    rerender(<Orders />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await vi.waitFor(() => expect(screen.getByRole('tab', { name: /Pending/ })).toHaveFocus());
   });
 });
