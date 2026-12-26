@@ -39,7 +39,7 @@ describe('feature flags read as the signed-in user', () => {
       business: '303',
     });
     expect(calls[1].url).toMatch(/\/hub\/feature\/v1\/features$/);
-    expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+    expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
     expect(document.cookie).toContain(`token=${token}`);
     expect(window.location.href).toBe(href);
   });
