@@ -2,7 +2,14 @@ import type { Locator } from '@playwright/test';
 import { boxOf, expectOneLine } from '../desktop-layout';
 import { test, expect } from '../fixtures';
 import { captureMobile, expectNoHorizontalOverflow, expectWithinWidth } from './support/checks';
-import { ERP_URL, stubErpWorkspace } from './support/erp';
+import {
+  ERP_DRAFT_ORDER_IDS,
+  ERP_LONG_PRODUCT_ID,
+  ERP_URL,
+  erpWarehouses,
+  stubErpWorkspace,
+} from './support/erp';
+import { LONG_ARABIC, LONG_LATIN, erpLongNames } from './support/erp-names';
 import { isOnTop, screenOf } from './support/placement';
 import { MOBILE_LANGUAGES } from './support/session';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
@@ -61,6 +68,48 @@ for (const language of MOBILE_LANGUAGES) {
       await expectNoUnstubbedCalls(page, unstubbed);
     });
   }
+}
+
+/** Every page this layout touches. */
+const PAGES = [
+  ...HEADERS.map(({ path }) => path),
+  `/products/${ERP_LONG_PRODUCT_ID}`,
+  '/barcodes',
+  `/purchasing/${ERP_DRAFT_ORDER_IDS[1]}`,
+];
+
+for (const language of MOBILE_LANGUAGES) {
+  // Letters are wider on some phones than on the machine that runs this. A row that
+  // only just fits here is too wide there, so the letters are spread out a lot.
+  test(`no page scrolls sideways with wide letters in ${language}`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 956 });
+    // The default warehouse also has a badge, so it gets the name with the longest word.
+    const warehouses = erpWarehouses(language).map((warehouse) => ({
+      ...warehouse,
+      name: warehouse.isDefault ? LONG_LATIN : LONG_ARABIC,
+    }));
+    const unstubbed = await recordUnstubbedCalls(context);
+    await stubErpWorkspace(page, context, {
+      language,
+      now: null,
+      warehouses,
+      products: erpLongNames(language),
+    });
+    for (const path of PAGES) {
+      await test.step(path, async () => {
+        await page.goto(`${ERP_URL}${path}`);
+        await expect(screenOf(page).getByRole('heading').first()).toBeVisible();
+        await unstubbed.settled();
+        await page.addStyleTag({ content: 'main * { letter-spacing: 0.3em !important; }' });
+        await expectNoHorizontalOverflow(page);
+        const create = HEADERS.find((header) => header.path === path);
+        if (create) {
+          await expectWithinWidth(screenOf(page).getByRole('button', { name: create.button }));
+        }
+      });
+    }
+    await expectNoUnstubbedCalls(page, unstubbed);
+  });
 }
 
 test('from 640px up the title and the buttons share a row', async ({ page, context }) => {
