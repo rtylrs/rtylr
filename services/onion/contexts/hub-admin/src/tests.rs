@@ -693,7 +693,7 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
         vec![group],
     )
     .await;
-    // Inviting someone again while their first invite is open is refused.
+    // An address listed twice is invited once.
     assert_eq!(
         statuses(&results),
         ["invited", "invited", "invited", "error", "invited"]
@@ -704,7 +704,7 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
         [&name("a"), &known, &name("b"), &name("a"), &name("c")]
     );
     assert_eq!(results[1].user_id, team.people["outsider"]);
-    assert!(results[3].message.contains("Duplicate entry"));
+    assert!(results[3].message.contains("more than once"));
     for position in [2, 4] {
         assert_eq!(
             invite_records(&team.pool, results[position].user_id).await,
@@ -727,10 +727,13 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
     )
     .await;
     assert_eq!(statuses(&results), ["invited", "error", "invited"]);
-    assert_eq!(
-        invite_records(&team.pool, results[2].user_id).await,
-        expected
-    );
+    assert_eq!((results[1].user_id, results[1].token.as_str()), (0, ""));
+    for position in [0, 2] {
+        assert_eq!(
+            invite_records(&team.pool, results[position].user_id).await,
+            expected
+        );
+    }
 
     // One address too long to save fails alone.
     let results = bulk(
@@ -1702,6 +1705,277 @@ async fn a_business_without_a_site_name_still_has_its_own_name() {
         assert_eq!(
             (record.site_name, record.business_name),
             (site_name.to_string(), name)
+        );
+    }
+}
+
+/// The apps and roles a person holds directly in a business, waiting or in use.
+async fn direct_access(pool: &MySqlPool, business: i64, user: i64) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT CONCAT(app_id, ' app ', status) AS held FROM authorization_license_assignments \
+         WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active') \
+         UNION ALL \
+         SELECT CONCAT(app_id, ' role ', role_id, ' ', status) FROM authorization_role_assignments \
+         WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active') \
+         ORDER BY held",
+    )
+    .bind(business)
+    .bind(user)
+    .bind(business)
+    .bind(user)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// What `direct_access` returns for these apps with one role each.
+fn holding(access: &[(&str, i64)], status: &str) -> Vec<String> {
+    let mut held: Vec<String> = access
+        .iter()
+        .flat_map(|(app, role)| {
+            [
+                format!("{app} app {status}"),
+                format!("{app} role {role} {status}"),
+            ]
+        })
+        .collect();
+    held.sort();
+    held
+}
+
+async fn invite_with(
+    team: &Team,
+    person: &str,
+    access: &[(&str, i64)],
+) -> Result<String, crate::team::domain::TeamError> {
+    team.service()
+        .invite_user(
+            team.owner,
+            team.business,
+            crate::team::domain::InviteUserInput {
+                email: team.email(person).await,
+                licensed_app_ids: access.iter().map(|(app, _)| app.to_string()).collect(),
+                permission_profile_assignments: access
+                    .iter()
+                    .map(|(app, role)| grant(app, &[*role], &[]))
+                    .collect(),
+                ..Default::default()
+            },
+        )
+        .await
+        .map(|(_, token)| token)
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn an_accepted_invite_gives_only_the_access_it_was_sent_with() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let mut elsewhere = team(&[("active", "member", "active")]).await;
+    let mut team = team(&[]).await;
+    let person = team.people["outsider"];
+    elsewhere.people.insert("person", person);
+    team.people.insert("other", elsewhere.people["active"]);
+    let finance = ("finance", system_role(&team.pool, "finance.manager").await);
+    let crm = ("crm", system_role(&team.pool, "crm.manager").await);
+    let service = team.service();
+    let remove = |id: i64| service.deactivate_user(team.owner, team.business, id);
+    let accept = |token: String| {
+        let service = team.service();
+        async move { service.accept_invite(&token, "Fixture-Passw0rd!").await }
+    };
+    let held = |business: i64, id: i64| direct_access(&team.pool, business, id);
+
+    // The same person waits in another business, and another one already works there.
+    invite_with(&elsewhere, "person", &[finance]).await.unwrap();
+    elsewhere
+        .save(
+            "active",
+            &["finance"],
+            &[grant("finance", &[finance.1], &[])],
+            &[],
+        )
+        .await
+        .unwrap();
+
+    // Removed before accepting, then invited with something else.
+    let first = invite_with(&team, "outsider", &[finance]).await.unwrap();
+    assert_eq!(
+        held(team.business, person).await,
+        holding(&[finance], "pending")
+    );
+    remove(person).await.unwrap();
+    assert!(held(team.business, person).await.is_empty());
+    assert!(accept(first).await.is_err());
+    let token = invite_with(&team, "outsider", &[crm]).await.unwrap();
+    accept(token).await.unwrap();
+    assert_eq!(held(team.business, person).await, holding(&[crm], "active"));
+
+    // Invited again with the same app, while waiting and after being removed.
+    let other = team.people["other"];
+    invite_with(&team, "other", &[finance, crm]).await.unwrap();
+    invite_with(&team, "other", &[crm]).await.unwrap();
+    assert_eq!(held(team.business, other).await, holding(&[crm], "pending"));
+    remove(other).await.unwrap();
+    let token = invite_with(&team, "other", &[crm]).await.unwrap();
+    accept(token).await.unwrap();
+    assert_eq!(held(team.business, other).await, holding(&[crm], "active"));
+    remove(other).await.unwrap();
+    assert!(held(team.business, other).await.is_empty());
+    assert_eq!(held(team.business, person).await, holding(&[crm], "active"));
+
+    // The other business kept what it gave.
+    assert_eq!(
+        held(elsewhere.business, person).await,
+        holding(&[finance], "pending")
+    );
+    assert_eq!(
+        held(elsewhere.business, other).await,
+        holding(&[finance], "active")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn a_plain_invite_gives_exactly_the_chosen_access() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[]).await;
+    let person = team.people["outsider"];
+    let chosen = [
+        ("finance", system_role(&team.pool, "finance.manager").await),
+        ("crm", system_role(&team.pool, "crm.manager").await),
+    ];
+    let token = invite_with(&team, "outsider", &chosen).await.unwrap();
+    team.service()
+        .accept_invite(&token, "Fixture-Passw0rd!")
+        .await
+        .unwrap();
+    assert_eq!(
+        direct_access(&team.pool, team.business, person).await,
+        holding(&chosen, "active")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn ending_employment_cancels_an_open_invitation_here_only() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let mut elsewhere = team(&[]).await;
+    let team = team(&[]).await;
+    let person = team.people["outsider"];
+    elsewhere.people.insert("person", person);
+    let finance = ("finance", system_role(&team.pool, "finance.manager").await);
+    for (team, name) in [(&team, "outsider"), (&elsewhere, "person")] {
+        invite_with(team, name, &[finance]).await.unwrap();
+    }
+    team.repo
+        .revoke_business_user_permissions(team.business, person)
+        .await
+        .unwrap();
+    assert!(direct_access(&team.pool, team.business, person)
+        .await
+        .is_empty());
+    assert_eq!(
+        direct_access(&team.pool, elsewhere.business, person).await,
+        holding(&[finance], "pending")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn archiving_a_role_takes_it_out_of_open_invitations() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[]).await;
+    let person = team.people["outsider"];
+    let archived = team.role("crm", "archived", None, &[]).await;
+    let kept = system_role(&team.pool, "finance.manager").await;
+    invite_with(&team, "outsider", &[("crm", archived), ("finance", kept)])
+        .await
+        .unwrap();
+    PermissionRepository::new(team.pool.clone())
+        .archive_normalized(team.business, team.owner, archived, "")
+        .await
+        .unwrap();
+    let mut expected = holding(&[("finance", kept)], "pending");
+    expected.insert(0, "crm app pending".into());
+    assert_eq!(
+        direct_access(&team.pool, team.business, person).await,
+        expected
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn saving_access_replaces_what_an_active_member_never_accepted() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("member", "member", "active")]).await;
+    let (business, person) = (team.business, team.people["member"]);
+    let finance = system_role(&team.pool, "finance.manager").await;
+    let crm = system_role(&team.pool, "crm.manager").await;
+    // An active member can still have access waiting from an invitation.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO authorization_license_assignments (business_id, user_id, app_id, status) VALUES
+            ({business}, {person}, 'finance', 'pending'), ({business}, {person}, 'crm', 'pending');
+         INSERT INTO authorization_role_assignments (business_id, user_id, app_id, role_id, status) VALUES
+            ({business}, {person}, 'finance', {finance}, 'pending'), ({business}, {person}, 'crm', {crm}, 'pending');"
+    )))
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    team.save(
+        "member",
+        &["finance"],
+        &[grant("finance", &[finance], &[])],
+        &[],
+    )
+    .await
+    .unwrap();
+    team.repo
+        .activate_normalized_authorization(business, person)
+        .await
+        .unwrap();
+    assert_eq!(
+        direct_access(&team.pool, business, person).await,
+        holding(&[("finance", finance)], "active")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn invitations_saved_at_the_same_moment_do_not_deadlock() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    const NAMES: [&str; 8] = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    let team = std::sync::Arc::new(team(&NAMES.map(|name| (name, "member", "pending"))).await);
+    let crm = system_role(&team.pool, "crm.manager").await;
+    let mut saves = tokio::task::JoinSet::new();
+    for round in 0..5 {
+        // Twice, as two people can invite the same person at once.
+        for name in NAMES.into_iter().chain(NAMES) {
+            let team = team.clone();
+            saves.spawn(async move {
+                team.repo
+                    .upsert_normalized_authorization(
+                        team.business,
+                        team.owner,
+                        team.people[name],
+                        &["crm".to_string()],
+                        "member",
+                        "pending",
+                        &[grant("crm", &[crm], &[])],
+                        &[],
+                    )
+                    .await
+                    .map_err(|error| error.to_string())
+            });
+        }
+        while let Some(saved) = saves.join_next().await {
+            assert_eq!(saved.unwrap(), Ok(()), "round {round}");
+        }
+    }
+    for name in NAMES {
+        assert_eq!(
+            direct_access(&team.pool, team.business, team.people[name]).await,
+            holding(&[("crm", crm)], "pending"),
+            "{name}"
         );
     }
 }
