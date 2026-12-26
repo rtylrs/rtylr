@@ -1,0 +1,55 @@
+name: CRM team alerts component capture
+on:
+  push:
+    branches: [ci/crm-alerts-2311]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - name: Render fixture components
+        env:
+          VITEST_MAX_WORKERS: 2
+        run: |
+          file=clients/app/src/shared/notifications/settings/PreferenceGrid.test.tsx
+          sed -i '2i import {writeFileSync} from "node:fs";' "$file"
+          sed -i '/view.rerender(grid());/a writeFileSync("/tmp/alerts.html",document.body.innerHTML);' "$file"
+          clients/app/scripts/vitest.sh run "$file"
+      - name: Capture tables
+        working-directory: clients/app
+        run: |
+          mkdir -p captures
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import fs from 'node:fs';
+          const read=p=>fs.readFileSync(p,'utf8');
+          const browser=await chromium.launch();
+          for (const name of ['alerts']) {
+            const page=await browser.newPage({viewport:{width:800,height:760},deviceScaleFactor:1.5});
+            const html=read('/tmp/alerts.html');
+            const css=read('src/globals.css').match(/:root\[data-theme='light'\]\s*\{[^}]*\}/)[0]+read('src/shared/notifications/notifications.css');
+            await page.setContent(`<html data-theme="light" dir="${name==='arabic'?'rtl':'ltr'}"><style>${css}\nbody{font-family:Arial,sans-serif;background:var(--dash-bg);color:var(--dash-text);padding:24px}*{box-sizing:border-box}</style><body>${html}</body></html>`);
+            await page.locator('table').screenshot({path:'captures/alerts.png'});
+          }
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crm-alerts-2311
+          path: clients/app/captures
