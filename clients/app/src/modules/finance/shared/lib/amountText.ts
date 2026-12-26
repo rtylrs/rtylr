@@ -113,6 +113,18 @@ export function amountToNumber(typed: string, decimal: string): number {
   return Number.isFinite(n) ? sign * n : 0;
 }
 
+/**
+ * Whether the field has to say how it read the text. Only digits, spaces and
+ * the locale's own decimal point, with no more decimals than the currency has,
+ * read the same to everyone. An Arabic thousands mark does too.
+ */
+export function needsReading(typed: string, decimal: string, decimals: number): boolean {
+  const [whole, fraction = '', ...more] = plainAmount(typed, decimal)
+    .replace(/[-\s]/g, '')
+    .split(decimal);
+  return more.length > 0 || fraction.length > decimals || /\D/.test(whole + fraction);
+}
+
 /** Drops the text a number cannot hold, and leaves the rest for `readQuantity` to judge. */
 export function sanitiseQuantity(raw: string): string {
   return raw.replace(NOT_NUMERIC, '');
