@@ -8,13 +8,16 @@ import {
 } from '../lib/money';
 import { majorToMinor, minorToMajor } from '../utils/money';
 import { useSettings } from '../lib/settings';
-import { inputStyle } from '../lib/tokens';
+import { inputStyle, invalidStyle } from '../lib/tokens';
 import { amountToNumber, decimalSeparator, needsReading, sanitiseAmount } from '../lib/amountText';
 
 interface CurrencyInputProps {
   id?: string;
   /** Id of the element that names the field. */
   labelledBy?: string;
+  /** Id of a message about the field, read out before how the amount was read. */
+  describedBy?: string;
+  invalid?: boolean;
   value: number | string;
   onChange: (val: number) => void;
   currency?: Currency;
@@ -29,6 +32,8 @@ const symbolRoom = (symbol: string): number => (symbol.length === 1 ? 28 : 18 + 
 const CurrencyInput: React.FC<CurrencyInputProps> = ({
   id,
   labelledBy,
+  describedBy,
+  invalid,
   value,
   onChange,
   currency,
@@ -85,7 +90,8 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         <input
           id={id}
           aria-labelledby={labelledBy}
-          aria-describedby={readingId}
+          aria-describedby={describedBy ? `${describedBy} ${readingId}` : readingId}
+          aria-invalid={invalid || undefined}
           type="text"
           inputMode="decimal"
           value={draft ?? formatted}
@@ -97,6 +103,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
             ...inputStyle,
             paddingInlineStart: symbolRoom(symbol),
             fontVariantNumeric: 'tabular-nums',
+            ...(invalid && invalidStyle),
             ...style,
           }}
         />
