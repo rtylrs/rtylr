@@ -26,6 +26,7 @@ import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import { hasQueryFailed } from '../../../../shared/lib/queryFailureUtils';
 import {
   getSegmentRuleOperators,
+  SEGMENT_OPERATOR_LABEL_KEYS,
   SEGMENT_RULE_FIELDS,
   SEGMENT_RULE_VALUES,
   serializeSegmentRule,
@@ -195,11 +196,13 @@ function RuleBuilder({
                   onChange={(e) => updateRule(rule.id, 'operator', e.target.value)}
                 >
                   {getSegmentRuleOperators(rule.field).map((op) => (
-                    <option key={op}>{op}</option>
+                    <option key={op} value={op}>
+                      {t(SEGMENT_OPERATOR_LABEL_KEYS[op])}
+                    </option>
                   ))}
                 </select>
                 <select
-                  className={`${selectSize} min-w-0 flex-1 sm:flex-initial`}
+                  className={`${selectSize} w-28 shrink-0 sm:w-auto`}
                   style={selectStyle}
                   value={rule.value}
                   onChange={(e) => updateRule(rule.id, 'value', e.target.value)}
