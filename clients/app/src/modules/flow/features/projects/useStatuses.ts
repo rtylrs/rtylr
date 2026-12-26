@@ -3,13 +3,9 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { flowApi, ApiStatus, type ApiStatusTemplateItem } from '../../shared/services/flowApi';
-import { applyStatusOrder, type InsertionPlan } from './statusUtils';
+import { applyStatusOrder, projectStatusesKey as key, type InsertionPlan } from './statusUtils';
 import { invalidateTaskProgress } from '../../shared/lib/invalidateTaskProgress';
 import { isConflict } from '../../shared/lib/isConflict';
-
-function key(projectId: string) {
-  return ['statuses', projectId];
-}
 
 const TEMPLATE_KEY = ['status-template'];
 
@@ -142,7 +138,15 @@ export function useSetTaskStatus() {
   return useMutation({
     mutationFn: (data: { taskId: string; statusId: string }) => unwrap(flowApi.setTaskStatus(data)),
     onSuccess: () => invalidateTaskProgress(qc),
-    onError: () => toast.error(t('flowToasts.status.setFailed')),
+    onError: (_error, { statusId }) => {
+      // A column may have been removed by another editor since the menu opened.
+      void qc.invalidateQueries({
+        queryKey: ['statuses'],
+        predicate: ({ queryKey }) =>
+          qc.getQueryData<ApiStatus[]>(queryKey)?.some((status) => status.id === statusId) ?? false,
+      });
+      toast.error(t('flowToasts.status.setFailed'));
+    },
   });
 }
 
