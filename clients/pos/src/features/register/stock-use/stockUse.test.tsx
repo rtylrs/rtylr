@@ -573,7 +573,16 @@ describe('telling the History of a discarded entry', () => {
     await discardIt();
     await waitFor(() => expect(told()).toHaveLength(2));
     const monthAgo = new Date(Date.now() - 31 * 24 * 60 * 60_000).toISOString();
-    act(() => useStockUseQueueStore.setState((s) => ({ discards: s.discards.map((d) => ({ ...d, queuedAt: monthAgo })) })));
+    act(() =>
+      useStockUseQueueStore.setState((s) => ({ discards: s.discards.map((d) => ({ ...d, queuedAt: monthAgo })) }))
+    );
+    // The till was off all that time: no answer is no refusal.
+    for (const error of [droppedConnection(), apiError(401, 'Unauthorized')]) {
+      client.discardStockUse.mockRejectedValue(error);
+      await sendWaiting();
+      expect(discards()).toHaveLength(1);
+    }
+    client.discardStockUse.mockRejectedValue(apiError(403, 'Permission denied'));
     await sendWaiting();
     expect(discards()).toEqual([]);
 
@@ -582,6 +591,23 @@ describe('telling the History of a discarded entry', () => {
       toastMock.warning.mockClear();
       await refusedMilk();
     }
+  });
+
+  it('also sends a discard made while another one is on its way', async () => {
+    await refusedMilk();
+    let answer = (): void => undefined;
+    client.discardStockUse.mockReturnValueOnce(
+      new Promise((resolve) => (answer = () => resolve({ recorded: true })))
+    );
+    await discardIt();
+    await waitFor(() => expect(told()).toHaveLength(1));
+    const [first] = discards();
+    act(() => useStockUseQueueStore.setState((s) => ({ discards: [...s.discards, { ...first, id: 'second-1' }] })));
+    const second = syncPendingStockDiscards();
+    answer();
+    await second;
+    expect(told().map(([body]) => body.clientKey)).toEqual([first.id, 'second-1']);
+    expect(discards()).toEqual([]);
   });
 
   it('never sends a discard under another business', async () => {
