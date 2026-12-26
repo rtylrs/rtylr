@@ -5,6 +5,7 @@ use std::time::Duration;
 use chrono::Utc;
 use onion_platform::config::AUTH_APP_URL;
 use onion_platform::email::queue::{enqueue, Message};
+use onion_platform::email::same_address;
 use serde_json::{json, Map};
 
 use crate::application::IdentityService;
@@ -394,7 +395,7 @@ impl IdentityService {
 
     pub async fn request_password_reset(&self, email: &str) -> Result<(), UserError> {
         let normalized = email.trim().to_lowercase();
-        let user = match self.repository.get_user_by_email_record(&normalized).await {
+        let user = match self.repository.find_account_by_email(&normalized).await {
             Ok(Some(user)) if user.id > 0 => user,
             _ => return Ok(()),
         };
@@ -414,7 +415,8 @@ impl IdentityService {
             self.auth_app_url.as_str()
         };
         let reset_link = format!("{}/password-reset/confirm?token={}", auth_app_url, token);
-        self.queue_password_reset(&normalized, &reset_link).await
+        self.queue_password_reset(user.email.trim(), &reset_link)
+            .await
     }
 
     pub async fn reset_password(&self, token: &str, new_password: &str) -> Result<(), UserError> {
@@ -444,11 +446,7 @@ impl IdentityService {
 
     pub async fn issue_email_verification_code(&self, email: &str) -> Result<(), UserError> {
         let normalized = email.trim().to_lowercase();
-        let Some(user) = self
-            .repository
-            .get_user_by_email_record(&normalized)
-            .await?
-        else {
+        let Some(user) = self.repository.find_account_by_email(&normalized).await? else {
             return Err(UserError::UserNotFound);
         };
         let code = new_email_verification_code()?;
@@ -463,7 +461,7 @@ impl IdentityService {
             .strip_suffix('/')
             .unwrap_or(&self.auth_app_url);
         let verify_link = format!("{base}/verify?token={}", query_escape(&token));
-        self.queue_verification(&normalized, &verify_link, &token)
+        self.queue_verification(user.email.trim(), &verify_link, &token)
             .await
     }
 
@@ -670,6 +668,9 @@ impl IdentityService {
             return Err(UserError::GoogleEmailUnverified);
         }
         if let Some(existing) = self.repository.get_user_by_email_record(&email).await? {
+            if !same_address(&existing.email, &email) {
+                return Err(UserError::UserAlreadyExists);
+            }
             let token = self.generate_token(existing.id).await?;
             return Ok(GoogleAuthResult {
                 user_id: existing.id,
@@ -984,3 +985,9 @@ fn classify_google_http_status(status: u16) -> UserError {
         UserError::GoogleTokenInvalid
     }
 }
+
+#[cfg(test)]
+mod address_access_tests;
+
+#[cfg(test)]
+mod other_address_access_tests;

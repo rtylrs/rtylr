@@ -2,12 +2,13 @@ import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueue
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useRegisterSlipStore } from '../../shared/stores/registerSlipStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { useStockUseQueueStore } from '../../shared/stores/stockUseQueueStore';
 import { sendWaiting } from './sendQueues';
 import { hasWaiting } from './sessionQueue';
 
 const GAPS_MS = [15_000, 30_000, 60_000, 120_000, 300_000];
 
-const queues = [useOfflineQueueStore, useCashMovementQueueStore, useSessionCloseQueueStore];
+const queues = [useOfflineQueueStore, useCashMovementQueueStore, useSessionCloseQueueStore, useStockUseQueueStore];
 
 const queueLength = (): number => queues.reduce((sum, store) => sum + store.getState().queue.length, 0);
 

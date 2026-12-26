@@ -1,4 +1,5 @@
 mod auth;
+mod caret_quota;
 mod hr;
 #[cfg(test)]
 mod notification_recipients;
@@ -373,10 +374,11 @@ async fn run_server() -> Result<(), String> {
             onion_emailtest::infrastructure::SqlxEmailQueue::new(state.database.pool().clone()),
         )),
     ));
+    let caret_repository = Arc::new(onion_caret::infrastructure::SqlxCaretRepository::new(
+        state.database.pool().clone(),
+    ));
     let caret_router = onion_caret::api::router(Arc::new(
-        onion_caret::application::CaretService::new(Arc::new(
-            onion_caret::infrastructure::SqlxCaretRepository::new(state.database.pool().clone()),
-        )),
+        onion_caret::application::CaretService::new(caret_repository.clone()),
     ));
     let websitelead_repo = Arc::new(onion_websitelead::infrastructure::SqlxLeadRepository::new(
         state.database.pool().clone(),
@@ -407,6 +409,14 @@ async fn run_server() -> Result<(), String> {
     let activity_router = onion_activity::api::router(activity_service);
     let quota_repo = Arc::new(SqlxQuotaRepository::new(state.database.pool().clone()));
     let quota_service = Arc::new(QuotaService::new(quota_repo.clone(), quota_repo));
+    let caret_gateway = Arc::new(onion_caret::chat_tools::ApiGateway::default());
+    let caret_chat_router = onion_caret::chat::router(Arc::new(onion_caret::chat::ChatService {
+        repository: caret_repository,
+        quota: Arc::new(caret_quota::CaretQuota(quota_service.clone())),
+        gateway: caret_gateway.clone(),
+        providers: onion_caret::provider::providers_from_env(),
+        http: reqwest::Client::new(),
+    }));
     let quota_router = onion_aiquota::api::router(quota_service);
     let feedback_repo = Arc::new(SqlxFeedbackRepository::new(state.database.pool().clone()));
     let feedback_service = Arc::new(FeedbackService::new(
@@ -1263,18 +1273,30 @@ async fn run_server() -> Result<(), String> {
         logs: onion_pos_audit::infrastructure::Logs(state.database.pool().clone()),
     });
     let pos_users_router = onion_pos_users::api::router(roster, orders.clone(), gate.clone());
-    let expense_router = onion_finance_expenses::api::router(Arc::new(
-        onion_finance_expenses::application::Expenses {
-            names: identity_adapter.clone(),
+    let expenses = Arc::new(onion_finance_expenses::application::Expenses {
+        names: identity_adapter.clone(),
+        tenant: identity_adapter.clone(),
+        backplane: backplane.clone(),
+        files: onion_cdn::file_links::FileLinks {
+            base: cdn_base.clone(),
+            secret: cdn_secret.clone(),
+        },
+        store: onion_finance_expenses::infrastructure::Store(state.database.pool().clone()),
+    });
+    let expense_router = onion_finance_expenses::api::router(expenses.clone());
+    let register_review_router = onion_pos_cash_movements::register::review::router(
+        onion_pos_cash_movements::register::review::Reviews {
             tenant: identity_adapter.clone(),
-            backplane: backplane.clone(),
+            orders: orders.clone(),
+            gate: gate.clone(),
             files: onion_cdn::file_links::FileLinks {
                 base: cdn_base.clone(),
                 secret: cdn_secret.clone(),
             },
-            store: onion_finance_expenses::infrastructure::Store(state.database.pool().clone()),
+            pool: state.database.pool().clone(),
+            expenses,
         },
-    ));
+    );
     let register_router =
         onion_pos_cash_movements::register::router(onion_pos_cash_movements::register::Register {
             safe_locations: Arc::new(safe_locations::Locations(member_location_service)),
@@ -1399,6 +1421,7 @@ async fn run_server() -> Result<(), String> {
         .merge(guide_router)
         .merge(emailtest_router)
         .merge(caret_router)
+        .merge(caret_chat_router)
         .merge(cdn)
         .merge(websitelead_router)
         .merge(activity_router)
@@ -1487,6 +1510,7 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_access_router)
         .merge(pos_users_router)
         .merge(register_router)
+        .merge(register_review_router)
         .merge(picker_router)
         .merge(audit_router)
         .merge(statements)
@@ -1567,6 +1591,8 @@ async fn run_server() -> Result<(), String> {
         .layer(from_fn(cors_middleware))
         .layer(from_fn(security_headers_middleware))
         .layer(from_fn(recover_middleware));
+    // Caret reads through this router, so its reads pass every check above.
+    caret_gateway.connect(router.clone());
 
     let port = config::listen_port("9999");
     let address: SocketAddr = format!("0.0.0.0:{port}")

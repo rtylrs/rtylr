@@ -22,7 +22,7 @@ import { useEmployeeSessionStore } from "../../../shared/stores/employeeSessionS
 const cashClient = createOneKitClient(CashServiceClient, "pos");
 
 export interface ReceiptPhotoDeps {
-  upload: (photo: File) => Promise<string>;
+  upload: (photo: File, businessId: string) => Promise<string>;
   attach: (
     entryId: string,
     branchId: number,
@@ -35,8 +35,8 @@ export interface ReceiptPhotoDeps {
 }
 
 const defaultDeps: ReceiptPhotoDeps = {
-  upload: async (photo) =>
-    (await uploadAsset(photo, { visibility: "private" })).url,
+  upload: async (photo, businessId) =>
+    (await uploadAsset(photo, { visibility: "private", expectedBusinessId: businessId })).url,
   attach: async (entryId, branchId, url, businessId, operatorToken) => {
     await cashClient.attachRegisterReceipt(
       {
@@ -144,9 +144,10 @@ async function drainOnce(deps: ReceiptPhotoDeps): Promise<DrainResult> {
     .equals(businessId)
     .toArray();
   for (const row of waiting) {
+    if (getActiveDrainBusinessId() !== businessId) break;
     if (!row.entryId || row.lastError) continue;
     try {
-      await attachOne(row, row.entryId, businessId, deps);
+      if (!(await attachOne(row, row.entryId, businessId, deps))) break;
       await db.registerReceipts.delete(row.clientEntryId);
       result.attached += 1;
     } catch (error) {
@@ -183,16 +184,18 @@ async function attachOne(
   entryId: string,
   businessId: string,
   deps: ReceiptPhotoDeps,
-): Promise<void> {
+): Promise<boolean> {
   let url = row.uploadedUrl;
   if (!url) {
     const file = new File([row.photo], row.fileName, {
       type: row.photo.type || "image/jpeg",
     });
-    url = await deps.upload(file);
+    url = await deps.upload(file, businessId);
     await db.registerReceipts.update(row.clientEntryId, { uploadedUrl: url });
   }
+  if (getActiveDrainBusinessId() !== businessId) return false;
   await deps.attach(entryId, row.branchId, url, businessId, deps.operatorToken());
+  return true;
 }
 
 function statusOf(error: unknown): number | undefined {

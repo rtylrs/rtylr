@@ -109,6 +109,16 @@ const Register: React.FC = (): React.JSX.Element => {
   // portal.
   const registeringRef = useRef(false);
 
+  // Back can restore this page as it was left, after the account was created.
+  // A request still pending keeps the guard: its own answer moves on or resets it.
+  useEffect((): (() => void) => {
+    const handlePageShow = (event: PageTransitionEvent): void => {
+      if (event.persisted && !useUserStore.getState().loading) registeringRef.current = false;
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
+
   const handleRegister = (): void => {
     if (registeringRef.current || loading || !validPassword) return;
     if (password !== confirmPassword) {

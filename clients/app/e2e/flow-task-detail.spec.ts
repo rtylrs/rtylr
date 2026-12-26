@@ -241,6 +241,39 @@ test.describe('Flow - Task Detail', () => {
   });
 
   for (const language of ['en', 'ar'] as const) {
+    test(`new task queues and removes attachments in ${language} @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      const flow = language === 'ar' ? arFlow : enFlow;
+      await context.addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      await page.route(/localhost:9999\/flow\/task\/v2\/tasks(\?.*)?$/, (route) =>
+        route.fulfill({ json: { tasks: [] } })
+      );
+      await page.goto(`${FLOW_URL}/my-issues`);
+      await page.getByRole('button', { name: flow.shell.newTask, exact: true }).first().click();
+      const dialog = page.getByRole('dialog', { name: flow.quickCreate.title });
+      const button = dialog.getByRole('button', { name: flow.taskDetail.addAttachment });
+      const chooser = page.waitForEvent('filechooser');
+      await button.click();
+      await (
+        await chooser
+      ).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('QA notes') });
+      await expect(dialog.getByText('notes.txt')).toBeVisible();
+      await button.scrollIntoViewIfNeeded();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
+      await captureForPR(page, `flow-attachments-${language}-${page.viewportSize()!.width}`);
+      await dialog.getByRole('button', { name: /notes\.txt/ }).click();
+      await expect(dialog.getByText('notes.txt')).toHaveCount(0);
+    });
+
     test(`new task shows priority names and selection in ${language} @screenshots`, async ({
       page,
       context,

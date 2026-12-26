@@ -44,10 +44,24 @@ function toCaretMessage(
   };
 }
 
-const toolStatuses = new Set(["success", "error", "denied"]);
+// Older servers may return the full answer alongside the tool blocks.
+// Dropping just the blocks would still display the sensitive prose.
+function replayable(message: ChatMessage): boolean {
+  if (message.role === "user") return true;
+  if (message.role !== "assistant") return false;
+  if (!message.blocksJson) return true;
+  try {
+    const blocks: unknown = JSON.parse(message.blocksJson);
+    return Array.isArray(blocks) && blocks.every(
+      (block) => block?.type === "text" || block?.type === "notice",
+    );
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Rebuild a saved reply's text and finished tool steps in the order they
+ * Rebuild a saved reply's text and notices in the order they
  * streamed. Anything malformed is skipped; an empty result falls back to the
  * plain text.
  */
@@ -82,26 +96,6 @@ function storedBlocks(raw: string | undefined, index: number): ContentBlock[] {
         content: block.content,
       });
       return;
-    }
-    if (
-      block.type === "tool_call" &&
-      typeof block.name === "string" &&
-      typeof block.status === "string" &&
-      toolStatuses.has(block.status)
-    ) {
-      blocks.push({
-        id,
-        type: "tool_call",
-        name: block.name,
-        input:
-          block.input && typeof block.input === "object"
-            ? (block.input as Record<string, unknown>)
-            : {},
-        status: block.status as "success" | "error" | "denied",
-        output: block.output,
-        summary: typeof block.summary === "string" ? block.summary : undefined,
-        error: typeof block.error === "string" ? block.error : undefined,
-      });
     }
   });
   return blocks.some(
@@ -139,7 +133,7 @@ export function useLoadCaretChat({
       });
       return (res.messages ?? [])
         .filter((m): m is ChatMessage & { content: string } =>
-          Boolean(m.content),
+          Boolean(m.content) && replayable(m),
         )
         .map(toCaretMessage);
     },

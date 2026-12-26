@@ -641,7 +641,7 @@
       "deleteConfirmSuffix": "؟ ستتم إزالته من كل مهمة مرتبط بها.",
       "editLabel": "تعديل التصنيف",
       "editNamed": "تعديل {{name}}",
-      "readOnlyReason": "يمكن فقط لمن يديرون فريق العمل، أو لمسؤولي هذا المشروع، تغيير التصنيفات."
+      "readOnlyReason": "يمكن فقط لمن يديرون فريق Work تغيير التصنيفات."
     },
     "chooseColorLabel": "اختيار اللون {{color}}",
     "deleteLabelLabel": "حذف التسمية",
@@ -1404,6 +1404,7 @@
     "taskCount_few": "{{count}} مهام",
     "taskCount_many": "{{count}} مهمة",
     "taskCount_other": "{{count}} مهمة",
+    "openCount": "المفتوحة: {{count}}",
     "completedCount_zero": "لا مهام مكتملة",
     "completedCount_one": "مهمة مكتملة",
     "completedCount_two": "مهمتان مكتملتان",

@@ -612,7 +612,7 @@
       "deleteConfirmSuffix": " ? Elle sera retirée de toutes les tâches auxquelles elle est associée.",
       "editLabel": "Modifier l'étiquette",
       "editNamed": "Modifier {{name}}",
-      "readOnlyReason": "Seules les personnes qui gèrent l'équipe Work, ou les administrateurs de ce projet, peuvent modifier les étiquettes."
+      "readOnlyReason": "Seules les personnes qui gèrent l'équipe Work peuvent modifier les étiquettes."
     },
     "chooseColorLabel": "Choisir la couleur {{color}}",
     "deleteLabelLabel": "Supprimer l'étiquette",
@@ -1331,6 +1331,8 @@
     "yourReports": "Vos équipes",
     "taskCount_one": "{{count}} tâche",
     "taskCount_other": "{{count}} tâches",
+    "openCount_one": "{{count}} ouverte",
+    "openCount_other": "{{count}} ouvertes",
     "completedCount_one": "{{count}} terminée",
     "completedCount_other": "{{count}} terminées",
     "memberCount_one": "{{count}} membre",

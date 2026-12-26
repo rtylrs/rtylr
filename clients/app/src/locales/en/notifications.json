@@ -48,6 +48,7 @@
     "reassigned": "<actor>{{actor}}</actor> gave <subject>{{subject}}</subject> to <status>{{status}}</status>",
     "due_changed": "<actor>{{actor}}</actor> moved the due date of <subject>{{subject}}</subject> to <status>{{status}}</status>",
     "due_cleared": "<actor>{{actor}}</actor> removed the due date of <subject>{{subject}}</subject>",
+    "team_assigned": "<actor>{{actor}}</actor> assigned <subject>{{subject}}</subject> to a team member",
     "lead_assigned": "<actor>{{actor}}</actor> assigned you the lead <subject>{{subject}}</subject>",
     "deal_assigned": "<actor>{{actor}}</actor> assigned you the deal <subject>{{subject}}</subject>",
     "stage_changed": "<actor>{{actor}}</actor> moved <subject>{{subject}}</subject> to <status>{{status}}</status>",
@@ -158,6 +159,18 @@
       "finance_invoice_payment_received": {
         "label": "Payment recorded",
         "description": "Someone records a payment on an invoice"
+      },
+      "crm_lead_team_assigned": {
+        "label": "Team lead assignments",
+        "description": "A lead is assigned to someone else"
+      },
+      "crm_deal_team_assigned": {
+        "label": "Team deal assignments",
+        "description": "A deal is assigned to someone else"
+      },
+      "crm_deal_team_stage_changed": {
+        "label": "Team deal stage changes",
+        "description": "Someone moves, wins or loses a teammate’s deal"
       },
       "crm_lead_assigned": {
         "label": "Lead assigned to me",
