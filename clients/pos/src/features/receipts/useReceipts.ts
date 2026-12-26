@@ -67,8 +67,13 @@ export function useReceipts() {
       if (seen.has(id)) continue;
       seen.add(id);
       const summary = summaries.get(id);
-      // Keep the terminal's item notes and individual tenders.
-      history.push(summary ? { ...receipt, id, orderId: summary.orderId } : receipt);
+      // Keep the terminal's item notes and individual tenders. A refund happens after
+      // the sale was kept, so only the server knows of it.
+      history.push(
+        summary
+          ? { ...receipt, id, orderId: summary.orderId, paymentStatus: summary.paymentStatus ?? receipt.paymentStatus }
+          : receipt
+      );
     }
     return [...history, ...remote.filter((r) => !seen.has(r.id))];
   }, [local, remote]);
