@@ -117,11 +117,40 @@ describe('Variants empty state', () => {
     fireEvent.change(screen.getByPlaceholderText('Variant name (e.g. Large / Red)'), {
       target: { value: 'Large' },
     });
+    fireEvent.change(screen.getByPlaceholderText('Price'), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(mocks.createVariant).toHaveBeenCalledTimes(1));
     expect(mocks.createVariant).toHaveBeenCalledWith(
       expect.objectContaining({ productId: '5201' })
     );
+  });
+
+  it('asks about a blank price, and sends 0 once the person chose it', async () => {
+    render(<Variants />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Variant' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Select a product' }), {
+      target: { value: '5201' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Variant name (e.g. Large / Red)'), {
+      target: { value: 'Large' },
+    });
+    const create = screen.getByRole('button', { name: 'Create' });
+    const price = screen.getByRole('spinbutton', { name: 'Price' });
+    fireEvent.click(create);
+    fireEvent.click(create);
+
+    expect(mocks.createVariant).not.toHaveBeenCalled();
+    expect(price).toHaveFocus();
+    expect(price).toBeInvalid();
+    expect(price).toHaveAccessibleDescription('No price entered. Enter a price, or use 0.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use 0 as the price' }));
+    expect(price).toHaveValue(0);
+    expect(price).not.toBeInvalid();
+    expect(create).toHaveFocus();
+    fireEvent.click(create);
+    await waitFor(() => expect(mocks.createVariant).toHaveBeenCalledTimes(1));
+    expect(mocks.createVariant).toHaveBeenCalledWith(expect.objectContaining({ salePrice: 0 }));
   });
 
   it('does not show the empty state when variants exist', () => {
