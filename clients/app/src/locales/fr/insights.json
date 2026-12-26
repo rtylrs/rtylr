@@ -216,6 +216,7 @@
     "metaTitle": "Finances · rtylr"
   },
   "operations": {
+    "monthOverMonth": "par rapport au mois précédent",
     "title": "Effectifs",
     "kpis": {
       "activeStaff": "Active Staff",
@@ -300,6 +301,16 @@
     "topCustomers": "Graphique des meilleurs clients"
   },
   "register": {
+    "history": {
+      "title": "Historique des caisses",
+      "export": "Tout exporter en CSV",
+      "exporting": "Exportation…",
+      "chooseLocation": "Choisissez un établissement dont vous pouvez consulter l’historique.",
+      "exportFailed": "Impossible d’exporter tout l’historique. Réessayez.",
+      "failed": "Impossible de charger l’historique. Vérifiez vos droits ou réessayez.",
+      "empty": "Aucun événement pour ces dates et établissements.",
+      "more": "Afficher les événements précédents"
+    },
     "title": "Caisse",
     "subtitle": "Suivi des sommes manipulées en caisse sur l'ensemble de vos emplacements.",
     "metaTitle": "Caisse · rtylr",

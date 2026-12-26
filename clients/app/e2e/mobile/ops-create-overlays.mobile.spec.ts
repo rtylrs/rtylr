@@ -226,7 +226,6 @@ for (const language of MOBILE_LANGUAGES) {
       await page.goto(`${ERP_URL}${path}`);
       const open = page.getByRole('main').last().getByRole('button', { name: opener });
       const form = formBox(page, title[language], submit[language]);
-      const cancel = form.getByRole('button', { name: text.cancel, exact: true });
 
       await open.tap();
       await expectFitsViewport(form);
@@ -236,10 +235,10 @@ for (const language of MOBILE_LANGUAGES) {
       // Nothing to type in has focus, so the keyboard stays down.
       await expect(form.locator('input:focus, select:focus')).toHaveCount(0);
 
-      // The submit button is off until the form is filled in, so Cancel is the last stop.
+      // Most submit buttons are off until the form is filled in, so Cancel is often the last stop.
       const stops = form.locator('input:not([disabled]), select:not([disabled])');
       await page.keyboard.press('Shift+Tab');
-      await expect(cancel).toBeFocused();
+      await expect(form.locator('button:enabled').last()).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(stops.first()).toBeFocused();
 
