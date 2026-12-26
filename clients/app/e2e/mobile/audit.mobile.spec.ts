@@ -22,7 +22,9 @@ for (const language of MOBILE_LANGUAGES) {
         ],
       })
     );
-    await page.goto(`${PORTAL_URL}/audit`);
+    // The management route checks the hydrated session before loading.
+    await page.goto(PORTAL_URL);
+    await page.locator('a[href="/audit"]').first().click();
     await expect(page.getByText(actor)).toBeVisible();
     const critical = page.getByRole('button', { name: 'critical', exact: true });
     await critical.click();
