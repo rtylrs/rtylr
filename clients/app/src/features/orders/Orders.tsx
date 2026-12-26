@@ -165,7 +165,7 @@ const PhoneLabel: React.FC<{ children: string }> = ({ children }) => (
 const OrdersTable: React.FC<{
   orders: HubOrder[];
   emptyLabel: string;
-  onSelectOrder: (order: HubOrder) => void;
+  onSelectOrder: (order: HubOrder, view: HTMLButtonElement) => void;
   onRefresh: () => void;
   page: number;
   hasNextPage: boolean;
@@ -230,7 +230,7 @@ const OrdersTable: React.FC<{
                     variant="ghost"
                     size="sm"
                     className="border-[var(--dash-border)] sm:border-transparent"
-                    onClick={() => onSelectOrder(order)}
+                    onClick={(event) => onSelectOrder(order, event.currentTarget)}
                   >
                     View
                   </Button>
@@ -299,6 +299,8 @@ const Orders: React.FC = () => {
   );
   const updateStatusMutation = useUpdateOrderStatus();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const viewRef = useRef<HTMLButtonElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   /** When the status buttons last appeared or changed under the finger. */
   const statusButtonsSince = useRef(0);
 
@@ -463,7 +465,10 @@ const Orders: React.FC = () => {
         {/* Tabs */}
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-0">
+            <div
+              ref={tabsRef}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-0"
+            >
               <CardTitle>All Orders</CardTitle>
               <Tabs
                 value={tab}
@@ -500,7 +505,10 @@ const Orders: React.FC = () => {
             <OrdersTable
               orders={ordersForTab[tab]}
               emptyLabel={tab === 'all' ? '' : tab.replace('_', ' ')}
-              onSelectOrder={setSelectedOrder}
+              onSelectOrder={(order, view) => {
+                viewRef.current = view;
+                setSelectedOrder(order);
+              }}
               onRefresh={() => void refetch()}
               page={page}
               hasNextPage={hasNextPage}
@@ -523,6 +531,15 @@ const Orders: React.FC = () => {
             if (!closeRef.current) return;
             event.preventDefault();
             closeRef.current.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            // A new status can take the order out of the open tab, and its View button with it.
+            const back = viewRef.current?.isConnected
+              ? viewRef.current
+              : tabsRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+            if (!back) return;
+            event.preventDefault();
+            back.focus();
           }}
         >
           {selectedOrder && (
