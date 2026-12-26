@@ -204,6 +204,7 @@
     "deleteConfirmTitle": "Delete segment?",
     "pageTitle": "الشرائح",
     "deleteSegment": "حذف الشريحة",
+    "removeRule": "إزالة القاعدة",
     "breadcrumbNew": "جديدة",
     "activeCount_zero": "لا شرائح نشطة",
     "activeCount_one": "شريحة نشطة واحدة",
@@ -616,6 +617,7 @@
     "nameLabel": "اسم الشريحة",
     "and": "و",
     "addRule": "إضافة قاعدة",
+    "allRules": "القواعد (يجب أن تنطبق كلها)",
     "createSegment": "إنشاء الشريحة"
   },
   "loyaltyTiers": {
