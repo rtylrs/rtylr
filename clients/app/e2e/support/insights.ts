@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:9999';
+export const API_URL = 'http://localhost:9999';
 
 export async function stubInsightsAPIs(page: import('@playwright/test').Page): Promise<void> {
   await page.route(`${API_URL}/insights/dashboard/**`, (route) =>

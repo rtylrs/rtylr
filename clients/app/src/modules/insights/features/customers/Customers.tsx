@@ -3,6 +3,7 @@ import { HelmetContainer } from '@voxire/components';
 import { Users, UserPlus, UserMinus, Star, DollarSign } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Bar } from 'react-chartjs-2';
+import { useChartColors } from '../../shared/hooks/useChartColors';
 import type { ChartOptions } from 'chart.js';
 import { EmptyState } from '@voxire/ui';
 import { refreshEmptyStateAction } from '../../shared/lib/refreshAction';
@@ -29,6 +30,7 @@ const Customers: React.FC = (): React.JSX.Element => {
   const { data: churnRes, isLoading: churnLoading, refetch: refetchChurn } = useCustomerChurn();
   const { data: ltvRes, isLoading: ltvLoading, refetch: refetchLtv } = useCustomerLTV();
   const { data: settings } = useInsightsSettings();
+  const { colors, chartScope } = useChartColors();
   const currency = (settings?.defaultCurrency as Currency) || 'USD';
 
   const topCustomersBarOptions: ChartOptions<'bar'> = useMemo(
@@ -40,10 +42,10 @@ const Customers: React.FC = (): React.JSX.Element => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: 'var(--hub-card)',
-          titleColor: 'var(--hub-text-muted)',
-          bodyColor: 'var(--hub-text)',
-          borderColor: 'var(--hub-border)',
+          backgroundColor: colors.card,
+          titleColor: colors.label,
+          bodyColor: colors.text,
+          borderColor: colors.border,
           borderWidth: 1,
           padding: 10,
           callbacks: {
@@ -53,9 +55,9 @@ const Customers: React.FC = (): React.JSX.Element => {
       },
       scales: {
         x: {
-          grid: { color: 'var(--hub-border)' },
+          grid: { color: colors.border },
           ticks: {
-            color: 'var(--hub-text-muted)',
+            color: colors.label,
             font: { size: 11 },
             callback: (value): string => formatMoney((value as number) * 100, currency),
           },
@@ -63,12 +65,12 @@ const Customers: React.FC = (): React.JSX.Element => {
         },
         y: {
           grid: { display: false },
-          ticks: { color: 'var(--hub-text-muted)', font: { size: 11 } },
+          ticks: { color: colors.label, font: { size: 11 } },
           border: { display: false },
         },
       },
     }),
-    [currency]
+    [colors, currency]
   );
 
   if (isError) {
@@ -88,9 +90,9 @@ const Customers: React.FC = (): React.JSX.Element => {
     datasets: [
       {
         data: topList.map((c) => c.lifetimeSpendMinorUnits / 100),
-        backgroundColor: 'var(--accent-muted)',
-        hoverBackgroundColor: 'var(--accent)',
-        borderColor: 'var(--accent)',
+        backgroundColor: colors.muted,
+        hoverBackgroundColor: colors.accent,
+        borderColor: colors.accent,
         borderWidth: 1,
         borderRadius: 4,
       },
@@ -100,7 +102,7 @@ const Customers: React.FC = (): React.JSX.Element => {
   return (
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.customers.metaTitle')} />
-      <div>
+      <div ref={chartScope}>
         <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
           {t('insights.customers.title')}
         </h1>
