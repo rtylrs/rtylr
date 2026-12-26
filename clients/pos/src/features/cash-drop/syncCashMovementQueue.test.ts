@@ -58,7 +58,7 @@ describe('syncQueuedCashMovements', () => {
     });
 
     expect(result).toEqual({ attempted: 1, synced: 0, failed: 1 });
-    expect(markFailed).toHaveBeenCalledWith('cm_1', 'offline');
+    expect(markFailed).toHaveBeenCalledWith('cm_1', 'offline', null);
   });
 
   it('does not submit a replaced movement after waiting for the server', async () => {

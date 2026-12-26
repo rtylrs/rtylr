@@ -1,13 +1,17 @@
 use super::super::void;
 use super::{safe_tests::actor, safe_tests::register, *};
+use onion_finance_expenses::{domain::review::Failure, infrastructure::Store};
 use onion_pos_orders::application::resume::EmployeeAccess;
+use onion_pos_sessions::{
+    application::SessionsService, domain::CloseSessionInput, infrastructure::SqlxSessionRepository,
+};
 use serde_json::{json, Value};
 use sqlx::{mysql::MySqlPoolOptions, MySqlPool};
 
 const NORTH: i64 = 99_351_001;
 const SOUTH: i64 = 99_351_002;
 const RULE: &str = "Register undo tests";
-/// Both tests use the same two businesses, so they take turns.
+/// These tests use the same two businesses, so they take turns.
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn till(business: i64) -> (i64, i64) {
@@ -47,8 +51,11 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
         "pos_outbox",
         "pos_register_entry_items",
         "pos_cash_movements",
+        "finance_expense_review_events",
+        "finance_outbox",
         "finance_expenses",
         "business_currencies",
+        "pos_session_close_counts",
         "pos_sessions",
         "pos_users",
         "pos_locations",
@@ -242,6 +249,81 @@ impl Till {
     }
 }
 
+impl Till {
+    async fn seeded() -> sqlx::Result<Self> {
+        let pool = MySqlPoolOptions::new()
+            .max_connections(6)
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+            .await?;
+        seed(&pool).await?;
+        Ok(Self {
+            service: service(&pool),
+            pool,
+        })
+    }
+
+    /// Waits until that many connections wait for a lock on the table which
+    /// `holder` has, and returns them.
+    async fn blocked(&self, holder: i64, table: &str, count: usize) -> Vec<i64> {
+        for _ in 0..500 {
+            let waiting: Vec<i64> = sqlx::query_scalar(
+                "SELECT DISTINCT CAST(waiter.PROCESSLIST_ID AS SIGNED) FROM performance_schema.data_lock_waits w
+                 JOIN performance_schema.threads holder ON holder.THREAD_ID=w.BLOCKING_THREAD_ID
+                 JOIN performance_schema.threads waiter ON waiter.THREAD_ID=w.REQUESTING_THREAD_ID
+                 JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID
+                 WHERE holder.PROCESSLIST_ID=? AND l.OBJECT_SCHEMA=DATABASE() AND l.OBJECT_NAME=?",
+            )
+            .bind(holder)
+            .bind(table)
+            .fetch_all(&self.pool)
+            .await
+            .unwrap();
+            if waiting.len() == count {
+                return waiting;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("{count} connections never waited for {table}");
+    }
+
+    /// A transaction that holds the only expense, and its connection.
+    async fn hold_expense(&self) -> (sqlx::Transaction<'static, sqlx::MySql>, i64, i64) {
+        let expense: i64 = self
+            .count(&format!(
+                "SELECT id FROM finance_expenses WHERE business_id={NORTH}"
+            ))
+            .await;
+        let mut held = self.pool.begin().await.unwrap();
+        let holder = sqlx::query_scalar(
+            "SELECT CAST(CONNECTION_ID() AS SIGNED) FROM finance_expenses WHERE id=? FOR UPDATE",
+        )
+        .bind(expense)
+        .fetch_one(&mut *held)
+        .await
+        .unwrap();
+        (held, holder, expense)
+    }
+
+    async fn close(&self) -> i64 {
+        let sessions = SessionsService::new(
+            Arc::new(SqlxSessionRepository::new(self.pool.clone())),
+            self.service.tenant.clone(),
+        );
+        let input = CloseSessionInput {
+            id: till(NORTH).1,
+            owner_id: NORTH,
+            business_id: NORTH,
+            staff_id: 7,
+            closing_float: 0.0,
+            counts: vec![],
+        };
+        let closed = sessions.close(&device(NORTH), input).await.unwrap();
+        assert!(!closed.replayed);
+        let usd = closed.counts.iter().find(|c| c.currency == "USD").unwrap();
+        usd.expected.0
+    }
+}
+
 fn code(reply: &(u16, Value)) -> (u16, &str) {
     (reply.0, reply.1["code"].as_str().unwrap_or_default())
 }
@@ -250,15 +332,7 @@ fn code(reply: &(u16, Value)) -> (u16, &str) {
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn a_cashier_undoes_their_own_entry_once_while_the_register_is_open() -> sqlx::Result<()> {
     let _turn = TURN.lock().await;
-    let pool = MySqlPoolOptions::new()
-        .max_connections(6)
-        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
-        .await?;
-    seed(&pool).await?;
-    let t = Till {
-        service: service(&pool),
-        pool,
-    };
+    let t = Till::seeded().await?;
     let none = || json!({});
 
     // Each kind of entry gives its money back to where it came from.
@@ -480,4 +554,112 @@ async fn an_undo_is_refused_when_a_manager_has_to_correct_the_entry() -> sqlx::R
     assert_eq!((status, &reply["duplicate"]), (200, &json!(true)));
     assert_eq!(t.places(NORTH).await, after);
     cleanup(&t.pool).await
+}
+
+#[tokio::test]
+#[ignore = "requires isolated migrated MySQL and performance_schema"]
+async fn an_undo_is_in_the_count_of_a_close_or_refused() -> sqlx::Result<()> {
+    let _turn = TURN.lock().await;
+    let t = Till::seeded().await?;
+    // The undo has the register when the close asks for it.
+    t.enter(NORTH, "race-00001", "expense", json!({})).await;
+    let (held, holder, _) = t.hold_expense().await;
+    let (undone, expected, ()) = tokio::join!(
+        t.undo(NORTH, "undo-race-1", "race-00001"),
+        async {
+            t.blocked(holder, "finance_expenses", 1).await;
+            t.close().await
+        },
+        async {
+            let undo = t.blocked(holder, "finance_expenses", 1).await[0];
+            t.blocked(undo, "pos_sessions", 1).await;
+            held.rollback().await.unwrap();
+        }
+    );
+    assert_eq!((undone.0, expected), (200, 0), "{}", undone.1);
+
+    // The close has the register when the undo asks for it.
+    seed(&t.pool).await?;
+    t.enter(NORTH, "race-00001", "expense", json!({})).await;
+    let mut held = t.pool.begin().await?;
+    let session = till(NORTH).1;
+    sqlx::query("INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected) VALUES (?,?,'USD',0)")
+        .bind(NORTH)
+        .bind(session)
+        .execute(&mut *held)
+        .await?;
+    // Read for update, so that MySQL shows this connection as the holder.
+    let holder: i64 = sqlx::query_scalar(
+        "SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_session_close_counts
+         WHERE business_id=? AND session_id=? AND currency='USD' FOR UPDATE",
+    )
+    .bind(NORTH)
+    .bind(session)
+    .fetch_one(&mut *held)
+    .await?;
+    let (undone, expected, ()) = tokio::join!(
+        async {
+            t.blocked(holder, "pos_session_close_counts", 1).await;
+            t.undo(NORTH, "undo-race-1", "race-00001").await
+        },
+        t.close(),
+        async {
+            let close = t.blocked(holder, "pos_session_close_counts", 1).await[0];
+            t.blocked(close, "pos_sessions", 1).await;
+            held.rollback().await.unwrap();
+        }
+    );
+    assert_eq!(code(&undone), (409, "register_closed"));
+    assert_eq!(expected, -12_500);
+    assert_eq!(t.expense("race-00001").await.1, "pending");
+    cleanup(&t.pool).await
+}
+
+#[tokio::test]
+#[ignore = "requires isolated migrated MySQL and performance_schema"]
+async fn an_undo_and_a_managers_rejection_never_both_count() -> sqlx::Result<()> {
+    let _turn = TURN.lock().await;
+    for undo_first in [true, false] {
+        let t = Till::seeded().await?;
+        t.enter(NORTH, "race-00001", "expense", json!({})).await;
+        let before = t.places(NORTH).await;
+        let (held, holder, expense) = t.hold_expense().await;
+        let store = Store(t.pool.clone());
+        let reject = json!({"action": "reject", "review_version": 0, "reason": "Not ours"});
+        let (undone, reviewed, ()) = tokio::join!(
+            async {
+                if !undo_first {
+                    t.blocked(holder, "finance_expenses", 1).await;
+                }
+                t.undo(NORTH, "undo-race-1", "race-00001").await
+            },
+            async {
+                if undo_first {
+                    t.blocked(holder, "finance_expenses", 1).await;
+                }
+                let body = serde_json::from_value(reject).unwrap();
+                store.review(NORTH, expense, 7, "Manager", body).await
+            },
+            async {
+                t.blocked(holder, "finance_expenses", 2).await;
+                held.rollback().await.unwrap();
+            }
+        );
+        // MySQL picks who goes first, so either may win.
+        let (status, review, _, version) = t.expense("race-00001").await;
+        let saved = (status.as_str(), review.as_str(), version);
+        match (code(&undone), reviewed) {
+            ((200, _), Err(Failure::Voided)) => {
+                assert_eq!(saved, ("rejected", "voided", 0));
+                assert_eq!(t.places(NORTH).await, vec![]);
+            }
+            ((409, "register_entry_reviewed"), Ok(())) => {
+                assert_eq!(saved, ("rejected", "rejected", 1));
+                assert_eq!(t.places(NORTH).await, before);
+            }
+            (undone, reviewed) => panic!("undo {undone:?}, review {reviewed:?}, saved {saved:?}"),
+        }
+        cleanup(&t.pool).await?;
+    }
+    Ok(())
 }

@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
 import {
@@ -498,6 +498,31 @@ export const TaskRow: React.FC<{
 function useSubjectTasks(subject: Subject, enabled = true) {
   const tasks = useTaskList({ scope: 'open', rep: 'all', due: '', ...subject }, 200, enabled);
   return { tasks, items: tasks.data?.pages.flatMap((page) => page.tasks ?? []) ?? [] };
+}
+
+export function LeadTaskReminder({ leadId }: { leadId: string }) {
+  const { t } = useTranslation();
+  const { tasks, items } = useSubjectTasks({ leadId });
+  const [today, setToday] = useState(todayISO);
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = window.setTimeout(() => setToday(todayISO()), midnight.getTime() - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [today]);
+  const due = items.filter((task) => task.dueDate === today && !task.completedAt);
+  if (tasks.isPlaceholderData || !due.length) return null;
+  return (
+    <div className="sales-banner" role="status">
+      <CalendarClock size={16} aria-hidden="true" />
+      <div style={{ overflowWrap: 'anywhere' }}>
+        <strong>{t('crmSales.tasks.counts.today')}</strong>
+        {due.map((task) => (
+          <div key={task.id}>{task.title || t(`crmSales.taskType.${task.type}`)}</div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Open tasks for a lead or deal, with a quick way to add one. */

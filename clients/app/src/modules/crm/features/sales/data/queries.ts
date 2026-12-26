@@ -249,8 +249,16 @@ export function useLead(id: string | undefined) {
 }
 
 export function useCreateLead() {
+  const qc = useQueryClient();
   return useSalesMutation(
-    async (lead: LeadFields) => (await leadClient.createLead({ lead })).lead ?? {},
+    async (lead: LeadFields) => {
+      const created = await leadClient.createLead({ lead });
+      // Invalidation alone reuses an unfinished first page from before the write.
+      await Promise.all(
+        ['leads', 'lead-stats'].map((key) => qc.cancelQueries({ queryKey: [ROOT, key] }))
+      );
+      return created.lead ?? {};
+    },
     'crmSales.errors.saveLead',
     { success: 'crmSales.leads.created' }
   );
