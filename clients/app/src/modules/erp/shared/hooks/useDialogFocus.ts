@@ -91,7 +91,10 @@ export const useDialogFocus = <T extends HTMLElement = HTMLElement>({
       const last = currentFocusable[currentFocusable.length - 1];
       const activeElement = document.activeElement;
 
-      if (event.shiftKey && (activeElement === first || !container.contains(activeElement))) {
+      // The dialog itself can hold focus without being a stop, so going back from it wraps too.
+      const onStop = currentFocusable.some((element) => element === activeElement);
+
+      if (event.shiftKey && (activeElement === first || !onStop)) {
         event.preventDefault();
         last.focus();
       } else if (
