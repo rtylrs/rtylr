@@ -6,6 +6,7 @@ import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMo
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
 import { syncPendingSlipPrints } from '../register/slip/slipPrintQueue';
+import { syncPendingStockDiscards } from '../register/stock-use/stockDiscardSync';
 import { retryStockUse, syncPendingStockUses } from '../register/stock-use/stockUseSync';
 import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
@@ -35,6 +36,8 @@ interface PassResult extends SendResult {
   photosWaiting: boolean;
   /** A slip print is still waiting for a connection. */
   slipsWaiting: boolean;
+  /** The History has not heard of a discarded stock entry for want of a connection. */
+  discardsWaiting: boolean;
 }
 
 /** Runs `send` alone: no other send of this tab, and none of another one. */
@@ -85,7 +88,7 @@ async function sendMoney(sales: WhichSales): Promise<SendResult> {
 }
 
 async function sendInOrder(sales: WhichSales): Promise<PassResult> {
-  if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false, slipsWaiting: false };
+  if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false, slipsWaiting: false, discardsWaiting: false };
   const money = await sendMoney(sales);
   const photos = hasTurn() ? await step(() => withinLimit(syncPendingReceiptPhotos())) : null;
   // A slip print waits for its entry, sent just above.
@@ -93,10 +96,12 @@ async function sendInOrder(sales: WhichSales): Promise<PassResult> {
   useCashMovementQueueStore.getState().latest();
   const closes = await step(() => syncPendingSessionCloses());
   const stockUses = await step(() => syncPendingStockUses());
+  const discards = hasTurn() ? await step(() => withinLimit(syncPendingStockDiscards())) : null;
   return {
     ...total(money, closes, stockUses),
     photosWaiting: photos ? Boolean(photos.tryAgain) : true,
     slipsWaiting: slips ? Boolean(slips.tryAgain) : true,
+    discardsWaiting: discards ? Boolean(discards.tryAgain) : true,
   };
 }
 

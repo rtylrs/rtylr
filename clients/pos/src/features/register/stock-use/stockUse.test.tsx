@@ -8,6 +8,7 @@ const { toastMock, client, business } = vi.hoisted(() => ({
   toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   client: {
     wasteStock: vi.fn(),
+    discardStockUse: vi.fn(),
     listRegisterProducts: vi.fn(),
     listRegisterStaff: vi.fn(),
     listOrders: vi.fn(),
@@ -46,6 +47,7 @@ import { alone, pendingMoneyAtClose, sendWaiting, whenSent } from '../../offline
 import { countQueued, countUnsent, countWaiting, hasWaiting, hasWaitingMoney } from '../../offline-queue/sessionQueue';
 import type { StockUseKind } from '../registerTypes';
 import StockUseForm from './StockUseForm';
+import { syncPendingStockDiscards } from './stockDiscardSync';
 
 const queue = () => useStockUseQueueStore.getState().queue;
 const sent = () => client.wasteStock.mock.calls.map(([request]) => request);
@@ -82,7 +84,8 @@ beforeEach(() => {
   business.id = '101';
   openTradeDrawer(10, '7', 4);
   useOfflineQueueStore.setState({ online: true, queue: [] });
-  useStockUseQueueStore.setState({ queue: [] });
+  useStockUseQueueStore.setState({ queue: [], discards: [] });
+  client.discardStockUse.mockResolvedValue({ recorded: true });
   useStockPickStore.setState({
     locationId: 4,
     products: [
@@ -478,12 +481,150 @@ describe('without a connection', () => {
     const other = alone(() => new Promise<void>((resolve) => (finish = resolve)));
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     act(() => useStockUseQueueStore.getState().remove(id));
-    await waitFor(() => finish !== undefined);
     finish();
     await act(() => other);
     await act(whenSent);
     expect(client.wasteStock.mock.calls).toHaveLength(calls);
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(toastMock.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('telling the History of a discarded entry', () => {
+  const discards = () => useStockUseQueueStore.getState().discards;
+  const told = () => client.discardStockUse.mock.calls;
+
+  async function refusedMilk(): Promise<string> {
+    client.wasteStock.mockRejectedValue(droppedConnection());
+    open('waste');
+    await wasteMilk();
+    client.wasteStock.mockRejectedValue(apiError(409, 'This is not turned on for this business.'));
+    await act(sendWaiting);
+    return queue()[0].id;
+  }
+  const discardIt = async (): Promise<void> => {
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(queue()).toEqual([]));
+  };
+
+  it('says who discarded whose entry, and why it was refused', async () => {
+    const id = await refusedMilk();
+    const [{ operatorToken: maker, cashierName, request }] = queue();
+    act(() =>
+      useEmployeeSessionStore.setState(({ employee }) => ({
+        employee: employee && { ...employee, id: '8', role: 'manager', operatorToken: 'manager.token' },
+      }))
+    );
+    await discardIt();
+    await waitFor(() => expect(discards()).toEqual([]));
+    expect(told()).toHaveLength(1);
+    const [body, { headers }] = told()[0];
+    expect(body).toMatchObject({
+      clientKey: id,
+      branchId: request.branchId,
+      productId: '31',
+      quantity: 1.5,
+      useKind: 'waste',
+      reason: 'expired',
+      occurredAt: request.occurredAt,
+      madeByToken: maker,
+      madeByName: cashierName,
+      refusal: 'This is not turned on for this business.',
+    });
+    expect(Object.values(headers)).toContain('manager.token');
+    expect(Object.values(headers)).toContain('101');
+    await sendWaiting();
+    expect(told()).toHaveLength(1);
+  });
+
+  it.each([
+    ['no connection', droppedConnection()],
+    ['a server error', apiError(500, 'Failed')],
+    ['an account of another location', apiError(403, 'Permission denied')],
+    ['a server that does not know the call yet', apiError(404, 'Not found')],
+    ['a lapsed subscription', apiError(402, 'Payment required')],
+    ['a refused PIN sign-in', apiError(401, 'Invalid PIN sign-in')],
+  ])('keeps the discard after %s and sends the same one later', async (_why, error) => {
+    await refusedMilk();
+    client.discardStockUse.mockRejectedValue(error);
+    await discardIt();
+    await waitFor(() => expect(told()).toHaveLength(1));
+    await useStockUseQueueStore.persist.rehydrate();
+    expect(discards()).toHaveLength(1);
+    // It waits on its own: nothing on the till counts it as unsent.
+    expect(countQueued()).toBe(0);
+    expect(hasWaiting()).toBe(false);
+
+    client.discardStockUse.mockResolvedValue({ recorded: true });
+    await sendWaiting();
+    expect(told()[1]).toEqual(told()[0]);
+    expect(discards()).toEqual([]);
+  });
+
+  it('lets go of a discard the server cannot read, or one of a month ago', async () => {
+    await refusedMilk();
+    client.discardStockUse.mockRejectedValue(apiError(400, 'client_key is required'));
+    await discardIt();
+    await waitFor(() => expect(discards()).toEqual([]));
+
+    await refusedMilkAgain();
+    client.discardStockUse.mockRejectedValue(apiError(403, 'Permission denied'));
+    await discardIt();
+    await waitFor(() => expect(told()).toHaveLength(2));
+    const monthAgo = new Date(Date.now() - 31 * 24 * 60 * 60_000).toISOString();
+    act(() => useStockUseQueueStore.setState((s) => ({ discards: s.discards.map((d) => ({ ...d, queuedAt: monthAgo })) })));
+    await sendWaiting();
+    expect(discards()).toEqual([]);
+
+    async function refusedMilkAgain(): Promise<void> {
+      cleanup();
+      toastMock.warning.mockClear();
+      await refusedMilk();
+    }
+  });
+
+  it('never sends a discard under another business', async () => {
+    await refusedMilk();
+    client.discardStockUse.mockRejectedValue(droppedConnection());
+    await discardIt();
+    await waitFor(() => expect(told()).toHaveLength(1));
+    client.discardStockUse.mockResolvedValue({ recorded: true });
+    setTestBusinessToken(202);
+    business.id = '202';
+    await sendWaiting();
+    expect(told()).toHaveLength(1);
+    setTestBusinessToken(101);
+    business.id = '101';
+    await useStockUseQueueStore.persist.rehydrate();
+    await sendWaiting();
+    expect(told()).toHaveLength(2);
+    expect(discards()).toEqual([]);
+  });
+
+  it('finishes a discard that a crash cut off, unless the entry was sent again since', async () => {
+    const id = await refusedMilk();
+    const entry = queue()[0];
+    // Both rows are there: the entry had not been taken out yet.
+    act(() => useStockUseQueueStore.getState().discard(id, 'pin.token'));
+    const cutOff = { queue: [entry], discards: discards() };
+    act(() => useStockUseQueueStore.setState({ ...cutOff, queue: [{ ...entry, id: 'again-1' }] }));
+    act(() =>
+      useStockUseQueueStore.setState((s) => ({
+        discards: s.discards.map((d) => ({ ...d, id: 'again-1' })),
+      }))
+    );
+    await act(sendWaiting);
+    expect(queue()).toEqual([]);
+    expect(told()).toHaveLength(1);
+
+    const again = { ...entry, id: 'again-2', status: 'syncing' as const };
+    act(() =>
+      useStockUseQueueStore.setState({ queue: [again], discards: [{ ...cutOff.discards[0], id: 'again-2' }] })
+    );
+    await syncPendingStockDiscards();
+    expect(told()).toHaveLength(1);
+    expect(discards()).toEqual([]);
+    expect(queue()).toHaveLength(1);
   });
 });
