@@ -227,7 +227,7 @@ async fn clear_member_access(
     ] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} FORCE INDEX ({by_user}) SET status = 'revoked', revoked_by = ?, revoked_at = NOW() \
-             WHERE business_id = ? AND user_id = ? AND group_id IS NULL AND status = 'active'"
+             WHERE business_id = ? AND user_id = ? AND group_id IS NULL AND status IN ('pending', 'active')"
         )))
         .bind(actor_id)
         .bind(business_id)
@@ -2074,7 +2074,7 @@ impl TeamRepository {
         }
         sqlx::query(
             "UPDATE authorization_license_assignments SET status = 'revoked', revoked_at = NOW(), revoked_by = ? \
-             WHERE business_id = ? AND user_id = ? AND status = 'active'",
+             WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active')",
         )
         .bind(actor_id)
         .bind(business_id)
@@ -2084,7 +2084,7 @@ impl TeamRepository {
         .map_err(|e| TeamError::Other(e.to_string()))?;
         sqlx::query(
             "UPDATE authorization_role_assignments SET status = 'revoked', revoked_at = NOW(), revoked_by = ? \
-             WHERE business_id = ? AND user_id = ? AND status = 'active'",
+             WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active')",
         )
         .bind(actor_id)
         .bind(business_id)
@@ -2159,10 +2159,10 @@ impl TeamRepository {
                  WHERE business_id = ? AND user_id = ? AND status <> 'revoked'",
                 "UPDATE authorization_license_assignments \
                  SET status = 'revoked', revoked_at = NOW() \
-                 WHERE business_id = ? AND user_id = ? AND status = 'active'",
+                 WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active')",
                 "UPDATE authorization_role_assignments \
                  SET status = 'revoked', revoked_at = NOW() \
-                 WHERE business_id = ? AND user_id = ? AND status = 'active'",
+                 WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active')",
             ] {
                 let result = sqlx::query(query)
                     .bind(business_id)
