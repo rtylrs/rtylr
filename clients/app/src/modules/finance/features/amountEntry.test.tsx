@@ -1,7 +1,8 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18next } from '@voxire/i18n';
 import NewInvoice from './invoices/NewInvoice';
 import NewExpense from './expenses/NewExpense';
 import Bills from './bills/Bills';
@@ -221,6 +222,24 @@ describe('New invoice with a quantity left empty', () => {
       expect(quantities()).toEqual([12]);
     }
   );
+});
+
+describe('Record payment for an amount with three decimals', () => {
+  afterEach(async () => {
+    await i18next.changeLanguage('en');
+  });
+
+  it('sends the prefilled amount after it is typed over in French', async () => {
+    await i18next.changeLanguage('fr');
+    render(
+      <RecordPaymentModal open onClose={vi.fn()} invoiceId="1" amount={12.345} currency="TND" />
+    );
+    expect(amountField()).toHaveValue('12,345');
+    await userEvent.setup().type(amountField(), '{Backspace}4');
+    fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: 'TXN-1' } });
+    press(/Record Payment/);
+    expect(amountsOf(mocks.payment)()).toEqual([12.344]);
+  });
 });
 
 describe('the room for the currency symbol', () => {

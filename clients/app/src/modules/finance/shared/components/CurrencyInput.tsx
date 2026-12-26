@@ -61,7 +61,9 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
     onChange(minor);
   };
 
-  const formatted = value === 0 ? '' : String(minorToMajor(Number(value), c));
+  // Written with the locale's own decimal mark, so editing it reads the same
+  // number back: "12.345" would be twelve thousand to a French reader.
+  const formatted = value === 0 ? '' : String(minorToMajor(Number(value), c)).replace('.', decimal);
 
   return (
     <div style={{ width: '100%' }}>
