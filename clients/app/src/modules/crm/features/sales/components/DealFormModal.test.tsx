@@ -27,15 +27,49 @@ beforeEach(() => {
   mocks.reps.mockReturnValue({ data: reps });
 });
 
-it('defaults to the eligible creator when reps arrive without losing the draft', () => {
-  mocks.reps.mockReturnValue({ data: undefined });
+it('blocks early submission until the creator resolves without losing the draft', () => {
+  mocks.reps.mockReturnValue({ data: undefined, isLoading: true });
   const view = render(<DealFormModal open onClose={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('Deal title'), { target: { value: 'Renewal' } });
+  expect(screen.getByLabelText('Owner')).toHaveDisplayValue('Loading…');
+  const save = screen.getByRole('button', { name: 'Save' });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  fireEvent.submit(screen.getByLabelText('Deal title').closest('form')!);
+  expect(mocks.create).not.toHaveBeenCalled();
   mocks.reps.mockReturnValue({ data: reps });
   view.rerender(<DealFormModal open onClose={vi.fn()} />);
   expect(screen.getByLabelText('Owner')).toHaveDisplayValue('Alex');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(mocks.create).toHaveBeenCalledTimes(1);
   expect(mocks.create.mock.calls[0][0]).toMatchObject({ title: 'Renewal', assignedTo: '7' });
+});
+
+it('keeps an explicit Unassigned choice made before reps arrive', () => {
+  mocks.reps.mockReturnValue({ data: undefined, isLoading: true });
+  const view = render(<DealFormModal open onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Deal title'), { target: { value: 'Renewal' } });
+  fireEvent.change(screen.getByLabelText('Owner'), { target: { value: '' } });
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  mocks.reps.mockReturnValue({ data: reps, isLoading: false });
+  view.rerender(<DealFormModal open onClose={vi.fn()} />);
+  expect(screen.getByLabelText('Owner')).toHaveDisplayValue('Unassigned');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(mocks.create.mock.calls[0][0].assignedTo).toBeUndefined();
+});
+
+it.each([
+  { data: undefined, isError: true },
+  { data: [], isError: false },
+])('allows saving after a failed or empty lookup: $isError', (result) => {
+  mocks.reps.mockReturnValue({ isLoading: true });
+  const view = render(<DealFormModal open onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Deal title'), { target: { value: 'Renewal' } });
+  mocks.reps.mockReturnValue({ ...result, isLoading: false });
+  view.rerender(<DealFormModal open onClose={vi.fn()} />);
+  expect(screen.getByLabelText('Owner')).toHaveDisplayValue('Unassigned');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(mocks.create.mock.calls[0][0].assignedTo).toBeUndefined();
 });
 
 it.each(['5', ''])('respects an explicit owner selection of "%s"', (value) => {
@@ -47,8 +81,10 @@ it.each(['5', ''])('respects an explicit owner selection of "%s"', (value) => {
 });
 
 it('does not assign an existing unassigned deal to the editor', () => {
+  mocks.reps.mockReturnValue({ isLoading: true });
   render(<DealFormModal open onClose={vi.fn()} deal={{ id: '3', title: 'Renewal' }} />);
   expect(screen.getByLabelText('Owner')).toHaveDisplayValue('Unassigned');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 });
 
 it('does not assign a creator outside the rep list', () => {
