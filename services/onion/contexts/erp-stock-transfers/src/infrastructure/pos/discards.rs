@@ -57,6 +57,7 @@ fn plain(text: &str, most: usize) -> String {
         .into()
 }
 
+/// Somebody's name at this location, or at another one of the business.
 async fn person(
     conn: &mut MySqlConnection,
     b: i64,
@@ -65,12 +66,12 @@ async fn person(
 ) -> sqlx::Result<Option<String>> {
     let Some(user) = user else { return Ok(None) };
     sqlx::query_scalar(
-        "SELECT name FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND COALESCE(name,'')<>''
-         ORDER BY is_active DESC,id DESC LIMIT 1",
+        "SELECT name FROM pos_users WHERE business_id=? AND user_id=? AND COALESCE(name,'')<>''
+         ORDER BY location_id=? DESC,is_active DESC,id DESC LIMIT 1",
     )
     .bind(b)
-    .bind(location)
     .bind(user)
+    .bind(location)
     .fetch_optional(conn)
     .await
 }

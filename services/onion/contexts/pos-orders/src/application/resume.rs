@@ -309,24 +309,15 @@ impl Gate {
         self.verify_at(token, business, device, location, occurred)
             .map(|claims| (claims.uid, claims.puid))
     }
-    /// The user and roster entry of a PIN token this gate signed for the business and location,
-    /// whichever account it was used from and even when it has ended. It proves that the sign-in
-    /// was made, not that its person is there now, so it may only label a record and never allow
-    /// anything.
-    pub fn signed_staff(
-        &self,
-        token: &str,
-        business: i64,
-        location: i64,
-    ) -> Result<(i64, i64), Refusal> {
+    /// The user of a PIN token this gate signed for the business, whichever account and location it
+    /// was used from and even when it has ended. It proves that the sign-in was made, not that its
+    /// person is there now, so it may only label a record and never allow anything.
+    pub fn signed_staff(&self, token: &str, business: i64) -> Result<i64, Refusal> {
         let c = self.read(token)?;
         if c.bid != business {
             return Err(Refusal::Invalid);
         }
-        if c.lid != location {
-            return Err(Refusal::Location);
-        }
-        Ok((c.uid, c.puid))
+        Ok(c.uid)
     }
     fn read(&self, token: &str) -> Result<Claims, Refusal> {
         let mut validation = Validation::new(Algorithm::HS256);

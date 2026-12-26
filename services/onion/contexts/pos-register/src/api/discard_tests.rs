@@ -142,6 +142,27 @@ async fn stock_discard_is_kept_under_the_account_when_the_person_is_not_proven()
         assert_eq!(state["actor_state"], "unproven");
         assert_eq!(state["claimed_by"], "Cashier");
     }
+    // The till has moved to another location since, which its account may use too.
+    let moved = s
+        .gate
+        .issue(A, OTHER_TILL, CASHIER, ROSTER, DEVICE)
+        .unwrap()
+        .0;
+    let (status, answer) =
+        discard(&s, owner(A, false), Some(&moved), discarded("moved-key-01")).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let state = last(&pool).await.4;
+    assert_eq!(
+        (&state["actor_state"], &state["claimed_by"]),
+        (&json!("unproven"), &json!("Cashier"))
+    );
+    // The till clock is an hour behind, so Discard reads as before the sign-in.
+    let behind = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
+    let body = with(discarded("behind-key-01"), "discarded_at", behind);
+    let (status, answer) = discard(&s, till(), Some(&token), body).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let (_, who, _, _, state) = last(&pool).await;
+    assert_eq!((who, state.get("actor_state")), (CASHIER, None));
     // Discarded while signed in, sent after the sign-in ended: still proven.
     let then = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
     let body = with(discarded("late-discard-01"), "discarded_at", then);
@@ -159,11 +180,7 @@ async fn stock_discard_is_kept_under_the_account_when_the_person_is_not_proven()
         .issue(A, TILL, CASHIER, ROSTER, DEVICE)
         .unwrap()
         .0;
-    let elsewhere = s
-        .gate
-        .issue(A, OTHER_TILL, CASHIER, ROSTER, DEVICE)
-        .unwrap()
-        .0;
+    let abroad = s.gate.issue(B, TILL, CASHIER, ROSTER, DEVICE).unwrap().0;
     let foreign = s.gate.issue(A, B_TILL, CASHIER, ROSTER, DEVICE).unwrap().0;
     let body = || discarded("refused-key-01");
     let b_till = with(body(), "branch_id", B_TILL.to_string());
@@ -177,11 +194,11 @@ async fn stock_discard_is_kept_under_the_account_when_the_person_is_not_proven()
             StatusCode::UNAUTHORIZED,
         ),
         (
-            "other location",
+            "sign-in of another business",
             till(),
-            Some(&elsewhere),
+            Some(&abroad),
             body(),
-            StatusCode::FORBIDDEN,
+            StatusCode::UNAUTHORIZED,
         ),
         (
             "account of another location",
@@ -273,4 +290,56 @@ async fn stock_discard_of_an_entry_the_server_holds_says_so_only_in_history() {
     assert!(state.get("name").is_none());
     assert!(state["discarded_at"].as_str().unwrap() < ahead.as_str());
     assert_eq!(on_hand(&pool, A, FLOUR).await.unwrap(), 97.0);
+}
+
+/// The first send is still writing the entry: neither a retry nor a discard may take it for new.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn stock_entry_still_being_written_is_not_called_new() {
+    let _serial = SERIAL.lock().await;
+    let pool = shop(true).await;
+    let s = service(&pool, SECRET);
+    let token = s.gate.issue(A, TILL, CASHIER, ROSTER, DEVICE).unwrap().0;
+    let body = || {
+        let mut body = discarded("writing-key-01");
+        body["from_register"] = json!(true);
+        body
+    };
+    let made = chrono::DateTime::parse_from_rfc3339(body()["occurred_at"].as_str().unwrap())
+        .unwrap()
+        .naive_utc();
+    let entry = with(body(), "occurred_at", made.and_utc().to_rfc3339());
+
+    let mut first = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO pos_stock_uses(business_id,client_key,use_kind,location_id,product_id,quantity,reason,actor_id,actor_verified,recorded_by,occurred_at,movement_id)
+         VALUES(?,'writing-key-01','waste',?,?,1.5,'expired',?,TRUE,?,?,4471)",
+    )
+    .bind(A)
+    .bind(TILL)
+    .bind(FLOUR)
+    .bind(CASHIER)
+    .bind(DEVICE)
+    .bind(made)
+    .execute(&mut *first)
+    .await
+    .unwrap();
+    // The PIN sign-in belongs to another account, so the retry only asks for the first answer.
+    let other = || member(A, OTHER_DEVICE, &[], TILL);
+    let (status, _) = waste(&s, other(), Some(&token), entry.clone()).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    let (status, _) = discard(&s, till(), Some(&token), body()).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(history(&pool, A).await.is_empty());
+
+    first.commit().await.unwrap();
+    let (status, answer) = waste(&s, other(), Some(&token), entry).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(
+        (&answer["duplicate"], &answer["movement_id"]),
+        (&json!(true), &json!("4471"))
+    );
+    let (status, answer) = discard(&s, till(), Some(&token), body()).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(last(&pool).await.4["entry_state"], "recorded");
 }

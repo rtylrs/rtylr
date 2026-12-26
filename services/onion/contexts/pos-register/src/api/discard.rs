@@ -41,28 +41,26 @@ pub(super) async fn record(
     if !may_waste(&u, location) && !device_at(&u, location) {
         return Err(ApiError::permission_denied().into_response());
     }
-    let proven = s
-        .gate
-        .verified_staff(&token, b, u.user_id, location, Some(discarded_at));
+    // A till clock that runs behind puts Discard before the sign-in, so now is asked as well.
+    let proven = [discarded_at, Utc::now()].into_iter().find_map(|at| {
+        s.gate
+            .verified_staff(&token, b, u.user_id, location, Some(at))
+            .ok()
+    });
     let (employee, roster, claimed_by) = match proven {
-        Ok((user, roster)) => (user, Some(roster), None),
-        // The till has another account since, or the sign-in ended long ago. Its person is then
-        // only named, and the line is the account's. A token this server never signed for this
-        // location writes nothing.
-        Err(_) => {
-            let (user, _) = s.gate.signed_staff(&token, b, location).map_err(refused)?;
+        Some((user, roster)) => (user, Some(roster), None),
+        // The till has another account or location since, or the sign-in ended long ago. Its person
+        // is then only named, and the line is the account's. A token this server never signed for
+        // the business writes nothing.
+        None => {
+            let user = s.gate.signed_staff(&token, b).map_err(refused)?;
             (u.user_id, None, Some(user))
         }
     };
     let made_by = s
         .gate
-        .signed_staff(
-            r.made_by_token.as_deref().unwrap_or_default().trim(),
-            b,
-            location,
-        )
-        .ok()
-        .map(|(user, _)| user);
+        .signed_staff(r.made_by_token.as_deref().unwrap_or_default().trim(), b)
+        .ok();
     let input = Discard {
         location,
         client_key: key.into(),
