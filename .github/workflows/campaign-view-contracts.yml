@@ -1,0 +1,24 @@
+name: View definitions and screen overrides
+on:
+  push:
+    branches: [verify/campaign-view-contracts]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VITEST_MAX_WORKERS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: clients/app/scripts/vitest.sh run clients/app/src/modules/insights/features/views/viewSchema.test.ts clients/packages/ui/src/lib/screenOverrides.test.tsx
+      - run: pnpm -C clients/packages/ui typecheck:tests
