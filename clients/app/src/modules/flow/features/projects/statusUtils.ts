@@ -3,6 +3,8 @@ import type { Task } from '../../shared/stores/flowStore';
 
 export type StatusBucket = ApiStatus['bucket'];
 
+export const projectStatusesKey = (projectId: string) => ['statuses', projectId];
+
 export const STATUS_BUCKETS: readonly StatusBucket[] = ['backlog', 'active', 'done', 'cancelled'];
 
 export const STATUS_COLORS: readonly string[] = [

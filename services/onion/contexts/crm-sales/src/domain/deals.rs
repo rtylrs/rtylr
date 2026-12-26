@@ -16,6 +16,7 @@ pub struct Board {
     pub assigned: Option<i64>,
 }
 pub struct Moved {
+    pub changed: bool,
     pub deal: Deal,
     pub contract: Option<Contract>,
     pub pipeline: String,
