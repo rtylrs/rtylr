@@ -26,6 +26,56 @@ impl SqlxBillRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
     }
+
+    async fn settle(
+        &self,
+        business_id: i64,
+        id: i64,
+        input: &BillInput,
+        method: &str,
+        paid_on: NaiveDate,
+    ) -> Result<(), BillError> {
+        let db_error = |e: sqlx::Error| BillError::Other(e.to_string());
+        let mut tx = self.pool.begin().await.map_err(db_error)?;
+        // Lock the bill before taking the remaining balance, including any prior POS payments.
+        let locked = sqlx::query(
+            "SELECT id FROM finance_bills WHERE business_id=? AND id=? \
+             AND status IN ('pending','overdue') AND amount > amount_paid \
+             AND amount=CAST(? AS DECIMAL(18,2)) AND currency=? FOR UPDATE",
+        )
+        .bind(business_id)
+        .bind(id)
+        .bind(money::format_cents(input.amount_cents))
+        .bind(&input.currency)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        if locked.is_none() {
+            return Err(BillError::InvalidStatusTransition);
+        }
+        sqlx::query(
+            "INSERT INTO finance_bill_payments \
+             (owner_id,business_id,bill_id,amount,applied_amount,currency,method,paid_on) \
+             SELECT owner_id,business_id,id,amount-amount_paid,amount-amount_paid,currency,?,? \
+             FROM finance_bills WHERE business_id=? AND id=?",
+        )
+        .bind(method)
+        .bind(paid_on)
+        .bind(business_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        sqlx::query(
+            "UPDATE finance_bills SET status='paid',amount_paid=amount WHERE business_id=? AND id=?",
+        )
+        .bind(business_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)
+    }
 }
 
 fn zero_date() -> NaiveDate {
@@ -418,6 +468,12 @@ impl BillRepository for SqlxBillRepository {
             input.status.clone()
         };
         validate_bill_status_transition(&current.status, &next_status)?;
+        if let Some((method, day)) = &input.payment {
+            if next_status != "paid" {
+                return Err(BillError::InvalidStatusTransition);
+            }
+            return self.settle(business_id, id, &input, method, *day).await;
+        }
         input.status = next_status;
         merge_bill_input(&mut input, &current);
         validate_bill_references(&self.pool, business_id, input.purchase_order_id).await?;

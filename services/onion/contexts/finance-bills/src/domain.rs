@@ -52,6 +52,7 @@ impl Bill {
 
 #[derive(Debug, Clone, Default)]
 pub struct BillInput {
+    pub payment: Option<(String, NaiveDate)>,
     pub supplier_id: i64,
     pub supplier_name: String,
     pub purchase_order_id: Option<i64>,
