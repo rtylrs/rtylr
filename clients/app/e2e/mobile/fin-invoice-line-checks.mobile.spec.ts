@@ -2,7 +2,12 @@ import type { Locator, Page } from '@playwright/test';
 import { encodeCreateInvoiceResponse } from '@voxire/voxie/finance/invoices/v1/types';
 import { test, expect } from '../fixtures';
 import { captureMobile, expectNoHorizontalOverflow } from './support/checks';
-import { FINANCE_URL, finInvoiceDetail, stubFinanceWorkspace } from './support/finance';
+import {
+  FINANCE_URL,
+  FIN_INVOICE_ID,
+  finInvoiceDetail,
+  stubFinanceWorkspace,
+} from './support/finance';
 import { MOBILE_LANGUAGES } from './support/session';
 
 /** Saving an invoice with an unfinished line, after jumping ahead with the step strip. */
@@ -13,6 +18,7 @@ const WORDS = {
     draft: 'Save as Draft',
     send: 'Save & Send',
     description: 'Add a description',
+    quantity: 'Enter a quantity above 0',
     price: 'Enter a price above 0',
   },
   ar: {
@@ -21,6 +27,7 @@ const WORDS = {
     draft: 'حفظ كمسودة',
     send: 'حفظ وإرسال',
     description: 'أضف وصفًا',
+    quantity: 'أدخل كمية أكبر من 0',
     price: 'أدخل سعرًا أكبر من 0',
   },
 } as const;
@@ -97,4 +104,31 @@ for (const language of MOBILE_LANGUAGES) {
       ]);
     });
   }
+
+  test(`a cloned line of no quantity stops the save and is shown in ${language}`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const detail = finInvoiceDetail(language);
+    const items = (detail.items ?? []).slice(0, 1).map((item) => ({ ...item, quantity: 0 }));
+    await stubFinanceWorkspace(page, context, {
+      language,
+      invoiceDetails: { [FIN_INVOICE_ID]: { invoice: { ...detail, items }, payments: [] } },
+    });
+    await page.goto(`${FINANCE_URL}/invoices/${FIN_INVOICE_ID}`);
+    await button(page, 'Clone').click();
+    await button(page, words.items).click();
+    await expect(field(page, 1, 1)).toHaveValue('0');
+    await button(page, words.preview).click();
+    await button(page, words.draft).click();
+    await expect(field(page, 1, 1)).toBeFocused();
+    await expect(field(page, 1, 1)).toHaveAccessibleDescription(words.quantity);
+    await expect(screen(page).getByText(words.quantity, { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(page).toHaveURL(/invoices\/new/);
+    await expectNoHorizontalOverflow(page);
+    await captureMobile(page, 'fin-invoice-line-checks-quantity');
+  });
 }
