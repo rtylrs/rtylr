@@ -37,6 +37,8 @@ const labels = {
     addRule: 'Add rule',
     removeRule: 'Remove rule',
     create: 'Create segment',
+    creating: 'Creating…',
+    created: 'Segment created',
     deleteSegment: 'Delete segment',
     allRules: 'Rules (all must match)',
     required: 'Required',
@@ -54,6 +56,8 @@ const labels = {
     addRule: 'إضافة قاعدة',
     removeRule: 'إزالة القاعدة',
     create: 'إنشاء الشريحة',
+    creating: 'جارٍ الإنشاء…',
+    created: 'أُنشئت الشريحة',
     deleteSegment: 'حذف الشريحة',
     allRules: 'القواعد (يجب أن تنطبق كلها)',
     required: 'مطلوب',
@@ -383,13 +387,125 @@ for (const language of MOBILE_LANGUAGES) {
     expect(sent).toHaveLength(1);
   });
 
+  test(`Create says it is busy while the server thinks (${language})`, async ({ page }) => {
+    await stubCrm(page, { language });
+    let sent = 0;
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(api('/crm/segment/v1/segments'), async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent += 1;
+      await held;
+      return route.fulfill({ json: { segment_id: '671' } });
+    });
+    const dialog = await openDialog(page, text);
+    await dialog.getByLabel(text.name, { exact: true }).fill('Nadia');
+    await dialog.getByLabel(text.description, { exact: true }).fill('Regulars');
+    await dialog.getByRole('button', { name: text.create, exact: true }).tap();
+    const busy = dialog.getByRole('button', { name: text.creating, exact: true });
+    await expect(busy).toHaveAttribute('aria-busy', 'true');
+    await expect(busy).toBeFocused();
+    await captureMobile(page, 'segment-busy');
+    await busy.tap({ force: true });
+    expect(sent, 'a busy button sends nothing').toBe(1);
+    answer();
+    await expect(dialog).toBeHidden();
+    expect(sent).toBe(1);
+  });
+
+  test(`a late answer leaves the next dialog alone (${language})`, async ({ page }) => {
+    await stubCrm(page, { language });
+    const sent: { name: string }[] = [];
+    let lists = 0;
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(api('/crm/segment/v1/segments'), async (route) => {
+      if (route.request().method() !== 'POST') {
+        lists += 1;
+        return route.fallback();
+      }
+      sent.push(route.request().postDataJSON());
+      if (sent.length === 1) await held;
+      return route.fulfill({ json: { segment_id: '671' } });
+    });
+    const dialog = await openDialog(page, text);
+    const name = dialog.getByLabel(text.name, { exact: true });
+    const description = dialog.getByLabel(text.description, { exact: true });
+    await name.fill('First');
+    await description.fill('Slow');
+    await dialog.getByRole('button', { name: text.create, exact: true }).tap();
+    await expect.poll(() => sent.length).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole('button', { name: text.newSegment, exact: true }).tap();
+    await page.waitForTimeout(600);
+    await name.fill('Second');
+    await description.fill('Typed while waiting');
+    const listsBefore = lists;
+    answer();
+    await expect(page.getByText(text.created, { exact: true }).first()).toBeVisible();
+    await expect.poll(() => lists, 'the list is read again').toBeGreaterThan(listsBefore);
+    await expect(name).toHaveValue('Second');
+    await expect(description).toHaveValue('Typed while waiting');
+
+    await dialog.getByRole('button', { name: text.create, exact: true }).tap();
+    await expect(dialog).toBeHidden();
+    expect(sent.map((segment) => segment.name)).toEqual(['First', 'Second']);
+  });
+
+  test(`a second dialog can create while the first waits (${language})`, async ({ page }) => {
+    await stubCrm(page, { language });
+    const sent: { name: string }[] = [];
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(api('/crm/segment/v1/segments'), async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const isFirst = sent.push(route.request().postDataJSON()) === 1;
+      if (isFirst) await held;
+      return isFirst
+        ? route.fulfill({ status: 500, json: { message: 'refused' } })
+        : route.fulfill({ json: { segment_id: '671' } });
+    });
+    const dialog = await openDialog(page, text);
+    const create = dialog.getByRole('button', { name: text.create, exact: true });
+    for (const name of ['First', 'Second']) {
+      if (name === 'Second') {
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await page.getByRole('button', { name: text.newSegment, exact: true }).tap();
+        await page.waitForTimeout(600);
+      }
+      await dialog.getByLabel(text.name, { exact: true }).fill(name);
+      await dialog.getByLabel(text.description, { exact: true }).fill('Regulars');
+      await create.tap();
+    }
+    await expect(dialog).toBeHidden();
+    expect(sent.map((segment) => segment.name)).toEqual(['First', 'Second']);
+    answer();
+    await expect(
+      page.locator('[data-sonner-toast][data-type="error"]'),
+      'a late refusal is said too'
+    ).toHaveCount(1);
+    expect(failures.splice(0)).toHaveLength(1);
+  });
+
   test(`a refusal is said and keeps what was typed (${language})`, async ({ page }) => {
     await stubCrm(page, { language });
-    await page.route(api('/crm/segment/v1/segments'), (route) =>
-      route.request().method() === 'POST'
+    let sent = 0;
+    await page.route(api('/crm/segment/v1/segments'), (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent += 1;
+      return sent === 1
         ? route.fulfill({ status: 500, json: { message: 'refused' } })
-        : route.fallback()
-    );
+        : route.fulfill({ json: { segment_id: '671' } });
+    });
     const dialog = await openDialog(page, text);
     const description = dialog.getByLabel(text.description, { exact: true });
     await dialog.getByLabel(text.name, { exact: true }).fill('Nadia');
@@ -413,6 +529,9 @@ for (const language of MOBILE_LANGUAGES) {
     await expect(description).toHaveValue('Regulars');
     expect(failures).toHaveLength(1);
     expect(failures.splice(0)[0]).toMatch(/^500 .*\/crm\/segment\/v1\/segments$/);
+    await dialog.getByRole('button', { name: text.create, exact: true }).tap();
+    await expect(dialog).toBeHidden();
+    expect(sent, 'a second try goes out').toBe(2);
   });
 
   test(`a description reads in its own direction (${language})`, async ({ page }) => {
