@@ -1,0 +1,51 @@
+name: Caret hosted verification
+on:
+  push:
+    branches: [verify/caret-2219]
+    paths-ignore: ['docs/pr-screenshots/**']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VITEST_MAX_WORKERS: 3
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/onion
+          cache-on-failure: true
+      - run: make -C voxie generate
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: clients/app/scripts/vitest.sh run clients/packages/caret/src/components/CaretPanel.test.tsx clients/packages/caret/src/hooks/useCaretStream.test.tsx
+      - working-directory: services/onion
+        run: |
+          docker run -d --name fixture-db -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD=fixture -e MYSQL_DATABASE=verify mysql:8.4
+          cargo build --locked -p onion-caret --example verify_chat
+          for attempt in {1..30}; do
+            if docker exec fixture-db mysql -h127.0.0.1 -uroot -pfixture verify -e 'SELECT 1'; then break; fi
+            sleep 1
+          done
+          for file in internal/modules/caret/sql/schema/rtylr/{chat_sessions,conversation_messages,user_memory}.sql; do
+            docker exec -i fixture-db mysql -uroot -pfixture verify < "$file"
+          done
+          target/debug/examples/verify_chat &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:9950/health
+          cd ../../clients/app
+          node verify-chat.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: caret-review
+          path: clients/app/review/*.png
