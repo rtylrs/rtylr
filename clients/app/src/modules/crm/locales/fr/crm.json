@@ -185,8 +185,8 @@
     "clicks": "Clics"
   },
   "segments": {
-    "created": "Segment created",
-    "createFailed": "Failed to create segment",
+    "created": "Segment créé",
+    "createFailed": "Impossible de créer le segment",
     "deleted": "Segment deleted",
     "deleteFailed": "Failed to delete segment",
     "deleteConfirmTitle": "Delete segment?",
@@ -558,7 +558,10 @@
     "and": "ET",
     "addRule": "Ajouter une règle",
     "allRules": "Règles (toutes doivent être remplies)",
-    "createSegment": "Créer le segment"
+    "createSegment": "Créer le segment",
+    "required": "Obligatoire",
+    "nameMissing": "Saisissez un nom de segment.",
+    "descriptionMissing": "Saisissez une description."
   },
   "loyaltyTiers": {
     "pageTitle": "Niveaux de fidélité",
