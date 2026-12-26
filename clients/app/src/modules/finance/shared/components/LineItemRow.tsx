@@ -17,10 +17,11 @@ export interface LineItem {
   taxRate: number;
 }
 
-export type MissingField = 'description' | 'price';
+export type MissingField = 'description' | 'quantity' | 'price';
 
 const MISSING_TEXT = {
   description: 'financeInvoices.lineItem.descriptionMissing',
+  quantity: 'financeInvoices.lineItem.quantityMissing',
   price: 'financeInvoices.lineItem.priceMissing',
 } as const;
 
@@ -122,7 +123,10 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           accepts={(v) => Number(v.toFixed(3)) > 0}
           onChange={(quantity) => onChange({ ...item, quantity })}
           disabled={disabled}
+          invalid={missing.includes('quantity')}
+          describedBy={errorId('quantity')}
         />
+        {error('quantity')}
       </td>
       <td role="cell" className={`${fieldCellClass} col-span-2 sm:w-[140px]`}>
         {label('price', t('financeInvoices.preview.price'))}
