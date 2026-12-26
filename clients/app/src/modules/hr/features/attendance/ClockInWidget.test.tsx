@@ -168,6 +168,15 @@ describe('ClockInWidget', () => {
       clockInAt: String(clockInAt),
     } as React.ComponentProps<typeof ClockInWidget>['activeRecord'];
 
+    it('sends the active shift id when clocking out during a break', () => {
+      mocks.breaks = [
+        { id: 3, employeeId: 9, staffId: 0, staffName: 'Jad', start: breakStart, type: 'Lunch' },
+      ];
+      render(<ClockInWidget activeRecord={record} />);
+      fireEvent.click(screen.getByRole('button', { name: enAttendance.clockWidget.clockOutBtn }));
+      expect(mocks.clockOutMutate).toHaveBeenCalledWith({ attendanceRecordId: '41' });
+    });
+
     it('shows the clock in time while working', () => {
       render(<ClockInWidget activeRecord={record} />);
 

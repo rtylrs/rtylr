@@ -28,6 +28,9 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
 vi.mock('./useBills', () => ({ BILLS_PAGE_SIZE: 50, useBills: useBillsMock }));
+vi.mock('../../shared/hooks/queries/useErpSuppliers', () => ({
+  useErpSuppliers: () => ({ data: [{ id: '42', name: 'Acme Corp' }] }),
+}));
 vi.mock('../../shared/hooks/queries/useBills', () => ({
   useCreateBill: () => ({ mutate: createMutateMock, isPending: false }),
   useUpdateBill: () => ({ mutateAsync: updateMutateAsyncMock, isPending: false }),
@@ -97,6 +100,21 @@ describe('Bills pending status', () => {
         selector({ user: { effectiveAccess: access } })
     );
     useBillsMock.mockReturnValue({ data: [pendingBill], isLoading: false });
+  });
+
+  it('keeps the selected supplier ID and a snapshot of its name', () => {
+    render(<Bills />);
+    fireEvent.click(screen.getByRole('button', { name: 'financeBills.new' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'financeExpenses.supplier' }), {
+      target: { value: '42' },
+    });
+    expect(screen.queryByPlaceholderText('financeBills.vendorPlaceholder')).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '125' } });
+    fireEvent.click(screen.getByRole('button', { name: 'financeBills.create' }));
+    expect(createMutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ supplierId: '42', supplierName: 'Acme Corp' }),
+      expect.any(Object)
+    );
   });
 
   it('creates bills in the backend-supported pending state', () => {

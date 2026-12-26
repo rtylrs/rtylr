@@ -249,9 +249,11 @@ const ClockInWidget = ({
   const { data: breaks = [] } = useBreaks({ enabled: isClockedIn });
   const startBreak = useStartBreak();
   const endBreak = useEndBreak();
-  const activeBreak = breaks.find(
-    (b) => !b.end && (activeEmployeeId <= 0 || !b.employeeId || b.employeeId === activeEmployeeId)
-  );
+  const activeBreak =
+    isClockedIn &&
+    breaks.find(
+      (b) => !b.end && (activeEmployeeId <= 0 || !b.employeeId || b.employeeId === activeEmployeeId)
+    );
 
   const enabledMethods = config?.clockInMethods ?? ['app'];
   const isAppEnabled = enabledMethods.includes('app');
@@ -265,9 +267,12 @@ const ClockInWidget = ({
   }, [clockIn, locationId]);
 
   const handleClockOut = useCallback((): void => {
-    if (!activeRecord?.id) return;
+    if (!activeRecord?.id) {
+      toast.error(t('hrAttendance.clockOutFailed'));
+      return;
+    }
     clockOut.mutate({ attendanceRecordId: activeRecord.id });
-  }, [activeRecord, clockOut]);
+  }, [activeRecord, clockOut, t]);
 
   const handleToggleBreak = useCallback((): void => {
     if (activeBreak) {
@@ -424,6 +429,7 @@ const ClockInWidget = ({
               </Button>
               <Button
                 variant="danger"
+                type="button"
                 onClick={handleClockOut}
                 disabled={clockOut.isPending}
                 icon={<LogOut size={14} />}

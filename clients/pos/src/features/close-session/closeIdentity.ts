@@ -8,6 +8,7 @@ import {
 } from '@voxire/api';
 import { pinSignInRemainingMs, useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { finalUndoRefusal } from '../../shared/stores/undoneEntries';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useUserStore } from '../../shared/stores/userStore';
 
@@ -192,4 +193,9 @@ export function ownsCashEntry(operator: PinCloseScope, entry: QueuedCashMovement
     entry.sessionId === operator.sessionId && entry.payload.session_id === operator.sessionId &&
     entry.userId === operator.userId && String(entry.payload.employee_id) === operator.userId &&
     (entry.payload.terminal_id == null || entry.payload.terminal_id === operator.terminalId);
+}
+
+/** A refused undo is for its cashier to put away, also once its register has closed. */
+export function ownsRefusedUndo(operator: PinCloseScope, entry: QueuedCashMovement): boolean {
+  return !!finalUndoRefusal(entry) && ownsCashEntry({ ...operator, sessionId: Number(entry.sessionId) }, entry);
 }

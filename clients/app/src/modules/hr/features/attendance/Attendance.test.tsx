@@ -24,6 +24,7 @@ function lookup(key: string): string {
 }
 
 const mocks = vi.hoisted(() => ({
+  fullPage: false,
   attendanceState: {
     data: undefined as { records?: Array<Record<string, unknown>> } | undefined,
     isPending: false,
@@ -35,7 +36,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: lookup }),
+  useTranslation: () => ({ t: lookup, i18n: { language: 'en' } }),
 }));
 
 vi.mock('@voxire/components', () => ({
@@ -57,7 +58,24 @@ vi.mock('../../shared/hooks/queries/useAttendance', () => ({
 }));
 
 vi.mock('../../shared/hooks/useHrExtras', () => ({
-  useBreaks: () => ({ data: [] }),
+  useBreaks: () => ({
+    data: [
+      ...Array.from({ length: mocks.fullPage ? 97 : 0 }, (_, i) => ({
+        id: 10 + i,
+        employeeId: 10,
+        start: '2026-12-25T10:00:00Z',
+      })),
+      {
+        id: 1,
+        employeeId: 9,
+        start: '2026-12-24T11:12:00Z',
+        end: '2026-12-24T11:14:00Z',
+        durationMin: 0,
+      },
+      { id: 2, employeeId: 10, start: '2026-12-24T11:12:00Z', end: '2026-12-24T11:15:00Z' },
+      { id: 3, employeeId: 9, start: '2026-12-23T11:12:00Z', end: '2026-12-23T11:16:00Z' },
+    ],
+  }),
   useStartBreak: () => ({ mutate: vi.fn(), isPending: false }),
   useEndBreak: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -76,6 +94,7 @@ import Attendance from './Attendance';
 
 describe('Attendance page', () => {
   beforeEach(() => {
+    mocks.fullPage = false;
     mocks.attendanceState = {
       data: { records: [] },
       isPending: false,
@@ -84,6 +103,61 @@ describe('Attendance page', () => {
       isFetching: false,
       refetch: vi.fn(),
     };
+  });
+
+  it('shows only this employee’s session breaks and uses elapsed timestamps for both durations', () => {
+    mocks.attendanceState.data = {
+      records: [
+        {
+          id: '1',
+          employeeId: '9',
+          clockInAt: String(Date.parse('2026-12-24T11:11:00Z') / 1000),
+          clockOutAt: String(Date.parse('2026-12-24T11:19:00Z') / 1000),
+          durationMinutes: 7207,
+          clockInMethod: 'app',
+          status: 'present',
+        },
+      ],
+    };
+    render(<Attendance />);
+    expect(screen.getByText('8 min')).toBeInTheDocument();
+    expect(screen.getByText(/\(2 min\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/\([34] min\)/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the compact duration of a full shift even with a stale total', () => {
+    mocks.attendanceState.data = {
+      records: [
+        {
+          id: '9401',
+          employeeId: '9',
+          clockInAt: String(Date.parse('2026-12-24T07:02:00Z') / 1000),
+          clockOutAt: String(Date.parse('2026-12-24T15:10:00Z') / 1000),
+          durationMinutes: 7207,
+          clockInMethod: 'app',
+          status: 'present',
+        },
+      ],
+    };
+    render(<Attendance />);
+    expect(screen.getByText('8h 8m')).toBeInTheDocument();
+  });
+
+  it('flags older and boundary shifts when a full team page may omit breaks', () => {
+    mocks.fullPage = true;
+    mocks.attendanceState.data = {
+      records: [22, 23, 24].map((day) => ({
+        id: String(day),
+        employeeId: '9',
+        clockInAt: String(Date.UTC(2026, 11, day, 11, 12) / 1000),
+        clockOutAt: String(Date.UTC(2026, 11, day, 11, 19) / 1000),
+        clockInMethod: 'app',
+        status: 'present',
+      })),
+    };
+    render(<Attendance />);
+    expect(screen.getAllByText(enAttendance.incompleteBreaks)).toHaveLength(2);
+    expect(screen.getByText(/\(4 min\)/)).toBeInTheDocument();
   });
 
   it('shows a clear message and disables clock-in when the account has no HR employee profile', () => {

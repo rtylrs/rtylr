@@ -119,6 +119,24 @@ impl Catalog {
         tx.commit().await?;
         Ok(())
     }
+    pub async fn public_menu(&self, b: i64, location: i64) -> sqlx::Result<Vec<MenuItem>> {
+        // Match checkout: a branch overrides the shared setting for that item only.
+        let visibility = sqlx::query_as::<_, (i64, bool)>(
+            "SELECT menu_item_id, is_visible FROM hub_menu_branch_items
+             WHERE business_id=? AND location_id IN (0,?) ORDER BY location_id",
+        )
+        .bind(b)
+        .bind(location.max(0))
+        .fetch_all(&self.0);
+        let (mut items, settings) = tokio::try_join!(self.menu(b), visibility)?;
+        let mut visible = HashMap::new();
+        for (id, value) in settings {
+            visible.insert(id, value);
+        }
+        items.retain(|item| visible.get(&item.id).copied().unwrap_or(true));
+        Ok(items)
+    }
+
     pub async fn menu(&self, b: i64) -> sqlx::Result<Vec<MenuItem>> {
         // Categories in the business's own order, then by name; uncategorised items last.
         // Stock is totalled on its own so the products do not wait for it. The stock view cannot take
