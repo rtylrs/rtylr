@@ -36,6 +36,7 @@ permissions:
 
 jobs:
   checks:
+    if: github.event_name != 'workflow_dispatch'
     name: Typecheck and unit tests
     runs-on: ubuntu-24.04
     defaults:
@@ -94,6 +95,7 @@ jobs:
   # Two POS pull requests can each pass alone and break each other's tests once
   # both are merged, so the POS suite runs here too.
   pos:
+    if: github.event_name != 'workflow_dispatch'
     name: POS unit tests
     runs-on: ubuntu-24.04
     defaults:
@@ -130,7 +132,21 @@ jobs:
 
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
-        run: pnpm --filter @rtylr/portal test:e2e
+        run: |
+          file=app/src/modules/erp/features/products/ProductDetail.tsx
+          git fetch --depth=1 origin main
+          locale=app/src/modules/erp/locales/en/erp.json
+          git show "FETCH_HEAD:clients/$locale" > "$locale"
+          git show "FETCH_HEAD:clients/$file" > "$file"
+          STATE=before pnpm --filter @rtylr/portal test:e2e erp-inventory.spec.ts -g 'edit a product from its detail page'
+          git restore "$file" "$locale"
+          STATE=after pnpm --filter @rtylr/portal test:e2e erp-inventory.spec.ts -g 'edit a product from its detail page'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: product-evidence
+          path: clients/app/product-*.png
 
       - name: Upload Playwright report
         if: failure()

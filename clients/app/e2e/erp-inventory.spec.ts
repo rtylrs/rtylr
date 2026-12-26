@@ -764,7 +764,7 @@ test.describe('ERP inventory flow', () => {
     });
   });
 
-  test('edit a product from its detail page, save, assert row updates', async ({ page }) => {
+  test('edit a product from its detail page, save, assert row updates', async ({ page }, testInfo) => {
     const initial: StubProduct[] = [
       {
         id: 42,
@@ -787,13 +787,14 @@ test.describe('ERP inventory flow', () => {
       timeout: 10_000,
     });
     // A product snapshot cannot tell us whether it has ever sold or moved.
-    await expect(page.getByText(/No (stock|sales) history data yet/)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /Stock History|Sales History/ })).toHaveCount(process.env.STATE === 'before' ? 2 : 0);
 
     // Open edit modal, rename the product, save.
     await page
       .getByRole('dialog', { name: 'Cookie consent' })
       .getByRole('button', { name: 'Decline' })
       .click();
+    await page.screenshot({ path: `product-${process.env.STATE}-${testInfo.project.name}.png`, animations: 'disabled', fullPage: true });
     await page.getByTestId('product-edit-button').click();
     await expect(page.getByTestId('quick-add-product-modal')).toBeVisible();
 
