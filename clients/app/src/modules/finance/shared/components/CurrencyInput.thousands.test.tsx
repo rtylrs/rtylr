@@ -62,10 +62,38 @@ describe.each(['en', 'ar', 'fr', 'de'])('an amount with thousands signs in %s', 
   });
 });
 
+const SLIPS: [locales: string[], text: string, fils: number][] = [
+  [['en', 'ar', 'fr', 'de'], '1,234.56.', 1234560],
+  [['en', 'ar', 'fr', 'de'], '1.234,56,', 1234560],
+  [['en', 'ar', 'fr', 'de'], '12,50,', 12500],
+  [['en', 'ar', 'fr', 'de'], '12.50.', 12500],
+  [['en', 'ar', 'fr', 'de'], '12.50,', 12500],
+  [['en', 'ar', 'fr', 'de'], '12,50.', 12500],
+  [['en', 'ar', 'fr', 'de'], '1,234,567.89,', 1234567890],
+  [['en', 'ar'], '12.500.', 12500],
+  [['fr', 'de'], '12,500,', 12500],
+  [['en', 'ar', 'fr', 'de'], '1,,5', 1500],
+  [['en', 'ar', 'fr', 'de'], '1..5', 1500],
+  [['en', 'ar'], '12..345', 12345],
+  [['fr', 'de'], '12,,345', 12345],
+  [['en', 'ar', 'fr', 'de'], '1,234.56..', 1234560],
+  [['en', 'ar', 'fr', 'de'], '1,234.5,6', 1234560],
+  [['en', 'ar', 'fr', 'de'], '1.234,5.6', 1234560],
+];
+
+describe.each(SLIPS)('a separator typed by mistake', (locales, text, fils) => {
+  it.each(locales)(`does not change the amount: %s "${text}"`, async (locale) => {
+    await i18next.changeLanguage(locale);
+    render(<Harness currency="KWD" />);
+    fireEvent.change(field(), { target: { value: text } });
+    expect(minor).toBe(fils);
+  });
+});
+
 describe('each step while typing an amount', () => {
   // What the field says it read after each key. Empty when only digits are there.
   const FOREIGN = ['', '1.00', '1.50', '1.50', '1,500.00', '1,500.00', '15,000.00', '150,000.00'];
-  const OWN = ['', '', '', '', '1.50', '1,500.00', '15,000.00', '150,000.00'];
+  const OWN = ['', '', '', '', '1.50', '1.50', '15,000.00', '150,000.00'];
 
   it.each([
     ['en', '1,500,000', [...FOREIGN, '1,500,000.00']],

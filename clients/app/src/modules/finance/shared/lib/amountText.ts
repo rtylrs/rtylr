@@ -53,14 +53,22 @@ function plainAmount(text: string, decimal: string): string {
 const digitsOf = (text: string): string => text.replace(/\D/g, '');
 
 /**
+ * Leaves out the separators a slip of the key adds: one with nothing after it
+ * yet, and one typed twice in a row. "1,234.56." is the amount before its last
+ * point, and "1,,5" is "1,5".
+ */
+const withoutSlips = (body: string): string =>
+  body.replace(/([.,])\1+/g, '$1').replace(/[.,]+$/, '');
+
+/**
  * Where the fraction starts, or -1 when the whole text is one whole number.
  *
- * A separator that appears more than once is a thousands sign, so every one of
- * them only groups, and the other separator, when there is one, is the decimal
- * point: "1,500,000" is one and a half million everywhere, and "1.234.567,89"
- * has 89 cents in every language. The one exception is the locale's own
- * decimal point typed twice with no group of three digits after it, as in
- * "12.50." or "1.2.3": that is a slip of the key, and the first one counts.
+ * A separator that appears more than once is a thousands sign when a group of
+ * three digits follows one of them, so every one of them only groups:
+ * "1,500,000" is one and a half million everywhere. The other separator is the
+ * decimal point when it comes after all of them, so "1.234.567,89" has 89
+ * cents in every language. A repeated separator that fits neither is a slip,
+ * as in "1.2.3", and its first use is the decimal point.
  */
 function decimalAt(body: string, decimal: string): number {
   // No thousands group follows a lone zero, so "0,125" is an eighth.
@@ -70,14 +78,16 @@ function decimalAt(body: string, decimal: string): number {
   if (commas > 1 !== points > 1) {
     const repeated = commas > 1 ? ',' : '.';
     const other = body.indexOf(repeated === ',' ? '.' : ',');
-    if (other !== -1) return other;
-    const hasGroup = body
-      .split(repeated)
-      .slice(1)
-      .some((part) => part.length >= 3);
-    const isGrouping = !startsWithZero && (repeated !== decimal || hasGroup);
-    return isGrouping ? -1 : body.indexOf(repeated);
+    if (other === -1) {
+      const hasGroup = body
+        .split(repeated)
+        .slice(1)
+        .some((part) => part.length >= 3);
+      return hasGroup && !startsWithZero ? -1 : body.indexOf(repeated);
+    }
+    if (other > body.lastIndexOf(repeated)) return other;
   }
+  // Only the first use of each counts here, so "1,234.5,6" is "1,234.56".
   const at = Math.max(body.indexOf('.'), body.indexOf(','));
   const isGrouping =
     !/^0?$/.test(body.slice(0, at)) &&
@@ -104,7 +114,7 @@ function decimalAt(body: string, decimal: string): number {
 export function amountToNumber(typed: string, decimal: string): number {
   const text = plainAmount(typed, decimal);
   const sign = text.startsWith('-') ? -1 : 1;
-  const body = text.replace(/[-\s]/g, '');
+  const body = withoutSlips(text.replace(/[-\s]/g, ''));
   if (body === '') return 0;
   const at = decimalAt(body, decimal);
   const whole = at === -1 ? body : body.slice(0, at);
@@ -141,7 +151,10 @@ const SPACED_GROUPS = /^[1-9]\d{0,2}(\s\d{3})+([.,]\d*)?$/;
  */
 export function readQuantity(typed: string, decimal: string): number | undefined {
   if (/[-\u2012\u2013\u2014\u2212]/.test(typed)) return undefined;
-  const text = plainAmount(typed, decimal).replace(/^[^\d.,]+|[^\d.,]+$/g, '');
+  const text = plainAmount(typed, decimal)
+    // A word after the number goes with its dots, so "5 kg." is 5.
+    .replace(/\p{L}[^\d]*$/u, '')
+    .replace(/^[^\d.,]+|[^\d]+$/g, '');
   if (!/\d/.test(text) || /[^\d.,\s]/.test(text)) return undefined;
   if (/\s/.test(text) && !SPACED_GROUPS.test(text)) return undefined;
   if (REPEATED.test(text) && !COMPLETE_GROUPS.test(text)) return undefined;
