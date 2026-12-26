@@ -29,9 +29,11 @@ import { withAlpha, onTint } from '../lib/colorUtils';
 import { displayStatusName } from '../../features/projects/statusUtils';
 import { DEFAULT_CARD_FIELDS, type CardFields } from '../../features/projects/boardViewSettings';
 import { formatDuration } from '../lib/durationUtils';
+import type { ApiLabel } from '../services/flowApi';
 
 interface TaskCardProps {
   task: Task;
+  labels?: ApiLabel[];
   compact?: boolean;
   showProject?: boolean;
   selected?: boolean;
@@ -57,8 +59,17 @@ interface TaskCardProps {
   milestoneName?: string;
 }
 
-export const TaskCard: React.FC<TaskCardProps> = ({
+export const TaskCard: React.FC<TaskCardProps> = (props) =>
+  props.labels ? <CardContent {...props} labels={props.labels} /> : <StandaloneCard {...props} />;
+
+function StandaloneCard(props: TaskCardProps) {
+  const { data: labels = [] } = useLabels();
+  return <CardContent {...props} labels={labels} />;
+}
+
+const CardContent: React.FC<TaskCardProps & { labels: ApiLabel[] }> = ({
   task,
+  labels,
   compact,
   showProject,
   selected,
@@ -74,10 +85,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 }) => {
   const { t } = useTranslation();
   const openTask = useOpenTask();
-  const projects = useFlowStore((state) => state.projects);
-  const { data: allLabels = [] } = useLabels();
-  const taskLabels = labelsForTask(allLabels, task);
-  const project = projects.find((p) => p.id === task.projectId);
+  const taskLabels = fields.labels && task.labelIds?.length ? labelsForTask(labels, task) : [];
+  const project = useFlowStore((state) =>
+    showProject ? state.projects.find((p) => p.id === task.projectId) : undefined
+  );
   const commentCount = task.commentCount ?? 0;
   const attachmentCount = task.attachmentCount ?? 0;
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);

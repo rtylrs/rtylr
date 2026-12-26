@@ -124,6 +124,17 @@ describe('TaskCard labels (#1039)', () => {
     expect(screen.queryByText('blocked')).not.toBeInTheDocument();
   });
 
+  it('uses the board catalogue as it loads and changes', () => {
+    const task = { ...baseTask, labelIds: ['994343'] };
+    const { rerender } = render(<TaskCard task={task} labels={[]} />);
+    expect(screen.queryByText('qa-temp')).not.toBeInTheDocument();
+    const label = { id: 994343, name: 'Review', color: '#ef4444', createdAt: '' };
+    rerender(<TaskCard task={task} labels={[label]} />);
+    expect(screen.getByText('Review')).toBeInTheDocument();
+    rerender(<TaskCard task={task} labels={[]} />);
+    expect(screen.queryByText('Review')).not.toBeInTheDocument();
+  });
+
   it('renders nothing when the task has no labels', () => {
     render(<TaskCard task={{ ...baseTask, labelIds: [] }} />);
 
