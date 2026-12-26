@@ -11,6 +11,8 @@ const TASK_PROGRESS_KEYS = [
   'my-tasks',
   'task',
   'task-activity',
+  // A changed task can block another task whose drawer is already open.
+  'task-relations',
   'epic-rollups',
   'cycles',
   'cycle-capacity',

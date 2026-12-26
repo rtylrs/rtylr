@@ -1,10 +1,11 @@
 use super::*;
+use chrono::{DateTime, Utc};
 use onion_erp_stock_transfers::{
     domain::{StockAction, StockChange, StockUse},
-    infrastructure::pos::{record, record_use, StockError},
+    infrastructure::pos::{record, record_use, repeated_use, StockError},
 };
 use onion_platform::auth::has_scoped_app_permission;
-use onion_pos_orders::domain::resume::Refusal;
+use onion_pos_orders::{application::resume::device_at, domain::resume::Refusal};
 use voxie_contracts::contracts::pos::stock::v1::types::{
     AdjustStockRequest, AdjustStockResponse, ReceiveStockRequest, ReceiveStockResponse,
     TransferStockRequest, TransferStockResponse, WasteStockRequest, WasteStockResponse,
@@ -19,8 +20,16 @@ fn failure(e: StockError, fallback: &'static str) -> Response {
         ),
         StockError::KeyReused => ApiError::new(
             StatusCode::CONFLICT,
-            "This client_key was already used for another waste entry",
+            "This client_key was already used for another entry",
         ),
+        StockError::RegisterOff => ApiError::new(
+            StatusCode::CONFLICT,
+            "The Register is not turned on for this business",
+        ),
+        StockError::UnknownStaff => {
+            ApiError::not_found("This person does not work at this location")
+        }
+        StockError::UnknownOrder => ApiError::not_found("This location has no such order"),
         StockError::Storage => ApiError::internal(fallback),
     }
     .into_response()
@@ -124,15 +133,21 @@ fn refused(reason: Refusal) -> Response {
     }
     .into_response()
 }
-/// Who wasted the stock: the PIN employee of the token, or the signed-in account without one.
-/// The flag is false for staff who are no longer active at the location.
+/// Who took the stock: the PIN employee of the token, or the signed-in account without one.
+struct TakenBy {
+    employee: i64,
+    roster: Option<i64>,
+    /// False for staff who are no longer active at the location.
+    verified: bool,
+}
 async fn waste_actor(
     s: &Register,
     u: &AuthUser,
     b: i64,
     location: i64,
     token: &str,
-) -> Result<(i64, bool), Response> {
+    occurred: Option<DateTime<Utc>>,
+) -> Result<TakenBy, Response> {
     let change = Change {
         business: b,
         user: u,
@@ -142,17 +157,21 @@ async fn waste_actor(
         gate: &s.gate,
     };
     match change
-        .identify_when(s.orders.repository.as_ref(), location, None)
+        .identify_when(s.orders.repository.as_ref(), location, occurred)
         .await
     {
-        Ok((actor, user)) if may_waste(&user, location) => Ok((actor.employee, true)),
+        Ok((actor, user)) if may_waste(&user, location) => Ok(TakenBy {
+            employee: actor.employee,
+            roster: actor.roster,
+            verified: true,
+        }),
         Ok(_) => Err(ApiError::permission_denied().into_response()),
         // Staff who left the till since the PIN sign-in: an entry is never lost for that
         // (decision 22). It is kept under them, flagged, if the device may record waste here.
         Err(Refusal::Denied | Refusal::Roster) if !token.is_empty() => {
             let (user, roster) = s
                 .gate
-                .verified_staff(token, b, u.user_id, location)
+                .verified_staff(token, b, u.user_id, location, occurred)
                 .map_err(refused)?;
             let staff = s
                 .catalog
@@ -162,10 +181,60 @@ async fn waste_actor(
             if !staff || !may_waste(u, location) {
                 return Err(ApiError::permission_denied().into_response());
             }
-            Ok((user, false))
+            Ok(TakenBy {
+                employee: user,
+                roster: Some(roster),
+                verified: false,
+            })
         }
         Err(reason) => Err(refused(reason)),
     }
+}
+/// When a till says the entry was made.
+fn made_at(raw: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
+    let Some(raw) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let at = DateTime::parse_from_rfc3339(raw)
+        .map_err(|_| ApiError::bad_request("occurred_at must be an RFC 3339 time").into_response())?
+        .with_timezone(&Utc);
+    Ok(Some(at))
+}
+/// Whether a new entry may carry this time: at most the week an operator token still counts for,
+/// and no further ahead than a wrong clock.
+fn acceptable(at: DateTime<Utc>) -> bool {
+    let now = Utc::now();
+    at <= now + chrono::Duration::minutes(10) && at >= now - chrono::Duration::days(7)
+}
+fn use_kind(raw: Option<&str>) -> Option<&'static str> {
+    match raw.map(str::trim).unwrap_or_default() {
+        "" | "waste" => Some("waste"),
+        "staff_meal" => Some("staff_meal"),
+        "used_in_service" => Some("used_in_service"),
+        _ => None,
+    }
+}
+/// What each kind must say, and what only one of them may say.
+fn use_fits(
+    r: &WasteStockRequest,
+    kind: &str,
+    reason: Option<&str>,
+    note: &str,
+) -> Result<(), &'static str> {
+    let register = r.from_register.unwrap_or_default();
+    if kind != "waste" && !register {
+        return Err("Only the Register records this use_kind");
+    }
+    if (kind == "staff_meal") != r.related_user_id.is_some() {
+        return Err("related_user_id is who had the meal: give it for staff_meal, and only then");
+    }
+    if kind != "used_in_service" && r.order_id.is_some() {
+        return Err("order_id is only for used_in_service");
+    }
+    if register && reason == Some("other") && note.is_empty() {
+        return Err("A note is required when the reason is other");
+    }
+    Ok(())
 }
 pub(super) async fn waste(
     State(s): State<Arc<Register>>,
@@ -188,20 +257,28 @@ pub(super) async fn waste(
     checks.length("reason", reason, 0, 255);
     checks.length("note", Some(note), 0, 1000);
     checks.length("client_key", key, 8, 64);
-    if reason.is_none() && note.is_empty() {
+    if r.related_user_id.is_some() {
+        checks.required_positive("related_user_id", r.related_user_id);
+    }
+    if r.order_id.is_some() {
+        checks.required_positive("order_id", r.order_id);
+    }
+    let kind = use_kind(r.use_kind.as_deref());
+    if kind != Some("used_in_service") && reason.is_none() && note.is_empty() {
         checks.required("reason", "");
     }
     checks.finish()?;
+    let refuse = |message: &str| ApiError::bad_request(message).into_response();
+    let kind =
+        kind.ok_or_else(|| refuse("use_kind must be waste, staff_meal or used_in_service"))?;
+    use_fits(&r, kind, reason, note).map_err(refuse)?;
+    let occurred = made_at(r.occurred_at.as_deref())?;
     if key.is_some_and(|key| !key.bytes().all(|c| c.is_ascii_graphic())) {
-        return Err(
-            ApiError::bad_request("client_key must be printable ASCII without spaces")
-                .into_response(),
-        );
+        return Err(refuse("client_key must be printable ASCII without spaces"));
     }
     let b = business(&s, &u).await?;
     let location = r.branch_id.unwrap_or_default();
-    let (employee, actor_verified) = waste_actor(&s, &u, b, location, &token).await?;
-    let input = StockChange {
+    let mut input = StockChange {
         action: StockAction::Waste,
         branch: location,
         product: r.product_id.unwrap_or_default(),
@@ -211,19 +288,58 @@ pub(super) async fn waste(
         } else {
             note.into()
         },
-        employee,
+        employee: 0,
     };
-    let stock_use = StockUse {
+    let mut stock_use = StockUse {
         // A till that sends no key gets one of its own, which only this request uses.
         client_key: key.map_or_else(|| format!("server:{}", uuid::Uuid::new_v4()), Into::into),
-        kind: "waste",
+        kind,
         reason: reason.map(Into::into),
-        actor_verified,
+        note: (!note.is_empty()).then(|| note.into()),
+        occurred_at: occurred.map(|at| at.naive_utc()),
+        related_user: r.related_user_id,
+        order: r.order_id,
+        register: r.from_register.unwrap_or_default(),
+        roster: None,
+        actor_verified: false,
         recorded_by: u.user_id,
     };
-    let done = record_use(&s.catalog.0, b, input, stock_use)
-        .await
-        .map_err(|e| failure(e, "Failed to record waste"))?;
+    let failed = |e| failure(e, "Failed to record waste");
+    // The first answer may have been lost, so an entry that is already recorded still gets it from
+    // an account of its location, also when its PIN sign-in no longer counts.
+    let may_ask_again = key.is_some() && (may_waste(&u, location) || device_at(&u, location));
+    let done = if occurred.is_none_or(acceptable) {
+        match waste_actor(&s, &u, b, location, &token, occurred).await {
+            Ok(taken_by) => {
+                input.employee = taken_by.employee;
+                stock_use.roster = taken_by.roster;
+                stock_use.actor_verified = taken_by.verified;
+                record_use(&s.catalog.0, b, input, stock_use)
+                    .await
+                    .map_err(failed)?
+            }
+            // As when the till has been signed in with another account since. Only a repeat of the
+            // whole entry is told apart: any other use of a key hears the refusal alone.
+            Err(refusal) if may_ask_again => {
+                match repeated_use(&s.catalog.0, b, &input, &stock_use).await {
+                    Ok(Some(repeated)) => repeated,
+                    Ok(None) | Err(StockError::KeyReused) => return Err(refusal),
+                    Err(e) => return Err(failed(e)),
+                }
+            }
+            Err(refusal) => return Err(refusal),
+        }
+    } else {
+        // Too late for a new entry, and for its PIN sign-in.
+        let repeated = if may_ask_again {
+            repeated_use(&s.catalog.0, b, &input, &stock_use)
+                .await
+                .map_err(failed)?
+        } else {
+            None
+        };
+        repeated.ok_or_else(|| refuse("occurred_at must be within the last 7 days and not ahead of now: check the clock of this till"))?
+    };
     if !done.duplicate {
         changed(&s, b).await;
     }
@@ -231,7 +347,12 @@ pub(super) async fn waste(
         StatusCode::OK,
         &WasteStockResponse {
             movement_id: done.movement_id,
-            message: "Waste recorded successfully".into(),
+            message: match kind {
+                "staff_meal" => "Staff meal recorded successfully",
+                "used_in_service" => "Stock used in service recorded successfully",
+                _ => "Waste recorded successfully",
+            }
+            .into(),
             duplicate: done.duplicate,
         },
     ))

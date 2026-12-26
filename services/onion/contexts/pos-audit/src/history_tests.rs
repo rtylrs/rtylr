@@ -180,3 +180,40 @@ async fn history_keeps_link_claims_private_across_scopes_and_pages() -> sqlx::Re
     assert_eq!(claims().await?, original);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn history_keeps_what_stock_cost_from_cashiers() -> sqlx::Result<()> {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE fixture LIKE pos_users;
+         ALTER TABLE fixture RENAME TO pos_users;
+         CREATE TEMPORARY TABLE fixture LIKE pos_audit_log;
+         ALTER TABLE fixture RENAME TO pos_audit_log;
+         INSERT INTO pos_audit_log(id,business_id,branch_id,employee_id,action,entity_type,entity_id,details,after_state,created_at) VALUES
+           (20,1,2,17,'stock.wasted','stock_use',5,'{}',JSON_OBJECT('name','Milk','cost','13.000','cost_currency','KWD','cost_state','full'),UTC_TIMESTAMP());",
+    )
+    .execute(&pool)
+    .await?;
+    let logs = Logs(pool);
+    let mut owner = reader(1, &[]);
+    owner.effective_access.as_mut().unwrap().is_owner = true;
+    let manager = reader(1, &["pos:history:view"]);
+    let cashier = reader(1, &["pos:register:use"]);
+    for (user, visibility, sees) in [
+        (owner, "location", true),
+        (manager, "location", true),
+        (cashier, "own", false),
+    ] {
+        let events = pages(&logs, &user, visibility, "stock").await?;
+        let state = events[0].after_state.as_deref().unwrap();
+        assert_eq!(state.contains("13.000"), sees, "{visibility}: {state}");
+        assert_eq!(state.contains("KWD"), sees, "{visibility}: {state}");
+        // The line itself stays, and says whether the cost is known.
+        assert!(state.contains("Milk") && state.contains("cost_state"));
+    }
+    Ok(())
+}
