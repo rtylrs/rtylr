@@ -23,11 +23,11 @@ const ReceiptsScreen: React.FC = () => {
   const { receipts, loading, email } = useReceipts();
   const businessName = useBusinessName();
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Receipt | null>(null);
+  const [selected, setSelected] = useState<(Receipt & { remote?: boolean }) | null>(null);
   const [emailInput, setEmailInput] = useState('');
 
   useEffect(() => {
-    if (!selected || selected.items.length > 0) return;
+    if (!selected?.remote) return;
     const numericId = Number(selected.id);
     if (!Number.isInteger(numericId) || numericId <= 0) return;
 
@@ -37,11 +37,22 @@ const ReceiptsScreen: React.FC = () => {
       .then((res) => {
         if (cancelled || !res.order) return;
         const { items, note, deliveryAddress, payments, paymentStatus } = buildReceiptFromOrder(res.order);
-        setSelected((current) =>
-          current && current.id === selected.id
-            ? { ...current, items, note, deliveryAddress, payments, paymentStatus }
-            : current
-        );
+        setSelected((current) => {
+          if (!current?.remote || current.id !== selected.id) return current;
+          return {
+            ...current,
+            items: items.length ? items.map((item, index) => {
+              const summary = current.items[index];
+              if (item.note || !summary?.note || item.name !== summary.name ||
+                  item.qty !== summary.qty || item.price !== summary.price) return item;
+              return { ...item, note: summary.note };
+            }) : current.items,
+            note: note ?? current.note,
+            deliveryAddress: deliveryAddress ?? current.deliveryAddress,
+            payments,
+            paymentStatus,
+          };
+        });
       })
       .catch(() => {
         // Non-fatal: keep summary receipt if detail lookup fails.
@@ -49,7 +60,7 @@ const ReceiptsScreen: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [selected?.id]);
+  }, [selected?.id, selected?.remote]);
 
   const searchTerm = search.trim().toLowerCase();
   const filtered = useMemo(
@@ -84,7 +95,7 @@ const ReceiptsScreen: React.FC = () => {
               {filtered.map((r) => (
                 <li
                   key={r.id}
-                  onClick={() => setSelected(r)}
+                  onClick={() => setSelected((current) => current?.id === r.id ? current : r)}
                   className={`cursor-pointer p-3 rounded-lg border transition ${
                     selected?.id === r.id
                       ? 'border-white/30 bg-white/10'

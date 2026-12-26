@@ -5,6 +5,13 @@ using TypeSpec.Http;
 
 namespace pos.receipt.v1;
 
+model ReceiptItem {
+  name: string;
+  qty: float64;
+  price: float64;
+  note?: string;
+}
+
 /** Receipt is the receipt of a paid order, or of an online order that may not be paid yet. */
 model Receipt {
   @encode(string)
@@ -22,6 +29,11 @@ model Receipt {
 
   /** paid_at is the date of the order when no payment date is recorded. */
   paid_at: string;
+
+  /** Optional preview fields when supplied with a receipt summary. */
+  note?: string;
+  delivery_address?: string;
+  items?: ReceiptItem[];
 }
 
 model EmailReceiptRequest {

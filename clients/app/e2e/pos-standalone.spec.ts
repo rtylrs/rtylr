@@ -163,6 +163,52 @@ for (const isOwner of [true, false]) {
   });
 }
 
+test('a remote receipt retains the order, delivery and item notes when detail fails', async ({
+  page,
+  context,
+}) => {
+  await stubPortalSession(page, context, { isOwner: true, appIds: ['pos'] });
+  await restoreTillSession(page);
+  await page.route('http://localhost:9999/common/oauth/v1/me', (r) =>
+    r.fulfill({ json: { user_id: '1' } })
+  );
+  await page.route('http://localhost:9999/pos/settings/v1/settings', (r) =>
+    r.fulfill({ json: { settings: { business_profile: 'restaurant' } } })
+  );
+  await page.route('http://localhost:9999/pos/receipt/v1/receipts**', (r) =>
+    r.fulfill({
+      json: {
+        receipts: [
+          {
+            id: '46',
+            order_number: 'ORD-46',
+            total: 10,
+            payment_status: 'paid',
+            payment_method: 'cash',
+            paid_at: '2026-12-17T08:00:00Z',
+            note: 'Ring twice',
+            delivery_address: '12 Hamra Street',
+            items: [{ name: 'Burger', qty: 1, price: 10, note: 'No onion' }],
+          },
+        ],
+      },
+    })
+  );
+  await page.route('http://localhost:9999/pos/orders/v1/orders/46', (r) =>
+    r.fulfill({ status: 404, json: { message: 'Order unavailable' } })
+  );
+  await page.goto('http://localhost:5178/receipts');
+  const detail = page.waitForResponse('http://localhost:9999/pos/orders/v1/orders/46');
+  await page
+    .getByText(/ORD-46/)
+    .first()
+    .click();
+  await detail;
+  for (const text of ['Ring twice', '12 Hamra Street', 'No onion']) {
+    await expect(page.locator('#receipt-target').getByText(text)).toBeVisible();
+  }
+});
+
 test('direct POS settings load the saved configuration before saving', async ({
   page,
   context,
