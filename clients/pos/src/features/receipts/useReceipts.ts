@@ -59,7 +59,7 @@ export function useReceipts() {
   // on every render of every consumer.
   const all = useMemo(() => {
     const localIds = new Set(local.map((l) => l.id));
-    return [...local, ...remote.filter((r) => !localIds.has(r.id))];
+    return [...local, ...remote.filter((r) => !localIds.has(r.id)).map((r) => ({ ...r, remote: true }))];
   }, [local, remote]);
   return { receipts: all, loading, error, reload: load, email, add: addLocal };
 }

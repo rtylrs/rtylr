@@ -110,6 +110,7 @@ fn to_contract_receipt(receipt: DomainReceipt) -> Receipt {
         payment_method: receipt.payment_method,
         payment_status: receipt.payment_status.as_str().to_string(),
         paid_at: format_time(receipt.paid_at),
+        ..Default::default()
     }
 }
 
