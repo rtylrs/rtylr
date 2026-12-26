@@ -24,6 +24,7 @@ import {
 import { useCloseIdentity } from './useCloseIdentity';
 import { activeCloseScope, closeIdentity, ownsCashEntry } from './closeIdentity';
 import CountReview from './CountReview';
+import MovementTotals from './MovementTotals';
 import {
   countKey,
   hasSomethingToSend,
@@ -394,6 +395,7 @@ const CloseSessionForm: React.FC = () => {
                   </span>
                 </div>
               ))}
+              <MovementTotals rows={sessionCash.movementTotals} />
             </>
           )}
           {showCash && summary?.currency && (

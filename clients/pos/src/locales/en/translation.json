@@ -112,6 +112,8 @@
     "cashSales": "Cash sales, this register",
     "cashRefunds": "Cash refunds",
     "expectedInCurrency": "Expected in {{currency}}",
+    "movementTotals": "Register totals by type · This session",
+    "deviceTotals": "Register totals by type · This device only",
     "grossSales": "Gross sales",
     "tips": "Tips",
     "actualCash": "Actual counted cash",

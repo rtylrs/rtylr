@@ -88,11 +88,17 @@ describe('CloseSessionScreen expected cash', () => {
       paidIns: 0,
       paidOuts: 0,
       expectedCash: 117.5,
+      movementTotals: [
+        { currency: 'KWD', kind: 'expense', paymentMethod: 'cash', amount: '1.235' },
+        { currency: 'USD', kind: 'customer_payment', paymentMethod: 'card', amount: '12.500' },
+      ],
       otherCurrencies: [],
     });
     render(<CloseSessionScreen />);
 
     expect(await screen.findByText('Cash sales, this register')).toBeTruthy();
+    expect(screen.getByText('KWD 1.235')).toBeTruthy();
+    expect(screen.getByText('Customer payment · Card')).toBeTruthy();
     expect(screen.getByText('Expected cash in drawer').nextElementSibling?.textContent).toContain('117.50');
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '120' } });
     expect(screen.getByText(/Variance:/).textContent).toContain('2.50');

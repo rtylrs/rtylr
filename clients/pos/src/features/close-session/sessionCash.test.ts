@@ -53,11 +53,21 @@ describe('fetchSessionCash', () => {
     const day = { date: '2026-12-03', openingFloat: 100, currency: 'USD', movements };
     const offline = buildLocalDaySummary(day);
     expect(offline.closingCash).toBe(130);
+    expect(offline.movementTotals).toEqual(expect.arrayContaining([
+      expect.objectContaining({ currency: 'LBP', kind: 'cash_out', amount: '80000.000' }),
+      expect.objectContaining({ currency: 'USD', kind: 'cash_out', amount: '3.000' }),
+      expect.objectContaining({ currency: 'EUR', kind: 'cash_in', amount: '12.000' }),
+    ]));
 
     getSessionCash.mockResolvedValueOnce({
       cash: {
         currency: 'USD', openingFloat: 100, cashSales: 50, cashRefunds: 5,
         drops: 20, paidIns: 10, paidOuts: 3, swapsOut: 2, expectedCash: 130,
+        movementTotals: [
+          { currency: 'USD', kind: 'drop', paymentMethod: 'cash', amount: '20.000' },
+          { currency: 'LBP', kind: 'swap_in', paymentMethod: 'cash', amount: '180000.000' },
+          { currency: 'USD', kind: 'void', paymentMethod: 'cash', amount: '5.000' },
+        ],
         otherCurrencies: [
           { currency: 'LBP', cashIn: 180000, cashOut: 80000, expectedCash: 100000 },
           // A zero expected balance may be omitted by the server.
@@ -76,6 +86,8 @@ describe('fetchSessionCash', () => {
     );
     expect(online.closingCash).toBe(offline.closingCash);
     expect(online.closingCash).toBe(sessionCash.expectedCash);
+    expect(online.movementTotals).toEqual(sessionCash.movementTotals);
+    expect(online.movementTotals?.map((row) => row.amount)).toEqual(['20.000', '180000.000']);
     expect(online.cashSalesAllRegisters).toBe(150);
   });
 

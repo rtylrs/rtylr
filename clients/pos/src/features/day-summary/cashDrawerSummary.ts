@@ -1,5 +1,5 @@
 import type { DaySummaryResponse } from '@voxire/voxie/pos/day_summary/v1/types';
-import type { DaySummary } from '../../shared/types/pos';
+import type { DaySummary, MovementTotal } from '../../shared/types/pos';
 import type { CashMovement } from '../../shared/stores/cashDrawerStore';
 import { roundCents } from '../../shared/utils/orderCalc';
 import type { SessionCashFigures } from '../close-session/sessionCash';
@@ -47,6 +47,29 @@ export function filterMovementsForDate(movements: CashMovement[], date: string):
     const at = new Date(movement.at);
     return !Number.isNaN(at.getTime()) && localDate(at) === date;
   });
+}
+
+// The caller has already checked drawer ownership and filtered accepted undos.
+// Only use this device's dated entries when the server cannot be reached.
+function localRegisterTotals({ movements, date, currency }: DaySummaryFallbacks) {
+  if (!currency || !movements) return {};
+  const groups = new Map<string, Omit<MovementTotal, 'amount'> & { units: number }>();
+  for (const row of filterMovementsForDate(movements, date)) {
+    if (['sale', 'change', 'refund', 'float'].includes(row.type)) continue;
+    const entry = row.entry;
+    const kind = entry?.kind === 'paid_out' || (!entry && row.type === 'paid_out')
+      ? 'cash_out' : entry?.kind ?? (row.type === 'paid_in' ? 'cash_in' : row.type);
+    const code = (row.currency || entry?.currency || currency).trim().toUpperCase();
+    const paymentMethod = entry?.method || 'cash';
+    const key = `${code}:${kind}:${paymentMethod}`;
+    const units = Math.round(row.amount * 1000) + (groups.get(key)?.units ?? 0);
+    if (!Number.isSafeInteger(units)) return {};
+    groups.set(key, { kind, currency: code, paymentMethod, units });
+  }
+  const movementTotals = [...groups.values()].map(({ units, ...row }) => ({
+    ...row, amount: (units / 1000).toFixed(3),
+  }));
+  return movementTotals.length ? { movementTotals } : {};
 }
 
 function summarizeDateMovements(movements: CashMovement[], date: string): DateMovementTotals {
@@ -142,6 +165,7 @@ export function normalizeDaySummaryResponse(
   const currency = session?.currency ?? fallbacks.currency ?? undefined;
   return {
     ...businessSummary(response, fallbacks.date),
+    ...(session ? { movementTotals: session.movementTotals } : localRegisterTotals(fallbacks)),
     ...(currency ? { currency } : {}),
     cashDrops: session ? session.drops : dayMovements.cashDrops,
     openingFloat: session ? session.openingFloat : fallbacks.openingFloat,
@@ -175,6 +199,7 @@ export function buildLocalDaySummary({
   const dayMovements = summarizeDateMovements(movements, date);
 
   return {
+    ...localRegisterTotals({ date, movements, currency, openingFloat }),
     date,
     ...(currency ? { currency } : {}),
     grossSales: dayMovements.sales,
