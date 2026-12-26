@@ -19,16 +19,6 @@ const text = (scope: Locator, value: string | undefined): Locator => {
   // The Flow menu holds the same names while it is closed, so skip what is hidden.
   return scope.getByText(value, { exact: true }).filter({ visible: true }).first();
 };
-/**
- * A task row's title, which the phone squeezes to no width on these two
- * screens (WORK-M10 on My tasks, WORK-M05 on Views), so it is in the page but
- * not visible. Move both back to `text` when those are fixed.
- */
-const squeezedTitle = (scope: Locator, flow: FlowWorkspace): Locator =>
-  scope
-    .locator('p')
-    .getByText(flow.tasks[0].title ?? '', { exact: true })
-    .first();
 const titled =
   (title: string, data: (flow: FlowWorkspace) => string | undefined): Shows =>
   (scope, flow) => [heading(scope, title), text(scope, data(flow))];
@@ -48,15 +38,12 @@ interface Screen {
   path: string;
   drawer?: boolean;
   shows: Shows;
-  /** Drawn but hidden by a known finding: asserted to be in the page only. */
-  holds?: (scope: Locator, flow: FlowWorkspace) => Locator;
 }
 
 const screens: Screen[] = [
   {
     path: '/my-issues',
-    shows: (scope, flow) => [heading(scope, 'My tasks'), text(scope, flow.labels[1].name)],
-    holds: squeezedTitle,
+    shows: (scope, flow) => [heading(scope, 'My tasks'), text(scope, firstTask(flow))],
   },
   {
     path: '/team-tasks',
@@ -90,8 +77,11 @@ const screens: Screen[] = [
   },
   {
     path: '/views',
-    shows: (scope, flow) => [heading(scope, flow.views[0].name), text(scope, '5 tasks')],
-    holds: squeezedTitle,
+    shows: (scope, flow) => [
+      heading(scope, flow.views[0].name),
+      text(scope, '5 tasks'),
+      text(scope, firstTask(flow)),
+    ],
   },
   { path: '/archive', shows: titled('Archive', (flow) => flow.tasks[12].title) },
   {
@@ -116,7 +106,6 @@ for (const screen of screens) {
 
     const scope = screen.drawer ? page.getByRole('dialog') : page.locator('main');
     for (const locator of screen.shows(scope, flow)) await expect(locator).toBeVisible();
-    if (screen.holds) await expect(screen.holds(scope, flow)).toBeAttached();
     await page.waitForLoadState('networkidle');
     expect(unanswered, 'every request the screen makes is stubbed').toEqual([]);
   });

@@ -31,7 +31,13 @@ void i18n.use(initReactI18next).init({
       translation: {
         guide: {
           marker: { label: 'Help: {{title}}' },
-          popup: { gotIt: 'Got it', showAgain: 'Show this again', close: 'Close' },
+          popup: {
+            gotIt: 'Got it',
+            showAgain: 'Show this again',
+            close: 'Close',
+            readMore: 'Read more',
+            readMoreLabel: 'Read more (opens in a new tab)',
+          },
         },
       },
     },
@@ -164,7 +170,13 @@ describe('GuideMarker visibility', () => {
       await new Promise<void>((resolve) => {
         finishArabic = resolve;
       });
-      return { [TOPIC]: { title: 'الاسم الكامل', summary: 'الاسم الظاهر.', body: 'يظهر.' } };
+      return {
+        [TOPIC]: {
+          title: 'الاسم الكامل',
+          summary: 'الاسم الظاهر.',
+          body: 'يظهر.',
+        },
+      };
     };
     const page = (language: string) => (
       <I18nextProvider i18n={i18n}>
@@ -237,7 +249,11 @@ describe.each([
     const user = userEvent.setup();
     const value = await renderMarkers(overrides);
     await user.click(screen.getByRole('button', MARKER));
-    return { user, value, popup: screen.getByRole('dialog', { name: 'Full name' }) };
+    return {
+      user,
+      value,
+      popup: screen.getByRole('dialog', { name: 'Full name' }),
+    };
   }
 
   it('opens the pop-up on click with the title and the body as formatted text', async () => {
@@ -259,10 +275,37 @@ describe.each([
     expect(popup.querySelector('b')).toBeNull();
   });
 
+  it('links to the docs section for the topic, in a new tab', async () => {
+    const { popup } = await open();
+
+    const link = within(popup).getByRole('link', {
+      name: 'Read more (opens in a new tab)',
+    });
+    expect(link).toHaveTextContent('Read more');
+    expect(link).toHaveAttribute('href', 'https://docs.rtylr.com/guide/hub/account/#full-name');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('keeps the marker and the pop-up when "Read more" is followed', async () => {
+    const { user, value, popup } = await open();
+    const link = within(popup).getByRole('link', { name: /^Read more/ });
+    // Keeps the test from loading the real docs site.
+    link.addEventListener('click', (event) => event.preventDefault());
+
+    await user.click(link);
+
+    expect(value.dismiss).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Full name' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { ...MARKER, hidden: true })).toBeInTheDocument();
+  });
+
   it('drops script links and raw images from the body', async () => {
     const body = 'Safe [x](javascript:alert(1)) <img src=x onerror=alert(1)>';
     const { popup } = await open({
-      load: async () => ({ [TOPIC]: { title: 'Full name', summary: SUMMARY, body } }),
+      load: async () => ({
+        [TOPIC]: { title: 'Full name', summary: SUMMARY, body },
+      }),
     });
 
     expect(popup).toHaveTextContent('Safe x');
@@ -289,7 +332,10 @@ describe.each([
   });
 
   it('offers "Show this again" and calls restore for a dismissed topic under revealAll', async () => {
-    const { user, value } = await open({ dismissed: new Set([TOPIC]), revealAll: true });
+    const { user, value } = await open({
+      dismissed: new Set([TOPIC]),
+      revealAll: true,
+    });
     expect(screen.queryByRole('button', { name: 'Got it' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show this again' }));
@@ -378,5 +424,65 @@ describe('GuideMarker pop-up on a changing screen', () => {
       vi.unstubAllGlobals();
       installMatchMedia();
     }
+  });
+});
+
+/** The test DOM has no layout, so the heights and the resize signal are given here. */
+function pretendLayout(contentHeight: number, areaHeight: number) {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(contentHeight);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(areaHeight);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: (entries: object[]) => void) {}
+      observe(target: Element) {
+        this.report([{ target, contentRect: target.getBoundingClientRect() }]);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+}
+
+describe.each([
+  ['popover', DESKTOP_WIDTH],
+  ['bottom sheet', MOBILE_WIDTH],
+])('GuideMarker pop-up height in the %s', (_, width) => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    installMatchMedia();
+  });
+
+  async function openAt(contentHeight: number, areaHeight: number) {
+    pretendLayout(contentHeight, areaHeight);
+    act(() => setViewportWidth(width));
+    const user = userEvent.setup();
+    await renderMarkers();
+    await user.click(screen.getByRole('button', MARKER));
+    const popup = screen.getByRole('dialog', { name: 'Full name' });
+    return { user, popup };
+  }
+
+  it('adds no tab stop while the whole text shows', async () => {
+    const { user, popup } = await openAt(100, 100);
+    expect(within(popup).queryByRole('group')).not.toBeInTheDocument();
+
+    await user.tab();
+
+    expect(within(popup).getByRole('link', { name: 'Read the docs' })).toHaveFocus();
+  });
+
+  it('lets the keyboard reach the text once it scrolls, apart from the actions', async () => {
+    const { user, popup } = await openAt(300, 100);
+    const text = within(popup).getByRole('group', { name: 'Full name' });
+    expect(popup).toHaveFocus();
+    expect(text).toHaveTextContent('Shown on tasks');
+    expect(text).not.toContainElement(within(popup).getByRole('link', { name: /^Read more/ }));
+    expect(text).not.toContainElement(within(popup).getByRole('button', { name: 'Got it' }));
+
+    await user.tab();
+
+    expect(text).toHaveFocus();
   });
 });

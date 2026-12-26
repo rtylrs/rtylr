@@ -773,7 +773,8 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                 <span>{pageTitle}</span>
               </div>
               {isCrm && <HeaderIdentity user={user} />}
-              <GuideHelpButton />
+              {/* The margins keep it beside the other header buttons. */}
+              <GuideHelpButton className="ms-auto -me-2" />
               {actions}
             </header>
           ) : null}
