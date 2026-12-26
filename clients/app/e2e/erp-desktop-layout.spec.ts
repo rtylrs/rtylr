@@ -188,6 +188,7 @@ test('New Purchase Order sends the order the form describes, once', async ({ pag
   expect(sent[0].postDataJSON()).toEqual({
     supplier_id: '521',
     po_number: 'PO-2026-0112',
+    currency: 'USD',
     tax_amount: 0,
     expected_delivery: '2026-03-24',
     notes: 'Ring the back gate',
