@@ -16,6 +16,8 @@ import type { ApiField, ApiStatus } from '../services/flowApi';
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   create: vi.fn(),
+  upload: vi.fn(),
+  attach: vi.fn(),
   currentProjectId: undefined as string | undefined,
   recycled: false,
   labels: [] as Array<{ id: number; name: string; color?: string }>,
@@ -42,7 +44,15 @@ vi.mock('../../features/projects/useProjects', () => ({
 vi.mock('../../features/projects-v2/useAllProjects', () => ({
   useProject: () => ({ data: mocks.recycled ? { archivedAt: '2026-12-17T09:00:00Z' } : undefined }),
 }));
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
+  uploadAsset: mocks.upload,
+}));
+vi.mock('../hooks/queries/useSignedAssetUrl', () => ({
+  useResolveAssetUrl: () => vi.fn(),
+}));
 vi.mock('../../features/tasks/useTasks', () => ({
+  useAddAttachment: () => ({ mutateAsync: mocks.attach }),
   useCreateTask: () => ({ mutateAsync: mocks.create, isPending: false }),
 }));
 vi.mock('../../features/tasks/useLabels', () => ({
@@ -132,6 +142,48 @@ function create() {
 }
 
 describe('Quick task creation in Portal', () => {
+  it('uploads only retained files after a successful create and uses the new id', async () => {
+    mocks.create.mockRejectedValueOnce(new Error('offline'));
+    mocks.upload.mockResolvedValue({ url: '/proof', mime: 'image/png', size: 3 });
+    render(<QuickCreate />);
+    const input = document.querySelector('input[type="file"]');
+    if (!input) throw new Error('Missing attachment picker');
+    const proof = new File(['png'], 'proof.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [proof, new File(['x'], 'remove.txt')] } });
+    fireEvent.click(screen.getByRole('button', { name: /remove.txt/ }));
+    fillTitle();
+    create();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create task' })).toBeEnabled());
+    expect(mocks.upload).not.toHaveBeenCalled();
+    create();
+    await waitFor(() =>
+      expect(mocks.attach).toHaveBeenCalledWith({
+        taskId: '101',
+        name: 'proof.png',
+        url: '/proof',
+        mime: 'image/png',
+        size: 3,
+      })
+    );
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(mocks.upload).toHaveBeenCalledWith(proof);
+  });
+
+  it('does not leave a saved task ready to submit again on attachment failure', async () => {
+    mocks.upload.mockRejectedValueOnce(new TypeError('offline'));
+    render(<QuickCreate />);
+    const input = document.querySelector('input[type="file"]');
+    if (!input) throw new Error('Missing attachment picker');
+    fireEvent.change(input, { target: { files: [new File(['x'], 'offline.txt')] } });
+    fillTitle();
+    create();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('offline.txt'))
+    );
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(useFlowStore.getState().quickCreateOpen).toBe(false);
+  });
+
   it('keeps what was typed when the open project turns out to be in the recycle bin', async () => {
     mocks.currentProjectId = '12';
     const { rerender } = render(<QuickCreate />);
