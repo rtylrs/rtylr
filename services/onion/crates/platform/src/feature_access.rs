@@ -29,6 +29,11 @@ pub fn feature_permission_for_request(
     }
     let (is_get, path) = normalized(method, path);
     let method_name = method.as_str().to_ascii_uppercase();
+    // Any member may ask for an app; the handler checks the membership. Decided
+    // here because the Flow rules below also match "/team".
+    if method_name == "POST" && path == "/hub/team/access/v1/requests" {
+        return None;
+    }
     if is_ai_surface_path(&path) {
         return Some((APP_HUB, "hub:dashboard:view"));
     }
@@ -716,6 +721,44 @@ mod tests {
                 feature_permission_for_request(&Method::POST, path),
                 Some((APP_POS, "pos:orders:view")),
                 "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn asking_for_an_app_is_the_only_team_change_open_to_every_member() {
+        let requests = "/hub/team/access/v1/requests";
+        assert_eq!(
+            feature_permission_for_request(&Method::POST, requests),
+            None
+        );
+        for (method, path, permission) in [
+            (Method::GET, requests, "hub:team:view"),
+            (Method::PUT, requests, "hub:team:edit"),
+            (Method::PATCH, requests, "hub:team:edit"),
+            (Method::DELETE, requests, "hub:team:edit"),
+            (
+                Method::POST,
+                "/hub/team/access/v1/requests/7/approve",
+                "hub:team:edit",
+            ),
+            (
+                Method::POST,
+                "/hub/team/access/v1/requests/7/reject",
+                "hub:team:edit",
+            ),
+            (
+                Method::POST,
+                "/hub/team/access/v1/requestsx",
+                "hub:team:edit",
+            ),
+            (Method::POST, "/hub/team/access/v1", "hub:team:edit"),
+            (Method::POST, "/hub/team/groups/v1/groups", "hub:team:edit"),
+        ] {
+            assert_eq!(
+                feature_permission_for_request(&method, path),
+                Some((APP_HUB, permission)),
+                "{method} {path}"
             );
         }
     }
