@@ -1,0 +1,59 @@
+name: Synthetic Recruit CV round trip
+on:
+  push:
+    branches: [ci/recruit-cv-proof]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      db:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: fixture
+          MYSQL_DATABASE: recruit
+        ports: ['33306:3306']
+        options: --health-cmd="mysqladmin ping -pfixture" --health-interval=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make -C voxie generate
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/onion
+      - working-directory: services/onion
+        run: |
+          docker run -d --name store -p 127.0.0.1:9000:9000 minio/minio server /data
+          curl --retry 15 --retry-connrefused -fsS http://127.0.0.1:9000/minio/health/ready
+          docker run --rm --network host -e MC_HOST_fixture=http://minioadmin:minioadmin@127.0.0.1:9000 minio/mc mb fixture/onion-dev
+          for f in voxire/careers recruit/recruit_v1_base recruit/recruit_v4_forms; do
+            mysql -h127.0.0.1 -P33306 -uroot -pfixture recruit < "internal/modules/recruit/sql/schema/$f.sql"
+          done
+          mysql -h127.0.0.1 -P33306 -uroot -pfixture recruit <<'SQL'
+          CREATE TABLE businesses (id BIGINT PRIMARY KEY, owner_id BIGINT, is_active BOOLEAN);
+          CREATE TABLE authorization_business_members (user_id BIGINT, business_id BIGINT, status VARCHAR(32));
+          INSERT INTO businesses VALUES (11,21,true),(12,22,true);
+          INSERT INTO careers_customizations (owner_id,business_id,slug,brand_name,email_notifications) VALUES (21,11,'demo','Demo',false);
+          INSERT INTO careers (id,owner_id,business_id,slug,title,details,is_published) VALUES (34,21,11,'role','Role','Synthetic',true);
+          SQL
+          python3 -m pip install --target /tmp/pdfdeps reportlab
+          PYTHONPATH=/tmp/pdfdeps python3 -c "from reportlab.pdfgen import canvas; c=canvas.Canvas('/tmp/cv.pdf'); c.drawString(80,700,'Synthetic applicant CV'); c.save()"
+      - working-directory: services/onion
+        env:
+          FLOCI_ENABLED: 'true'
+          FLOCI_ENDPOINT: http://127.0.0.1:9000
+          AWS_ACCESS_KEY_ID: minioadmin
+          AWS_SECRET_ACCESS_KEY: minioadmin
+          AWS_EC2_METADATA_DISABLED: 'true'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          cargo test --locked -p onion-recruit-careers --lib synthetic_resume_roundtrip -- --nocapture
+          cmp /tmp/cv.pdf /tmp/downloaded.pdf
+          sha256sum /tmp/cv.pdf /tmp/downloaded.pdf

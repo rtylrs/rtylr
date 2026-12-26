@@ -2145,6 +2145,56 @@ async fn legacy_apply(State(service): State<Arc<Service>>, request: Request) -> 
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn synthetic_resume_roundtrip() {
+        use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+        use onion_identity::{application::IdentityService, infrastructure::IdentityRepository};
+        use onion_notifications::{application::Inbox, infrastructure::SqlxInbox};
+        use onion_platform::backplane::Backplane;
+        use axum::body::Body;
+        async fn json(result: Result<Response, Response>) -> serde_json::Value {
+            let response = result.unwrap_or_else(|error| error);
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+            serde_json::from_slice(&bytes).unwrap()
+        }
+        let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/recruit").await.unwrap();
+        let identity = Arc::new(IdentityService::new(IdentityRepository::new(pool.clone()), String::new(), std::time::Duration::ZERO));
+        let inbox = Inbox::new(Arc::new(SqlxInbox(pool.clone())), identity.clone(), Arc::new(Backplane::from_env().unwrap()));
+        let service = Arc::new(Service::new(crate::infrastructure::Repository::new(pool.clone()), identity, inbox));
+        let mut data = b"--xyz\r\nContent-Disposition: form-data; name=\"slug\"\r\n\r\ndemo\r\n--xyz\r\nContent-Disposition: form-data; name=\"career_slug\"\r\n\r\nrole\r\n--xyz\r\nContent-Disposition: form-data; name=\"file\"; filename=\"cv.pdf\"\r\nContent-Type: application/pdf\r\n\r\n".to_vec();
+        data.extend(std::fs::read("/tmp/cv.pdf").unwrap());
+        data.extend_from_slice(b"\r\n--xyz--\r\n");
+        let upload = axum::http::Request::post("/recruit/public/resume-upload")
+            .header("content-type","multipart/form-data; boundary=xyz").body(Body::from(data)).unwrap();
+        let uploaded = json(public_resume_upload(State(service.clone()), upload).await).await;
+        let key = uploaded["key"].as_str().unwrap();
+        assert!(key.starts_with("resumes/21/34/"));
+        let payload = serde_json::json!({"slug":"demo","career_slug":"role","candidate_name":"Synthetic Applicant","email":"test@example.test","resume_url":key});
+        let apply = axum::http::Request::post("/recruit/public/apply")
+            .header("content-type","application/json").body(Body::from(payload.to_string())).unwrap();
+        let saved = json(public_apply(State(service.clone()), apply).await).await;
+        let (id,stored): (i64,String) = sqlx::query_as("SELECT id,resume_url FROM careers_submissions WHERE business_id=11 AND career_id=34").fetch_one(&pool).await.unwrap();
+        assert_eq!(stored,key);
+        assert_eq!(saved["id"].to_string().trim_matches('"'),id.to_string());
+        println!("Multipart PDF uploaded; application row retains exact object key");
+        let download = |business_id: i64, allowed: bool| {
+            let user = AuthUser {user_id:business_id+10,business_id,effective_access:Some(EffectiveAccess {
+                business_id,apps:vec![EffectiveAppAccess {app_id:"recruit".into(),licensed:true,has_access:true,
+                permissions:if allowed {vec!["recruit:candidates:sensitive_view".into()]} else {vec![]},..Default::default()}],..Default::default()}),..Default::default()};
+            resume_download_url(State(service.clone()),Extension(user),RawQuery(Some(format!("submission_id={id}"))))
+        };
+        assert_eq!(download(11,false).await.unwrap_err().status(),StatusCode::FORBIDDEN);
+        assert_eq!(download(12,true).await.unwrap_err().status(),StatusCode::NOT_FOUND);
+        println!("Missing sensitive_view: 403; other business: 404");
+        let result = json(download(11,true).await).await;
+        let url = result["url"].as_str().unwrap();
+        assert!(url.starts_with("http://127.0.0.1:9000/onion-dev/"));
+        assert!(std::process::Command::new("curl").args(["-fsS","-o","/tmp/downloaded.pdf",url]).status().unwrap().success());
+        println!("Authorized signed download succeeded");
+    }
+
     #[test]
     fn slugify_matches_go_cases() {
         for (input, want) in [
