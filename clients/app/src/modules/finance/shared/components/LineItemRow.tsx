@@ -1,12 +1,12 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Trash2 } from 'lucide-react';
+import { AlertCircle, Trash2 } from 'lucide-react';
 import CurrencyInput from './CurrencyInput';
 import MoneyDisplay from './MoneyDisplay';
 import QuantityInput from './QuantityInput';
 import { majorToMinor, minorToMajor } from '../lib/money';
 import { useSettings } from '../lib/settings';
-import { inputStyle, labelStyle } from '../lib/tokens';
+import { inputStyle, invalidStyle, labelStyle } from '../lib/tokens';
 import { computeTaxBreakdown, roundMoney } from '../lib/tax';
 
 export interface LineItem {
@@ -17,6 +17,13 @@ export interface LineItem {
   taxRate: number;
 }
 
+export type MissingField = 'description' | 'price';
+
+const MISSING_TEXT = {
+  description: 'financeInvoices.lineItem.descriptionMissing',
+  price: 'financeInvoices.lineItem.priceMissing',
+} as const;
+
 interface LineItemRowProps {
   item: LineItem;
   /** Its place in the list, from 1: names the line its remove button acts on. */
@@ -24,6 +31,8 @@ interface LineItemRowProps {
   onChange: (item: LineItem) => void;
   onRemove: () => void;
   disabled?: boolean;
+  /** The fields to mark, each with a message on what it needs. */
+  missing?: MissingField[];
 }
 
 const cellClass = 'block min-w-0 p-0 sm:table-cell sm:p-[8px]';
@@ -42,6 +51,7 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
   onChange,
   onRemove,
   disabled,
+  missing = [],
 }) => {
   const { t } = useTranslation('financeCommon');
   const currency = useSettings((s) => s.currency);
@@ -61,6 +71,24 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
     </label>
   );
 
+  const errorId = (field: MissingField): string | undefined =>
+    missing.includes(field) ? `${fieldId}-${field}-error` : undefined;
+  const error = (field: MissingField) =>
+    missing.includes(field) && (
+      <span
+        id={errorId(field)}
+        className="mt-1 flex items-start gap-1 text-start"
+        style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--hub-text)' }}
+      >
+        <AlertCircle
+          size={13}
+          aria-hidden
+          style={{ color: 'var(--finance-danger)', flexShrink: 0, marginTop: 2 }}
+        />
+        {t(MISSING_TEXT[field])}
+      </span>
+    );
+
   return (
     <tr
       role="row"
@@ -78,8 +106,11 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           onChange={(e) => onChange({ ...item, description: e.target.value })}
           placeholder={t('financeCommon.description')}
           disabled={disabled}
-          style={inputStyle}
+          aria-invalid={missing.includes('description') || undefined}
+          aria-describedby={errorId('description')}
+          style={missing.includes('description') ? { ...inputStyle, ...invalidStyle } : inputStyle}
         />
+        {error('description')}
       </td>
       <td role="cell" className={`${fieldCellClass} sm:w-[90px]`}>
         {label('quantity', t('financeInvoices.preview.qty'))}
@@ -101,7 +132,10 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           value={majorToMinor(item.unitPrice, currency)}
           onChange={(v) => onChange({ ...item, unitPrice: minorToMajor(v, currency) })}
           disabled={disabled}
+          invalid={missing.includes('price')}
+          describedBy={errorId('price')}
         />
+        {error('price')}
       </td>
       <td role="cell" className={`${fieldCellClass} sm:w-[90px]`}>
         {label('tax', t('financeInvoices.lineItem.tax'))}
