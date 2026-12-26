@@ -226,11 +226,13 @@ test('Turning the screen keeps an open edit and saves it once', async ({ page, c
 
   await turnTo(page, 1180, 820, waiting, tabs);
   await expect(waiting).toBeFocused();
+  await expect(waiting, 'the field being typed in is on the screen').toBeInViewport({ ratio: 1 });
   await page.keyboard.type('ord');
   await expect(waiting).toHaveValue('the landlord');
 
   await turnTo(page, 820, 1180, waiting, tabs);
   await expect(waiting).toBeFocused();
+  await expect(waiting, 'the field being typed in is on the screen').toBeInViewport({ ratio: 1 });
   await expect(waiting).toHaveValue('the landlord');
   expect(saved, 'nothing is saved while the field is still open').toEqual([]);
   await waiting.blur();
@@ -263,6 +265,10 @@ test('Turning the screen keeps the date picker open with what was typed', async 
     await expect(typed).toBeVisible();
     await expect(typed).toBeFocused();
     await expect(typed).toHaveValue('tomo');
+    if (size.width > 1023) {
+      const scrolled = await scope.locator('aside').evaluate((rail) => rail.scrollTop);
+      expect(scrolled, 'nothing scrolls when the field is already on the screen').toBe(0);
+    }
     const [button, popup] = [await boxOf(trigger), await boxOf(picker)];
     const rightmost = size.width - popup.width - 12;
     expect(
