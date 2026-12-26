@@ -252,6 +252,8 @@ describe('pager staff board', () => {
     expect(canAccessPortalPath(null, '/pager/poster')).toBe(false);
     expect(canAccessPortalPath(user, '/pager/display')).toBe(true);
     expect(canAccessPortalPath(null, '/pager/display')).toBe(false);
+    expect(canAccessPortalPath(user, '/pager/insights')).toBe(true);
+    expect(canAccessPortalPath(null, '/pager/insights')).toBe(false);
   });
 });
 
