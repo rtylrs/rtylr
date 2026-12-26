@@ -192,6 +192,62 @@ describe('StockTransfers', () => {
     );
   });
 
+  describe('a half filled line', () => {
+    const product = (number: number) =>
+      screen.getByRole('combobox', { name: `Product for transfer item ${number}` });
+    const quantity = (number: number) =>
+      screen.getByRole('spinbutton', { name: `Quantity for transfer item ${number}` });
+    const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Create Draft' }));
+
+    beforeEach(() => {
+      render(<StockTransfers />);
+      fireEvent.click(screen.getAllByRole('button', { name: 'New Transfer' })[0]);
+      const [from, to] = screen.getAllByRole('combobox');
+      fireEvent.change(from, { target: { value: '1' } });
+      fireEvent.change(to, { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
+      fireEvent.change(product(1), { target: { value: '11' } });
+      fireEvent.change(quantity(1), { target: { value: '3' } });
+    });
+
+    it('stops a transfer when it has no product', async () => {
+      fireEvent.change(quantity(2), { target: { value: '5' } });
+      submit();
+
+      await waitFor(() => expect(product(2)).toHaveFocus());
+      expect(mocks.createTransfer).not.toHaveBeenCalled();
+      expect(product(2)).toHaveAccessibleDescription('Choose a product.');
+      expect(product(1)).not.toBeInvalid();
+      expect(screen.getByRole('alert')).toHaveTextContent('Not saved yet.');
+    });
+
+    it('stops a transfer when it has no quantity', async () => {
+      fireEvent.change(product(2), { target: { value: '11' } });
+      submit();
+
+      await waitFor(() => expect(quantity(2)).toHaveFocus());
+      expect(mocks.createTransfer).not.toHaveBeenCalled();
+      expect(quantity(2)).toHaveAccessibleDescription('Enter a quantity above 0.');
+    });
+
+    it('says what is missing when it is the only line', async () => {
+      fireEvent.change(quantity(1), { target: { value: '' } });
+      submit();
+
+      await waitFor(() => expect(quantity(1)).toHaveFocus());
+      expect(mocks.createTransfer).not.toHaveBeenCalled();
+    });
+
+    it('is left out when nobody used it', async () => {
+      submit();
+
+      await waitFor(() => expect(mocks.createTransfer).toHaveBeenCalledTimes(1));
+      expect(mocks.createTransfer.mock.calls[0][0].items).toEqual([
+        { productId: '11', quantity: 3 },
+      ]);
+    });
+  });
+
   describe('a product chosen before the list changed', () => {
     const line = (number: number): HTMLSelectElement =>
       screen.getByRole('combobox', { name: `Product for transfer item ${number}` });
