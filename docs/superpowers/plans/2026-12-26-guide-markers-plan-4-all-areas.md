@@ -20,13 +20,13 @@ This section is for an agent that has not seen the earlier work.
 
 **Read, in this order:** `AGENTS.md`, the spec named above, this plan, then these files.
 
-| To learn                                 | Read                                                                                                       |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| What a topic looks like                  | `clients/packages/guide/content/en/hub/account/index.md` and `login-history.md`, then their `fr` and `ar` |
-| How topics are checked and generated     | `clients/packages/guide/src/catalogue/catalogue.ts`, `clients/packages/guide/node/build.ts`                |
+| To learn                                 | Read                                                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| What a topic looks like                  | `clients/packages/guide/content/en/hub/account/index.md` and `login-history.md`, then their `fr` and `ar`             |
+| How topics are checked and generated     | `clients/packages/guide/src/catalogue/catalogue.ts`, `clients/packages/guide/node/build.ts`                           |
 | How a marker is placed                   | `clients/app/src/features/settings/Settings/components/Account/` and `clients/app/src/shared/components/ui/label.tsx` |
-| How the app passes a person's choices in | `clients/app/src/shell/PortalGuide.tsx`                                                                    |
-| How a browser check is set up            | `clients/app/e2e/mobile/guide.mobile.spec.ts`, `clients/app/e2e/mobile/support/session.ts`                 |
+| How the app passes a person's choices in | `clients/app/src/shell/PortalGuide.tsx`                                                                               |
+| How a browser check is set up            | `clients/app/e2e/mobile/guide.mobile.spec.ts`, `clients/app/e2e/mobile/support/session.ts`                            |
 
 **A topic file.** The path gives the id: `content/en/finance/reconcile/match.md` is `finance.reconcile.match`, and `index.md` is the page itself. Only the English page file has `sections:`, and it must list every child in screen order. Only English files need `sources:`. In the pop-up the body is shown up to its first `##`; anything after that appears only on the docs page.
 
@@ -43,13 +43,13 @@ Your team sees your avatar as a small round picture in rtylr. It helps them spot
 
 **Commands**
 
-| What                | Command, from the repository root                                             |
-| ------------------- | ---------------------------------------------------------------------------- |
-| Build and check text | `pnpm -C clients --filter @voxire/guide build`                              |
-| Tests for a folder  | `clients/app/scripts/vitest.sh run <folder>`                                 |
-| Types               | `pnpm -C clients/app typecheck` and `pnpm -C clients/app typecheck:tests`     |
-| Browser tests       | `pnpm -C clients/app exec playwright test <name>`                            |
-| Docs site           | `pnpm -C clients/web/docs docs:build`                                        |
+| What                 | Command, from the repository root                                         |
+| -------------------- | ------------------------------------------------------------------------- |
+| Build and check text | `pnpm -C clients --filter @voxire/guide build`                            |
+| Tests for a folder   | `clients/app/scripts/vitest.sh run <folder>`                              |
+| Types                | `pnpm -C clients/app typecheck` and `pnpm -C clients/app typecheck:tests` |
+| Browser tests        | `pnpm -C clients/app exec playwright test <name>`                         |
+| Docs site            | `pnpm -C clients/web/docs docs:build`                                     |
 
 **Traps that already cost time**
 
@@ -70,7 +70,7 @@ Your team sees your avatar as a small round picture in rtylr. It helps them spot
 
 **Tracking.** Every RTYLR task is tracked on the Overbuilt board, project `01a29778-6cc9-7605-a4de-15bed39a1a51`: find or create the task, claim it, comment the result and complete it. GUIDE-5 to GUIDE-8 were written for an older split and need to match the eight areas below. Overbuilt was not reachable from the session that wrote this plan. Every pull request needs screenshots (390px, desktop, Arabic) and Auto-fix switched on, never auto-merge.
 
-**Splitting the work.** Tasks 1 and 2 come first and are done by one agent. After that, areas can go to different agents, each in its own worktree and branch, because their files do not overlap. Three shared files will conflict and are easy to merge: `clients/web/docs/lib/strings.ts`, `PageHeader.tsx` and `label.tsx`.
+**Splitting the work.** Tasks 1 and 2 come first and are done by one agent. After that and once the first sample is approved, areas can go to different agents, at most two at a time, each in its own worktree and branch, because their files do not overlap. Three shared files will conflict and are easy to merge: `clients/web/docs/lib/strings.ts`, `PageHeader.tsx` and `label.tsx`.
 
 ## Decided by Abed on 2026-12-26
 
@@ -101,16 +101,20 @@ If one screen has more than 8 markers outside its page title, the reviewer check
 
 Counts are fields, action buttons and headings found in the code on 2026-12-26. They are the ceiling, not the target: the rule above should leave a third to a half.
 
-| #   | Area                                                                                        | Module id        | Ceiling |
-| --- | ------------------------------------------------------------------------------------------- | ---------------- | ------- |
-| 1   | Home, team, groups, permissions, billing, security, notifications, settings, developer      | `hub`            | 245     |
-| 2   | Work                                                                                        | `flow`           | 335     |
-| 3   | Finance                                                                                     | `finance`        | 186     |
-| 4   | HR                                                                                          | `hr`             | 248     |
-| 5   | Operations                                                                                  | `erp`            | 134     |
-| 6   | CRM                                                                                         | `crm`            | 270     |
-| 7   | Menu, orders, QR codes, design                                                              | `menu`           | 152     |
-| 8   | Insights, Recruit, Rennili pager                                                            | `insights`, `recruit`, `pager` | 262 |
+| #   | Area                                                                                   | Module id                      | Ceiling |
+| --- | -------------------------------------------------------------------------------------- | ------------------------------ | ------- |
+| 1   | Home, team, groups, permissions, billing, security, notifications, settings, developer | `hub`                          | 245     |
+| 2   | Work                                                                                   | `flow`                         | 335     |
+| 3   | Finance                                                                                | `finance`                      | 186     |
+| 4   | HR                                                                                     | `hr`                           | 248     |
+| 5   | Operations                                                                             | `erp`                          | 134     |
+| 6   | CRM                                                                                    | `crm`                          | 270     |
+| 7   | Menu, orders, QR codes, design                                                         | `menu`                         | 152     |
+| 8   | Insights, Recruit, Rennili pager                                                       | `insights`, `recruit`, `pager` | 262     |
+
+Area 1 covers account and business settings only. Each app's own settings page (`/settings/finance`, `/settings/hr` and so on) belongs to that app's area. Area 1 adds no topics under `hub.account`: that page is released, so they would show at once.
+
+Where to find the screens: `routes.tsx` and `navigation.ts` in the module. Hub and Menu are in `clients/app/src/shell/navigation.tsx`, `clients/app/src/router.tsx` and `clients/app/src/features/settings/settingsRoutes.tsx`. Work's settings are also in `settingsNavigation.ts`. The pager has only `routes.tsx`.
 
 Screens behind a flag that is off in production (`app.flow.previewRoutes`, `app.flow.labelCreate`, `app.flow.previews`, `app.flow.releases`, `app.flow.changelog`, `app.pos.register`) are listed in the area's inventory and skipped. They get markers when they launch.
 
@@ -142,7 +146,7 @@ Screens behind a flag that is off in production (`app.flow.previewRoutes`, `app.
 **Files:**
 
 - Create: `clients/packages/guide/src/catalogue/released.ts`
-- Modify: `clients/packages/guide/node/build.ts`, `clients/packages/guide/src/types.ts`, `clients/packages/guide/src/GuideMarker.tsx`, `clients/app/src/shell/PortalGuide.tsx`, `clients/packages/config/src/flags.ts`
+- Modify: `clients/packages/guide/node/build.ts`, `clients/packages/guide/src/types.ts`, `clients/packages/guide/src/index.ts`, `clients/app/src/shared/components/ui/label.tsx`, `clients/packages/guide/src/GuideMarker.tsx`, `clients/app/src/shell/PortalGuide.tsx`, `clients/packages/config/src/flags.ts`
 - Create: `services/onion/internal/modules/organization/sql/schema/shared/feature_flags_guide.sql`, registered the same way as `feature_flags_pos.sql`
 - Test: `released.test.ts`, `GuideMarker.test.tsx`, `PortalGuide.test.tsx`
 
@@ -160,6 +164,10 @@ export function isReleased(topicId: string): boolean; // a child follows its pag
 /** Shows topics that are not released yet. */
 showUnreleased?: boolean;
 
+// exported from @voxire/guide
+/** False for a topic this person cannot see yet. Labels and headers then render as if they had no guide. */
+export function useTopicAvailable(topic: string): boolean;
+
 // flags.ts
 APP_GUIDE_ALL_AREAS: 'app.guide.allAreas' // production default false
 ```
@@ -169,28 +177,32 @@ APP_GUIDE_ALL_AREAS: 'app.guide.allAreas' // production default false
   - A marker for `flow.board` renders nothing and does not count towards the Help button unless `showUnreleased` is true. A marker for `hub.account` always renders.
   - `PortalGuide` passes `showUnreleased` from the flag.
   - `docs.json` holds only pages in `PUBLISHED_PAGES`.
+  - `Label` with an unreleased `guide` gives exactly the markup it gives without `guide`. Today it changes the spacing even when the marker shows nothing, so every form would shift on merge.
 - [ ] **Step 2: Run and see them fail:** `clients/app/scripts/vitest.sh run clients/packages/guide clients/app/src/shell/PortalGuide.test.tsx`
-- [ ] **Step 3: Implement.** The seed inserts the flag switched off, and a re-run only refreshes its description.
-- [ ] **Step 4: Run the tests, the guide build and the docs tests, then commit**
+- [ ] **Step 3: Implement.** Filter in `write()` in `node/build.ts`, not in `docsPages`, whose own tests use other pages. `Label` uses its marker layout only when `useTopicAvailable` is true. The seed inserts the flag with `enabled` FALSE and `rollout_percentage` 0, and a re-run only refreshes its description.
+- [ ] **Step 4: Run the tests, the guide build and the docs tests** (`clients/app/scripts/vitest.sh run clients/web/docs`), **then commit**
 
-### Task 2: Help button in Work and Insights, and markers in shared parts
+### Task 2: Help button in Work, Insights and Rennili, and markers in shared parts
 
 **Files:**
 
 - Modify: `clients/app/src/modules/flow/layouts/FlowLayout.tsx`, `clients/app/src/modules/insights/InsightsHeader.tsx`
 - Modify: the page header of each module (`shared/components/dash/PageHeader.tsx`, and those in `crm`, `finance`, `erp`) and the field label parts in `hr` and `crm`
+- Modify: `clients/app/src/modules/pager/shared/components/RenniliStaffGate.tsx` (its `StaffShell`), `clients/app/entrypoints/rennili/vite.config.ts`
 - Test: beside each changed part
 
-**Interfaces:** each page header and field label part takes `guide?: GuideTopicId`, as `Label` in `clients/app/src/shared/components/ui/label.tsx` does. Without it, the output is unchanged.
+**Interfaces:** each page header and field label part takes `guide?: GuideTopicId`, as `Label` in `clients/app/src/shared/components/ui/label.tsx` does. Without it, or while the topic is not available, the output is unchanged. The dash header shows it through its existing `titleAdornment` slot. The CRM header is in `crm/shared/components/ui.tsx`. HR, Work, Insights and Recruit have no shared header: place `GuideMarker` beside the heading there.
 
-- [ ] **Step 1: Write failing tests:** with `guide`, a marker sits beside the title or label and outside the `<label>` and `<h1>`; without it, the markup is identical to before. The Help button appears in the Work and Insights headers only when the page has markers.
+The Rennili staff pages use their own shell, so markers there show nothing today. Wrap `StaffShell` in `PortalGuide`, give its header the Help button, and add the `guideContent()` plugin to its Vite config. Public pager pages get neither.
+
+- [ ] **Step 1: Write failing tests:** with `guide`, a marker sits beside the title or label and outside the `<label>` and `<h1>`; without it, the markup is identical to before. The Help button appears in the Work, Insights and Rennili staff headers only when the page has markers. A marker on the Rennili board shows its text.
 - [ ] **Step 2: Run and see them fail**
 - [ ] **Step 3: Implement,** then check the Work and Insights headers at 390px in English and Arabic
 - [ ] **Step 4: Commit,** one per part
 
 ### Tasks 3 to 10: One per area, in the table's order
 
-Each area follows the same steps. The brief for an area names its row in the table and its screens from the module's `navigation.ts`.
+Each area follows the same steps. The brief for an area names its row in the table and its screens.
 
 **Files:**
 
@@ -202,26 +214,26 @@ Each area follows the same steps. The brief for an area names its row in the tab
 - [ ] **Step 1: Inventory.** Open every screen's code, dialogs and empty states included. List each page, section, field and button with: marker or not, which of the five reasons, topic id, source files. This file decides what is written.
 - [ ] **Step 2: Check the inventory.** A fresh agent looks for missed screens and for markers that meet none of the five reasons.
 - [ ] **Step 3: Write in English.** For each topic, read the handler and the server code behind the control first. List `sources`.
-- [ ] **Step 4: Check the facts.** A fresh agent on the most capable model tries to prove each statement wrong against the code. Every finding is fixed or answered with a file and line.
+- [ ] **Step 4: Check the facts.** A fresh agent on the most capable model tries to prove each statement wrong against the code. Every finding is fixed or answered with a file and line. Then write the `origin/main` commit the facts were checked against at the top of the inventory file. Task R1 needs it, and a branch commit can disappear after a squash merge.
 - [ ] **Step 5: Write French and Arabic** from the checked English, using the exact words the app shows for its buttons and menus in that language. A fresh agent reviews them with the `french-copy-review` and `arabic-copy-review` skills.
 - [ ] **Step 6: Place the markers,** each inside the same permission condition as its control
-- [ ] **Step 7: Verify:** the guide build has no warnings for this module; typecheck, eslint on changed files, and the area's own Vitest folder pass
-- [ ] **Step 8: Browser check** with the flag on, against stubs: each screen at 390px and desktop, English and Arabic. No overlap, no sideways scrolling, pop-up inside the screen.
+- [ ] **Step 7: Verify:** the guide build has no warnings for this module; typecheck, eslint on changed files, and the area's own Vitest folder pass. Then add the area's pages to `PUBLISHED_PAGES` temporarily, run `docs:build`, and undo it: otherwise a docs problem stays hidden until release day.
+- [ ] **Step 8: Browser check** against stubs, with `**/hub/feature/v1/features/me` overridden to answer `app.guide.allAreas` enabled (`stubMobileSession` answers no flags): each screen at 390px and desktop, English and Arabic. No overlap, no sideways scrolling, pop-up inside the screen.
 - [ ] **Step 9: Sample for Abed:** five topics in three languages, chosen for risk and not for looks, and screenshots of the two busiest screens. Changes Abed asks for apply to the whole area and to the rule for later areas.
 - [ ] **Step 10: Pull request.** Hidden in production. Merge as described under "What needs Abed".
 
-Steps 1 to 5 of one area may run while steps 6 to 8 of the one before it run, since they touch different files. No more than two agents at once: this computer is shared with other sessions.
+Steps 1 to 5 of one area may run while steps 6 to 8 of the one before it run, since they touch different files. At most two areas at once, on this computer or across agents. Start the second area only after Abed has approved the first sample, because Abed's changes can alter the rule for all of them.
 
 ### Task R1: Re-check before release
 
-- [ ] **Step 1:** For every topic, compare its `sources` with the commit its area was checked at. Re-check the facts of each topic whose sources changed, in all three languages.
-- [ ] **Step 2:** Turn the flag on for Two Shots Coffee only, by a rule on `business_id`. Walk every area live in Chrome in one language per area, rotating English, French and Arabic, and with one account that is not an owner. "Read more" links of new areas lead nowhere until R2 publishes the pages, so check those there.
+- [ ] **Step 1:** For every topic, find what changed since the commit in its area's inventory file: `pnpm -C clients --filter @voxire/guide changed <commit>` lists the topics. Re-check the facts of each topic whose sources changed, in all three languages.
+- [ ] **Step 2:** Turn the flag on for Two Shots Coffee only, with Abed's go. Keep the flag's own rollout at 0, or it releases to everyone. Add a rule with the condition `business_id` equals that business (look the id up, do not guess) and rule rollout 100. Check that no other rule or target exists. Only then set the flag's `enabled` to true, since rules do nothing before that. Walk every area live in Chrome in one language per area, rotating English, French and Arabic, and with one account that is not an owner. "Read more" links of new areas lead nowhere until R2 publishes the pages, so check those there.
 - [ ] **Step 3:** Measure what a page loads. Text is loaded per module on first use. If a module's text for one language is over 60 KB compressed, split it by page before release.
 
 ### Task R2: Release
 
-- [ ] **Step 1:** Add every page to `PUBLISHED_PAGES` and merge. Confirm every docs address answers 200 in three languages.
-- [ ] **Step 2:** With Abed's go, turn the flag on for everyone. Check live. If something is wrong, turn it off.
+- [ ] **Step 1:** Add every page to `PUBLISHED_PAGES`, run `docs:build` yourself (the docs check on GitHub runs only when `clients/web/docs` changes), and merge. Confirm every docs address answers 200 in three languages.
+- [ ] **Step 2:** With Abed's go, set the flag's rollout to 100. Check live, on rennili.rtylr.com too. If something is wrong, set `enabled` to false; open tabs follow after a reload.
 - [ ] **Step 3:** A week later, remove the flag and both lists, so no dead switch stays behind.
 
 Then plan 3 (Help Center search) resumes at its Task 2. If it ships before this release, its topic list must leave out pages that are not released.
