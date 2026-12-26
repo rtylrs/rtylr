@@ -18,11 +18,20 @@ model ListRegisterReviewsRequest {
   @query("cursor")
   @encode(string)
   cursor?: int64;
+
+  /**
+   * types are the entry types the caller can show, separated by commas: expense, cash_in, cash_out, drop, swap_out, customer_payment, customer_deposit. swap_out stands for both legs of a currency swap. A type that is not reviewed is left out. Without types only expenses are read, so a till never gets an entry it has no words for.
+   */
+  @query("types")
+  types?: string;
 }
 
 /** A Register entry a manager has not decided on yet. */
 model RegisterReview {
   entry: pos.cash.v1.CashMovement;
+
+  /** swap_in is the money that came in, when entry is the money that went out of a currency swap. Both are decided on together, through entry. */
+  swap_in?: pos.cash.v1.CashMovement;
 
   /** review_version is sent back with the decision, so a decision never lands on an entry someone else decided in the meantime. */
   review_version: int32;
@@ -32,13 +41,19 @@ model RegisterReview {
 
   category_name?: string;
 
+  /** customer_name is who paid, for a customer payment or deposit. */
+  customer_name?: string;
+
   /** own is true for an entry the caller recorded. Someone else has to decide on it. */
   own: boolean;
 
   /** without_pin is true when the entry was recorded under the till's own account, so nobody is named. */
   without_pin: boolean;
 
-  /** needs_rate is true for money that still has no value in the business currency. It can be rejected here, and only be confirmed in Finance, which asks for the rate. */
+  /** can_reject is false for a type that can only be confirmed. */
+  can_reject: boolean;
+
+  /** needs_rate is true for an expense that still has no value in the business currency. It can be rejected here, and only be confirmed in Finance, which asks for the rate. */
   needs_rate: boolean;
 
   /** has_goods is true when goods came with the entry. A rejection does not take their stock back. */
@@ -53,7 +68,7 @@ model ListRegisterReviewsResponse {
   @encode(string)
   next_cursor?: int64;
 
-  /** waiting is how many entries at the location the caller can decide on, their own left out. */
+  /** waiting is how many entries of these types at the location the caller can decide on, their own left out. A currency swap counts once. */
   waiting: int32;
 }
 
