@@ -232,4 +232,23 @@ describe('Orders table empty state', () => {
 
     expect(screen.getByRole('button', { name: 'common.pagination.next' })).toBeEnabled();
   });
+
+  it('opens an order on Close, never on the button that cancels it', () => {
+    setOrders([
+      {
+        id: '14',
+        status: 'pending',
+        subtotal: 10,
+        total: 11,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    render(<Orders />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+
+    expect(screen.getByRole('button', { name: 'Cancel Order' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    expect(updateStatusMutate).not.toHaveBeenCalled();
+  });
 });
