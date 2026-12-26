@@ -28,33 +28,19 @@ function plainMark(ch: string, decimal: string): string {
 }
 
 /**
- * Keeps what an amount can be typed with: digits, one sign, and at most one of
- * each separator. A repeated `.` or `,` is dropped rather than stacked, so the
- * text left in the field always reads one way. Arabic digits and marks stay as
- * typed: swapping them under the cursor would move it.
+ * Keeps what an amount can be typed with: digits, separators, spaces and one
+ * leading sign. A separator typed again stays, because "1,500," and "1,500,0"
+ * are steps on the way to "1,500,000". Dropping the second comma there saved
+ * one and a half million as 1.5. Arabic digits and marks stay as typed:
+ * swapping them under the cursor would move it.
  */
-export function sanitiseAmount(raw: string, decimal: string): string {
-  let out = '';
-  let seenDot = false;
-  let seenComma = false;
+export function sanitiseAmount(raw: string): string {
   const text = raw
     .replace(WORDS, '')
     .replace(/[\u2012\u2013\u2014\u2212]/g, '-')
     .replace(NOT_NUMERIC, '');
-  for (const ch of text) {
-    const mark = plainMark(ch, decimal);
-    if (mark === '.') {
-      if (seenDot) continue;
-      seenDot = true;
-    } else if (mark === ',') {
-      if (seenComma) continue;
-      seenComma = true;
-    } else if (ch === '-' && out.trim() !== '') {
-      continue;
-    }
-    out += ch;
-  }
-  return out;
+  const sign = /^\s*-/.test(text) ? '-' : '';
+  return sign + text.replace(/-/g, '');
 }
 
 /** The text with Latin digits, `.` and `,` only, and no Arabic thousands marks. */
@@ -64,37 +50,66 @@ function plainAmount(text: string, decimal: string): string {
     .replace(/[\u066B\u060C]/g, (mark) => plainMark(mark, decimal));
 }
 
+const digitsOf = (text: string): string => text.replace(/\D/g, '');
+
+/**
+ * Where the fraction starts, or -1 when the whole text is one whole number.
+ *
+ * A separator that appears more than once is a thousands sign, so every one of
+ * them only groups, and the other separator, when there is one, is the decimal
+ * point: "1,500,000" is one and a half million everywhere, and "1.234.567,89"
+ * has 89 cents in every language. The one exception is the locale's own
+ * decimal point typed twice with no group of three digits after it, as in
+ * "12.50." or "1.2.3": that is a slip of the key, and the first one counts.
+ */
+function decimalAt(body: string, decimal: string): number {
+  // No thousands group follows a lone zero, so "0,125" is an eighth.
+  const startsWithZero = /^0?[.,]/.test(body);
+  const commas = body.split(',').length - 1;
+  const points = body.split('.').length - 1;
+  if (commas > 1 !== points > 1) {
+    const repeated = commas > 1 ? ',' : '.';
+    const other = body.indexOf(repeated === ',' ? '.' : ',');
+    if (other !== -1) return other;
+    const hasGroup = body
+      .split(repeated)
+      .slice(1)
+      .some((part) => part.length >= 3);
+    const isGrouping = !startsWithZero && (repeated !== decimal || hasGroup);
+    return isGrouping ? -1 : body.indexOf(repeated);
+  }
+  const at = Math.max(body.indexOf('.'), body.indexOf(','));
+  const isGrouping =
+    !/^0?$/.test(body.slice(0, at)) &&
+    body[at] !== decimal &&
+    digitsOf(body.slice(at + 1)).length === 3;
+  return isGrouping ? -1 : at;
+}
+
 /**
  * Reads the typed text as a decimal number.
  *
- * The locale's own separator is always the decimal point. The other one is a
- * decimal point only when it is not followed by exactly three digits, because
- * three digits after a separator is a thousands group, not a fraction. That is
- * what settles the two spellings both conventions share: "1.234" is one
- * thousand two hundred and thirty-four in de and 1.234 in en, and "12,5" is
- * twelve and a half rather than a hundred and twenty-five. Treating the
- * foreign separator as a group when it is not one is how "12,50" became 1250,
- * a hundred-fold overstatement of a real amount. No thousands group follows a
- * lone zero either, so "0,125" is an eighth. Spaces, including the
- * non-breaking and narrow ones a copy carries, group everywhere.
+ * A separator that appears once is read by the locale. The locale's own
+ * separator is always the decimal point. The other one is a decimal point only
+ * when it is not followed by exactly three digits, because three digits after
+ * a separator is a thousands group, not a fraction. That is what settles the
+ * two spellings both conventions share: "1.234" is one thousand two hundred
+ * and thirty-four in de and 1.234 in en, and "12,5" is twelve and a half
+ * rather than a hundred and twenty-five. Treating the foreign separator as a
+ * group when it is not one is how "12,50" became 1250, a hundred-fold
+ * overstatement of a real amount. No thousands group follows a lone zero
+ * either, so "0,125" is an eighth. Spaces, including the non-breaking and
+ * narrow ones a copy carries, group everywhere.
  */
 export function amountToNumber(typed: string, decimal: string): number {
   const text = plainAmount(typed, decimal);
   const sign = text.startsWith('-') ? -1 : 1;
-  const body = text.replace(/-/g, '').replace(/\s/g, '');
+  const body = text.replace(/[-\s]/g, '');
   if (body === '') return 0;
-  const at = Math.max(body.lastIndexOf('.'), body.lastIndexOf(','));
-  let whole = body;
-  let fraction = '';
-  if (at !== -1) {
-    const isGrouping =
-      body[at] !== decimal && /^\d{3}$/.test(body.slice(at + 1)) && !/^0?$/.test(body.slice(0, at));
-    if (!isGrouping) {
-      whole = body.slice(0, at);
-      fraction = body.slice(at + 1);
-    }
-  }
-  const n = Number(`${whole.replace(/[.,]/g, '')}.${fraction}`);
+  const at = decimalAt(body, decimal);
+  const whole = at === -1 ? body : body.slice(0, at);
+  const fraction = at === -1 ? '' : body.slice(at + 1);
+  const n = Number(`${digitsOf(whole)}.${digitsOf(fraction)}`);
   return Number.isFinite(n) ? sign * n : 0;
 }
 

@@ -44,7 +44,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
   const [draft, setDraft] = React.useState<string | null>(null);
 
   const handle = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = sanitiseAmount(e.target.value, decimal);
+    const raw = sanitiseAmount(e.target.value);
     setDraft(raw);
     onChange(majorToMinor(amountToNumber(raw, decimal), c));
   };
