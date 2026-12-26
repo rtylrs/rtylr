@@ -177,8 +177,7 @@ export const router = createRouter({
   parseSearch: (search) => {
     const parsed = defaultParseSearch(search);
     const token = new URLSearchParams(search).get('token');
-    if (token !== null) parsed.token = token;
-    return parsed;
+    return token === null ? parsed : { ...parsed, token };
   },
   stringifySearch: (search) => {
     const { token, ...rest } = search;
