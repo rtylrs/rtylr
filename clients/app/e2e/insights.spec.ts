@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { stubInsightsAPIs } from './support/insights';
+import { API_URL, stubInsightsAPIs } from './support/insights';
 
 import { PORTAL_URL, stubPortalSession } from './portal-session';
 
