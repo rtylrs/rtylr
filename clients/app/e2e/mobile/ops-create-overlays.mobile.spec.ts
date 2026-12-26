@@ -257,6 +257,46 @@ for (const language of MOBILE_LANGUAGES) {
     });
   }
 
+  test(`a wrong supplier email is explained inside the form in ${language}`, async ({
+    page,
+    context,
+  }) => {
+    // The height stands in for a phone with its keyboard up: the form has to scroll.
+    await page.setViewportSize({ width: 390, height: 400 });
+    const unstubbed = await recordUnstubbedCalls(context);
+    await stubErpWorkspace(page, context, { language });
+    const sent = await captureCreate(page, '/erp/supplier/v1/suppliers', {});
+    await page.goto(`${ERP_URL}/suppliers`);
+    await page.getByRole('button', { name: /Add Supplier$/ }).tap();
+    const form = formBox(page, language === 'en' ? 'New Supplier' : 'مورد جديد', 'Create');
+    const fields = form.getByRole('textbox');
+    const email = fields.nth(1);
+    for (const [index, value] of [
+      [0, 'Test Orchard'],
+      [1, 'alex@personal'],
+      [3, 'Austin'],
+      [4, 'US'],
+    ] as const) {
+      await fields.nth(index).fill(value);
+    }
+    const create = form.getByRole('button', { name: 'Create', exact: true });
+    await create.tap();
+
+    const error = form.getByRole('alert');
+    await expect(error).toBeVisible();
+    await expect(email).toHaveAccessibleDescription((await error.textContent()) ?? '');
+    await expectFitsViewport(form);
+    for (const target of [error, create]) {
+      await target.scrollIntoViewIfNeeded();
+      await expect(target).toBeInViewport({ ratio: 1 });
+      expect(await isOnTop(target)).toBe(true);
+    }
+    expect(sent).toHaveLength(0);
+    await email.fill('alex@personal.example');
+    await expect(error).toHaveCount(0);
+    await expectNoUnstubbedCalls(page, unstubbed);
+  });
+
   // The same two orders as `erp-desktop-layout.spec.ts`: the body must not change.
   test(`a purchase order is sent once and as typed in ${language}`, async ({ page, context }) => {
     const unstubbed = await recordUnstubbedCalls(context);
