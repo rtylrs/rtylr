@@ -35,4 +35,7 @@ jobs:
         if: always()
         with:
           name: mobile
-          path: clients/app/captures
+          path: |
+            clients/app/captures
+            clients/app/test-results/**/error-context.md
+            clients/app/test-results/**/test-failed-*.png
