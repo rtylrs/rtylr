@@ -201,6 +201,14 @@ async fn partial_receipts_are_cumulative_and_audited() -> sqlx::Result<()> {
         items: vec![line(100000.05)],
         ..Default::default()
     };
+    sqlx::raw_sql(include_str!(
+        "../../../internal/modules/organization/sql/schema/shared/feature_support.sql"
+    ))
+    .execute(&pool)
+    .await?;
+    sqlx::query("INSERT INTO feature_flags(feature_key,enabled,rollout_percentage) VALUES('app.erp.purchaseCurrency',1,100)")
+        .execute(&pool)
+        .await?;
     // EUR only has another business's quote; GBP has an invalid override; CAD was removed.
     for code in ["EUR", "GBP", "CAD", "US", "usd", "ZZZ"] {
         foreign.currency = Some(code.into());

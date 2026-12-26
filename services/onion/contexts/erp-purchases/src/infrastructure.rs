@@ -293,21 +293,38 @@ impl Store {
                 if code.len() != 3 || !code.bytes().all(|c| c.is_ascii_uppercase()) {
                     return Err(Error::Invalid);
                 }
-                sqlx::query_scalar::<_, Option<String>>(
-                    "SELECT CAST(CASE WHEN COALESCE(NULLIF(UPPER(TRIM(b.currency)),''),'USD')=? THEN 1
-                       WHEN COALESCE(r.manual_rate,r.auto_rate)>0 THEN COALESCE(r.manual_rate,r.auto_rate)
-                     END AS CHAR) FROM businesses b
-                     LEFT JOIN business_currencies c ON c.business_id=b.id AND c.code=? AND c.removed_at IS NULL
-                     LEFT JOIN business_exchange_rates r ON r.business_id=b.id AND r.code=c.code
-                     WHERE b.id=?",
+                let base = sqlx::query_scalar::<_, String>(
+                    "SELECT COALESCE(NULLIF(UPPER(TRIM(currency)),''),'USD') FROM businesses WHERE id=?",
                 )
-                .bind(code)
-                .bind(code)
                 .bind(b)
-                .fetch_optional(&mut *tx)
-                .await?
-                .flatten()
-                .ok_or(Error::Invalid)?
+                .fetch_one(&mut *tx)
+                .await?;
+                if code == &base {
+                    "1".to_owned()
+                } else {
+                    if !onion_platform::feature_flags::enabled(
+                        &mut tx,
+                        "app.erp.purchaseCurrency",
+                        b,
+                        a.id,
+                    )
+                    .await?
+                    {
+                        return Err(Error::CurrencyDisabled);
+                    }
+                    sqlx::query_scalar::<_, String>(
+                        "SELECT CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
+                         FROM business_currencies c JOIN business_exchange_rates r
+                           ON r.business_id=c.business_id AND r.code=c.code
+                         WHERE c.business_id=? AND c.code=? AND c.removed_at IS NULL
+                           AND COALESCE(r.manual_rate,r.auto_rate)>0",
+                    )
+                    .bind(b)
+                    .bind(code)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .ok_or(Error::Invalid)?
+                }
             }
         };
         let result=sqlx::query("INSERT INTO erp_purchase_orders(owner_id,business_id,supplier_id,po_number,currency,exchange_rate,status,subtotal,tax_amount,total,expected_delivery,notes,created_by) VALUES(?,?,?,?,?,?,'draft',0,?,?,?,NULLIF(?,''),?)")
