@@ -6,7 +6,13 @@ import {
   expectNoHorizontalOverflow,
   expectWithinWidth,
 } from './support/checks';
-import { CRM_DEAL_ID, CRM_DRAFT_CAMPAIGN_IDS, CRM_URL, stubCrm } from './support/crm';
+import {
+  CRM_CUSTOMER_ID,
+  CRM_DEAL_ID,
+  CRM_DRAFT_CAMPAIGN_IDS,
+  CRM_URL,
+  stubCrm,
+} from './support/crm';
 import { api } from './support/reads';
 import { MOBILE_LANGUAGES } from './support/session';
 import { expectNoFailures, recordFailures } from './support/smoke';
@@ -46,6 +52,9 @@ const labels = {
     disqualified: 'Disqualified',
     sendNow: 'Send now',
     sendTitle: 'Send this campaign?',
+    edit: 'Edit details',
+    editTitle: 'Edit customer',
+    save: 'Save',
   },
   ar: {
     preview: 'معاينة',
@@ -71,6 +80,9 @@ const labels = {
     disqualified: 'مستبعَد',
     sendNow: 'إرسال الآن',
     sendTitle: 'إرسال هذه الحملة؟',
+    edit: 'تعديل البيانات',
+    editTitle: 'تعديل العميل',
+    save: 'حفظ',
   },
 };
 /** The Customers header is not translated yet. */
@@ -297,6 +309,60 @@ for (const language of MOBILE_LANGUAGES) {
     await confirm.tap();
     await expect.poll(() => deleted).toEqual([`/crm/segment/v1/segments/${segments[0].id}`]);
   });
+
+  const refused = [
+    {
+      name: 'a new lead',
+      path: '/sales/leads',
+      opener: text.addLead,
+      title: text.newLead,
+      submit: (dialog: Locator) => dialog.locator('button[type="submit"]'),
+    },
+    {
+      name: 'an edited customer',
+      path: `/customers/${CRM_CUSTOMER_ID}`,
+      opener: text.edit,
+      title: text.editTitle,
+      submit: (dialog: Locator) => dialog.getByRole('button', { name: text.save, exact: true }),
+    },
+  ];
+  for (const { name, path, opener, title, submit } of refused) {
+    test(`a tap on a message keeps ${name} open (${language})`, async ({ page }) => {
+      await stubCrm(page, { language });
+      await page.goto(`${CRM_URL}${path}`);
+      await page.getByRole('button', { name: opener, exact: true }).tap();
+      const dialog = page.getByRole('dialog', { name: title });
+      const field = dialog.getByLabel(text.firstName, { exact: true });
+      await field.fill('Nadia نادية');
+      // No finger fills a form this fast: let the second tap window pass.
+      await page.waitForTimeout(600);
+      await page.route(/\/crm\//, (route) =>
+        route.request().method() === 'GET'
+          ? route.fallback()
+          : route.fulfill({ status: 500, json: { message: 'refused' } })
+      );
+      await submit(dialog).tap();
+      const message = page.locator('[data-sonner-toast]').first();
+      await expect(message).toBeVisible();
+      // It slides in: wait until it stands still.
+      await message.evaluate((element) =>
+        Promise.all(element.getAnimations().map((animation) => animation.finished))
+      );
+      const box = await boxOf(message);
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await page.touchscreen.tap(x, y);
+      await page.mouse.click(x, y);
+      // Long enough for a closing dialog to be gone.
+      await page.waitForTimeout(500);
+      await expect(dialog).toBeVisible();
+      await expect(field).toHaveValue('Nadia نادية');
+
+      // The backdrop beside the message still closes the dialog.
+      await page.touchscreen.tap(220, 950);
+      await expect(dialog).toBeHidden();
+      expect(failures.splice(0)).toHaveLength(1);
+    });
+  }
 
   const others = [
     {
