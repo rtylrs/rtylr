@@ -139,6 +139,9 @@ for (const language of MOBILE_LANGUAGES) {
 
     await invalidate.click();
     const dialog = page.getByRole('dialog').filter({ hasText: text.dialog });
+    if (language === 'ar') {
+      await expect(dialog.getByText(`${text.invalidate}؟`, { exact: true })).toBeVisible();
+    }
     await expect(dialog.getByText(text.dialog, { exact: true })).toBeVisible();
     await captureMobile(page, 'settings-account-invalidate');
     expect(leaks, 'every call is stubbed').toEqual([]);

@@ -21,7 +21,6 @@ const copy = {
     docs: 'https://docs.rtylr.com/guide/hub/account/#login-history',
     gotIt: 'Got it',
     help: 'Show help markers',
-    businessesLink: 'Businesses',
     businessesTitle: 'Businesses',
   },
   ar: {
@@ -31,7 +30,6 @@ const copy = {
     docs: 'https://docs.rtylr.com/ar/guide/hub/account/#login-history',
     gotIt: 'فهمت',
     help: 'إظهار علامات المساعدة',
-    businessesLink: 'المؤسسات',
     businessesTitle: 'الأنشطة التجارية',
   },
 };
@@ -101,7 +99,7 @@ for (const language of MOBILE_LANGUAGES) {
     await expect(marker).toBeVisible();
 
     // Businesses has no markers.
-    await page.getByRole('link', { name: text.businessesLink, exact: true }).tap();
+    await page.getByRole('link', { name: text.businessesTitle, exact: true }).tap();
     // The section has to be on screen before a missing button means anything.
     await expect(
       page.getByRole('heading', { name: text.businessesTitle, exact: true })

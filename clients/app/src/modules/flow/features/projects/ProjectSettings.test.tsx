@@ -103,8 +103,14 @@ vi.mock('../../../../shared/hooks/queries/useGitHub', () => ({
   useSetProjectRepositories: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+const user = vi.hoisted(() => ({ effectiveAccess: undefined as unknown }));
+vi.mock('../../../../shared/stores/userStore', () => ({
+  useUserStore: (select: (state: { user: typeof user }) => unknown) => select({ user }),
+}));
+
 import ProjectSettings from './ProjectSettings';
 import { useFlowStore } from '../../shared/stores/flowStore';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 
 function renderProjectSettings(description = 'Existing description', ownerId?: string) {
   useFlowStore.setState({
@@ -646,6 +652,8 @@ describe('ProjectSettings labels tab (T-338)', () => {
   });
   afterEach(() => {
     flowFlags.labelCreate = false;
+    canManageProjectMock.mockReturnValue(true);
+    user.effectiveAccess = undefined;
   });
 
   it('has no Labels tab while app.flow.labelCreate is off', () => {
@@ -653,12 +661,20 @@ describe('ProjectSettings labels tab (T-338)', () => {
     expect(screen.queryByRole('button', { name: 'flow.projectSettings.tabs.labels' })).toBeNull();
   });
 
-  it('shows business labels, editable only by a project admin', () => {
+  it.each([
+    { who: 'a project admin', projectAdmin: true, permissions: [], canManage: false },
+    {
+      who: 'a Work team manager',
+      projectAdmin: false,
+      permissions: ['flow:team:manage' as const],
+      canManage: true,
+    },
+  ])('labels are editable by $who: $canManage', ({ projectAdmin, permissions, canManage }) => {
     flowFlags.labelCreate = true;
-    canManageProjectMock.mockReturnValue(false);
+    canManageProjectMock.mockReturnValue(projectAdmin);
+    user.effectiveAccess = createEffectiveAccess('flow', { permissions });
     renderProjectSettings();
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.labels' }));
-    expect(screen.getByText('labels section, canManage=false')).toBeInTheDocument();
-    canManageProjectMock.mockReturnValue(true);
+    expect(screen.getByText(`labels section, canManage=${canManage}`)).toBeInTheDocument();
   });
 });

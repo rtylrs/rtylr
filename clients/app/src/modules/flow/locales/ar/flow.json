@@ -641,7 +641,7 @@
       "deleteConfirmSuffix": "؟ ستتم إزالته من كل مهمة مرتبط بها.",
       "editLabel": "تعديل التصنيف",
       "editNamed": "تعديل {{name}}",
-      "readOnlyReason": "يمكن فقط لمن يديرون فريق العمل، أو لمسؤولي هذا المشروع، تغيير التصنيفات."
+      "readOnlyReason": "يمكن فقط لمن يديرون فريق Work تغيير التصنيفات."
     },
     "chooseColorLabel": "اختيار اللون {{color}}",
     "deleteLabelLabel": "حذف التسمية",

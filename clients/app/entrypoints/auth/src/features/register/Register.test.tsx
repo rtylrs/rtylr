@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@tanstack/react-router', () => ({
@@ -201,6 +201,67 @@ describe('Register Feature Component', () => {
     expect(screen.getAllByPlaceholderText(/characters/i)[0]).toHaveValue('');
     fireEvent.change(business, { target: { value: 'Brio' } });
     expect(business).toHaveValue('Brio');
+  });
+});
+
+// happy-dom has no PageTransitionEvent.
+const pageShow = (persisted: boolean): Event => Object.assign(new Event('pageshow'), { persisted });
+
+describe('Register restored by the Back button', () => {
+  const submitForm = (): void => {
+    fireEvent.change(screen.getByPlaceholderText(/my coffee shop/i), {
+      target: { value: 'Bean Bar' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/you@company.com/i), {
+      target: { value: 'alex@acme.com' },
+    });
+    for (const field of [/at least 8 characters/i, /repeat password/i]) {
+      fireEvent.change(screen.getByPlaceholderText(field), { target: { value: 'SecurePass123' } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('submits again only when the page comes from the browser cache', () => {
+    const assigned = captureRedirectLocation('');
+    render(<Register />);
+    submitForm();
+    const options = mockMutate.mock.calls[0][1] as { onSuccess: () => void };
+    options.onSuccess();
+    expect(assigned).toHaveLength(1);
+    const submit = screen.getByRole('button', { name: /create account/i });
+
+    fireEvent(window, pageShow(false));
+    fireEvent.click(submit);
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+
+    fireEvent(window, pageShow(true));
+    fireEvent.click(submit);
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+  });
+
+  it('still leads to verification when restored while the account is being created', () => {
+    const assigned = captureRedirectLocation('');
+    const view = render(<Register />);
+    try {
+      submitForm();
+      act(() => useUserStore.getState().setLoading(true));
+      fireEvent(window, pageShow(true));
+
+      document.cookie = 'token=synthetic; path=/';
+      act(() => useUserStore.getState().login());
+      expect(assigned).toEqual([]);
+      const options = mockMutate.mock.calls[0][1] as { onSuccess: () => void };
+      options.onSuccess();
+      expect(assigned).toEqual(['/verify?email=alex%40acme.com&sent=1']);
+    } finally {
+      view.unmount();
+      document.cookie = 'token=; max-age=0; path=/';
+      useUserStore.setState({ isAuthenticated: false, loading: false });
+    }
   });
 });
 

@@ -34,6 +34,10 @@ model ListRegisterProductsRequest {
   @query("query")
   query?: string;
 
+  /** takes_stock lists only products whose waste, staff meal or use in service takes something out of stock: products with counted stock, and menu items whose current recipe has a counted ingredient. */
+  @query("takes_stock")
+  takes_stock?: boolean;
+
   /** page is the 1-based page number. */
   @query("page")
   page?: int32;

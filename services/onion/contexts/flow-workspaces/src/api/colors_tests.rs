@@ -271,6 +271,55 @@ async fn a_color_that_fits_still_needs_permission_in_the_same_business() {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn label_writes_require_team_management_in_the_current_business() {
+    let (db, s) = workspaces().await;
+    let role = |permissions: &[&str]| person(ONE, MEMBER, false, permissions, &[]);
+    let viewer = role(&["flow:projects:view"]);
+    let member = role(&["flow:tasks:edit"]);
+    let mut admin = viewer.clone();
+    admin.effective_access.as_mut().unwrap().is_admin = true;
+    let owner = person(ONE, OWNER, true, &[], &[]);
+    let manager = role(&["flow:team:manage"]);
+    // Workspace membership must not override the active business.
+    sqlx::query("INSERT INTO flow_workspace_members(workspace_id,user_id,role) VALUES(749121,749102,'member')")
+        .execute(&db).await.unwrap();
+    let elsewhere = person(TWO, MEMBER, true, &[], &[]);
+    let remove = |u: AuthUser, id: i64| {
+        let state = State(s.clone());
+        async move {
+            read(labels::delete::<true>(state, Extension(u), Path(id.to_string())).await)
+                .await
+                .0
+        }
+    };
+    for user in [&viewer, &member, &elsewhere] {
+        if user.business_id == ONE {
+            let result = send(&s, user, Write::LabelCreateV2, 0, "#123456").await;
+            assert_eq!(result.0, StatusCode::FORBIDDEN);
+        }
+        let result = send(&s, user, Write::LabelUpdateV2, 0, "#123456").await;
+        assert_eq!(result.0, StatusCode::FORBIDDEN);
+        assert_eq!(remove(user.clone(), LABEL).await, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(stored(&db, "#123456").await, 0);
+    for (i, user) in [owner, admin, manager].into_iter().enumerate() {
+        let color = format!("#12345{i}");
+        let result = send(&s, &user, Write::LabelCreateV2, 0, &color).await;
+        assert_eq!(result.0, StatusCode::OK);
+        let id =
+            sqlx::query_scalar("SELECT id FROM flow_labels WHERE business_id=7491 AND color=?")
+                .bind(&color)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        let result = send(&s, &user, Write::LabelUpdateV2, 0, &color).await;
+        assert_eq!(result.0, StatusCode::OK);
+        assert_eq!(remove(user, id).await, StatusCode::OK);
+    }
+}
+
 #[test]
 fn a_new_epic_color_is_limited_in_characters() {
     let prepare = |epic_color: String| {
