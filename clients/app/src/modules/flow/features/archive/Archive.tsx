@@ -78,7 +78,7 @@ const Archive: React.FC = () => {
                 <div
                   key={task.id}
                   {...rowProps}
-                  className="flex items-center gap-3 px-6 py-3 hover:bg-[var(--flow-hover)] group"
+                  className="flex items-center gap-3 px-4 py-3 sm:px-6 hover:bg-[var(--flow-hover)] group"
                   style={{ borderBottom: '1px solid var(--flow-border)' }}
                 >
                   {/* The glyph and title dim together, S-14's 62%. Restore stays
@@ -89,7 +89,7 @@ const Archive: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openTask(String(task.id))}
-                      className="min-w-0 flex-1 truncate text-left text-flow-meta"
+                      className="min-w-0 flex-1 truncate text-start text-flow-meta"
                       style={{ color: 'var(--flow-text-muted)', textDecoration: 'line-through' }}
                     >
                       {task.title}
@@ -112,7 +112,7 @@ const Archive: React.FC = () => {
                       )
                     }
                     disabled={restoreTask.isPending}
-                    className="flex items-center gap-1 px-2 py-1 rounded-sm text-flow-meta font-medium opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="flow-reveal-on-hover flex min-h-[44px] shrink-0 items-center gap-1 rounded-sm px-2 py-1 text-flow-meta font-medium md:min-h-0"
                     style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-muted)' }}
                     title={t('flowArchive.restoreTitle')}
                   >
