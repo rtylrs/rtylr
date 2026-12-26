@@ -40,9 +40,15 @@ function PublicLayout(): React.JSX.Element {
 
   return (
     <Public hasHeader={false} hasPadding={false}>
-      <AnimatedRoutes animationKey={pathname}>
+      {/* The exiting route also renders the new Outlet. Mount the sign-in form
+          just once so the exit animation cannot discard early input. */}
+      {pathname === '/' || pathname === '/login' ? (
         <Outlet />
-      </AnimatedRoutes>
+      ) : (
+        <AnimatedRoutes animationKey={pathname}>
+          <Outlet />
+        </AnimatedRoutes>
+      )}
     </Public>
   );
 }
