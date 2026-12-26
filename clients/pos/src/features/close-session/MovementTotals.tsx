@@ -27,7 +27,7 @@ export default function MovementTotals({ rows, device }: { rows?: MovementTotal[
                 {label}
                 {paymentMethod !== 'cash' && ` · ${t(`register.slip.methods.${paymentMethod}`, { defaultValue: paymentMethod })}`}
               </dt>
-              <dd dir="ltr" className="ms-auto tabular-nums">{currency} {displayAmount(amount)}</dd>
+              <dd className="ms-auto tabular-nums"><bdi dir="ltr">{currency} {displayAmount(amount)}</bdi></dd>
             </div>
           );
         })}
