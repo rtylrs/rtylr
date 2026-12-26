@@ -1,5 +1,10 @@
 {
   "emptyNoUsageTitle": "لا يوجد استخدام قابل للفوترة هذا الشهر.",
   "emptyNoInvoicesTitle": "لا توجد فواتير بعد",
-  "emptyNoInvoicesDescription": "ستظهر فاتورتك الأولى بعد انتهاء دورة الفوترة."
+  "emptyNoInvoicesDescription": "ستظهر فاتورتك الأولى بعد انتهاء دورة الفوترة.",
+  "checkout": "المتابعة إلى Whop · {{plan}}",
+  "checkoutError": "الدفع غير متاح. تواصل مع مسؤول الفوترة.",
+  "whopPayment": "يمكنك إدارة طريقة الدفع في Whop.",
+  "whopManaged": "تديره Whop",
+  "pastDue": "متأخر الدفع"
 }

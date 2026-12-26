@@ -13,7 +13,7 @@ use crate::domain::{
 const PLAN_SELECT: &str =
     "SELECT id, name, slug, CAST(apps AS CHAR) AS apps, price_per_seat_cents, \
     COALESCE(annual_price_per_seat_cents, 0) AS annual_price_per_seat_cents, trial_days, \
-    COALESCE(paddle_price_id, '') AS paddle_price_id, COALESCE(tagline, '') AS tagline, \
+    COALESCE(whop_product_id, '') AS whop_product_id, COALESCE(tagline, '') AS tagline, \
     max_seats, max_locations, COALESCE(ai_credits_per_month, 0) AS ai_credits_per_month, \
     CAST(COALESCE(features, JSON_ARRAY()) AS CHAR) AS features, \
     COALESCE(tier_order, 100) AS tier_order, \
@@ -59,7 +59,7 @@ fn plan_from_row(row: &MySqlRow) -> Result<Plan, SubscriptionError> {
         price_per_seat_cents: row.try_get(4).map_err(db_error)?,
         annual_price_per_seat_cents: row.try_get(5).map_err(db_error)?,
         trial_days: row.try_get(6).map_err(db_error)?,
-        paddle_price_id: row.try_get(7).map_err(db_error)?,
+        whop_product_id: row.try_get(7).map_err(db_error)?,
         tagline: row.try_get(8).map_err(db_error)?,
         max_seats,
         max_locations,
@@ -82,7 +82,7 @@ fn region_price_from_row(row: &MySqlRow) -> Result<RegionPrice, SubscriptionErro
         currency: row.try_get(2).map_err(db_error)?,
         price_per_seat_cents: row.try_get(3).map_err(db_error)?,
         annual_price_per_seat_cents: row.try_get(4).map_err(db_error)?,
-        paddle_price_id: row.try_get(5).map_err(db_error)?,
+        whop_product_id: row.try_get(5).map_err(db_error)?,
     })
 }
 
@@ -106,9 +106,9 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
     ) -> Result<Vec<RegionPrice>, SubscriptionError> {
         let rows = sqlx::query(
             "SELECT plan_id, CAST(region AS CHAR), CAST(currency AS CHAR), price_per_seat_cents, annual_price_per_seat_cents, \
-             COALESCE(paddle_price_id, '') AS paddle_price_id \
+             COALESCE(whop_product_id, '') AS whop_product_id \
              FROM plan_region_prices \
-             WHERE region = ? AND is_active = TRUE AND COALESCE(paddle_price_id, '') <> '' \
+             WHERE region = ? AND is_active = TRUE AND COALESCE(whop_product_id, '') <> '' \
              LIMIT 200",
         )
         .bind(region)
@@ -125,10 +125,10 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
     ) -> Result<RegionPrice, SubscriptionError> {
         let row = sqlx::query(
             "SELECT plan_id, CAST(region AS CHAR), CAST(currency AS CHAR), price_per_seat_cents, annual_price_per_seat_cents, \
-             COALESCE(paddle_price_id, '') AS paddle_price_id \
+             COALESCE(whop_product_id, '') AS whop_product_id \
              FROM plan_region_prices \
              WHERE plan_id = ? AND region = ? AND is_active = TRUE \
-               AND COALESCE(paddle_price_id, '') <> ''",
+               AND COALESCE(whop_product_id, '') <> ''",
         )
         .bind(plan_id)
         .bind(region)
@@ -173,7 +173,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
              COALESCE(p.ai_credits_per_month, 0), CAST(p.apps AS CHAR), p.price_per_seat_cents, \
              CAST(s.status AS CHAR), s.seat_count, CAST(s.trial_ends_at AS DATETIME), \
              s.next_billing_date, CAST(s.current_period_ends_at AS DATETIME), \
-             s.paddle_subscription_id, s.paddle_customer_id, CAST(s.created_at AS DATETIME) \
+             s.whop_membership_id, s.whop_user_id, CAST(s.created_at AS DATETIME) \
              FROM subscriptions s JOIN plans p ON p.id = s.plan_id \
              WHERE s.business_id = ?",
         )
@@ -189,8 +189,8 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
         let trial_ends_at: Option<NaiveDateTime> = row.try_get(10).map_err(db_error)?;
         let next_billing_date: Option<NaiveDate> = row.try_get(11).map_err(db_error)?;
         let current_period_ends_at: Option<NaiveDateTime> = row.try_get(12).map_err(db_error)?;
-        let paddle_subscription_id: Option<String> = row.try_get(13).map_err(db_error)?;
-        let paddle_customer_id: Option<String> = row.try_get(14).map_err(db_error)?;
+        let whop_membership_id: Option<String> = row.try_get(13).map_err(db_error)?;
+        let whop_user_id: Option<String> = row.try_get(14).map_err(db_error)?;
         let created_at: Option<NaiveDateTime> = row.try_get(15).map_err(db_error)?;
         let mut sub = Subscription {
             id: row.try_get(0).map_err(db_error)?,
@@ -208,8 +208,8 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
             trial_ends_at,
             next_billing_date,
             current_period_ends_at,
-            paddle_subscription_id: paddle_subscription_id.unwrap_or_default(),
-            paddle_customer_id: paddle_customer_id.unwrap_or_default(),
+            whop_membership_id: whop_membership_id.unwrap_or_default(),
+            whop_user_id: whop_user_id.unwrap_or_default(),
             created_at,
             ..Default::default()
         };

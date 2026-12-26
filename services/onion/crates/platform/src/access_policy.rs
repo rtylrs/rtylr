@@ -27,6 +27,7 @@ const ANONYMOUS_EXACT_ROUTES: &[&str] = &[
     "/purge",
     "/sign",
     // The legacy modules registered these public customer endpoints as anonymous.
+    "/hub/subscription/v1/whop/webhook",
     "/flow/github/webhook",
     "/hub/business/v1/businesses/by-slug",
     "/hub/business/v1/businesses/public",

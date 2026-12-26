@@ -1366,7 +1366,7 @@
       },
       {
         "label": "PCI DSS",
-        "status": "Via Paddle (niveau 1)"
+        "status": "Via Whop"
       },
       {
         "label": "SOC 2 Type II",
@@ -1908,7 +1908,7 @@
         },
         "plans-billing": {
           "p1": "rtylr est proposé sous la forme d’un forfait Free et de forfaits payants (Pro, Scale). Les fonctionnalités, les limites et les prix de chaque forfait sont décrits sur <pricingLink>rtylr.com/pricing</pricingLink>. En souscrivant à un forfait payant, vous nous autorisez, ou autorisez notre prestataire de paiement, à prélever sur le moyen de paiement enregistré les frais récurrents, les taxes et tout dépassement défini sur la page des tarifs.",
-          "p2": "Sauf indication contraire, tous les frais s’entendent hors taxes applicables. Nous faisons appel à Paddle Inc. en qualité de Merchant of Record pour la plupart des transactions ; les conditions de paiement de Paddle peuvent également s’appliquer à votre achat."
+          "p2": "Sauf indication contraire, tous les frais s’entendent hors taxes applicables. Whop traite les paiements. Ses conditions de paiement peuvent s’appliquer à votre achat."
         },
         "seat-proration": {
           "p1": "Les forfaits payants sont facturés par poste actif. Un « poste » désigne tout utilisateur disposant d’un accès de connexion à votre espace de travail. Les postes sont facturés au prorata journalier :",
@@ -2013,7 +2013,7 @@
           "subsections": [
             {
               "heading": "Données de compte et de facturation",
-              "body": "Lorsque vous créez un espace de travail, nous collectons votre nom, votre adresse e-mail, le nom de votre entreprise, votre fonction, votre pays et un hachage de votre mot de passe. Lorsque vous souscrivez un abonnement, notre prestataire de paiement (Paddle) collecte l’adresse de facturation, les identifiants fiscaux et les jetons de carte bancaire. Nous ne conservons pas les numéros de carte bruts sur nos serveurs."
+              "body": "Lorsque vous créez un espace de travail, nous collectons votre nom, votre adresse e-mail, le nom de votre entreprise, votre fonction, votre pays et un hachage de votre mot de passe. Lorsque vous souscrivez un abonnement, notre prestataire de paiement (Whop) collecte l’adresse de facturation, les identifiants fiscaux et les jetons de carte bancaire. Nous ne conservons pas les numéros de carte bruts sur nos serveurs."
             },
             {
               "heading": "Données client",
@@ -2053,7 +2053,7 @@
           "p1": "Nous faisons appel à des prestataires et à d’autres destinataires pour exploiter rtylr. Leur rôle juridique dépend du service : un commerçant chargé du paiement peut agir en qualité de responsable du traitement indépendant plutôt que de sous-traitant ultérieur. Les prestataires cités dans la présente notice comprennent :",
           "list1": [
             "<b>Cloudflare</b>, CDN, DNS, protection anti-DDoS.",
-            "<b>Paddle</b>, traitement des paiements et Merchant of Record.",
+            "<b>Whop</b>, traitement des paiements.",
             "<b>Firebase / Google Cloud</b>, infrastructure d’authentification.",
             "<b>Resend / Postmark</b>, acheminement des e-mails transactionnels.",
             "<b>PostHog / Axiom</b>, analyse produit et suivi des erreurs (lorsqu’ils sont activés).",

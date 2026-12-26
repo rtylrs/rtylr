@@ -47,7 +47,6 @@ shared/zz_mfa_optional_by_default.sql	internal/modules/organization/sql/schema/s
 shared/zz_platform_event_delivery.sql	internal/platform/eventbus/sql/schema/shared/zz_platform_event_delivery.sql|internal/modules/webhooks/sql/schema/shared/webhook_deliveries.sql|internal/modules/automations/sql/schema/shared/automation_runs.sql
 shared/zz_webhook_dead_delivery_notices.sql	internal/modules/webhooks/sql/schema/shared/dead_delivery_notices.sql
 shared/zz_remove_self_host_and_social_login.sql	internal/modules/organization/sql/schema/shared/zz_remove_self_host_and_social_login.sql
-shared/zz_subscriptions_paddle_events.sql	internal/modules/organization/sql/schema/shared/zz_subscriptions_paddle_events.sql
 shared/zz_plan_region_prices.sql	internal/modules/organization/sql/schema/shared/zz_plan_region_prices.sql
 cdn/cdn_files.sql	internal/platform/cdn/sql/schema/cdn/cdn_files.sql
 cdn/cdn_transformations.sql	internal/platform/cdn/sql/schema/cdn/cdn_transformations.sql
@@ -146,7 +145,6 @@ flow/v8_time_tracking.sql	internal/modules/flow/sql/schema/flow/v8_time_tracking
 flow/v9_workspace_removal_prep.sql	internal/modules/flow/sql/schema/flow/v9_workspace_removal_prep.sql
 pos/schema.sql	internal/modules/pos/sql/schema/pos/schema.sql
 pos/v2_schema.sql	internal/modules/pos/sql/schema/pos/v2_schema.sql
-pos/v3_paddle_schema.sql	internal/modules/pos/sql/schema/pos/v3_paddle_schema.sql
 pos/zz_pos_manager_pins_hash.sql	internal/modules/pos/sql/schema/pos/zz_pos_manager_pins_hash.sql
 pos/zz_pos_register_entries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_entries.sql
 pos/zz_pos_register_places.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_places.sql

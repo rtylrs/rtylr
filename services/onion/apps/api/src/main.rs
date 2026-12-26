@@ -781,7 +781,13 @@ async fn run_server() -> Result<(), String> {
         state.database.pool().clone(),
     ));
     let subscription_service = Arc::new(SubscriptionService::new(subscription_repo));
-    let subscription_router = onion_organization_subscriptions::api::router(subscription_service);
+    let subscription_router = onion_organization_subscriptions::api::router(
+        subscription_service.clone(),
+    )
+    .merge(onion_organization_subscriptions::whop::router(
+        subscription_service,
+        state.database.pool().clone(),
+    ));
     let addons_repo = Arc::new(SqlxAddonRepository::new(state.database.pool().clone()));
     let addons_service = Arc::new(AddonsService::new(addons_repo));
     let addons_router = onion_organization_addons::api::router(addons_service);
