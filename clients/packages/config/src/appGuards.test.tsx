@@ -3,6 +3,7 @@ import { render, screen, cleanup, act } from '@testing-library/react';
 import React from 'react';
 import {
   AppFlagGuard,
+  clearServerFlags,
   hydrateServerFlags,
   refreshServerFlags,
   resetServerFlagsForTest,
@@ -115,6 +116,8 @@ describe('AppFlagGuard', () => {
   });
 
   describe('flags of the signed-in user', () => {
+    const useSignedInSource = (fetch: typeof globalThis.fetch) =>
+      setServerFlagSource({ fetch, signedIn: () => true, owner: () => '7:303' });
     const flagsBody = (enabled: boolean) => ({
       ok: true,
       json: async () => ({ features: { [FLAG_KEYS.APP_FLOW_RELEASES]: { enabled } } }),
@@ -123,7 +126,7 @@ describe('AppFlagGuard', () => {
     test('reads the user\'s own flags, so a flag on for their business applies', async () => {
       const mine = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
       const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
 
       await hydrateServerFlags(publicFetch);
 
@@ -135,7 +138,7 @@ describe('AppFlagGuard', () => {
     test('falls back to the public flags when the user\'s read is refused', async () => {
       const mine = vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }) as unknown as typeof fetch;
       const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
 
       await hydrateServerFlags(publicFetch);
 
@@ -157,7 +160,7 @@ describe('AppFlagGuard', () => {
           features: Object.fromEntries(targeted.map((key) => [key, { enabled: true }])),
         }),
       });
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
 
       await hydrateServerFlags(publicFetch);
 
@@ -167,7 +170,7 @@ describe('AppFlagGuard', () => {
     test('a targeted release appears and closes again if both refresh reads fail', async () => {
       const mine = vi.fn().mockResolvedValueOnce(flagsBody(true)).mockRejectedValue(new Error('offline'));
       const publicFetch = vi.fn().mockRejectedValue(new Error('offline'));
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
       render(
         <AppFlagGuard flag={FLAG_KEYS.APP_FLOW_RELEASES} fallback={<span>hidden</span>}>
           <span>Releases</span>
@@ -214,7 +217,7 @@ describe('AppFlagGuard', () => {
         owner = ownerAfter;
         refreshServerFlags();
         await hydrateServerFlags(publicFetch);
-        expect(publicFetch).toHaveBeenCalledTimes(1);
+        expect(publicFetch).toHaveBeenCalledTimes(ownerAfter === null ? 0 : 1);
         for (const key of targeted) expect(resolveFlag(key)).toBe(false);
       };
 
@@ -237,6 +240,34 @@ describe('AppFlagGuard', () => {
       });
     });
 
+    test('logout clears grants immediately even if the public read fails', async () => {
+      let signedIn = true;
+      const mine = vi.fn().mockResolvedValue(flagsBody(true));
+      const publicFetch = vi.fn().mockRejectedValue(new Error('offline'));
+      setServerFlagSource({ fetch: mine, signedIn: () => signedIn, owner: () => '7:303' });
+      await hydrateServerFlags(publicFetch);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+      signedIn = false;
+      refreshServerFlags();
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+      await hydrateServerFlags(publicFetch);
+      expect(publicFetch).toHaveBeenCalledTimes(1);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+    });
+
+    test('a late authenticated response cannot restore flags after sign-out', async () => {
+      let finish!: (value: ReturnType<typeof flagsBody>) => void;
+      const mine = vi.fn(() => new Promise<ReturnType<typeof flagsBody>>((resolve) => {
+        finish = resolve;
+      }));
+      useSignedInSource(mine as unknown as typeof fetch);
+      const pending = hydrateServerFlags(vi.fn());
+      clearServerFlags();
+      finish(flagsBody(true));
+      await pending;
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+    });
+
     test('reads only the public flags when no one is signed in', async () => {
       const mine = vi.fn() as unknown as typeof fetch;
       const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
@@ -254,7 +285,7 @@ describe('AppFlagGuard', () => {
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
 
       const mine = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
       await hydrateServerFlags(publicFetch);
 
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
@@ -268,7 +299,7 @@ describe('AppFlagGuard', () => {
       const firstRead = hydrateServerFlags(publicFetch);
 
       const mine = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
       await hydrateServerFlags(publicFetch);
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
 
@@ -284,7 +315,7 @@ describe('AppFlagGuard', () => {
         .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
         .mockResolvedValueOnce(flagsBody(true)) as unknown as typeof fetch;
       const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
       await hydrateServerFlags(publicFetch);
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
 
@@ -304,7 +335,7 @@ describe('AppFlagGuard', () => {
           json: async () => ({ features: { [FLAG_KEYS.APP_MENU_ORDERING]: { enabled: true } } }),
         }) as unknown as typeof fetch;
       const globalFetch = vi.spyOn(globalThis, 'fetch');
-      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      useSignedInSource(mine);
       await hydrateServerFlags(publicFetch);
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
 

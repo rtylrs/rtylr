@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hydrateServerFlags, refreshServerFlags, resolveFlag, FLAG_KEYS } from '@voxire/config';
+import { clearServerFlags, hydrateServerFlags, refreshServerFlags, resolveFlag, FLAG_KEYS } from '@voxire/config';
 import { BUSINESS_ID_HEADER, createOneKitFetch, resetBusinessContextForTests } from './client';
 
 function makeJwt(payload: Record<string, unknown>): string {
@@ -9,6 +9,7 @@ function makeJwt(payload: Record<string, unknown>): string {
 
 describe('feature flags read as the signed-in user', () => {
   afterEach(() => {
+    clearServerFlags();
     document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/';
     resetBusinessContextForTests();
     vi.restoreAllMocks();
@@ -80,6 +81,27 @@ describe('feature flags read as the signed-in user', () => {
     await vi.waitFor(() => expect(resolveFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE)).toBe(true));
     expect(flagReads[flagReads.length - 1]).toEqual({ url: expect.stringMatching(/\/features\/me$/), auth: `Bearer ${renewed}` });
   });
+
+  it.each([{ user_id: 7 }, { business_id: 303 }, { user_id: 7, business_id: 0 }])(
+    'closes flags without requesting or reusing grants for incomplete claims %j',
+    async (claims) => {
+      const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        new Response(JSON.stringify({ features: {
+          [FLAG_KEYS.APP_FLOW_RELEASES]: { enabled: true },
+          [FLAG_KEYS.APP_POS_REGISTER]: { enabled: true },
+        } }))
+      );
+      document.cookie = `token=${makeJwt({ user_id: 7, business_id: 303 })}; path=/`;
+      await hydrateServerFlags();
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+      expect(resolveFlag(FLAG_KEYS.APP_POS_REGISTER)).toBe(true);
+      document.cookie = `token=${makeJwt(claims)}; path=/`;
+      await hydrateServerFlags();
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
+      expect(resolveFlag(FLAG_KEYS.APP_POS_REGISTER)).toBe(false);
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('keeps the last known flags through failed reads only for the same person and business', async () => {
     const signIn = (user_id: number, business_id: number, exp: number): void => {

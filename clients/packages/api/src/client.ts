@@ -721,6 +721,7 @@ setServerFlagSource({
   owner: () => {
     const token = safelyGetToken();
     const userId = readTokenUserId(token);
-    return userId && `${userId}:${readTokenBusinessId(token) ?? ''}`;
+    const businessId = readTokenBusinessId(token);
+    return userId && businessId ? `${userId}:${businessId}` : null;
   },
 });
