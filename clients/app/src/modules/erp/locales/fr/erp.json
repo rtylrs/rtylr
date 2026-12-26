@@ -219,6 +219,7 @@
     "comingSoon": "Supplier management is coming soon.",
     "scorecards": "Scorecards",
     "requiredFields": "Le nom du fournisseur, l'e-mail, la ville et le pays sont obligatoires",
+    "invalidEmail": "Saisissez une adresse e-mail valide, par exemple nom@example.com.",
     "created": "Fournisseur créé",
     "createFailed": "Échec de la création du fournisseur",
     "newSupplier": "Nouveau fournisseur",
