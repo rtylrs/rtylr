@@ -39,6 +39,11 @@ const labels = {
     create: 'Create segment',
     deleteSegment: 'Delete segment',
     allRules: 'Rules (all must match)',
+    required: 'Required',
+    nameMissing: 'Enter a segment name.',
+    descriptionMissing: 'Enter a description.',
+    refused: 'Failed to create segment',
+    operators: ['greater than', 'less than', 'equals', 'not equals'],
   },
   ar: {
     newSegment: 'شريحة جديدة',
@@ -51,6 +56,11 @@ const labels = {
     create: 'إنشاء الشريحة',
     deleteSegment: 'حذف الشريحة',
     allRules: 'القواعد (يجب أن تنطبق كلها)',
+    required: 'مطلوب',
+    nameMissing: 'أدخل اسم الشريحة.',
+    descriptionMissing: 'أدخل وصفًا للشريحة.',
+    refused: 'تعذّر إنشاء الشريحة',
+    operators: ['أكبر من', 'أصغر من', 'يساوي', 'لا يساوي'],
   },
 };
 
@@ -96,8 +106,9 @@ const FRENCH_OPERATORS = ['supérieur à', 'inférieur à', 'égal à', 'différ
 /** The widest label, in the select's own font, against the room between its padding and arrow. */
 const operatorRoom = (select: Locator, extra: string[]): Promise<{ text: number; room: number }> =>
   select.evaluate((element, more) => {
-    const ARROW = 24;
     const style = getComputedStyle(element);
+    // The dialog draws its own arrow, inside the padding.
+    const ARROW = style.appearance === 'none' ? 0 : 24;
     const pen = document.createElement('canvas').getContext('2d');
     if (!pen) throw new Error('No canvas');
     pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
@@ -115,6 +126,19 @@ const recordCreates = async (page: Page): Promise<unknown[]> => {
     return route.fulfill({ json: { segment_id: '671' } });
   });
   return sent;
+};
+
+const openDialog = async (
+  page: Page,
+  text: { newSegment: string; title: string }
+): Promise<Locator> => {
+  await page.goto(`${CRM_URL}/segments`);
+  await page.getByRole('button', { name: text.newSegment, exact: true }).tap();
+  const dialog = page.getByRole('dialog', { name: text.title });
+  await expect(dialog).toBeVisible();
+  // A tap this soon after the opening would count as the second tap of a double tap.
+  await page.waitForTimeout(600);
+  return dialog;
 };
 
 let unstubbed: UnstubbedCalls;
@@ -150,9 +174,34 @@ for (const language of MOBILE_LANGUAGES) {
         await captureMobile(page, `segment-dialog-${viewport.width}`);
         await expectFitsViewport(panel);
         await expectRulesFit(panel, 3);
+        const operator = panel.locator('select').nth(1);
+        expect(await operator.locator('option').allTextContents()).toEqual(text.operators);
+        const { text: label, room } = await operatorRoom(operator, FRENCH_OPERATORS);
+        expect(label, 'the longest operator is not cut off').toBeLessThanOrEqual(room);
         const create = page.getByRole('button', { name: text.create, exact: true });
         await expectWithinWidth(create);
         expect(await isOnTop(create), 'the segment can be created').toBe(true);
+      });
+
+      test('the dialog still works in the room a keyboard leaves', async ({ page }) => {
+        await stubCrm(page, { language });
+        const dialog = await openDialog(page, text);
+        const add = dialog.getByRole('button', { name: text.addRule, exact: true });
+        await add.click();
+        await add.click();
+        await page.setViewportSize({ width: viewport.width, height: viewport.height - 336 });
+        const description = dialog.getByLabel(text.description, { exact: true });
+        const create = dialog.getByRole('button', { name: text.create, exact: true });
+        await dialog.getByLabel(text.name, { exact: true }).fill(MIXED);
+        await page.waitForTimeout(600);
+        await create.tap();
+        await expect(description).toBeFocused();
+        const message = dialog.getByRole('alert');
+        for (const target of [description, message, create]) {
+          await expect(target).toBeInViewport({ ratio: 1 });
+          expect(await isOnTop(target), `${target} is not covered`).toBe(true);
+        }
+        await captureMobile(page, `segment-keyboard-${viewport.width}`);
       });
 
       test('the rules of the full page are on the screen', async ({ page }) => {
@@ -262,5 +311,126 @@ for (const language of MOBILE_LANGUAGES) {
         filters: '{"rules":["totalSpent < 500","visits > 5"]}',
       },
     ]);
+  });
+
+  test(`the dialog sends what the full page sends, once (${language})`, async ({ page }) => {
+    await stubCrm(page, { language });
+    const sent = await recordCreates(page);
+
+    const dialog = await openDialog(page, text);
+    await dialog.getByLabel(text.name, { exact: true }).fill('نادية Nadia');
+    await dialog.getByLabel(text.description, { exact: true }).fill(' Regulars\nof Beirut ');
+    await dialog.getByRole('button', { name: text.addRule, exact: true }).click();
+    const selects = dialog.locator('select');
+    await selects.nth(1).selectOption('<');
+    await selects.nth(3).selectOption('visits');
+    await selects.nth(5).selectOption('5');
+    await dialog.getByRole('button', { name: text.create, exact: true }).dblclick();
+    await expect(dialog).toBeHidden();
+    expect(sent).toEqual([
+      {
+        name: 'نادية Nadia',
+        description: ' Regulars\nof Beirut ',
+        filters: '{"rules":["totalSpent < 500","visits > 5"]}',
+      },
+    ]);
+
+    await page.goto(`${CRM_URL}/segments/new`);
+    const main = page.getByRole('main').last();
+    await main.getByLabel(text.pageName, { exact: true }).fill('نادية Nadia');
+    await main.getByLabel(text.description, { exact: true }).fill(' Regulars\nof Beirut ');
+    await main.getByRole('button', { name: 'Add rule' }).click();
+    await main.locator('select').nth(1).selectOption('<');
+    await main.getByRole('button', { name: 'Save segment' }).click();
+    await expect(page).toHaveURL(/\/crm\/segments$/);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  test(`a missing name or description is said at the field (${language})`, async ({ page }) => {
+    await stubCrm(page, { language });
+    const sent = await recordCreates(page);
+    const dialog = await openDialog(page, text);
+    const name = dialog.getByLabel(text.name, { exact: true });
+    const description = dialog.getByLabel(text.description, { exact: true });
+    const create = dialog.getByRole('button', { name: text.create, exact: true });
+
+    await expect(dialog.getByText(text.required, { exact: true })).toHaveCount(2);
+    await expect(description).toHaveAttribute('aria-required', 'true');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+    await create.tap();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAccessibleDescription(text.nameMissing);
+    await expect(dialog.getByRole('alert')).toHaveText([text.nameMissing, text.descriptionMissing]);
+
+    await name.fill('Nadia');
+    await description.fill('   ');
+    await create.tap();
+    await expect(description).toBeFocused();
+    await expect(description).toHaveAccessibleDescription(text.descriptionMissing);
+    await expect(description).toHaveAttribute('aria-invalid', 'true');
+    const message = dialog.getByRole('alert');
+    await expect(message).toHaveText(text.descriptionMissing);
+    expect(await isOnTop(message), 'the message can be read').toBe(true);
+    await captureMobile(page, 'segment-missing');
+    expect(sent).toEqual([]);
+
+    await description.fill('Regulars');
+    await expect(message).toHaveCount(0);
+    await create.tap();
+    await expect(dialog).toBeHidden();
+    expect(sent).toHaveLength(1);
+  });
+
+  test(`a refusal is said and keeps what was typed (${language})`, async ({ page }) => {
+    await stubCrm(page, { language });
+    await page.route(api('/crm/segment/v1/segments'), (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 500, json: { message: 'refused' } })
+        : route.fallback()
+    );
+    const dialog = await openDialog(page, text);
+    const description = dialog.getByLabel(text.description, { exact: true });
+    await dialog.getByLabel(text.name, { exact: true }).fill('Nadia');
+    await description.fill('Regulars');
+    await dialog.getByRole('button', { name: text.create, exact: true }).tap();
+    const message = page.getByText(text.refused, { exact: true });
+    await expect(message).toBeVisible();
+    await captureMobile(page, 'segment-refused');
+    // An open dialog turns pointer events off outside it, and with them the look at what is on top.
+    await page.addStyleTag({ content: '[data-sonner-toaster] { pointer-events: auto }' });
+    await expect.poll(() => isOnTop(message), 'the message is over the dialog').toBe(true);
+    expect(
+      await message.evaluate(
+        (element) =>
+          element.closest('[aria-live]') !== null &&
+          element.closest('[aria-hidden="true"]') === null
+      ),
+      'a screen reader is told'
+    ).toBe(true);
+    await expect(dialog).toBeVisible();
+    await expect(description).toHaveValue('Regulars');
+    expect(failures).toHaveLength(1);
+    expect(failures.splice(0)[0]).toMatch(/^500 .*\/crm\/segment\/v1\/segments$/);
+  });
+
+  test(`a description reads in its own direction (${language})`, async ({ page }) => {
+    await stubCrm(page, { language });
+    const dialog = await openDialog(page, text);
+    const description = dialog.getByLabel(text.description, { exact: true });
+    const direction = () => description.evaluate((element) => getComputedStyle(element).direction);
+    const align = () => description.evaluate((element) => getComputedStyle(element).textAlign);
+    const edge = language === 'ar' ? 'right' : 'left';
+    expect(await direction(), 'the placeholder').toBe(language === 'ar' ? 'rtl' : 'ltr');
+    for (const [typed, expected] of [
+      [LONG_LATIN, 'ltr'],
+      [LONG_ARABIC, 'rtl'],
+      [MIXED, 'rtl'],
+    ]) {
+      await description.fill(typed);
+      expect(await direction(), typed).toBe(expected);
+      expect(await align(), 'one edge for every language').toBe(edge);
+    }
   });
 }
