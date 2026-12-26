@@ -377,7 +377,7 @@ async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
          INSERT INTO hr_leave_types(id,business_id,owner_id,name,max_carryover_days)
          VALUES(810,74,7,'Duplicate source',5),(811,74,7,'Existing target',5),
                (812,74,7,'Duplicate target',5),(813,74,7,'Negative cap',-1),
-               (814,74,7,'Regular',3),(815,74,7,'Legacy',3);
+               (814,74,7,'Regular',3),(815,74,7,'Unknown carryover history',3);
          INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,last_accrual_month)
          VALUES(74,7,6,810,{prev},8,12),(74,74,6,810,{prev},4,12),
                (74,7,6,811,{prev},7,12),(74,74,6,811,{prev},4,12),(74,74,6,811,{year},0,0),
