@@ -1198,12 +1198,22 @@ impl TeamService {
                 .filter(|id| *id > 0 && seen.insert(*id))
                 .collect()
         };
+        let mut seen = HashSet::new();
         for email in &input.emails {
             let email = email.trim().to_lowercase();
             if email.is_empty() {
                 continue;
             }
-            // A repeated address finds the account made for the first one.
+            if !seen.insert(email.clone()) {
+                results.push(BulkInviteResult {
+                    email,
+                    user_id: 0,
+                    token: String::new(),
+                    status: "error".into(),
+                    message: "this address is on the list more than once".into(),
+                });
+                continue;
+            }
             let result = match invited.remove(&email) {
                 Some(invite) => Ok(invite),
                 None => {
