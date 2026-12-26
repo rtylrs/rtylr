@@ -141,6 +141,7 @@ pub enum TeamError {
     TokenExpired,
     InviteRefused,
     AlreadyMember,
+    AddressRefused,
     NoPendingInvitation,
     Other(String),
 }
@@ -174,6 +175,9 @@ impl std::fmt::Display for TeamError {
             Self::TokenExpired => formatter.write_str("invite token expired"),
             Self::InviteRefused => formatter.write_str("invitation refused"),
             Self::AlreadyMember => formatter.write_str("already a member of this business"),
+            Self::AddressRefused => {
+                formatter.write_str("This address cannot be invited. Check it for typing mistakes")
+            }
             Self::NoPendingInvitation => formatter.write_str("no pending invitation"),
             Self::Other(message) => formatter.write_str(message),
         }
