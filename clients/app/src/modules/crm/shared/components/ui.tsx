@@ -214,6 +214,19 @@ export const Select: React.FC<
 /** How long a second tap of a double tap on the opener can still arrive. */
 const SECOND_TAP_MS = 500;
 
+/**
+ * An open dialog turns pointer events off outside it, so a tap on a toast goes through to the
+ * backdrop. Only the place of the tap tells the two apart.
+ */
+function isOnToast({ clientX, clientY }: PointerEvent): boolean {
+  return Array.from(document.querySelectorAll('[data-sonner-toast]')).some((toast) => {
+    const box = toast.getBoundingClientRect();
+    return (
+      clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom
+    );
+  });
+}
+
 export const Modal: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -250,6 +263,9 @@ export const Modal: React.FC<{
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
+        }}
+        onPointerDownOutside={(event) => {
+          if (isOnToast(event.detail.originalEvent)) event.preventDefault();
         }}
         // Radix returns the focus to a `DialogTrigger`, which these dialogs do not have.
         onCloseAutoFocus={(event) => {
