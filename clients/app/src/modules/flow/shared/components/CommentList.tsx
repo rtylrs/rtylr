@@ -136,7 +136,7 @@ export const CommentList: React.FC<CommentListProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditingId(c.id)}
-                    className="ms-auto flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-flow-meta opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--flow-hover)]"
+                    className="flow-reveal-on-hover ms-auto flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-flow-meta hover:bg-[var(--flow-hover)] pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:justify-center"
                     style={{ color: 'var(--flow-text-dim)' }}
                     aria-label={t('flow.taskDetail.editCommentLabel')}
                   >
