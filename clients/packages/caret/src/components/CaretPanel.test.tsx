@@ -67,6 +67,24 @@ afterEach(() => {
 });
 
 describe("CaretPanel history loading", () => {
+  it("RUN-15: asks about a synthetic till session", async () => {
+    const question = "How much did we pay Example Supplies from the till in session 42?";
+    const request = vi.fn(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", request);
+    renderPanel();
+    await waitFor(() => expect(memoryClient.getChatMessages).toHaveBeenCalled());
+    const panel = screen.getByRole("complementary", { name: "Caret AI assistant" });
+    console.info("Attempting:", question);
+    await waitFor(() => {
+      const input = panel.querySelector('textarea, input[type="text"], [contenteditable="true"], [role="textbox"]');
+      expect(input, "No question composer in the open Caret chat").not.toBeNull();
+    });
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: question } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(JSON.stringify(request.mock.calls)).toContain(question));
+  });
+
   it("keeps a closed panel out of keyboard navigation and exposes it when opened", () => {
     useCaretStore.getState().close();
     render(<button>Page action</button>);

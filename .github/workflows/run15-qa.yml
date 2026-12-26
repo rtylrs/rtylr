@@ -1,0 +1,23 @@
+name: RUN-15 synthetic chat entry
+on:
+  push:
+    branches: [qa/register-till-answers]
+permissions:
+  contents: read
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VITEST_MAX_WORKERS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: clients/app/scripts/vitest.sh run clients/packages/caret/src/components/CaretPanel.test.tsx -t RUN-15
