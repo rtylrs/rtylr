@@ -1,73 +1,83 @@
 use super::Ranking;
 use crate::reports::*;
-const CATALOG: [(&str, &str, &str, &str); 9] = [
+// Keep the IDs previously returned by the default, name-ordered full list.
+type TemplateRow = (i64, &'static str, &'static str, &'static str);
+const CATALOG: [TemplateRow; 9] = [
     (
-        "revenue-monthly",
+        6,
         "Monthly Revenue",
         "Month-by-month paid revenue over the last 12 months.",
         "revenue",
     ),
     (
-        "revenue-daily",
+        2,
         "Daily Revenue",
         "Paid revenue per day for a custom window.",
         "revenue",
     ),
     (
-        "top-customers",
+        9,
         "Top Customers",
         "Leaderboard of customers by lifetime spend.",
         "customers",
     ),
     (
-        "invoice-aging",
+        5,
         "Invoice Aging",
         "A/R aging buckets with outstanding balances.",
         "financial",
     ),
     (
-        "expenses-category",
+        3,
         "Expenses by Category",
         "Expense spend grouped by category.",
         "financial",
     ),
     (
-        "best-sellers",
+        1,
         "Best Sellers",
         "Top-selling SKUs over the last 30 days.",
         "products",
     ),
     (
-        "slow-movers",
+        8,
         "Slow Movers",
         "SKUs with no sales in a trailing window.",
         "products",
     ),
     (
-        "shift-coverage",
+        7,
         "Shift Coverage",
         "Scheduled vs completed shifts by week.",
         "operations",
     ),
     (
-        "headcount",
+        4,
         "Headcount",
         "Active staff count and period change.",
         "operations",
     ),
 ];
+fn report_template((id, name, description, kind): TemplateRow) -> ReportTemplate {
+    ReportTemplate {
+        id,
+        name: name.into(),
+        description: description.into(),
+        r#type: kind.into(),
+        ..Default::default()
+    }
+}
+
+pub fn template(id: i64) -> Option<ReportTemplate> {
+    CATALOG.into_iter().find(|r| r.0 == id).map(report_template)
+}
+
 pub fn templates(
     p: Ranking,
     sort: &str,
     dir: &str,
     kind: &str,
 ) -> Result<ListReportTemplatesResponse, String> {
-    let index = match sort {
-        "" | "name" => 1,
-        "type" => 3,
-        "id" => 0,
-        _ => return Err(format!("unsupported sort_by {sort:?}")),
-    };
     if !matches!(dir, "" | "asc" | "desc") {
         return Err(format!("unsupported sort_dir {dir:?}"));
     }
@@ -78,7 +88,12 @@ pub fn templates(
         .into_iter()
         .filter(|r| kind.is_empty() || r.3 == kind)
         .collect::<Vec<_>>();
-    rows.sort_by_key(|r| ([r.0, r.1, r.2, r.3][index], r.0));
+    match sort {
+        "" | "name" => rows.sort_by_key(|r| (r.1, r.0)),
+        "type" => rows.sort_by_key(|r| (r.3, r.0)),
+        "id" => rows.sort_by_key(|r| r.0),
+        _ => return Err(format!("unsupported sort_by {sort:?}")),
+    }
     if dir == "desc" {
         rows.reverse()
     }
@@ -87,14 +102,7 @@ pub fn templates(
         .into_iter()
         .skip(p.offset() as usize)
         .take(p.limit as usize)
-        .enumerate()
-        .map(|(i, (_, name, description, kind))| ReportTemplate {
-            id: i as i64 + 1,
-            name: name.into(),
-            description: description.into(),
-            r#type: kind.into(),
-            ..Default::default()
-        })
+        .map(report_template)
         .collect();
     Ok(ListReportTemplatesResponse {
         templates,

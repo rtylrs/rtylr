@@ -223,6 +223,9 @@ struct Worker {
     audience: String,
     timeout: Duration,
     journal_replay: tokio::sync::Mutex<Option<chrono::DateTime<Utc>>>,
+    /// Apart from `journal_replay`: a stock use may wait long for an account
+    /// code, and must not make the other facts be read again every time.
+    stock_use_replay: tokio::sync::Mutex<Option<chrono::DateTime<Utc>>>,
     backfill: Backfill,
 }
 
@@ -266,6 +269,12 @@ impl Worker {
             ),
             Arc::new(
                 onion_finance_accounts::infrastructure::customer_money::CustomerMoneySubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(
+                onion_finance_accounts::infrastructure::stock_use::StockUseSubscriber::new(
                     pool.clone(),
                     self.backplane.clone(),
                 ),
@@ -429,6 +438,32 @@ impl Worker {
         }
         outcome.result.businesses.extend(reviews.result.businesses);
         outcome.errors.extend(reviews.errors);
+        if outcome.errors.is_empty() {
+            *self.journal_replay.lock().await = Some(started - chrono::Duration::minutes(15));
+        }
+
+        let since = self.stock_use_replay.lock().await.unwrap_or(default_since);
+        let started = Utc::now();
+        let stock_use =
+            onion_finance_accounts::infrastructure::stock_use::replay_held_stock_use_facts(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
+        if stock_use.errors.is_empty() {
+            *self.stock_use_replay.lock().await = Some(started - chrono::Duration::minutes(15));
+        }
+        if stock_use.result.posted > 0 || stock_use.result.failed > 0 {
+            eprintln!(
+                "finance: replayed held stock use facts posted={} failed={}",
+                stock_use.result.posted, stock_use.result.failed
+            );
+        }
+        outcome
+            .result
+            .businesses
+            .extend(stock_use.result.businesses);
+        outcome.errors.extend(stock_use.errors);
         if !outcome.result.businesses.is_empty() {
             let mut patterns = Vec::with_capacity(outcome.result.businesses.len() * 2);
             for business in &outcome.result.businesses {
@@ -440,7 +475,6 @@ impl Worker {
         if !outcome.errors.is_empty() {
             return Err(outcome.errors.join("; "));
         }
-        *self.journal_replay.lock().await = Some(started - chrono::Duration::minutes(15));
         Ok(())
     }
 
@@ -739,6 +773,7 @@ async fn main() -> Result<(), String> {
             .filter(|d| !d.is_zero())
             .unwrap_or(Duration::from_secs(1800)),
         journal_replay: tokio::sync::Mutex::new(None),
+        stock_use_replay: tokio::sync::Mutex::new(None),
         backfill: Backfill::new(&env_trimmed(backfill::BUSINESSES_ENV), &log),
     });
     let result = match selected {

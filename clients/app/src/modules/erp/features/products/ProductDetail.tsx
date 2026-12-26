@@ -4,16 +4,7 @@ import { HelmetContainer } from '@voxire/components';
 import { motion } from 'motion/react';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
-import {
-  ArrowLeft,
-  Edit3,
-  Trash2,
-  Package,
-  PackageX,
-  TrendingUp,
-  Clock,
-  Truck,
-} from 'lucide-react';
+import { ArrowLeft, Edit3, Trash2, Package, PackageX, Clock, Truck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@voxire/ui';
@@ -35,50 +26,6 @@ import { canErpPermission } from '../../shared/lib/erpPermissions';
 import { pageTitle } from '../../shared/lib/pageTitle';
 
 const ACCENT = 'var(--erp-accent)';
-
-// Placeholder chart data - will be replaced with real API data
-const stockHistory: number[] = [];
-const salesHistory: number[] = [];
-
-const MiniLineChart: React.FC<{ data: number[]; color: string; height?: number }> = ({
-  data,
-  color,
-  height = 60,
-}) => {
-  // Guard the degenerate cases: empty data makes Math.max/min return
-  // ±Infinity, and a single point makes (data.length - 1) a zero divisor → NaN.
-  if (data.length === 0) {
-    return <svg width="100%" height={height} viewBox="0 0 100 100" preserveAspectRatio="none" />;
-  }
-  const max = Math.max(...data);
-  const min = Math.min(...data);
-  const range = max - min || 1;
-  const denom = data.length > 1 ? data.length - 1 : 1;
-  const points = data
-    .map((v, i) => {
-      const x = (i / denom) * 100;
-      const y = 100 - ((v - min) / range) * 100;
-      return `${x},${y}`;
-    })
-    .join(' ');
-
-  return (
-    <svg width="100%" height={height} viewBox="0 0 100 100" preserveAspectRatio="none">
-      <polyline
-        fill="none"
-        stroke={color}
-        strokeWidth="2"
-        vectorEffect="non-scaling-stroke"
-        points={points}
-      />
-      <polyline
-        fill={`color-mix(in srgb, ${color} 13%, transparent)`}
-        stroke="none"
-        points={`0,100 ${points} 100,100`}
-      />
-    </svg>
-  );
-};
 
 const ProductDetail: React.FC = () => {
   const { t } = useTranslation();
@@ -323,50 +270,6 @@ const ProductDetail: React.FC = () => {
                 </div>
               </div>
             </div>
-          </div>
-
-          <div
-            className="rounded-xl p-5"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <h3
-                className="text-sm font-semibold flex items-center gap-2"
-                style={{ color: 'var(--hub-text)' }}
-              >
-                <TrendingUp size={14} style={{ color: ACCENT }} />
-                Stock History (12 weeks)
-              </h3>
-            </div>
-            {stockHistory.length > 0 ? (
-              <MiniLineChart data={stockHistory} color={ACCENT} height={80} />
-            ) : (
-              <p className="text-xs py-4 text-center" style={{ color: 'var(--hub-text-dim)' }}>
-                {t('erp.products.noStockHistory')}
-              </p>
-            )}
-          </div>
-
-          <div
-            className="rounded-xl p-5"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <h3
-                className="text-sm font-semibold flex items-center gap-2"
-                style={{ color: 'var(--hub-text)' }}
-              >
-                <TrendingUp size={14} style={{ color: 'var(--erp-success)' }} />
-                Sales History (7 days)
-              </h3>
-            </div>
-            {salesHistory.length > 0 ? (
-              <MiniLineChart data={salesHistory} color="var(--erp-success)" height={80} />
-            ) : (
-              <p className="text-xs py-4 text-center" style={{ color: 'var(--hub-text-dim)' }}>
-                {t('erp.products.noSalesHistory')}
-              </p>
-            )}
           </div>
 
           {recipesEnabled && (

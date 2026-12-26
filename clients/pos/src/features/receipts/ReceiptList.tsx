@@ -95,7 +95,9 @@ const ReceiptsScreen: React.FC = () => {
               {filtered.map((r) => (
                 <li
                   key={r.id}
-                  onClick={() => setSelected((current) => current?.id === r.id ? current : r)}
+                  onClick={() => setSelected((current) =>
+                    current?.remote && current.id === r.id && 'remote' in r ? current : r
+                  )}
                   className={`cursor-pointer p-3 rounded-lg border transition ${
                     selected?.id === r.id
                       ? 'border-white/30 bg-white/10'

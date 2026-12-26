@@ -73,7 +73,7 @@ const FAKE_USER = {
  */
 async function installHrStubs(
   page: Page,
-  initial: { staff?: StubStaff[]; shifts?: StubShift[] } = {}
+  initial: { staff?: StubStaff[]; shifts?: StubShift[]; permissions?: string[] } = {}
 ): Promise<void> {
   const apiHost = 'http://localhost:9999';
 
@@ -106,7 +106,11 @@ async function installHrStubs(
   );
 
   // (3) AppGuard expects /hub/user/v1/users/me to resolve with a user who has HR access.
-  await stubPortalSession(page, page.context(), { isOwner: true, appIds: ['hr'] });
+  await stubPortalSession(page, page.context(), {
+    isOwner: initial.permissions === undefined,
+    appIds: ['hr'],
+    permissions: initial.permissions ?? [],
+  });
 
   // (4) HR config/settings - HRConfigRoute loads this before rendering features.
   await page.route(`${apiHost}/hr/dashboard/v1/dashboard`, async (route: Route) => {
@@ -276,6 +280,20 @@ test.describe('HR staff list', () => {
   // enough because we stub /hub/user/v1/users/me - the guard only checks presence.
   test.beforeEach(async ({ context }) => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: HR_URL }]);
+  });
+
+  test('HR sidebar keeps leave access without offering staff pages to a restricted member', async ({
+    page,
+  }) => {
+    await installHrStubs(page, { permissions: ['hr:time_off:request'] });
+    await page.goto(`${HR_URL}/my-schedule`);
+    const phone = page.viewportSize()!.width <= 900;
+    if (phone) await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
+    const nav = page.locator(phone ? '#portal-mobile-navigation' : '#portal-app-navigation');
+    await expect(nav.locator('a[href="/hr/leave"]')).toBeVisible({ timeout: 15000 });
+    for (const path of ['staff', 'reports', 'org-chart', 'documents', 'benefits', 'one-on-ones']) {
+      await expect(nav.locator(`a[href="/hr/${path}"]`)).toHaveCount(0);
+    }
   });
 
   test('smoke - HR app mounts without crashing', async ({ page }) => {

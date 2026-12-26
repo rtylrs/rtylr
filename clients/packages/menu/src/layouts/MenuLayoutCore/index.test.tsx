@@ -17,6 +17,35 @@ const config: Partial<MenuLayoutConfig> = {
 };
 
 describe("MenuLayoutCore", () => {
+  it("switches About content per field and sends the displayed address to Maps", () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const props = {
+      business: { name: "Cafe", address: "Main Street" },
+      categories,
+      config: {
+        pages: { menu: true, about: true },
+        content: {
+          about: {
+            story: "Our cafe",
+            hours: "Every day",
+            translations: { ar: { story: "مقهانا", hours: "  ", address: "شارع المرفأ" } },
+          },
+        },
+      },
+    };
+    const view = render(<MenuLayoutCore {...props} activeLocale="ar-LB" />);
+    fireEvent.click(screen.getByRole("button", { name: "من نحن" }));
+    expect(screen.getByText("مقهانا")).toBeTruthy();
+    expect(screen.getAllByText(/Every day/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /شارع المرفأ/ }).getAttribute("href")).toBe(
+      `https://maps.google.com/?q=${encodeURIComponent("شارع المرفأ")}`,
+    );
+    view.rerender(<MenuLayoutCore {...props} activeLocale="en" />);
+    expect(screen.getByText("Our cafe")).toBeTruthy();
+    expect(screen.queryByText("مقهانا")).toBeNull();
+    expect(screen.getByRole("link", { name: /Main Street/ })).toBeTruthy();
+  });
+
   it("falls back to the menu when the active page is disabled by a config update", () => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     const view = render(

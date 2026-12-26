@@ -44,6 +44,7 @@ import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
+import { useStockPickStore } from '../../shared/stores/stockPickStore';
 import { switchLanguage } from '../../test/i18n';
 
 function oneCurrency() {
@@ -102,7 +103,7 @@ describe('RegisterScreen', () => {
   });
 
   it('offers only the types the owner turned on in Dash', () => {
-    typeSelection.current = { enabled: ['drop', 'expense', 'waste'], loading: false };
+    typeSelection.current = { enabled: ['drop', 'expense', 'something_new'], loading: false };
     render(<RegisterScreen />);
 
     expect(screen.getByRole('button', { name: /Expense/ })).toBeTruthy();
@@ -110,6 +111,22 @@ describe('RegisterScreen', () => {
     expect(screen.queryByRole('button', { name: /Other payout/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Top up from safe/ })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Money in' })).toBeNull();
+  });
+
+  it('hides waste, meals and used in service until the owner turns them on', () => {
+    const refresh = vi.fn(async () => undefined);
+    useStockPickStore.setState({ refresh });
+    const { rerender } = render(<RegisterScreen />);
+    expect(screen.queryByRole('region', { name: 'Stock' })).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+
+    typeSelection.current = { enabled: ['waste', 'staff_meal'], loading: false };
+    rerender(<RegisterScreen />);
+    const stock = screen.getByRole('region', { name: 'Stock' });
+    expect(within(stock).getByRole('button', { name: /Waste/ })).toBeTruthy();
+    expect(within(stock).getByRole('button', { name: /Staff meal/ })).toBeTruthy();
+    expect(within(stock).queryByRole('button', { name: /Used in service/ })).toBeNull();
+    expect(refresh).toHaveBeenCalledWith(4);
   });
 
   it('says so when the owner turned every type off', () => {

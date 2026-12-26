@@ -29,12 +29,19 @@ vi.mock('../products/useVariants', () => ({
   useCreateVariant: () => ({ mutateAsync: mocks.createVariant, isPending: false }),
 }));
 
+// Two pages of one product each, filtered by the search as the server does it.
 vi.mock('../products/useProducts', () => ({
-  useProducts: () => ({
-    data: { products: [{ id: '5201', name: 'Widget', sku: 'W-1' }], hasMore: false },
-    isLoading: false,
-    isError: false,
-  }),
+  useProducts: ({ page, search }: { page: number; search: string }) => {
+    const matches = [
+      { id: '5201', name: 'Widget', sku: 'W-1' },
+      { id: '5202', name: 'Gadget', sku: 'G-2' },
+    ].filter((product) => product.name.toLowerCase().includes(search.toLowerCase()));
+    return {
+      data: { products: matches.slice(page - 1, page), hasMore: matches.length > page },
+      isLoading: false,
+      isError: false,
+    };
+  },
 }));
 
 beforeAll(async () => {
@@ -78,6 +85,42 @@ describe('Variants empty state', () => {
       expect(mocks.createVariant).toHaveBeenCalledWith(
         expect.objectContaining({ productId: '5201', name: 'Large', salePrice: 12.5 })
       )
+    );
+  });
+
+  it.each([
+    [
+      'a search',
+      () =>
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search products' }), {
+          target: { value: 'gadget' },
+        }),
+    ],
+    ['a page', () => fireEvent.click(screen.getByRole('button', { name: /next/i }))],
+    [
+      'a search with no match',
+      () =>
+        fireEvent.change(screen.getByRole('textbox', { name: 'Search products' }), {
+          target: { value: 'nothing like it' },
+        }),
+    ],
+  ])('keeps showing the chosen product after %s, and sends it', async (_how, change) => {
+    render(<Variants />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Variant' }));
+    const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Select a product' });
+    fireEvent.change(picker, { target: { value: '5201' } });
+    change();
+
+    expect(picker.selectedOptions[0]?.textContent?.trim()).toBe('Widget (W-1)');
+    expect(picker).toBeEnabled();
+
+    fireEvent.change(screen.getByPlaceholderText('Variant name (e.g. Large / Red)'), {
+      target: { value: 'Large' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(mocks.createVariant).toHaveBeenCalledTimes(1));
+    expect(mocks.createVariant).toHaveBeenCalledWith(
+      expect.objectContaining({ productId: '5201' })
     );
   });
 

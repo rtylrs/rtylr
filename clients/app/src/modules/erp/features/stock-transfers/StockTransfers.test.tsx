@@ -59,11 +59,22 @@ vi.mock('../warehouses/useWarehouses', () => ({
   }),
 }));
 
+// Two pages of one product each, filtered by the search as the server does it.
 vi.mock('../products/useProducts', () => ({
-  useProducts: () => ({
-    data: { products: [{ id: '11', name: 'Widget', sku: 'W-11' }] },
-    isLoading: false,
-  }),
+  useProducts: ({ page, search }: { page: number; search: string }) => {
+    const matches = [
+      { id: '11', name: 'Widget', sku: 'W-11' },
+      { id: '12', name: 'Gadget', sku: 'G-12' },
+    ].filter((product) => product.name.toLowerCase().includes(search.toLowerCase()));
+    return {
+      data: {
+        products: matches.slice(page - 1, page),
+        hasMore: matches.length > page,
+        total: matches.length,
+      },
+      isLoading: false,
+    };
+  },
 }));
 
 beforeAll(async () => {
@@ -179,6 +190,78 @@ describe('StockTransfers', () => {
         items: [{ productId: '11', quantity: 3 }],
       })
     );
+  });
+
+  describe('a product chosen before the list changed', () => {
+    const line = (number: number): HTMLSelectElement =>
+      screen.getByRole('combobox', { name: `Product for transfer item ${number}` });
+    const shown = (number: number): string | undefined =>
+      line(number).selectedOptions[0]?.textContent?.trim();
+    const search = (value: string): void => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Search products' }), {
+        target: { value },
+      });
+    };
+    const openWithWidget = (): void => {
+      render(<StockTransfers />);
+      fireEvent.click(screen.getAllByRole('button', { name: 'New Transfer' })[0]);
+      const [from, to] = screen.getAllByRole('combobox');
+      fireEvent.change(from, { target: { value: '1' } });
+      fireEvent.change(to, { target: { value: '2' } });
+      fireEvent.change(line(1), { target: { value: '11' } });
+      fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
+    };
+
+    it.each([
+      ['searching', () => search('gadget')],
+      ['paging', () => fireEvent.click(screen.getByRole('button', { name: /next/i }))],
+    ])('stays shown in its own line after %s, and is what is sent', async (_how, change) => {
+      openWithWidget();
+      change();
+
+      expect(shown(1)).toBe('Widget (W-11)');
+      expect(within(line(2)).queryByRole('option', { name: 'Widget (W-11)' })).toBeNull();
+
+      fireEvent.change(line(2), { target: { value: '12' } });
+      const [first, second] = screen.getAllByRole('spinbutton');
+      fireEvent.change(first, { target: { value: '3' } });
+      fireEvent.change(second, { target: { value: '4' } });
+      search('');
+      expect([shown(1), shown(2)]).toEqual(['Widget (W-11)', 'Gadget (G-12)']);
+      fireEvent.click(screen.getByRole('button', { name: 'Create Draft' }));
+
+      await waitFor(() => expect(mocks.createTransfer).toHaveBeenCalledTimes(1));
+      expect(mocks.createTransfer).toHaveBeenCalledWith({
+        fromWarehouseId: '1',
+        toWarehouseId: '2',
+        notes: '',
+        items: [
+          { productId: '11', quantity: 3 },
+          { productId: '12', quantity: 4 },
+        ],
+      });
+    });
+
+    it('stays shown when nothing matches, and can still be cleared', () => {
+      openWithWidget();
+      search('nothing like it');
+
+      expect(shown(1)).toBe('Widget (W-11)');
+      expect(line(1)).toBeEnabled();
+      expect(line(2)).toBeDisabled();
+      fireEvent.change(line(1), { target: { value: '' } });
+      expect(line(1)).toHaveValue('');
+    });
+
+    it('moves up with its line when the line above is removed', () => {
+      openWithWidget();
+      search('gadget');
+      fireEvent.change(line(2), { target: { value: '12' } });
+      search('widget');
+      fireEvent.click(screen.getByRole('button', { name: 'Remove transfer item 1' }));
+
+      expect(shown(1)).toBe('Gadget (G-12)');
+    });
   });
 });
 
