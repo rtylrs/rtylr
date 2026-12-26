@@ -3,6 +3,7 @@ import { HelmetContainer } from '@voxire/components';
 import { TrendingUp, ArrowUpRight, ArrowDownRight, PieChart } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Line, Bar } from 'react-chartjs-2';
+import { useChartColors } from '../../shared/hooks/useChartColors';
 import type { ChartOptions } from 'chart.js';
 import { EmptyState } from '@voxire/ui';
 import { refreshEmptyStateAction } from '../../shared/lib/refreshAction';
@@ -35,6 +36,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
   } = useRevenueComparison();
   const { data: settings } = useInsightsSettings();
   const currency = (settings?.defaultCurrency as Currency) || 'USD';
+  const { colors, chartScope } = useChartColors();
 
   const areaOptions: ChartOptions<'line'> = useMemo(
     () => ({
@@ -44,10 +46,10 @@ const Revenue: React.FC = (): React.JSX.Element => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: 'var(--hub-card)',
-          titleColor: 'var(--hub-text-muted)',
-          bodyColor: 'var(--hub-text)',
-          borderColor: 'var(--hub-border)',
+          backgroundColor: colors.card,
+          titleColor: colors.label,
+          bodyColor: colors.text,
+          borderColor: colors.border,
           borderWidth: 1,
           padding: 10,
           callbacks: {
@@ -59,16 +61,16 @@ const Revenue: React.FC = (): React.JSX.Element => {
         x: {
           grid: { display: false },
           ticks: {
-            color: 'var(--hub-text-muted)',
+            color: colors.label,
             font: { size: 11 },
             maxTicksLimit: 6,
           },
           border: { display: false },
         },
         y: {
-          grid: { color: 'var(--hub-border)' },
+          grid: { color: colors.border },
           ticks: {
-            color: 'var(--hub-text-muted)',
+            color: colors.label,
             font: { size: 11 },
             callback: (value): string => formatMoney((value as number) * 100, currency),
           },
@@ -76,7 +78,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
         },
       },
     }),
-    [currency]
+    [colors, currency]
   );
 
   const barOptions: ChartOptions<'bar'> = useMemo(
@@ -87,10 +89,10 @@ const Revenue: React.FC = (): React.JSX.Element => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: 'var(--hub-card)',
-          titleColor: 'var(--hub-text-muted)',
-          bodyColor: 'var(--hub-text)',
-          borderColor: 'var(--hub-border)',
+          backgroundColor: colors.card,
+          titleColor: colors.label,
+          bodyColor: colors.text,
+          borderColor: colors.border,
           borderWidth: 1,
           padding: 10,
           callbacks: {
@@ -101,13 +103,13 @@ const Revenue: React.FC = (): React.JSX.Element => {
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: 'var(--hub-text-muted)', font: { size: 11 } },
+          ticks: { color: colors.label, font: { size: 11 } },
           border: { display: false },
         },
         y: {
-          grid: { color: 'var(--hub-border)' },
+          grid: { color: colors.border },
           ticks: {
-            color: 'var(--hub-text-muted)',
+            color: colors.label,
             font: { size: 11 },
             callback: (value): string => formatMoney((value as number) * 100, currency),
           },
@@ -115,7 +117,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
         },
       },
     }),
-    [currency]
+    [colors, currency]
   );
 
   if (isError) {
@@ -130,8 +132,8 @@ const Revenue: React.FC = (): React.JSX.Element => {
     datasets: [
       {
         data: seriesRows.map((p) => p.amountMinorUnits / 100),
-        borderColor: 'var(--accent)',
-        backgroundColor: 'rgba(99, 102, 241, 0.08)',
+        borderColor: colors.accent,
+        backgroundColor: colors.muted,
         fill: true,
         tension: 0.35,
         borderWidth: 2,
@@ -148,9 +150,9 @@ const Revenue: React.FC = (): React.JSX.Element => {
     datasets: [
       {
         data: appRows.map((a) => a.amountMinorUnits / 100),
-        backgroundColor: 'var(--accent-muted)',
-        hoverBackgroundColor: 'var(--accent-muted)',
-        borderColor: 'var(--accent)',
+        backgroundColor: colors.muted,
+        hoverBackgroundColor: colors.accent,
+        borderColor: colors.accent,
         borderWidth: 1,
         borderRadius: 4,
       },
@@ -173,7 +175,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
   return (
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.revenue.metaTitle')} />
-      <div className="flex items-center justify-between">
+      <div ref={chartScope} className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
             {t('insights.revenue.title')}

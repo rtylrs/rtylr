@@ -116,6 +116,77 @@ test.describe('Insights', () => {
     await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
   });
 
+  for (const path of ['', '/revenue', '/customers']) {
+    test(`charts paint the Insights accent on ${path || 'dashboard'}`, async ({ page }, info) => {
+      const width = info.project.name === 'chromium' ? 1024 : 390;
+      await page.setViewportSize({ width, height: 850 });
+      await page.route(`${API_URL}/insights/revenue/v1/overview**`, (route) =>
+        route.fulfill({
+          json: {
+            overview: {
+              trend: [80, 125, 90, 145, 205, 180, 240].map((amount, index) => ({
+                date: `2026-12-0${index + 1}`,
+                amount,
+              })),
+            },
+          },
+        })
+      );
+      await page.route(`${API_URL}/insights/revenue/v1/by-app**`, (route) =>
+        route.fulfill({
+          json: {
+            apps: [
+              { app: 'pos', amount: 540 },
+              { app: 'crm', amount: 320 },
+            ],
+          },
+        })
+      );
+      await page.route(`${API_URL}/insights/customer/v1/top**`, (route) =>
+        route.fulfill({
+          json: {
+            customers: [
+              { id: '1', name: 'Avery Reed', total_spent: 450 },
+              { id: '2', name: 'Jordan Lee', total_spent: 285 },
+            ],
+          },
+        })
+      );
+      await page.goto(`${INSIGHTS_URL}${path}`);
+      const charts = page.locator('[data-app="insights"] canvas');
+      await expect(charts).toHaveCount(path === '/revenue' ? 2 : 1);
+      for (const chart of await charts.all()) {
+        await expect
+          .poll(() =>
+            chart.evaluate((canvas: HTMLCanvasElement) => {
+              const ctx = canvas.getContext('2d');
+              if (!ctx || !canvas.width || !canvas.height) return false;
+              const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim();
+              const rgb = [1, 3, 5].map((start) =>
+                Number.parseInt(accent.slice(start, start + 2), 16)
+              );
+              const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+              for (let i = 0; i < pixels.length; i += 4) {
+                if (pixels[i + 3] < 100) continue;
+                if (rgb.every((channel, j) => Math.abs(channel - pixels[i + j]) <= 3)) return true;
+              }
+              return false;
+            })
+          )
+          .toBe(true);
+      }
+      await page.screenshot({
+        path: `test-results/chart-colors/${path.slice(1) || 'dashboard'}-${width}.png`,
+        fullPage: true,
+      });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
+    });
+  }
+
   test('renders without console errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (msg) => {
