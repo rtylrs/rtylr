@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
@@ -47,19 +48,84 @@ interface Segment {
   trendUp: boolean;
 }
 
+/** A field of the dialog that has to be filled in: it says so, and says it again when it was not. */
+function RequiredField({
+  id,
+  label,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <label
+          htmlFor={id}
+          style={{
+            fontSize: '11px',
+            fontWeight: 600,
+            color: 'var(--hub-text-muted)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+          }}
+        >
+          {label}
+        </label>
+        <span style={{ fontSize: '11px', color: 'var(--hub-text-muted)' }}>
+          {t('crm.segmentBuilder.required')}
+        </span>
+      </div>
+      {children}
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function RuleBuilder({
   onClose,
   onSave,
 }: {
   onClose: () => void;
-  onSave: (name: string, rules: SegmentRule[]) => void;
+  onSave: (name: string, description: string, rules: SegmentRule[]) => void;
 }) {
   const { t } = useTranslation();
   const [rules, setRules] = useState<SegmentRule[]>([
     { id: 1, field: 'totalSpent', operator: '>', value: '500' },
   ]);
   const [segmentName, setSegmentName] = useState('');
+  const [description, setDescription] = useState('');
+  const [showMissing, setShowMissing] = useState(false);
   const nameId = useId();
+  const descriptionId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const nameMissing = showMissing && !segmentName.trim();
+  const descriptionMissing = showMissing && !description.trim();
+
+  const save = () => {
+    const firstMissing = !segmentName.trim()
+      ? nameRef.current
+      : !description.trim()
+        ? descriptionRef.current
+        : null;
+    if (!firstMissing) {
+      onSave(segmentName, description, rules);
+      return;
+    }
+    // The message is on the page before the focus arrives, so it is read with the field.
+    flushSync(() => setShowMissing(true));
+    firstMissing.focus();
+    document.getElementById(`${firstMissing.id}-error`)?.scrollIntoView({ block: 'nearest' });
+  };
 
   const addRule = () => {
     setRules((prev) => [...prev, { id: Date.now(), field: 'tier', operator: '=', value: 'Gold' }]);
@@ -96,6 +162,16 @@ function RuleBuilder({
     cursor: 'pointer',
     outline: 'none',
   };
+  const textStyle: React.CSSProperties = {
+    width: '100%',
+    borderRadius: '8px',
+    border: '1px solid var(--hub-border)',
+    background: 'var(--hub-input-bg)',
+    color: 'var(--hub-text)',
+    outline: 'none',
+    boxSizing: 'border-box',
+  };
+  const textSize = "text-left text-[16px] sm:text-[13px] [[dir='rtl']_&]:text-right";
   const selectSize = 'h-11 text-[16px] sm:h-8 sm:text-[12px]';
 
   return (
@@ -108,48 +184,57 @@ function RuleBuilder({
           <Button variant="outline" onClick={onClose}>
             {t('crmCommon.cancel')}
           </Button>
-          <Button onClick={() => onSave(segmentName, rules)}>
-            {t('crm.segmentBuilder.createSegment')}
-          </Button>
+          <Button onClick={save}>{t('crm.segmentBuilder.createSegment')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        {/* Name input */}
-        <div>
-          <label
-            htmlFor={nameId}
-            style={{
-              display: 'block',
-              fontSize: '11px',
-              fontWeight: 600,
-              color: 'var(--hub-text-muted)',
-              marginBottom: '6px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
-            {t('crm.segmentBuilder.nameLabel')}
-          </label>
+        <RequiredField
+          id={nameId}
+          label={t('crm.segmentBuilder.nameLabel')}
+          error={nameMissing ? t('crm.segmentBuilder.nameMissing') : undefined}
+        >
           <input
+            ref={nameRef}
             id={nameId}
             dir="auto"
-            className="h-11 text-left text-[16px] sm:h-9 sm:text-[13px] [[dir='rtl']_&]:text-right"
+            aria-required
+            aria-invalid={nameMissing}
+            aria-describedby={nameMissing ? `${nameId}-error` : undefined}
+            className={`${textSize} h-11 sm:h-9`}
             value={segmentName}
             onChange={(e) => setSegmentName(e.target.value)}
             placeholder="e.g. High-Value Silver Members"
+            style={{ ...textStyle, padding: '0 12px' }}
+          />
+        </RequiredField>
+
+        <RequiredField
+          id={descriptionId}
+          label={t('crm.campaigns.descriptionLabel')}
+          error={descriptionMissing ? t('crm.segmentBuilder.descriptionMissing') : undefined}
+        >
+          <textarea
+            ref={descriptionRef}
+            id={descriptionId}
+            // An empty field has no direction of its own, so its placeholder keeps the page's.
+            dir={description ? 'auto' : undefined}
+            aria-required
+            aria-invalid={descriptionMissing}
+            aria-describedby={descriptionMissing ? `${descriptionId}-error` : undefined}
+            rows={2}
+            className={`${textSize} block`}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={t('crm.segmentBuilder.descriptionPlaceholder')}
             style={{
-              width: '100%',
-              padding: '0 12px',
-              borderRadius: '8px',
-              border: '1px solid var(--hub-border)',
-              background: 'var(--hub-input-bg)',
-              color: 'var(--hub-text)',
-              outline: 'none',
-              boxSizing: 'border-box',
+              ...textStyle,
+              padding: '10px 12px',
+              fontFamily: 'inherit',
+              resize: 'vertical',
             }}
           />
-        </div>
+        </RequiredField>
 
         {/* Rules */}
         <div>
@@ -481,10 +566,10 @@ const Segments: React.FC = () => {
     });
   };
 
-  const handleCreate = (name: string, rules: SegmentRule[]): void => {
+  const handleCreate = (name: string, description: string, rules: SegmentRule[]): void => {
     if (createSegment.isPending) return;
     createSegment.mutate(
-      { name, rules: rules.map(serializeSegmentRule) },
+      { name, description, rules: rules.map(serializeSegmentRule) },
       {
         onSuccess: () => {
           toast.success(t('crm.segments.created'));
