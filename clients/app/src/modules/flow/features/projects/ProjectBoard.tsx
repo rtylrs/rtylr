@@ -98,7 +98,7 @@ import BoardSettingsPanel from './components/BoardSettingsPanel';
 import StatusSettingsPanel from './components/StatusSettingsPanel';
 import DeleteStatusDialog from './components/DeleteStatusDialog';
 import NewStatusDialog from './components/NewStatusDialog';
-import type { ApiStatus } from '../../shared/services/flowApi';
+import type { ApiLabel, ApiStatus } from '../../shared/services/flowApi';
 import type { Task } from '../../shared/stores/flowStore';
 import { withAlpha, onTint } from '../../shared/lib/colorUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
@@ -187,6 +187,7 @@ type GroupKey = BoardGroupKey;
 /** What a card shows on this board: the viewer's fields and its plan names. */
 interface CardDisplay {
   fields: CardFields;
+  labels: ApiLabel[];
   cycleName?: string;
   milestoneName?: string;
 }
@@ -429,10 +430,11 @@ const ProjectBoard: React.FC = () => {
   const cardDisplay = useCallback(
     (task: Task): CardDisplay => ({
       fields: cardFields,
+      labels,
       cycleName: task.cycleId ? cycleNames.get(task.cycleId) : undefined,
       milestoneName: task.milestoneId ? milestoneNames.get(task.milestoneId) : undefined,
     }),
-    [cardFields, cycleNames, milestoneNames]
+    [cardFields, labels, cycleNames, milestoneNames]
   );
 
   // Every column is a move destination for the non-drag path (B2).
@@ -471,7 +473,6 @@ const ProjectBoard: React.FC = () => {
     );
   }
 
-  const knownStatusIds = new Set(columns.map((c) => c.id));
   // Cards keep a hand-arranged order. With some hidden, a drop would be placed
   // against cards the user cannot see, so a filtered board (like a swimlane
   // one) only moves cards between columns.
@@ -483,36 +484,30 @@ const ProjectBoard: React.FC = () => {
     .filter(({ col }) => filters.statuses.length === 0 || filters.statuses.includes(col.id));
   const now = Date.now();
 
-  /** Every card on a column, in board order. A task whose status is not a column here sits in the first. */
-  function allTasksForColumn(col: ApiStatus, colIndex: number): Task[] {
-    return orderBoardTasks(
-      boardTasks.filter((t) => {
-        const own = statusIdOf(t);
-        if (own === col.id) return true;
-        return colIndex === 0 && (!own || !knownStatusIds.has(own));
-      })
-    );
+  // Partition once for rendering, older counts and drag order. Unknown statuses
+  // belong to the first project column even when a filter hides that column.
+  const byStatus = new Map(columns.map((col) => [col.id, col]));
+  const visible = new Map<string, Task[]>();
+  const older = new Map<string, Task[]>();
+  for (const task of boardTasks) {
+    const col = byStatus.get(statusIdOf(task) ?? '') ?? columns[0];
+    if (!col) continue;
+    const hidden =
+      hideDoneAfterDays !== null &&
+      isClosedBucket(col.bucket) &&
+      !showOlder.has(col.id) &&
+      !closedRecently(task, col.bucket, now, hideDoneAfterDays);
+    const groups = hidden ? older : visible;
+    const cards = groups.get(col.id);
+    if (cards) cards.push(task);
+    else groups.set(col.id, [task]);
   }
-
-  /** The cards a closed column hides until "Show older" is chosen. */
-  function olderTasksForColumn(col: ApiStatus, colIndex: number): Task[] {
-    if (hideDoneAfterDays === null || !isClosedBucket(col.bucket) || showOlder.has(col.id)) {
-      return [];
-    }
-    return allTasksForColumn(col, colIndex).filter(
-      (t) => !closedRecently(t, col.bucket, now, hideDoneAfterDays)
-    );
-  }
-
-  function tasksForColumn(col: ApiStatus, colIndex: number): Task[] {
-    const hidden = new Set(olderTasksForColumn(col, colIndex).map((t) => t.id));
-    return allTasksForColumn(col, colIndex).filter((t) => !hidden.has(t.id));
-  }
+  for (const [id, cards] of visible) visible.set(id, orderBoardTasks(cards));
 
   // The cards each shown column really displays: after the filters, and without
   // the older Done cards. These decide which lanes the board draws.
   const shownColumnTasks = new Map(
-    shownColumns.map(({ col, index }) => [col.id, tasksForColumn(col, index)])
+    shownColumns.map(({ col }) => [col.id, visible.get(col.id) ?? []])
   );
   const shownLanes = usedLanes(
     laneIndex,
@@ -576,13 +571,9 @@ const ProjectBoard: React.FC = () => {
     }
     if (isSamePlace(drag.source, slot)) return;
     // Hidden older cards keep their place after the visible ones.
-    const colIndex = columns.findIndex((c) => c.id === slot.columnId);
-    const hiddenIds =
-      colIndex < 0
-        ? []
-        : olderTasksForColumn(columns[colIndex], colIndex)
-            .map((t) => t.id)
-            .filter((id) => id !== drag.taskId);
+    const hiddenIds = orderBoardTasks(older.get(slot.columnId) ?? [])
+      .map((t) => t.id)
+      .filter((id) => id !== drag.taskId);
     moveTask.mutate({
       taskId: drag.taskId,
       columnId: slot.columnId,
@@ -615,11 +606,11 @@ const ProjectBoard: React.FC = () => {
     const cardRect = card.getBoundingClientRect();
     const columnIds = new Map<string, string[]>();
     const slots = new Map<string, CardSlot[]>();
-    columns.forEach((col, i) => {
+    columns.forEach((col) => {
       const key = String(col.id);
       columnIds.set(
         key,
-        tasksForColumn(col, i).map((candidate) => candidate.id)
+        (visible.get(key) ?? []).map((candidate) => candidate.id)
       );
       slots.set(key, measureSlots(listRefs.current.get(key)));
     });
@@ -893,7 +884,7 @@ const ProjectBoard: React.FC = () => {
                 onDragPointerEnd={endCardPointer}
                 onSelect={toggleSelectTask}
                 onAddTask={() => useFlowStore.getState().setQuickCreateOpen(true, String(col.id))}
-                hiddenCount={olderTasksForColumn(col, i).length}
+                hiddenCount={older.get(col.id)?.length ?? 0}
                 onShowOlder={() => setShowOlder((prev) => new Set(prev).add(col.id))}
                 onRename={(name) => writeStatus(col, { name })}
                 onRecolor={(color) => writeStatus(col, { color })}

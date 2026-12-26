@@ -201,6 +201,28 @@ beforeEach(() => {
 });
 
 describe('Board view settings', () => {
+  it('keeps unassigned and missing-status cards in first-column order when revealing old work', () => {
+    tasks.data = [
+      apiTask('1', 'Unassigned', '', { sortOrder: 3 }),
+      apiTask('2', 'Removed column', '99', { sortOrder: 1 }),
+      apiTask('3', 'To do', '9', { sortOrder: 2 }),
+      apiTask('4', 'Recently closed', '11', {
+        status: 'done',
+        completedAt: daysAgo(1),
+        sortOrder: 2,
+      }),
+      apiTask('5', 'Old work', '11', {
+        status: 'done',
+        completedAt: daysAgo(40),
+        sortOrder: 1,
+      }),
+    ];
+    renderBoard();
+    expect(cardIds()).toEqual(['2', '3', '1', '4']);
+    fireEvent.click(screen.getByRole('button', { name: /show older/i }));
+    expect(cardIds()).toEqual(['2', '3', '1', '5', '4']);
+  });
+
   it('opens on today board: 14 days of done cards, the usual card, fixed columns', () => {
     const { container } = renderBoard();
 
