@@ -1,0 +1,20 @@
+name: TypeSpec UI metadata fixtures
+on:
+  push:
+    branches: [ci/typespec-ui-hints]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make -C voxie generate
+      - working-directory: voxie
+        run: node --test scripts/ui-metadata.test.mjs
+      - run: npx --yes --package typescript@5.9.3 tsc --noEmit -p clients/packages/contracts
