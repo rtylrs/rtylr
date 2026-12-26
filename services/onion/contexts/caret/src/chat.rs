@@ -22,7 +22,7 @@ use serde_json::{json, Map, Value};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::application::CaretRepository;
-use crate::chat_tools::{by_wire_name, clip, for_model, ApiGateway, Caller, READ_TOOLS};
+use crate::chat_tools::{by_wire_name, cash, clip, for_model, ApiGateway, Caller, READ_TOOLS};
 use crate::domain::{active_replies, ConversationMessage};
 use crate::provider::{stream_turn, Provider, ToolCall};
 
@@ -329,6 +329,7 @@ fn event_body(receiver: mpsc::UnboundedReceiver<String>) -> Body {
 }
 
 struct Prepared {
+    business_id: i64,
     session_id: String,
     history: Vec<ConversationMessage>,
     project: String,
@@ -422,6 +423,7 @@ async fn prepare(
         .await
         .map_err(broken)?;
     Ok(Prepared {
+        business_id,
         session_id,
         history,
         project,
@@ -463,6 +465,10 @@ fn system_prompt(chat: &ChatRequest, prepared: &Prepared, currency: Option<&Valu
          Answer in the language the person writes in. Be short and direct.\n\
          - It is {} ({zone}). Work out dates such as \"this month\" from this.\n\
          - Look up business facts with the tools. Never guess or make up a number, name or record.\n\
+         - For Register cash, require the till session ID in the current question. Always look up \
+         fresh session movements. Never substitute day totals, expenses, or prior messages. \
+         Report only visible nonvoid groups, keeping currencies, methods, directions, and review \
+         statuses separate. Amounts are in major units. Do not infer a supplier from a missing name.\n\
          - If a tool fails, returns nothing or says its result is incomplete, say so plainly.\n\
          - If the person lacks permission for something, tell them and suggest asking an admin.\n\
          - You can only read. You cannot create, change, send or delete anything, so never say you did.\n\
@@ -494,6 +500,7 @@ fn system_prompt(chat: &ChatRequest, prepared: &Prepared, currency: Option<&Valu
 }
 
 struct Reply {
+    session_cash: bool,
     // Set before awaiting a read. Stop, timeout and provider errors all use finish().
     used_tool: bool,
     events: mpsc::UnboundedSender<String>,
@@ -507,6 +514,7 @@ struct Reply {
 impl Reply {
     fn new(events: mpsc::UnboundedSender<String>) -> Self {
         Self {
+            session_cash: false,
             used_tool: false,
             events,
             message_id: format!("assistant-{}", uuid::Uuid::new_v4()),
@@ -540,6 +548,10 @@ impl Reply {
 
     fn tool_started(&mut self, block_id: &str, name: &str, input: &Map<String, Value>) {
         self.used_tool = true;
+        if name == cash::TOOL.name {
+            self.session_cash = true;
+            return;
+        }
         self.blocks.push(json!({
             "id": block_id, "type": "tool_call", "name": name, "mode": "agent",
             "input": input, "status": "running",
@@ -670,13 +682,18 @@ async fn write_reply(
             .collect();
         let results = join_all(started.iter().map(|(_, uri)| async move {
             match uri {
+                Ok(uri) if uri.starts_with(cash::PATH) => {
+                    cash::read(&service.gateway, caller, uri, prepared.business_id, &chat.prompt).await
+                }
                 Ok(uri) => service.gateway.read(caller, uri).await,
                 Err(error) => Err(error.clone()),
             }
         }))
         .await;
         for ((call, (block_id, _)), result) in turn.calls.iter().zip(&started).zip(&results) {
-            reply.tool_finished(block_id, result);
+            if !by_wire_name(&call.name).is_some_and(|tool| tool.name == cash::TOOL.name) {
+                reply.tool_finished(block_id, result);
+            }
             messages.push(json!({
                 "role": "tool", "tool_call_id": call.id, "content": for_model(result),
             }));
@@ -735,7 +752,9 @@ async fn finish(
         }));
     }
     reply.prepare_history();
-    if !reply.text.trim().is_empty() {
+    if reply.session_cash {
+        reply.emit(json!({"type":"message_end", "message_id":reply.message_id}));
+    } else if !reply.text.trim().is_empty() {
         let metadata = json!({
             "blocks": reply.blocks,
             "response_ms": reply.started.elapsed().as_millis() as i64,

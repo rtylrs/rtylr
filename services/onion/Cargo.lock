@@ -2361,6 +2361,7 @@ dependencies = [
  "chrono-tz",
  "futures-util",
  "onion-platform",
+ "onion-pos-sessions",
  "reqwest",
  "serde",
  "serde_json",
