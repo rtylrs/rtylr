@@ -18,7 +18,7 @@ use crate::team::domain::{
     Group, GroupDetail, GroupSummary, InviteDetails, InviteUserInput, StaffUser, TeamError,
     UpdatePermissionsInput,
 };
-use crate::team::repo::{InviteTokenLookup, InviteTokenRow, TeamRepository};
+use crate::team::repo::{check_member_access, InviteTokenLookup, InviteTokenRow, TeamRepository};
 
 #[derive(Clone)]
 pub struct TeamService {
@@ -578,9 +578,8 @@ impl TeamService {
         if apps.iter().any(|licensed| licensed == app) {
             return self
                 .repo
-                .resolve_access_request(request_id, business_id, "approved")
-                .await
-                .map_err(TeamError::Other);
+                .grant_access_request(business_id, actor_id, target_user_id, request_id, None)
+                .await;
         }
         apps.push(app.to_string());
         let assignments: Vec<AppRoleAssignmentInput> = existing
@@ -605,16 +604,14 @@ impl TeamService {
         } else {
             existing.member_type.clone()
         };
+        let access = check_member_access(&apps, &member_type, "active", &assignments, &group_ids)?;
         self.repo
-            .upsert_normalized_authorization(
+            .grant_access_request(
                 business_id,
                 actor_id,
                 target_user_id,
-                &apps,
-                &member_type,
-                "active",
-                &assignments,
-                &group_ids,
+                request_id,
+                Some(&access),
             )
             .await?;
         self.invalidate_user(target_user_id).await;
@@ -634,10 +631,7 @@ impl TeamService {
             ),
         )
         .await;
-        self.repo
-            .resolve_access_request(request_id, business_id, "approved")
-            .await
-            .map_err(TeamError::Other)
+        Ok(())
     }
 
     async fn open_invite(&self, token: &str) -> Result<(InviteTokenRow, String), TeamError> {
