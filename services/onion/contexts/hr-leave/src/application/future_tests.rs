@@ -377,17 +377,33 @@ async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
          INSERT INTO hr_leave_types(id,business_id,owner_id,name,max_carryover_days)
          VALUES(810,74,7,'Duplicate source',5),(811,74,7,'Existing target',5),
                (812,74,7,'Duplicate target',5),(813,74,7,'Negative cap',-1),
-               (814,74,7,'Regular',3);
+               (814,74,7,'Regular',3),(815,74,7,'Legacy',3);
          INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,last_accrual_month)
          VALUES(74,7,6,810,{prev},8,12),(74,74,6,810,{prev},4,12),
                (74,7,6,811,{prev},7,12),(74,74,6,811,{prev},4,12),(74,74,6,811,{year},0,0),
                (74,7,6,812,{prev},7,12),(74,7,6,812,{year},2,0),(74,74,6,812,{year},3,0),
-               (74,7,6,813,{prev},6,12),(74,7,6,814,{prev},6,12);"
+               (74,7,6,813,{prev},6,12),(74,7,6,814,{prev},6,12),
+               (74,7,6,815,{prev},6,12),(74,7,6,815,{year},10,1);"
     ))).execute(&pool).await.unwrap();
+    let review = |business: i64| {
+        sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(include_str!("../../review_carryover.sql"))
+            .bind(business)
+            .bind(year)
+            .fetch_all(&pool)
+    };
+    let expected = vec![
+        (6, 810, 2, 0, 0),
+        (6, 811, 2, 1, 0),
+        (6, 812, 1, 2, 0),
+        (6, 815, 1, 1, 1),
+    ];
+    assert_eq!(review(74).await.unwrap(), expected);
+    assert!(review(999).await.unwrap().is_empty());
     let repo = SqlxLeaveRepository::new(pool.clone());
     for _ in 0..2 {
         repo.apply_year_end_carryover(74, prev, year).await.unwrap();
     }
+    assert_eq!(review(74).await.unwrap(), expected);
     let rows: Vec<(i64, String, i32, Option<bool>)> = sqlx::query_as(
         "SELECT leave_type_id,CAST(entitled_days AS CHAR),last_accrual_month,carryover_applied
          FROM hr_leave_balances WHERE business_id=74 AND year=? ORDER BY leave_type_id,owner_id LIMIT 8",
@@ -400,6 +416,7 @@ async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
             (812, "3.00".into(), 0, None),
             (813, "0.00".into(), -1, Some(true)),
             (814, "3.00".into(), -1, Some(true)),
+            (815, "10.00".into(), 1, None),
         ]
     );
 }
