@@ -53,6 +53,16 @@ impl SqlxBillRepository {
         if locked.is_none() {
             return Err(BillError::InvalidStatusTransition);
         }
+        let timezone = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT timezone FROM businesses WHERE id = ?",
+        )
+        .bind(business_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?
+        .flatten()
+        .unwrap_or_default();
+        crate::domain::validate_payment_date(paid_on, &timezone, chrono::Utc::now())?;
         sqlx::query(
             "INSERT INTO finance_bill_payments \
              (owner_id,business_id,bill_id,amount,applied_amount,currency,method,paid_on) \
