@@ -573,9 +573,11 @@ impl SessionRepository for SqlxSessionRepository {
                     CASE WHEN type = 'expense' AND supplier_id > 0 THEN 'supplier_payment' \
                          WHEN type = 'cash_in' AND from_place = 'safe' THEN 'top_up' \
                          ELSE type END AS kind, payment_method, CAST(SUM(amount) AS CHAR) \
-             FROM pos_cash_movements \
-             WHERE business_id = ? AND session_id = ? AND branch_id = ? \
-               AND void_of_id IS NULL AND type <> 'void' AND review_status <> 'voided' \
+             FROM (SELECT currency, type, supplier_id, from_place, payment_method, amount, review_status, \
+                          COUNT(void_of_id) OVER (PARTITION BY COALESCE(void_of_id, id)) AS reversals \
+                   FROM pos_cash_movements \
+                   WHERE business_id = ? AND session_id = ? AND branch_id = ?) scoped \
+             WHERE reversals = 0 AND type <> 'void' AND review_status <> 'voided' \
              GROUP BY code, kind, payment_method ORDER BY code, kind, payment_method",
         )
         .bind(session.business_id)
