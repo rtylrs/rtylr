@@ -110,3 +110,54 @@ async fn search_scopes_contacts_and_products_and_matches_literal_wildcards() -> 
     assert_eq!(second.products[0].id, 1);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn open_invoices_and_bills_read_two_and_three_decimals() -> sqlx::Result<()> {
+    let url = std::env::var("ONION_TEST_DATABASE_URL").unwrap();
+    sqlx::raw_sql(
+        "DROP DATABASE IF EXISTS threedecimalregister; CREATE DATABASE threedecimalregister;
+        CREATE TABLE threedecimalregister.finance_invoices LIKE finance_invoices;
+        CREATE TABLE threedecimalregister.finance_bills LIKE finance_bills;
+        INSERT INTO threedecimalregister.finance_invoices(owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,amount_due) VALUES
+        (1,1,8,'1','A','sent','2026-01-01','2026-01-01',100),(2,2,8,'1','B','sent','2026-01-01','2026-01-01',7);
+        INSERT INTO threedecimalregister.finance_bills(owner_id,business_id,supplier_id,amount,due_date,status) VALUES(1,1,8,100,'2026-01-01','pending')",
+    )
+    .execute(&sqlx::MySqlPool::connect(&url).await?)
+    .await?;
+    let options: sqlx::mysql::MySqlConnectOptions = url.parse()?;
+    let catalog =
+        Catalog(sqlx::MySqlPool::connect_with(options.database("threedecimalregister")).await?);
+    let page = || Page {
+        business: 1,
+        location: 0,
+        party: 8,
+        limit: 10,
+        offset: 0,
+    };
+    for scale in [2, 3] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE finance_invoices MODIFY amount_due decimal(19,{scale}); ALTER TABLE finance_bills MODIFY amount decimal(19,{scale}) NOT NULL"
+        )))
+        .execute(&catalog.0)
+        .await?;
+        let open = catalog.invoices(page()).await?.invoices;
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].amount_due, "100.00");
+        assert_eq!(catalog.bills(page()).await?.bills[0].amount_owed, "100.00");
+    }
+    sqlx::raw_sql(
+        "UPDATE finance_invoices SET amount_due=1.235; UPDATE finance_bills SET amount=1.235",
+    )
+    .execute(&catalog.0)
+    .await?;
+    assert_eq!(
+        catalog.invoices(page()).await?.invoices[0].amount_due,
+        "1.235"
+    );
+    assert_eq!(catalog.bills(page()).await?.bills[0].amount_owed, "1.235");
+    sqlx::raw_sql("DROP DATABASE threedecimalregister")
+        .execute(&catalog.0)
+        .await?;
+    Ok(())
+}
