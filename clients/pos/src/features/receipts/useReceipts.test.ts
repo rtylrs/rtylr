@@ -83,6 +83,23 @@ describe('useReceipts', () => {
     expect(result.current.receipts[0]).toMatchObject({ id: '42', items: local.items });
   });
 
+  it('takes the payment status of a receipt this till kept from the server', async () => {
+    const kept = { ...sampleReceipts[0], paymentStatus: 'paid' };
+    mockReceiptsStore.receipts = [
+      { ...kept, id: '42' },
+      { ...kept, id: '43' },
+    ];
+    receiptClient.listReceipts.mockResolvedValue({
+      receipts: [
+        { id: '42', orderNumber: 'ORD-42', total: kept.total, paymentMethod: 'cash', paymentStatus: 'refunded' },
+        { id: '43', orderNumber: 'ORD-43', total: kept.total, paymentMethod: 'cash' },
+      ],
+    });
+    const { result } = renderHook(() => useReceipts());
+    await waitFor(() => expect(result.current.receipts[0].orderId).toBe('ORD-42'));
+    expect(result.current.receipts.map((r) => r.paymentStatus)).toEqual(['refunded', 'paid']);
+  });
+
   it('handles error state', async () => {
     receiptClient.listReceipts.mockRejectedValue(new Error('Failed'));
 

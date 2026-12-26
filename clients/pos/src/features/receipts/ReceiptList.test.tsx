@@ -100,3 +100,26 @@ it('shows what the customer wrote on a receipt this till kept', async () => {
   expect(screen.getByText('Ring twice')).toBeTruthy();
   expect(getOrderDetail).not.toHaveBeenCalled();
 });
+
+it('marks a sale this till kept as refunded, on screen and on the reprint', async () => {
+  useReceiptsStore.getState().add({
+    id: '45',
+    orderId: 'ORD-45',
+    total: 10,
+    printedAt: '2026-12-17T08:00:00Z',
+    items: [{ name: 'Burger', qty: 1, price: 10 }],
+    payments: [{ id: 'p1', method: 'cash', amount: 10, createdAt: '2026-12-17T08:00:00Z' }],
+    paymentStatus: 'paid',
+  });
+  listReceipts.mockResolvedValue({
+    receipts: [
+      { id: '45', orderNumber: 'ORD-45', total: 10, paymentMethod: 'cash', paymentStatus: 'refunded' },
+    ],
+  });
+  const { container } = render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-45/));
+
+  // The Print button prints this element as it stands.
+  expect(container.querySelector('#receipt-target')?.textContent).toContain('REFUNDED');
+  expect(screen.getByText(/Burger/)).toBeTruthy();
+});
