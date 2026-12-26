@@ -1657,7 +1657,8 @@
         "cash": "نقدًا",
         "card": "بطاقة",
         "whish": "عبر Whish",
-        "omt": "عبر OMT"
+        "omt": "عبر OMT",
+        "on_account": "على الحساب"
       },
       "printFailed": "تعذّرت طباعة القسيمة. تحقّق من الطابعة وحاول مجددًا."
     },
@@ -1801,7 +1802,8 @@
         "swap_out": "عملة مدفوعة في تبديل",
         "swap_in": "عملة مستلمة في تبديل",
         "customer_payment": "دفعة من عميل",
-        "customer_deposit": "عربون من عميل"
+        "customer_deposit": "عربون من عميل",
+        "delivery_on_account": "توريد على الحساب"
       },
       "payment_method": {
         "cash": "نقدًا",
