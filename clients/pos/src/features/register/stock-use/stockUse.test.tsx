@@ -38,6 +38,7 @@ import { useEmployeeSessionStore } from '../../../shared/stores/employeeSessionS
 import { withPersistenceSuppressed } from '../../../shared/services/storage/posTenantStorage';
 import { useOfflineQueueStore } from '../../../shared/stores/offlineQueueStore';
 import { useStockPickStore } from '../../../shared/stores/stockPickStore';
+import { useCashMovementQueueStore } from '../../../shared/stores/cashMovementQueueStore';
 import { useStockUseQueueStore } from '../../../shared/stores/stockUseQueueStore';
 import { switchLanguage } from '../../../test/i18n';
 import { setTestBusinessToken } from '../../../test/tokenHelper';
@@ -320,6 +321,32 @@ describe('without a connection', () => {
     const withEntry = pendingMoneyAtClose(10);
     useStockUseQueueStore.setState({ queue: [] });
     expect(withEntry).toBe(pendingMoneyAtClose(10));
+  });
+
+  it('is the only thing counted beside an undo the cashier put away', async () => {
+    const dismissed = {
+      id: 'undo-1',
+      action: 'void' as const,
+      status: 'failed' as const,
+      dismissed: true as const,
+      businessId: '101',
+      sessionId: 10,
+      queuedAt: '2026-12-26T08:00:00.000Z',
+      retries: 1,
+      payload: { branch_id: 4, session_id: 10, employee_id: 7, amount: 5, client_entry_id: 'undo-key-1' },
+    };
+    useCashMovementQueueStore.setState({ queue: [dismissed] });
+    try {
+      expect(countQueued()).toBe(0);
+      open('waste');
+      await wasteMilk();
+      expect(countQueued()).toBe(1);
+      expect(hasWaiting()).toBe(true);
+      expect(hasWaitingMoney()).toBe(false);
+      expect(pendingMoneyAtClose(10)).toBe('[]');
+    } finally {
+      useCashMovementQueueStore.setState({ queue: [] });
+    }
   });
 
   it('keeps the entry through a business switch and never sends it under the other one', async () => {
