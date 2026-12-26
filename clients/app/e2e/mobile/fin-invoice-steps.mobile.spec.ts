@@ -8,8 +8,8 @@ import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbe
 
 /**
  * The four steps of a new invoice on a phone (FIN-M03, FIN-M05), and the
- * request that saving sends. The line table of step 2 is still wider than the
- * phone (FIN-M04): it scrolls inside its card and its fields stay readable.
+ * request that saving sends. The item lines of step 2 have their own spec,
+ * `fin-invoice-lines.mobile.spec.ts`.
  */
 const WORDS = {
   en: {

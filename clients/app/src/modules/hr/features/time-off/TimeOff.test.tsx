@@ -40,6 +40,7 @@ vi.mock('@tanstack/react-router', () => ({
     <a href={to}>{children}</a>
   ),
   useNavigate: () => mocks.navigate,
+  useLocation: () => '',
 }));
 
 vi.mock('../../shared/hooks/queries/useLeave', () => ({

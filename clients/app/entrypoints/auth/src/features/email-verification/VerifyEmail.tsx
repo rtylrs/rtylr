@@ -39,7 +39,8 @@ const VerifyEmail: React.FC = () => {
   // Whatever the server said about the last attempt, so its "request a new one"
   // outcome is not overwritten by the generic "invalid" copy.
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const hasLinkToken = Boolean(params.get('token'));
+  // Removing a used token from the URL must not turn this into the waiting tab.
+  const [hasLinkToken] = useState(() => Boolean(params.get('token')?.trim()));
   const signedIn = Boolean(getCookie('token'));
   const sentTo = params.get('sent') === '1' ? params.get('email') : null;
   const pendingEmail = params.get('email');
@@ -96,7 +97,9 @@ const VerifyEmail: React.FC = () => {
   // The emailed link usually opens in another tab. This one waits for it and
   // moves on by itself once the account is verified.
   useEffect(() => {
-    if (!signedIn || status === 'loading') return;
+    // Only the waiting tab should auto-advance. Keep the link result visible,
+    // even when the browser has a cookie for another account.
+    if (!signedIn || hasLinkToken || status === 'loading') return;
     if (status === 'success') {
       window.location.assign(continuePath);
       return;
@@ -112,7 +115,7 @@ const VerifyEmail: React.FC = () => {
         });
     }, VERIFIED_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [signedIn, status, continuePath]);
+  }, [signedIn, hasLinkToken, status, continuePath]);
 
   const [resendEmail, setResendEmail] = useState(params.get('email') ?? '');
 

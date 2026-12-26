@@ -207,6 +207,7 @@
     "metaTitle": "Financial · rtylr"
   },
   "operations": {
+    "monthOverMonth": "vs. last month",
     "title": "Workforce",
     "kpis": {
       "activeStaff": "Active Staff",
@@ -291,6 +292,16 @@
     "topCustomers": "Top customers chart"
   },
   "register": {
+    "history": {
+      "title": "Register history",
+      "export": "Export all to CSV",
+      "exporting": "Exporting…",
+      "chooseLocation": "Select a location where you can view history.",
+      "exportFailed": "Couldn’t export the full history. Please try again.",
+      "failed": "Couldn’t load history. Check your access or try again.",
+      "empty": "No history for these dates and locations.",
+      "more": "Show older events"
+    },
     "title": "Register",
     "subtitle": "Money handled at the POS till across your locations.",
     "metaTitle": "Register · rtylr",

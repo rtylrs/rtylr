@@ -6,11 +6,14 @@ import {
   ArrowLeftRight,
   ArrowUpFromLine,
   Banknote,
+  ConciergeBell,
   HandCoins,
   Printer,
   ReceiptText,
+  Trash2,
   Truck,
   Undo2,
+  Utensils,
   Vault,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +24,7 @@ import { stillCounts, undoState } from '../../shared/stores/undoneEntries';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
+import { useStockPickStore } from '../../shared/stores/stockPickStore';
 import { useRegisterSupplierStore } from '../../shared/stores/registerSupplierStore';
 import { useRegisterProductStore } from '../../shared/stores/registerProductStore';
 import { useRegisterSlipStore } from '../../shared/stores/registerSlipStore';
@@ -31,6 +35,7 @@ import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { fetchSessionCash } from '../close-session/sessionCash';
 import CurrencySwapForm from '../cash-drop/CurrencySwapForm';
 import RegisterEntryForm from './RegisterEntryForm';
+import StockUseForm from './stock-use/StockUseForm';
 import { useRegisterTypeSelection } from './useRegisterTypeSelection';
 import type { RegisterSlipData } from './slip/RegisterSlip';
 import RegisterSlipSheet from './slip/RegisterSlipSheet';
@@ -63,6 +68,9 @@ const TYPE_ICON: Record<RegisterTypeId, LucideIcon> = {
   top_up: HandCoins,
   swap: ArrowLeftRight,
   float: Banknote,
+  waste: Trash2,
+  staff_meal: Utensils,
+  used_in_service: ConciergeBell,
 };
 
 const TYPE_LABEL: Record<RegisterTypeId, string> = {
@@ -74,6 +82,9 @@ const TYPE_LABEL: Record<RegisterTypeId, string> = {
   top_up: 'register.types.topUp',
   swap: 'register.types.swap',
   float: 'register.types.float',
+  waste: 'register.types.waste',
+  staff_meal: 'register.types.staffMeal',
+  used_in_service: 'register.types.usedInService',
 };
 
 const TYPE_HINT: Record<RegisterTypeId, string> = {
@@ -85,12 +96,16 @@ const TYPE_HINT: Record<RegisterTypeId, string> = {
   top_up: 'register.hints.topUp',
   swap: 'register.hints.swap',
   float: 'register.hints.float',
+  waste: 'register.hints.waste',
+  staff_meal: 'register.hints.staffMeal',
+  used_in_service: 'register.hints.usedInService',
 };
 
 const GROUP_TITLE: Record<RegisterGroup, string> = {
   out: 'register.groups.out',
   in: 'register.groups.in',
   drawer: 'register.groups.drawer',
+  stock: 'register.groups.stock',
 };
 
 const MOVEMENT_LABEL: Record<CashMovement['type'], string> = {
@@ -122,6 +137,7 @@ const RegisterForDrawer: React.FC = () => {
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
   const employeeId = useEmployeeSessionStore((s) => Number(s.employee?.id) || null);
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
+  const refreshStockPicks = useStockPickStore((s) => s.refresh);
   const refreshSuppliers = useRegisterSupplierStore((s) => s.refresh);
   const refreshProducts = useRegisterProductStore((s) => s.refresh);
   // Read when the screen opens, so a till that goes offline later still offers it.
@@ -138,6 +154,11 @@ const RegisterForDrawer: React.FC = () => {
       : availableRegisterTypes(currencies.length, typeSelection.enabled);
   const [selected, setSelected] = useState<RegisterTypeId | null>(null);
   const current = types.find((type) => type.id === selected) ?? null;
+  const offersWaste = types.some((type) => type.id === 'waste');
+  const offersMeals = types.some((type) => type.id === 'staff_meal');
+  const offersStock = types.some((type) => type.group === 'stock');
+  useReasonList('waste', offersWaste);
+  useReasonList('staff_meal', offersMeals);
   const formRef = useRef<HTMLElement>(null);
   const businessName = useBusinessName();
   const locationName = useRegisterSlipStore((s) => (locationId ? s.places[locationId] : undefined));
@@ -217,6 +238,11 @@ const RegisterForDrawer: React.FC = () => {
     refreshSuppliers(locationId).catch(() => undefined);
     refreshProducts(locationId).catch(() => undefined);
   }, [refreshCategories, refreshSuppliers, refreshProducts, locationId, operatorToken]);
+
+  useEffect(() => {
+    // Read with the screen too, so stock can still be picked after the till goes offline.
+    if (offersStock && locationId) void refreshStockPicks(locationId);
+  }, [refreshStockPicks, offersStock, locationId, operatorToken]);
 
   useEffect(() => {
     // Kept for slips printed offline later.
@@ -335,7 +361,9 @@ const RegisterForDrawer: React.FC = () => {
             <h2 id="register-form-title" className="text-base font-bold text-pos-text">
               {t(TYPE_LABEL[current.id])}
             </h2>
-            {current.action ? (
+            {current.group === 'stock' ? (
+              <StockUseForm key={current.id} kind={current.id} />
+            ) : current.action ? (
               <RegisterEntryForm
                 key={current.id}
                 type={{ ...current, action: current.action }}

@@ -81,7 +81,7 @@ const PurchaseOrderLineFields: React.FC<{
             onClick={() => onChange(items.filter((_, i) => i !== idx))}
             disabled={items.length === 1}
             aria-label={t('erp.purchasing.form.removeItem')}
-            className="p-1 rounded disabled:opacity-30"
+            className="flex items-center justify-center p-1 rounded disabled:opacity-30"
             style={{ color: 'var(--hub-text-muted)' }}
           >
             <Trash2 size={12} />

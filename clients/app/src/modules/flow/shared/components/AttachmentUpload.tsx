@@ -19,6 +19,8 @@ import {
 
 interface AttachmentUploadProps {
   attachments: Attachment[];
+  /** A draft has no task id yet. Hold validated files until the task exists. */
+  onQueue?: (file: File) => void;
   onAdd?: (name: string, size: number, mime: string, url: string) => void | Promise<void>;
   onRemove?: (id: string) => void;
   /**
@@ -63,7 +65,7 @@ class TooLargeError extends Error {}
 class SaveError extends Error {}
 
 /** A translated reason an attachment was not added, never the raw server text. */
-function attachmentErrorMessage(err: unknown, t: TFunction): string {
+export function attachmentErrorMessage(err: unknown, t: TFunction): string {
   if (err instanceof EmptyFileError) return t('flow.taskDetail.attachmentErrors.empty');
   if (err instanceof TooLargeError) return t('flow.taskDetail.attachmentErrors.tooLarge');
   // fetch rejects with a TypeError when the request never got an answer.
@@ -239,8 +241,19 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+export async function uploadTaskFile(file: File) {
+  const uploaded = await uploadAsset(file);
+  return {
+    name: file.name,
+    size: uploaded.size || file.size,
+    mime: uploaded.mime || file.type,
+    url: uploaded.url,
+  };
+}
+
 export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   attachments,
+  onQueue,
   onAdd,
   onRemove,
   canRemove,
@@ -262,25 +275,24 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const [dragging, setDragging] = useState(false);
-  const canAdd = Boolean(onAdd) && !disabled;
+  const canAdd = Boolean(onAdd || onQueue) && !disabled;
 
   const addFiles = useCallback(
     async (files: File[]) => {
-      if (files.length === 0 || uploading) return;
+      if (!canAdd || files.length === 0 || uploading) return;
       setUploading(true);
       setError(null);
       try {
         for (const file of files) {
           if (file.size === 0) throw new EmptyFileError();
           if (file.size > MAX_ATTACHMENT_BYTES) throw new TooLargeError();
-          const uploaded = await uploadAsset(file);
+          if (onQueue) {
+            onQueue(file);
+            continue;
+          }
+          const uploaded = await uploadTaskFile(file);
           try {
-            await onAdd?.(
-              file.name,
-              uploaded.size || file.size,
-              uploaded.mime || file.type,
-              uploaded.url
-            );
+            await onAdd?.(uploaded.name, uploaded.size, uploaded.mime, uploaded.url);
           } catch {
             throw new SaveError();
           }
@@ -291,7 +303,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
         setUploading(false);
       }
     },
-    [onAdd, t, uploading]
+    [canAdd, onAdd, onQueue, t, uploading]
   );
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {

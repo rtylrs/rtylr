@@ -100,6 +100,24 @@ test.describe('Auth login', () => {
     expect(tokenCookie?.value).toBe('fake-jwt');
   });
 
+  test('verifies the exact emailed token and shows the result before continuing', async ({
+    page,
+    context,
+  }) => {
+    const token = '1234567890123456789.0123456780';
+    const submitted: unknown[] = [];
+    await context.addCookies([{ name: 'token', value: 'synthetic-session', url: AUTH_URL }]);
+    await page.route('**/common/auth/v1/verify-email', async (route) => {
+      submitted.push(route.request().postDataJSON());
+      await route.fulfill({ json: { verified: true, message: 'Verified' } });
+    });
+    await page.goto(`${AUTH_URL}/verify?token=${token}`);
+    await expect(page.getByText(/Email verified/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Continue$/i })).toBeVisible();
+    expect(submitted).toEqual([{ token }]);
+    expect(new URL(page.url()).searchParams.has('token')).toBe(false);
+  });
+
   test('register page loads', async ({ page }) => {
     await page.goto(`${AUTH_URL}/register`);
     // The register flow is a multi-step wizard (plan picker first,

@@ -14,6 +14,12 @@ async fn recipe_waste_and_transfers_share_levels_and_ledger() -> sqlx::Result<()
     ))
     .execute(&catalog.0)
     .await?;
+    // The movement list reads what kind of stock use a line came from.
+    sqlx::raw_sql(include_str!(
+        "../../../internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql"
+    ))
+    .execute(&catalog.0)
+    .await?;
     sqlx::raw_sql("ALTER TABLE erp_products ADD is_active BOOLEAN DEFAULT TRUE, ADD name TEXT, ADD sku TEXT, ADD unit TEXT, ADD low_stock_threshold INT, ADD reorder_quantity INT, ADD updated_at TIMESTAMP NULL;
     ALTER TABLE stock_levels ADD reorder_point INT, ADD reorder_quantity INT, ADD updated_at TIMESTAMP NULL;
     ALTER TABLE stock_ledger ADD created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
@@ -96,10 +102,10 @@ async fn search_scopes_contacts_and_products_and_matches_literal_wildcards() -> 
         limit: 1,
         offset,
     };
-    let first = catalog.products(page(0), "_1").await?;
+    let first = catalog.products(page(0), "_1", false).await?;
     assert!(first.has_more);
     assert_eq!(first.products[0].id, 2);
-    let second = catalog.products(page(1), "_1").await?;
+    let second = catalog.products(page(1), "_1", false).await?;
     assert!(!second.has_more);
     assert_eq!(second.products[0].id, 1);
     Ok(())

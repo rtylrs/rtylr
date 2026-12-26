@@ -2,6 +2,9 @@ import {
   encodeConvertLeadResponse,
   encodeCreateLeadResponse,
   encodeGetDealBoardResponse,
+  encodeGetDealResponse,
+  encodeSalesTaskResponse,
+  encodeDeleteSalesTaskResponse,
   encodeGetDealStatsResponse,
   encodeGetLeadResponse,
   encodeGetLeadStatsResponse,
@@ -268,6 +271,79 @@ test.describe('CRM sales', () => {
     await dialog.getByRole('button', { name: /Convert/ }).click();
     await expect(page).toHaveURL(/sales\/deals\/42$/);
     expect(conversions).toBe(1);
+  });
+
+  test('edits a deal task and explains a refused deletion before retry', async ({ page }) => {
+    await stubSales(page);
+    await page.route(`${API_URL}/crm/sales/v1/deals/42`, (route) =>
+      route.fulfill({
+        json: encodeGetDealResponse({
+          deal: {
+            id: '42',
+            title: 'Bakery renewal',
+            pipelineId: '5',
+            stageId: '51',
+            status: 'open',
+            value: '1500',
+            billing: 'one_time',
+          },
+        }),
+      })
+    );
+    let task = {
+      id: '21',
+      dealId: '42',
+      assignedTo: '1',
+      title: 'Call the buyer',
+      type: 'call',
+      dueDate: '2027-02-01',
+    };
+    let deleted = false;
+    let attempts = 0;
+    let payload: unknown;
+    await page.route(
+      (url) => url.origin === API_URL && url.pathname === '/crm/sales/v1/tasks',
+      (route) =>
+        route.fulfill({ json: encodeListSalesTasksResponse({ tasks: deleted ? [] : [task] }) })
+    );
+    await page.route(`${API_URL}/crm/sales/v1/tasks/21`, (route) => {
+      if (route.request().method() === 'PUT') {
+        payload = route.request().postDataJSON();
+        task = { ...task, title: 'Meet the buyer', type: 'meeting', dueDate: '2027-02-02' };
+        return route.fulfill({ json: encodeSalesTaskResponse({ task }) });
+      }
+      if (route.request().method() !== 'DELETE') return route.fulfill({ status: 405 });
+      if (++attempts === 1) return route.fulfill({ status: 403, json: { message: 'Forbidden' } });
+      deleted = true;
+      return route.fulfill({ json: encodeDeleteSalesTaskResponse({ deleted }) });
+    });
+    await page.goto(`${PORTAL_URL}/crm/sales/deals/42`);
+    const tasks = page.getByRole('region', { name: 'Tasks', exact: true });
+    await tasks.getByRole('button', { name: 'Edit task' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit task' });
+    await expect(dialog.getByLabel('Task title')).toHaveValue('Call the buyer');
+    await dialog.getByLabel('Task title').fill('Meet the buyer');
+    await dialog.getByLabel('Task type').selectOption('meeting');
+    await dialog.getByLabel('Due date').fill('2027-02-02');
+    await captureForPR(page, `crm-deal-task-edit-${page.viewportSize()!.width}`);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(tasks).toContainText('Meet the buyer');
+    expect(payload).toEqual({
+      title: 'Meet the buyer',
+      type: 'meeting',
+      due_date: '2027-02-02',
+      assigned_to: '1',
+    });
+    const remove = tasks.getByRole('button', { name: 'Delete task' });
+    await remove.click();
+    const alert = tasks.getByRole('alert');
+    await expect(alert).toContainText("You don't have permission to delete this task.");
+    await expect(tasks).toContainText('Meet the buyer');
+    await alert.scrollIntoViewIfNeeded();
+    await captureForPR(page, `crm-deal-task-denied-${page.viewportSize()!.width}`);
+    await remove.click();
+    await expect(tasks).toContainText('No open tasks.');
+    expect(attempts).toBe(2);
   });
 
   test('narrows the leads with the filter popover', async ({ page }) => {

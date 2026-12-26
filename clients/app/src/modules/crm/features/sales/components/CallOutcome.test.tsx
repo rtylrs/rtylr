@@ -59,6 +59,19 @@ beforeEach(() => {
   allow('view', 'create', 'edit');
 });
 
+describe('task action permissions', () => {
+  it.each([
+    { permissions: ['view'], edit: false, remove: false },
+    { permissions: ['view', 'edit'], edit: true, remove: false },
+    { permissions: ['view', 'delete'], edit: false, remove: true },
+  ])('matches the task API for $permissions', ({ permissions, edit, remove }) => {
+    allow(...permissions);
+    render(<TaskRow task={call} />);
+    expect(Boolean(screen.queryByRole('button', { name: 'Edit task' }))).toBe(edit);
+    expect(Boolean(screen.queryByRole('button', { name: 'Delete task' }))).toBe(remove);
+  });
+});
+
 describe('finishing a call task in CRM', () => {
   const tick = (task: SalesTask): void => {
     render(

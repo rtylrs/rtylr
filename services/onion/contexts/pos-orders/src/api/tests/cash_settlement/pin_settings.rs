@@ -371,10 +371,10 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
     assert_eq!(status(&pool, business, open).await?.0, "pending");
     assert_eq!(refunds(&pool, business, paid).await?.0, 0);
 
-    let mut cleanup = pool.begin().await?;
+    // One delete at a time: a transaction would hold locks other tests wait for.
     sqlx::query("DELETE i FROM pos_order_items i JOIN pos_orders o ON o.id=i.order_id WHERE o.business_id=?")
         .bind(business)
-        .execute(&mut *cleanup)
+        .execute(&pool)
         .await?;
     for table in [
         "pos_refunds",
@@ -388,8 +388,8 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
             "DELETE FROM {table} WHERE business_id=?"
         )))
         .bind(business)
-        .execute(&mut *cleanup)
+        .execute(&pool)
         .await?;
     }
-    cleanup.commit().await
+    Ok(())
 }

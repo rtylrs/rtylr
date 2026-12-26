@@ -78,6 +78,8 @@ export function salesErrorMessage(error: unknown, fallbackKey: string): string {
   const known = message ? CONFLICTS[message] : undefined;
   if (known) return i18next.t(known);
   const status = (error as { statusCode?: number } | null)?.statusCode;
+  if (status === 403 && fallbackKey === 'crmSales.errors.deleteTask')
+    return i18next.t('crmSales.errors.deleteTaskDenied');
   // Validation messages describe the input; the language may differ, but a
   // specific reason beats a generic one.
   if (status === 400 && message) return message;
@@ -87,7 +89,7 @@ export function salesErrorMessage(error: unknown, fallbackKey: string): string {
 function useSalesMutation<TInput, TResult>(
   run: (input: TInput) => Promise<TResult>,
   failureKey: string,
-  options: { success?: string; alsoInvalidate?: unknown[][] } = {}
+  options: { success?: string; alsoInvalidate?: unknown[][]; inlineError?: boolean } = {}
 ) {
   const qc = useQueryClient();
   return useMutation<TResult, unknown, TInput>({
@@ -98,7 +100,7 @@ function useSalesMutation<TInput, TResult>(
       if (options.success) toast.success(i18next.t(options.success));
     },
     onError: (error) => {
-      toast.error(salesErrorMessage(error, failureKey));
+      if (!options.inlineError) toast.error(salesErrorMessage(error, failureKey));
     },
   });
 }
@@ -408,6 +410,14 @@ export function useCreateTask() {
   );
 }
 
+export function useUpdateTask() {
+  return useSalesMutation(
+    ({ id, body }: { id: string; body: SalesTaskFields }) =>
+      activityClient.updateTask({ id, body }),
+    'crmSales.errors.saveTask'
+  );
+}
+
 export function useCompleteTask() {
   return useSalesMutation(
     ({ id, done }: { id: string; done: boolean }) =>
@@ -419,7 +429,8 @@ export function useCompleteTask() {
 export function useDeleteTask() {
   return useSalesMutation(
     (id: string) => activityClient.deleteTask({ id }),
-    'crmSales.errors.saveTask'
+    'crmSales.errors.deleteTask',
+    { inlineError: true }
   );
 }
 

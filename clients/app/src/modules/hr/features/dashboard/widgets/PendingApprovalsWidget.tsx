@@ -38,6 +38,7 @@ const PendingApprovalsWidget = ({
               <Link
                 key={a.type}
                 to={a.path}
+                hash={a.path === '/hr/leave' ? 'pending-approvals' : undefined}
                 style={{
                   display: 'flex',
                   alignItems: 'center',

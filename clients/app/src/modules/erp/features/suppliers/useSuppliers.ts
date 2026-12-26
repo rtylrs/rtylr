@@ -1,6 +1,5 @@
 import { createOneKitClient } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { SupplierServiceClient } from '@voxire/voxie/erp/supplier/v1/client';
 import type {
   CreateSupplierRequest,
@@ -71,7 +70,6 @@ export function useCreateSupplier() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['suppliers'] }),
     onError: () => {
       void qc.invalidateQueries({ queryKey: ['suppliers'] });
-      toast.error('Failed to create supplier');
     },
   });
 }

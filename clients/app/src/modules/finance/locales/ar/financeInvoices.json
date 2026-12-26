@@ -78,7 +78,9 @@
   "createdNotReturned": "تم إنشاء الفاتورة ولم تُعَد",
   "updatedNotReturned": "تم تحديث الفاتورة ولم تُعَد",
   "lineItem": {
-    "remove": "حذف السطر"
+    "remove": "حذف السطر",
+    "removeNumber": "حذف السطر {{number}}",
+    "tax": "الضريبة %"
   },
   "send": {
     "notice": "ستُرسل هذه الفاتورة إلى المستلم المحدد لها."

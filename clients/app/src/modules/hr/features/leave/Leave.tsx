@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { Plus, Clock } from 'lucide-react';
@@ -38,9 +38,11 @@ const LeaveCalendarLazy = React.lazy(() => import('./LeaveCalendar'));
 const Leave = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
   const navigate = useNavigate();
-  const [tab, setTab] = useState<TabKey>('myLeave');
-  const [statusFilter, setStatusFilter] = useState<(typeof FILTER_STATUSES)[number]>('All');
   const canApprove = canHrPermission('hr:time_off:approve');
+  const hash = useLocation({ select: (location) => location.hash });
+  const showPending = canApprove && hash === 'pending-approvals';
+  const [tab, setTab] = useState<TabKey>(showPending ? 'teamLeave' : 'myLeave');
+  const [statusFilter, setStatusFilter] = useState<(typeof FILTER_STATUSES)[number]>('All');
   const canViewEmployees = canHrPermission('hr:employees:view');
   const { data: staff } = useStaff({ enabled: canApprove && canViewEmployees });
   const { data: myEmployeeId } = useMyEmployeeId();
@@ -209,6 +211,7 @@ const Leave = (): React.JSX.Element => {
 
         {tab === 'teamLeave' && canApprove && (
           <TeamLeave
+            initialStatus={showPending ? 'Pending' : 'All'}
             employeeNamesById={employeeNamesById}
             employeeOptions={employeeOptions}
             leaveTypesById={leaveTypesById}

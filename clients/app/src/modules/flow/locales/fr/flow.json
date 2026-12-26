@@ -1331,6 +1331,8 @@
     "yourReports": "Vos équipes",
     "taskCount_one": "{{count}} tâche",
     "taskCount_other": "{{count}} tâches",
+    "openCount_one": "{{count}} ouverte",
+    "openCount_other": "{{count}} ouvertes",
     "completedCount_one": "{{count}} terminée",
     "completedCount_other": "{{count}} terminées",
     "memberCount_one": "{{count}} membre",

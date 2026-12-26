@@ -35,6 +35,7 @@ interface EmployeeOption {
 }
 
 interface TeamLeaveProps {
+  initialStatus?: (typeof FILTER_STATUSES)[number];
   employeeNamesById: Map<string, string>;
   employeeOptions: EmployeeOption[];
   leaveTypesById: Map<string, string>;
@@ -42,6 +43,7 @@ interface TeamLeaveProps {
 }
 
 const TeamLeave = ({
+  initialStatus = 'All',
   employeeNamesById,
   employeeOptions,
   leaveTypesById,
@@ -51,7 +53,7 @@ const TeamLeave = ({
   const currentYear = new Date().getFullYear();
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [statusFilter, setStatusFilter] = useState<(typeof FILTER_STATUSES)[number]>('All');
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
 
   const {
     data: allBalances,
@@ -70,7 +72,7 @@ const TeamLeave = ({
   } = useListLeaveRequests({
     limit: 100,
     employeeId: selectedEmployeeId || undefined,
-    status: undefined,
+    status: statusFilter === 'Pending' ? 'pending' : undefined,
   });
 
   const approveLeave = useApproveLeave();

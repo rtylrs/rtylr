@@ -126,6 +126,7 @@
     "deactivateDescription": "سيفقد العضو الوصول إلى جميع التطبيقات فورًا. يمكنك إعادة تفعيله لاحقًا.",
     "deactivateConfirm": "تعطيل",
     "seatSavings": "توفير <0>{{saved}}</0> هذا الشهر ({{daysRemaining}}/{{daysInMonth}} يومًا)، ثم <1>{{perSeat}}/شهريًا</1> اعتبارًا من 1 {{month}}.",
+    "accessRequestInactive": "هذا الشخص ليس عضواً نشطاً في الفريق. أُغلق طلبه.",
     "loadFailed": "تعذر تحميل أعضاء الفريق",
     "loadFailedDescription": "حدّث القائمة قبل تغيير صلاحيات الفريق.",
     "selectMember": "تحديد {{name}}",

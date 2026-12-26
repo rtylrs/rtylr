@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   useMyEmployeeId: vi.fn(),
   approveMutate: vi.fn(),
   navigate: vi.fn(),
+  hash: '',
 }));
 
 vi.mock('../../../../shared/stores/userStore', () => ({
@@ -39,6 +40,7 @@ vi.mock('@tanstack/react-router', () => ({
     <a href={to}>{children}</a>
   ),
   useNavigate: () => mocks.navigate,
+  useLocation: () => mocks.hash,
 }));
 
 vi.mock('../../shared/hooks/queries/useLeave', () => ({
@@ -83,6 +85,7 @@ async function renderLeave() {
 
 describe('Leave page and unified navigation', () => {
   beforeEach(() => {
+    mocks.hash = '';
     mocks.useUserStore.mockReset();
     mocks.useListLeaveRequests.mockReset();
     mocks.useListLeaveTypes.mockReset();
@@ -143,6 +146,7 @@ describe('Leave page and unified navigation', () => {
   });
 
   it('shows a pending request to its employee without Team Leave tab or approval buttons', async () => {
+    mocks.hash = 'pending-approvals';
     mocks.effectiveAccess = createEffectiveAccess('hr', { permissions: ['hr:time_off:request'] });
     mocks.useMyEmployeeId.mockReturnValue({ data: 41 });
     mocks.useListLeaveRequests.mockReturnValue({

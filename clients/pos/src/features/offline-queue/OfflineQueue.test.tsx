@@ -78,6 +78,7 @@ describe('OfflineQueueScreen', () => {
           },
         },
       ],
+      stockUseQueue: [],
       totalQueued: 2,
       online: false,
       retry: noop,

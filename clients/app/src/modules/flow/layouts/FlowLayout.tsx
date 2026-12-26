@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { useUserStore } from '../../../shared/stores/userStore';
 import { Button } from '../../../shared/components/ui/button';
 import { usePortalHeaderActions } from '../../../shell/PortalHeaderActions';
+import { HeaderIdentity } from '../../../shell/HeaderIdentity';
 import { PortalMenuButton, PortalMenuContent, usePortalMenu } from '../../../shell/PortalMenu';
 import { useSidebarCollapse } from '../../../shell/SidebarCollapseContext';
 import { canAccessPortalPath } from '../../../shared/utils/canAccessPortalPath';
@@ -257,6 +258,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
               </button>
             )}
           </div>
+          <HeaderIdentity user={user} />
           {headerActions}
         </header>
         <TrialBanner />

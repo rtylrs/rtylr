@@ -381,7 +381,7 @@ function resolve(options: MenuWorkspaceOptions): MenuWorkspace {
         id,
         name: text.branches[index],
         address: text.addresses[index],
-        phone: '+961 1 555 014',
+        phone: '+961 1 000 014',
         isActive: true,
         ...saved,
       })).sort((a, b) => a.name.localeCompare(b.name, language)),
@@ -434,7 +434,7 @@ function resolve(options: MenuWorkspaceOptions): MenuWorkspace {
           story: text.story,
           hours: text.hours,
           address: text.addresses[0],
-          phone: '+961 1 555 014',
+          phone: '+961 1 000 014',
           email: 'hello@northwind.example',
           website: 'https://northwind.example',
           socials: {

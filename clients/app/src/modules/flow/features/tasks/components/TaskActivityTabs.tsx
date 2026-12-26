@@ -299,6 +299,9 @@ const TAB_LABEL_KEYS: Record<ActivityTab, string> = {
   time: 'flow.taskDetail.activityTabs.time',
 };
 
+const showWholeTab = (tab: HTMLElement | null): void =>
+  tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+
 /**
  * The task's conversation and history, split the way Jira splits it: All,
  * Comments, History and Time. Time is the task's existing time entries, read
@@ -353,7 +356,9 @@ const TaskActivityTabs: React.FC<TaskActivityTabsProps> = ({
     event.preventDefault();
     const target = ACTIVITY_TABS[(next + ACTIVITY_TABS.length) % ACTIVITY_TABS.length];
     selectTab(target);
-    document.getElementById(tabId(target))?.focus();
+    const button = document.getElementById(tabId(target));
+    button?.focus();
+    showWholeTab(button);
   };
 
   const counts: Partial<Record<ActivityTab, number>> = {
@@ -452,44 +457,49 @@ const TaskActivityTabs: React.FC<TaskActivityTabsProps> = ({
 
   return (
     <section aria-label={t('flow.taskDetail.activity')}>
-      <div
-        role="tablist"
-        aria-label={t('flow.taskDetail.activity')}
-        onKeyDown={onTabKeyDown}
-        className="flex items-center gap-1 mb-4 overflow-x-auto"
-        style={{ borderBottom: '1px solid var(--flow-border)' }}
-      >
-        {ACTIVITY_TABS.map((name) => {
-          const selected = tab === name;
-          const count = counts[name];
-          return (
-            <button
-              type="button"
-              key={name}
-              id={tabId(name)}
-              role="tab"
-              aria-selected={selected}
-              aria-controls={panelId}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => selectTab(name)}
-              className="flow-focus shrink-0 px-2 py-2 text-flow-meta font-medium sm:px-3"
-              style={{
-                color: selected ? 'var(--flow-text)' : 'var(--flow-text-muted)',
-                borderBottom: selected ? '2px solid var(--accent)' : '2px solid transparent',
-              }}
-            >
-              {t(TAB_LABEL_KEYS[name])}
-              {count !== undefined && (
-                <span
-                  className="ms-1.5 text-flow-meta px-1 rounded-sm"
-                  style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-dim)' }}
-                >
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      {/* The scrolling row reaches past the line, so it does not cut a focus ring. */}
+      <div className="mb-4" style={{ borderBottom: '1px solid var(--flow-border)' }}>
+        <div
+          role="tablist"
+          aria-label={t('flow.taskDetail.activity')}
+          onKeyDown={onTabKeyDown}
+          className="-m-1 flex scroll-px-6 items-center gap-1 overflow-x-auto p-1"
+        >
+          {ACTIVITY_TABS.map((name) => {
+            const selected = tab === name;
+            const count = counts[name];
+            return (
+              <button
+                type="button"
+                key={name}
+                id={tabId(name)}
+                role="tab"
+                aria-selected={selected}
+                aria-controls={panelId}
+                tabIndex={selected ? 0 : -1}
+                onClick={(event) => {
+                  selectTab(name);
+                  showWholeTab(event.currentTarget);
+                }}
+                className="flow-focus min-h-[44px] min-w-[44px] shrink-0 px-2 py-2 text-flow-meta font-medium sm:min-h-0 sm:min-w-0 sm:px-3"
+                style={{
+                  color: selected ? 'var(--flow-text)' : 'var(--flow-text-muted)',
+                  borderBottom: selected ? '2px solid var(--accent)' : '2px solid transparent',
+                }}
+              >
+                {t(TAB_LABEL_KEYS[name])}
+                {count !== undefined && (
+                  <span
+                    className="ms-1.5 text-flow-meta px-1 rounded-sm"
+                    style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-dim)' }}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div id={panelId} role="tabpanel" aria-labelledby={tabId(tab)}>
         {renderPanel()}

@@ -16,7 +16,7 @@ use voxie_contracts::contracts::hub::team::members::v1::types as members;
 use voxie_contracts::contracts::hub::team::permissions::v1::types as permissions;
 use voxie_contracts::contracts::hub::user::v1::types as hub_user;
 
-use crate::authorization::{assignments_to_proto, effective_access_to_proto};
+use crate::authorization::{assignments_to_proto, effective_access_to_proto, is_tenant_app_id};
 use crate::team::domain::{
     AppRoleAssignmentInput, BulkInviteInput, Group, GroupDetail, GroupSummary, InviteUserInput,
     StaffUser, TeamError, UpdatePermissionsInput,
@@ -232,11 +232,19 @@ async fn request_access(
     if req.app.is_empty() {
         return validation_error_response(vec!["app is required".into()]);
     }
+    if !is_tenant_app_id(&req.app) {
+        return validation_error_response(vec!["app is not a known app".into()]);
+    }
     let Some(Extension(user)) = auth_user else {
         return permission_denied();
     };
+    // Someone removed from this business stays signed in while they belong to another.
+    let business_id = match resolve_business(&service, &user).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
     if service
-        .request_access(user.business_id, user.user_id, &req.app)
+        .request_access(business_id, user.user_id, &req.app)
         .await
         .is_err()
     {
@@ -252,15 +260,10 @@ async fn request_access(
         requester_name
     };
     service
-        .notify_admins_of_access_request(user.business_id, &requester_name, &req.app)
+        .notify_admins_of_access_request(business_id, &requester_name, &req.app)
         .await;
     let _ = service
-        .enqueue_access_request_email(
-            user.business_id,
-            &requester_name,
-            &requester_email,
-            &req.app,
-        )
+        .enqueue_access_request_email(business_id, &requester_name, &requester_email, &req.app)
         .await;
     json_response(
         StatusCode::OK,
@@ -359,13 +362,20 @@ async fn approve_access_request(
         .approve_access_request(user.user_id, user.business_id, req.id, user_id, &req.app)
         .await
     {
-        if matches!(error_value, TeamError::Forbidden) {
-            return permission_denied();
-        }
-        return error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to approve access request",
-        );
+        return match error_value {
+            TeamError::Forbidden => permission_denied(),
+            TeamError::InactiveMember => json_response(
+                StatusCode::CONFLICT,
+                &serde_json::json!({
+                    "code": "member_inactive",
+                    "message": "This person is not an active member of the team. Their request was closed.",
+                }),
+            ),
+            _ => error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to approve access request",
+            ),
+        };
     }
     json_response(
         StatusCode::OK,
@@ -1031,6 +1041,13 @@ async fn invite_user(
                         "message": "This person is already a member of this business",
                     }),
                 ),
+                TeamError::AddressRefused => json_response(
+                    StatusCode::BAD_REQUEST,
+                    &serde_json::json!({
+                        "code": "address_not_accepted",
+                        "message": "This address cannot be invited. Check it for typing mistakes",
+                    }),
+                ),
                 TeamError::Other(message) => {
                     let lower = message.to_lowercase();
                     if lower.contains("permission profile")
@@ -1051,7 +1068,7 @@ async fn invite_user(
         let invite_link = format!("{}/invite/{token}", service.auth_app_url);
         let sender = service.invite_sender(user.user_id, user.business_id).await;
         let _ = service
-            .enqueue_invite_email(&sender, &req.email, &invite_link)
+            .enqueue_invite_email(&sender, user_id, &invite_link)
             .await;
         return json_response(
             StatusCode::OK,
@@ -1122,7 +1139,7 @@ async fn bulk_invite(
         if result.status == "invited" && !result.token.is_empty() {
             let invite_link = format!("{}/invite/{}", service.auth_app_url, result.token);
             if service
-                .enqueue_invite_email(&sender, &result.email, &invite_link)
+                .enqueue_invite_email(&sender, result.user_id, &invite_link)
                 .await
                 .is_err()
             {
@@ -1163,7 +1180,7 @@ async fn resend_invitation(
     if let Err(response) = require_hub_permission(&user, "hub:team:invite") {
         return response;
     }
-    let (email, token) = match service
+    let (_, token) = match service
         .resend_invitation(user.user_id, user.business_id, user_id)
         .await
     {
@@ -1189,7 +1206,7 @@ async fn resend_invitation(
     let sender = service.invite_sender(user.user_id, user.business_id).await;
     let invite_link = format!("{}/invite/{token}", service.auth_app_url);
     if service
-        .enqueue_invite_email(&sender, &email, &invite_link)
+        .enqueue_invite_email(&sender, user_id, &invite_link)
         .await
         .is_err()
     {

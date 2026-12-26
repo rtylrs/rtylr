@@ -107,6 +107,7 @@
     "deactivateDescription": "Le membre perdra immédiatement l’accès à toutes les applications. Vous pourrez le réactiver plus tard.",
     "deactivateConfirm": "Désactiver",
     "seatSavings": "Économie de <0>{{saved}}</0> ce mois-ci ({{daysRemaining}}/{{daysInMonth}} jours), puis <1>{{perSeat}}/mois</1> à partir du 1er {{month}}.",
+    "accessRequestInactive": "Cette personne n’est pas un membre actif de l’équipe. Sa demande a été fermée.",
     "loadFailed": "Impossible de charger les membres",
     "loadFailedDescription": "Actualisez la liste avant de modifier les accès de l’équipe.",
     "selectMember": "Sélectionner {{name}}",

@@ -25,3 +25,21 @@ jobs:
           cache-dependency-path: clients/pnpm-lock.yaml
       - run: pnpm -C clients install --frozen-lockfile
       - run: pnpm -C clients --filter rtylr-docs docs:build
+      - name: Verify permanent redirects reach exported pages directly
+        working-directory: clients/web/docs/out
+        run: |
+          declare -A redirects
+          while read -r source target status; do
+            [[ -z "$source" || "$source" == \#* ]] && continue
+            if [[ "$status" != 301 || -n "${redirects[$source]:-}" || ! -s ".${target}index.html" ]]; then
+              echo "::error::Invalid or duplicate redirect: $source $target $status"
+              exit 1
+            fi
+            redirects[$source]=$target
+          done < _redirects
+          for target in "${redirects[@]}"; do
+            if [[ -n "${redirects[$target]:-}" ]]; then
+              echo "::error::Redirect chain through $target"
+              exit 1
+            fi
+          done

@@ -6,6 +6,9 @@ import { useSettings } from '../lib/settings';
 import { inputStyle } from '../lib/tokens';
 
 interface CurrencyInputProps {
+  id?: string;
+  /** Id of the element that names the field. */
+  labelledBy?: string;
   value: number | string;
   onChange: (val: number) => void;
   currency?: Currency;
@@ -80,6 +83,8 @@ function amountToNumber(text: string, decimal: string): number {
 }
 
 const CurrencyInput: React.FC<CurrencyInputProps> = ({
+  id,
+  labelledBy,
   value,
   onChange,
   currency,
@@ -124,6 +129,8 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         {symbol}
       </span>
       <input
+        id={id}
+        aria-labelledby={labelledBy}
         type="text"
         inputMode="decimal"
         value={draft ?? formatted}

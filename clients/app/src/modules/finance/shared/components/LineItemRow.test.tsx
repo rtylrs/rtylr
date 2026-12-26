@@ -23,7 +23,7 @@ describe('LineItemRow', () => {
     render(
       <table>
         <tbody>
-          <LineItemRow item={sampleItem} onChange={vi.fn()} onRemove={vi.fn()} />
+          <LineItemRow lineNumber={1} item={sampleItem} onChange={vi.fn()} onRemove={vi.fn()} />
         </tbody>
       </table>
     );
@@ -36,7 +36,12 @@ describe('LineItemRow', () => {
     render(
       <table>
         <tbody>
-          <LineItemRow item={sampleItem} onChange={handleChange} onRemove={vi.fn()} />
+          <LineItemRow
+            lineNumber={1}
+            item={sampleItem}
+            onChange={handleChange}
+            onRemove={vi.fn()}
+          />
         </tbody>
       </table>
     );
@@ -51,7 +56,12 @@ describe('LineItemRow', () => {
     render(
       <table>
         <tbody>
-          <LineItemRow item={sampleItem} onChange={handleChange} onRemove={vi.fn()} />
+          <LineItemRow
+            lineNumber={1}
+            item={sampleItem}
+            onChange={handleChange}
+            onRemove={vi.fn()}
+          />
         </tbody>
       </table>
     );
@@ -65,7 +75,12 @@ describe('LineItemRow', () => {
     render(
       <table>
         <tbody>
-          <LineItemRow item={sampleItem} onChange={vi.fn()} onRemove={handleRemove} />
+          <LineItemRow
+            lineNumber={1}
+            item={sampleItem}
+            onChange={vi.fn()}
+            onRemove={handleRemove}
+          />
         </tbody>
       </table>
     );
@@ -73,6 +88,32 @@ describe('LineItemRow', () => {
     const removeBtn = screen.getByTitle('Remove line');
     fireEvent.click(removeBtn);
     expect(handleRemove).toHaveBeenCalled();
+  });
+
+  describe('names', () => {
+    afterEach(async () => {
+      await initTestI18n('en');
+    });
+
+    it.each([
+      ['en', ['Description', 'Qty', 'Price', 'Tax %'], 'Remove line 3'],
+      ['ar', ['الوصف', 'الكمية', 'السعر', 'الضريبة %'], 'حذف السطر 3'],
+      ['fr', ['Description', 'Qté', 'Prix', 'TVA %'], 'Supprimer la ligne 3'],
+    ])('names every field and the line that is removed in %s', async (lang, fields, remove) => {
+      await initTestI18n(lang);
+      render(
+        <table>
+          <tbody>
+            <LineItemRow lineNumber={3} item={sampleItem} onChange={vi.fn()} onRemove={vi.fn()} />
+          </tbody>
+        </table>
+      );
+      const values = ['Web Development', 2, '150', 10];
+      fields.forEach((name, index) => {
+        expect(screen.getByLabelText(name)).toHaveValue(values[index]);
+      });
+      expect(screen.getByRole('button', { name: remove })).toBeInTheDocument();
+    });
   });
 
   describe('in a currency with three decimals', () => {
@@ -87,7 +128,7 @@ describe('LineItemRow', () => {
       render(
         <table>
           <tbody>
-            <LineItemRow item={item} onChange={handleChange} onRemove={vi.fn()} />
+            <LineItemRow lineNumber={1} item={item} onChange={handleChange} onRemove={vi.fn()} />
           </tbody>
         </table>
       );

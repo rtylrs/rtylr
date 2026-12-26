@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useUserStore } from '../../../../../shared/stores/userStore';
 import { Button, Modal } from '../../../shared/components/ui';
 import { type Deal, openStages, todayISO } from '../data/model';
 import {
   useCreateDeal,
   useLoseDeal,
   usePipelines,
+  useReps,
   useUpdateDeal,
   useWinDeal,
 } from '../data/queries';
@@ -24,6 +26,8 @@ export const DealFormModal: React.FC<{
 }> = ({ open, onClose, deal, pipelineId, stageId, onCreated }) => {
   const { t } = useTranslation();
   const { data: pipelines = [] } = usePipelines();
+  const creatorId = useUserStore((state) => state.user?.id);
+  const { data: reps, isLoading: loadingReps } = useReps();
   const create = useCreateDeal();
   const update = useUpdateDeal();
   const [form, setForm] = useState({
@@ -69,10 +73,15 @@ export const DealFormModal: React.FC<{
   const stages = openStages(pipeline);
   const set = (key: keyof typeof form) => (value: string | undefined) =>
     setForm((current) => ({ ...current, [key]: value }));
+  // An empty selection is intentional; only an untouched new deal follows the creator.
+  const creator = creatorId ? reps?.find((rep) => rep.id === String(creatorId)) : undefined;
+  const assignedTo = deal ? form.assignedTo : (form.assignedTo ?? creator?.id);
+  const waitingForOwner = !deal && !!creatorId && form.assignedTo === undefined && loadingReps;
   const saving = create.isPending || update.isPending;
 
   const submit = (event: React.FormEvent): void => {
     event.preventDefault();
+    if (waitingForOwner || saving) return;
     const next: Record<string, string> = {};
     if (!form.title.trim() && !form.companyName.trim() && !form.contactName.trim()) {
       next.title = t('crmSales.dealForm.needsTitle');
@@ -90,7 +99,7 @@ export const DealFormModal: React.FC<{
       expectedCloseDate: form.expectedCloseDate,
       source: form.source.trim(),
       notes: form.notes,
-      assignedTo: form.assignedTo,
+      assignedTo: assignedTo || undefined,
     };
     if (deal?.id) {
       update.mutate({ id: deal.id, deal: fields }, { onSuccess: onClose });
@@ -118,7 +127,7 @@ export const DealFormModal: React.FC<{
           <Button variant="outline" onClick={onClose}>
             {t('crmSales.common.cancel')}
           </Button>
-          <Button type="submit" form="sales-deal-form" disabled={saving}>
+          <Button type="submit" form="sales-deal-form" disabled={saving || waitingForOwner}>
             {saving ? t('crmSales.common.saving') : t('crmSales.common.save')}
           </Button>
         </>
@@ -202,8 +211,9 @@ export const DealFormModal: React.FC<{
               <RepPicker
                 id={id}
                 label={t('crmSales.fields.owner')}
-                value={form.assignedTo}
-                onChange={set('assignedTo')}
+                pending={waitingForOwner}
+                value={assignedTo}
+                onChange={(value) => set('assignedTo')(value ?? '')}
               />
             )}
           </Field>

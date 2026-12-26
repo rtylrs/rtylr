@@ -1,5 +1,14 @@
 {
   "emptyTitleAll": "Aucune commande pour l'instant",
   "emptyTitleFiltered": "Aucune commande {{status}}",
-  "emptyDescription": "Les commandes apparaîtront ici une fois passées par les clients."
+  "emptyDescription": "Les commandes apparaîtront ici une fois passées par les clients.",
+  "columns": {
+    "order": "N° de commande",
+    "customer": "Client",
+    "subtotal": "Sous-total",
+    "total": "Total",
+    "status": "Statut",
+    "time": "Heure",
+    "actions": "Actions"
+  }
 }

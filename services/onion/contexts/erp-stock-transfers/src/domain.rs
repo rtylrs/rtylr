@@ -128,6 +128,18 @@ pub struct StockUse {
     pub client_key: String,
     pub kind: &'static str,
     pub reason: Option<String>,
+    pub note: Option<String>,
+    /// When it happened, in UTC. None is now.
+    pub occurred_at: Option<chrono::NaiveDateTime>,
+    /// Who had the staff meal.
+    pub related_user: Option<i64>,
+    /// The order it was used for.
+    pub order: Option<i64>,
+    /// Recorded at the Register, where it has already happened: the stock may go below zero, and
+    /// a product turned off since is accepted.
+    pub register: bool,
+    /// The PIN employee's roster entry.
+    pub roster: Option<i64>,
     /// False when the PIN employee was no longer active staff of the location.
     pub actor_verified: bool,
     /// The account the till is signed in with.

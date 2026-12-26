@@ -16,7 +16,7 @@ interface BreadcrumbsProps {
 }
 
 const linkClass =
-  'min-w-0 max-w-[42vw] truncate hover:text-[var(--flow-text)] transition-colors sm:max-w-[12rem]';
+  'min-w-0 max-w-[42vw] truncate leading-[44px] sm:leading-[inherit] hover:text-[var(--flow-text)] transition-colors sm:max-w-[12rem]';
 
 export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items }) => {
   return (
@@ -40,6 +40,7 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items }) => {
           {c.to ? (
             <Link
               to={c.to as string}
+              dir="auto"
               className={linkClass}
               style={{ color: 'var(--flow-text-muted)' }}
             >
@@ -49,6 +50,7 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items }) => {
             <button
               type="button"
               onClick={c.onClick}
+              dir="auto"
               className={`flow-focus ${linkClass} text-start`}
               style={{ color: 'var(--flow-text-muted)' }}
             >
@@ -58,6 +60,7 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({ items }) => {
             // The current page keeps its width and the parents give way: on a
             // phone the task key was cut to "A…" while the project name stayed.
             <span
+              dir="auto"
               className="max-w-full shrink-0 truncate font-medium"
               style={{ color: 'var(--flow-text)' }}
             >

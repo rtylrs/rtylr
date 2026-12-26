@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const historyState = vi.hoisted(() => ({ value: {} as { signInEmail?: string } }));
 
@@ -49,7 +49,11 @@ vi.mock('@voxire/api', () => ({
   createOneKitClient: () => ({ getMe: mockGetMe, googleAuthorize: vi.fn() }),
 }));
 
+import { useUserStore } from '../../shared/stores/userStore';
 import Login from './Login';
+
+// happy-dom has no PageTransitionEvent.
+const pageShow = (persisted: boolean): Event => Object.assign(new Event('pageshow'), { persisted });
 
 describe('Login Feature Component', () => {
   beforeEach(() => {
@@ -167,6 +171,45 @@ describe('Login redirect target and the MFA gate', () => {
     await waitFor(() => expect(assigned.length).toBeGreaterThan(0));
     expect(assigned[0]).toBe('http://localhost:5175');
     expect(assigned[0]).not.toContain('5181');
+  });
+
+  it('checks the profile once when both the store and mutation announce login', async () => {
+    const assigned = setLocation('?redirect=crm');
+    mockGetMe.mockResolvedValue(OWES_MFA);
+    const view = render(<Login />);
+    try {
+      await signIn();
+      document.cookie = 'token=synthetic; path=/';
+      act(() => useUserStore.getState().login());
+      await waitFor(() => expect(mockGetMe).toHaveBeenCalledTimes(1));
+      fireEvent.click(screen.getByRole('button', { name: /auth.login.submit/i }));
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+      expect(assigned).toHaveLength(1);
+    } finally {
+      view.unmount();
+      document.cookie = 'token=; max-age=0; path=/';
+      useUserStore.setState({ isAuthenticated: false });
+    }
+  });
+
+  it('signs in again only when Back restores the page from the browser cache', async () => {
+    const assigned = setLocation('');
+    mockGetMe.mockResolvedValue(OWES_MFA);
+    render(<Login />);
+    await signIn();
+    expect(assigned).toHaveLength(1);
+    const submit = screen.getByRole('button', { name: /auth.login.submit/i });
+
+    fireEvent(window, pageShow(false));
+    fireEvent.click(submit);
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+
+    fireEvent(window, pageShow(true));
+    fireEvent.click(submit);
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+    const options = mockMutate.mock.calls[1][1] as { onSuccess: () => void };
+    options.onSuccess();
+    await waitFor(() => expect(assigned).toHaveLength(2));
   });
 
   it('reads MFA state before choosing a destination, not after', async () => {

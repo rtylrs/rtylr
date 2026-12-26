@@ -84,10 +84,10 @@ const Audit: React.FC = () => {
         />
 
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 max-w-sm">
+          <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-sm">
             <Search
               size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none"
               style={{ color: 'var(--dash-text-dim)' }}
             />
             <Input
@@ -97,19 +97,20 @@ const Audit: React.FC = () => {
                 setPage(1);
               }}
               placeholder="Search actor, action, target..."
-              className="pl-9"
+              className="ps-9"
             />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {(['all', 'info', 'warning', 'critical'] as const).map((s) => (
               <button
                 type="button"
                 key={s}
+                aria-pressed={severity === s}
                 onClick={() => {
                   setSeverity(s);
                   setPage(1);
                 }}
-                className="px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider transition-colors"
+                className="max-sm:min-h-11 px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider transition-colors"
                 style={{
                   background: severity === s ? 'rgba(239,68,68,0.15)' : 'var(--dash-hover)',
                   color: severity === s ? '#ef4444' : 'var(--dash-text-muted)',
@@ -153,7 +154,7 @@ const Audit: React.FC = () => {
               />
             </div>
           ) : (
-            <div className="p-2">
+            <div className="p-2 [overflow-wrap:anywhere]">
               {filtered.map((e, i) => (
                 <ActivityEntryRow key={e.id} entry={e} index={i} />
               ))}
@@ -161,7 +162,7 @@ const Audit: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
             {total === 0
               ? 'No entries'
@@ -176,13 +177,13 @@ const Audit: React.FC = () => {
                   )
                 : `Showing ${rangeStart}–${rangeEnd} of ${total}`}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
               disabled={page <= 1 || isFetching}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
-              <ChevronLeft size={14} />
+              <ChevronLeft size={14} className="rtl:rotate-180" />
               Previous
             </Button>
             <span className="text-xs" style={{ color: 'var(--dash-text-muted)' }}>
@@ -194,7 +195,7 @@ const Audit: React.FC = () => {
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
               Next
-              <ChevronRight size={14} />
+              <ChevronRight size={14} className="rtl:rotate-180" />
             </Button>
           </div>
         </div>

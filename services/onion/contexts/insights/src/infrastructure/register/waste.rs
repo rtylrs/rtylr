@@ -69,8 +69,10 @@ impl Store {
                 display: pos(branch).unwrap_or_default(),
             });
         }
+        // The ledger calls staff meals and stock used in service waste too, but nobody wasted them.
         let mut ledger = vec![];
-        let entries=sqlx::query_as::<_,(i64,i64,i64,i64,NaiveDateTime)>("SELECT CAST(IF(reference_type='pos_stock_movement',COALESCE(reference_id,0),0) AS SIGNED),location_id,product_id,CAST(TRUNCATE(ABS(quantity_change)*1000,0) AS SIGNED),CAST(created_at AS DATETIME(6)) FROM stock_ledger WHERE business_id=? AND entry_type='waste' AND created_at>=? AND created_at<?").bind(b).bind(w.start).bind(w.end).fetch_all(&mut *tx).await?;
+        let entries=sqlx::query_as::<_,(i64,i64,i64,i64,NaiveDateTime)>("SELECT CAST(IF(reference_type='pos_stock_movement',COALESCE(reference_id,0),0) AS SIGNED),location_id,product_id,CAST(TRUNCATE(ABS(quantity_change)*1000,0) AS SIGNED),CAST(created_at AS DATETIME(6)) FROM stock_ledger WHERE business_id=? AND entry_type='waste' AND created_at>=? AND created_at<?
+            AND NOT EXISTS (SELECT 1 FROM pos_stock_uses u WHERE stock_ledger.reference_type='pos_stock_use' AND u.business_id=stock_ledger.business_id AND u.id=stock_ledger.reference_id AND u.use_kind<>'waste')").bind(b).bind(w.start).bind(w.end).fetch_all(&mut *tx).await?;
         for (id, location, product, quantity, time) in entries {
             if w.location.is_some_and(|branch| {
                 preferred.get(&branch) != Some(&location) && direct.get(&branch) != Some(&location)

@@ -2,13 +2,13 @@ use super::Store;
 use crate::domain::{
     cycles::{
         place_rank, plan_completion, resolve_window, status_change, Decision, DecisionKind, Error,
-        Planned, RankedTask, StatusView,
+        Planned, RankedTask, StatusView, CYCLE_RANK_GAP,
     },
     Caller,
 };
 use chrono::{NaiveDate, Utc};
 use onion_platform::database::begin_read_committed;
-use sqlx::{MySqlConnection, QueryBuilder, Row};
+use sqlx::{MySql, MySqlConnection, QueryBuilder, Row};
 use std::collections::{BTreeMap, HashMap};
 use voxie_contracts::contracts::flow::cycle::v2::types as v2;
 
@@ -83,8 +83,8 @@ async fn lock_project(tx: &mut MySqlConnection, business: i64, project: i64) -> 
     Ok(())
 }
 
-async fn sync_task_from_legacy(tx: &mut MySqlConnection, task_id: i64) -> Result<(), Error> {
-    sqlx::query(
+async fn sync_tasks_from_legacy(tx: &mut MySqlConnection, tasks: &[i64]) -> Result<(), Error> {
+    let mut q = QueryBuilder::<MySql>::new(
         "UPDATE flow_tasks t
 SET t.status_id = COALESCE(
       (SELECT s.id FROM flow_statuses s
@@ -100,11 +100,10 @@ SET t.status_id = COALESCE(
         ORDER BY s.sort_order, s.id LIMIT 1)
     ),
     t.section_id = t.status_id
-WHERE t.id = ?",
-    )
-    .bind(task_id)
-    .execute(&mut *tx)
-    .await?;
+WHERE t.id IN ",
+    );
+    push_ids(&mut q, tasks);
+    q.build().execute(&mut *tx).await?;
     Ok(())
 }
 
@@ -258,23 +257,346 @@ async fn place_task(
     Ok(placement.rank)
 }
 
-async fn log_activity(
+/// How many rows one statement of a batch carries.
+const BATCH_ROWS: usize = 500;
+
+/// Does what was decided for every unfinished task, in the order of the plan. Each step covers all
+/// the tasks at once, because a cycle can have thousands and the project is locked meanwhile.
+async fn settle_tasks(
     tx: &mut MySqlConnection,
-    task: i64,
-    user: i64,
-    action: &str,
-    old: &str,
-    new: &str,
+    c: Caller,
+    cycle: &CycleRow,
+    plan: &[Planned],
+    before: &HashMap<i64, (String, Option<i64>, String)>,
 ) -> Result<(), Error> {
-    sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) VALUES(?,?,?,?,?)")
-        .bind(task)
-        .bind(user)
-        .bind(action)
-        .bind(if old.is_empty() { None } else { Some(old) })
-        .bind(if new.is_empty() { None } else { Some(new) })
+    let of_kind = |kind| {
+        plan.iter()
+            .filter(move |item| item.kind == kind)
+            .collect::<Vec<_>>()
+    };
+    let moved = of_kind(DecisionKind::Move);
+    let targets = lock_targets(tx, c.business, cycle, &moved).await?;
+    let cancelled: Vec<i64> = of_kind(DecisionKind::Cancel)
+        .iter()
+        .map(|item| item.task_id)
+        .collect();
+    let statuses = cancel_tasks(tx, c.business, &cancelled).await?;
+    append_to_cycles(tx, c.business, &moved, &targets).await?;
+    let backlog: Vec<i64> = of_kind(DecisionKind::Backlog)
+        .iter()
+        .map(|item| item.task_id)
+        .collect();
+    put_on_top_of_backlog(tx, c.business, cycle.project_id, &backlog).await?;
+
+    for chunk in plan.chunks(BATCH_ROWS) {
+        QueryBuilder::<MySql>::new(
+            "INSERT INTO flow_cycle_carryovers(business_id, cycle_id, task_id, to_cycle_id, decision, created_by) ",
+        )
+        .push_values(chunk, |mut row, item| {
+            let (to_cycle, decision) = match item.kind {
+                DecisionKind::Move => (Some(item.to_cycle_id), "move"),
+                DecisionKind::Cancel => (None, "cancel"),
+                DecisionKind::Backlog => (None, "backlog"),
+            };
+            row.push_bind(c.business)
+                .push_bind(cycle.id)
+                .push_bind(item.task_id)
+                .push_bind(to_cycle)
+                .push_bind(decision)
+                .push_bind(c.user);
+        })
+        .build()
         .execute(&mut *tx)
         .await?;
+    }
+
+    let mut activity = Vec::with_capacity(plan.len());
+    for item in plan {
+        let change = match item.kind {
+            DecisionKind::Move => targets
+                .get(&item.to_cycle_id)
+                .map(|target| ("cycle_changed", cycle.name.clone(), target.name.clone())),
+            DecisionKind::Backlog => Some(("cycle_changed", cycle.name.clone(), String::new())),
+            DecisionKind::Cancel => before
+                .get(&item.task_id)
+                .zip(statuses.get(&item.task_id))
+                .and_then(|(old, new)| {
+                    status_change(
+                        &StatusView {
+                            legacy: &old.0,
+                            id: old.1,
+                            name: &old.2,
+                        },
+                        &StatusView {
+                            legacy: &new.0,
+                            id: new.1,
+                            name: &new.2,
+                        },
+                    )
+                })
+                .map(|(from, to)| ("status_changed", from, to)),
+        };
+        if let Some((action, old, new)) = change {
+            activity.push((item.task_id, action, old, new));
+        }
+    }
+    for chunk in activity.chunks(BATCH_ROWS) {
+        QueryBuilder::<MySql>::new(
+            "INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) ",
+        )
+        .push_values(chunk, |mut row, (task, action, old, new)| {
+            row.push_bind(*task)
+                .push_bind(c.user)
+                .push_bind(*action)
+                .push_bind(Some(old).filter(|value| !value.is_empty()))
+                .push_bind(Some(new).filter(|value| !value.is_empty()));
+        })
+        .build()
+        .execute(&mut *tx)
+        .await?;
+    }
     Ok(())
+}
+
+/// Locks each cycle that tasks move to once, and refuses those that cannot take them.
+async fn lock_targets(
+    tx: &mut MySqlConnection,
+    business: i64,
+    cycle: &CycleRow,
+    moved: &[&Planned],
+) -> Result<HashMap<i64, CycleRow>, Error> {
+    let refuse = |outdated, reason: &str| {
+        Err(Error::Decision {
+            outdated,
+            reason: reason.into(),
+        })
+    };
+    let mut targets = HashMap::new();
+    for item in moved {
+        if item.to_cycle_id == cycle.id {
+            return refuse(false, "a task cannot be moved to the cycle being completed");
+        }
+        if targets.contains_key(&item.to_cycle_id) {
+            continue;
+        }
+        let target = match read_cycle_for_update(tx, business, item.to_cycle_id).await {
+            Ok(target) if target.project_id == cycle.project_id => target,
+            Ok(_) | Err(Error::NotFound) => {
+                return refuse(true, "the target cycle is not a cycle of this project")
+            }
+            Err(e) => return Err(e),
+        };
+        if target.status == "completed" {
+            return refuse(true, "the target cycle is completed");
+        }
+        targets.insert(item.to_cycle_id, target);
+    }
+    Ok(targets)
+}
+
+/// Cancels the tasks and returns the status each of them ended up with.
+async fn cancel_tasks(
+    tx: &mut MySqlConnection,
+    business: i64,
+    tasks: &[i64],
+) -> Result<HashMap<i64, (String, Option<i64>, String)>, Error> {
+    let mut statuses = HashMap::with_capacity(tasks.len());
+    for chunk in tasks.chunks(BATCH_ROWS) {
+        let mut update = QueryBuilder::<MySql>::new(
+            "UPDATE flow_tasks SET status = 'cancelled', completed_at = NULL WHERE business_id = ",
+        );
+        update.push_bind(business).push(" AND id IN ");
+        push_ids(&mut update, chunk);
+        update.build().execute(&mut *tx).await?;
+        sync_tasks_from_legacy(tx, chunk).await?;
+        let mut select = QueryBuilder::<MySql>::new(
+            "SELECT t.id,COALESCE(t.status,'todo'),t.status_id,COALESCE(fs.name,'') FROM flow_tasks t LEFT JOIN flow_statuses fs ON fs.id=t.status_id AND fs.project_id=t.project_id WHERE t.business_id = ",
+        );
+        select.push_bind(business).push(" AND t.id IN ");
+        push_ids(&mut select, chunk);
+        let rows = select
+            .build_query_as::<(i64, String, Option<i64>, String)>()
+            .fetch_all(&mut *tx)
+            .await?;
+        statuses.extend(
+            rows.into_iter()
+                .map(|(id, legacy, status, name)| (id, (legacy, status, name))),
+        );
+    }
+    Ok(statuses)
+}
+
+/// The cycles still open that hold any of these tasks, as `(cycle, task)`.
+async fn open_cycles_of(
+    tx: &mut MySqlConnection,
+    business: i64,
+    tasks: &[i64],
+) -> Result<Vec<(i64, i64)>, Error> {
+    let mut held = Vec::new();
+    for chunk in tasks.chunks(BATCH_ROWS) {
+        let mut q = QueryBuilder::<MySql>::new(
+            "SELECT ct.cycle_id, ct.task_id FROM flow_cycle_tasks ct
+  JOIN flow_cycles cy ON cy.id = ct.cycle_id
+ WHERE COALESCE(cy.status,'upcoming') <> 'completed' AND cy.business_id = ",
+        );
+        q.push_bind(business).push(" AND ct.task_id IN ");
+        push_ids(&mut q, chunk);
+        held.extend(q.build_query_as::<(i64, i64)>().fetch_all(&mut *tx).await?);
+    }
+    Ok(held)
+}
+
+async fn leave_cycles(tx: &mut MySqlConnection, held: &[(i64, i64)]) -> Result<(), Error> {
+    for chunk in held.chunks(BATCH_ROWS) {
+        let mut q = QueryBuilder::<MySql>::new(
+            "DELETE FROM flow_cycle_tasks WHERE (cycle_id, task_id) IN ",
+        );
+        q.push_tuples(chunk, |mut row, (cycle, task)| {
+            row.push_bind(*cycle).push_bind(*task);
+        });
+        q.build().execute(&mut *tx).await?;
+    }
+    Ok(())
+}
+
+/// Puts each task at the end of the cycle it moves to, one after the other.
+async fn append_to_cycles(
+    tx: &mut MySqlConnection,
+    business: i64,
+    moved: &[&Planned],
+    targets: &HashMap<i64, CycleRow>,
+) -> Result<(), Error> {
+    if moved.is_empty() {
+        return Ok(());
+    }
+    let tasks: Vec<i64> = moved.iter().map(|item| item.task_id).collect();
+    let held = open_cycles_of(tx, business, &tasks).await?;
+    // Only the moving tasks are read one by one: a cycle can hold thousands of others, and of those
+    // only the last rank matters.
+    let cycles: Vec<i64> = targets.keys().copied().collect();
+    let mut ranks: HashMap<i64, HashMap<i64, i64>> = HashMap::new();
+    for chunk in tasks.chunks(BATCH_ROWS) {
+        let mut q = QueryBuilder::<MySql>::new(
+            "SELECT cycle_id, task_id, sort_rank FROM flow_cycle_tasks WHERE cycle_id IN ",
+        );
+        push_ids(&mut q, &cycles);
+        q.push(" AND task_id IN ");
+        push_ids(&mut q, chunk);
+        let rows = q
+            .build_query_as::<(i64, i64, i64)>()
+            .fetch_all(&mut *tx)
+            .await?;
+        for (cycle, task, rank) in rows {
+            ranks.entry(cycle).or_default().insert(task, rank);
+        }
+    }
+    let mut q = QueryBuilder::<MySql>::new(
+        "SELECT cycle_id, MAX(sort_rank) FROM flow_cycle_tasks WHERE cycle_id IN ",
+    );
+    push_ids(&mut q, &cycles);
+    q.push(" AND task_id NOT IN ");
+    push_ids(&mut q, &tasks);
+    q.push(" GROUP BY cycle_id");
+    let others: HashMap<i64, i64> = q
+        .build_query_as::<(i64, i64)>()
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
+    let mut placed = Vec::with_capacity(moved.len());
+    let mut last: HashMap<i64, i64> = HashMap::new();
+    for item in moved {
+        // A task leaves the cycles it was in before the next one is placed.
+        for (cycle, tasks) in &mut ranks {
+            if let Some(rank) = tasks.remove(&item.task_id) {
+                if last.get(cycle) == Some(&rank) {
+                    last.remove(cycle);
+                }
+            }
+        }
+        let list = ranks.entry(item.to_cycle_id).or_default();
+        let end = last.get(&item.to_cycle_id).copied().or_else(|| {
+            list.values()
+                .chain(others.get(&item.to_cycle_id))
+                .copied()
+                .max()
+        });
+        let rank = end.map_or(CYCLE_RANK_GAP, |end| end + CYCLE_RANK_GAP);
+        list.insert(item.task_id, rank);
+        last.insert(item.to_cycle_id, rank);
+        placed.push((item.to_cycle_id, item.task_id, rank));
+    }
+    let to: HashMap<i64, i64> = moved
+        .iter()
+        .map(|item| (item.task_id, item.to_cycle_id))
+        .collect();
+    let left: Vec<_> = held
+        .into_iter()
+        .filter(|(cycle, task)| to.get(task) != Some(cycle))
+        .collect();
+    leave_cycles(tx, &left).await?;
+    for chunk in placed.chunks(BATCH_ROWS) {
+        let mut q = QueryBuilder::<MySql>::new(
+            "INSERT INTO flow_cycle_tasks (cycle_id, task_id, sort_rank) ",
+        );
+        q.push_values(chunk, |mut row, (cycle, task, rank)| {
+            row.push_bind(*cycle).push_bind(*task).push_bind(*rank);
+        });
+        q.push(" ON DUPLICATE KEY UPDATE sort_rank = VALUES(sort_rank)");
+        q.build().execute(&mut *tx).await?;
+    }
+    Ok(())
+}
+
+/// Puts each task above everything in the backlog, so the last one ends up on top.
+async fn put_on_top_of_backlog(
+    tx: &mut MySqlConnection,
+    business: i64,
+    project: i64,
+    tasks: &[i64],
+) -> Result<(), Error> {
+    let Some(first) = tasks.first() else {
+        return Ok(());
+    };
+    // Read before the tasks leave their cycles, so none of them is in the list yet.
+    let list = ranked_list(tx, business, project, 0, *first).await?;
+    let held = open_cycles_of(tx, business, tasks).await?;
+    leave_cycles(tx, &held).await?;
+    let placement = place_rank(&list, *first, 0, 0, true)?;
+    write_renumber(tx, project, 0, *first, placement.renumber.as_ref()).await?;
+    let mut rank = placement.rank;
+    let mut ranks = Vec::with_capacity(tasks.len());
+    for task in tasks {
+        ranks.push((*task, rank));
+        rank -= CYCLE_RANK_GAP;
+    }
+    for chunk in ranks.chunks(BATCH_ROWS) {
+        let mut q = QueryBuilder::<MySql>::new("UPDATE flow_tasks SET backlog_rank = CASE id");
+        for (task, rank) in chunk {
+            q.push(" WHEN ")
+                .push_bind(*task)
+                .push(" THEN ")
+                .push_bind(*rank);
+        }
+        q.push(" END, updated_at = updated_at WHERE business_id = ")
+            .push_bind(business)
+            .push(" AND id IN ");
+        push_ids(
+            &mut q,
+            &chunk.iter().map(|(task, _)| *task).collect::<Vec<_>>(),
+        );
+        q.build().execute(&mut *tx).await?;
+    }
+    Ok(())
+}
+
+fn push_ids(q: &mut QueryBuilder<MySql>, ids: &[i64]) {
+    q.push("(");
+    let mut list = q.separated(",");
+    for id in ids {
+        list.push_bind(*id);
+    }
+    q.push(")");
 }
 
 impl Store {
@@ -411,14 +733,12 @@ impl Store {
             before.insert(task_id, (row.try_get(1)?, row.try_get(2)?, row.try_get(3)?));
         }
         let plan = plan_completion(&unfinished, &decisions)?;
-        let mut cancelled = Vec::new();
-        for item in plan {
-            self.settle_task(&mut tx, c, &cycle, &item, before.get(&item.task_id))
-                .await?;
-            if item.kind == DecisionKind::Cancel {
-                cancelled.push(item.task_id);
-            }
-        }
+        settle_tasks(&mut tx, c, &cycle, &plan, &before).await?;
+        let cancelled: Vec<i64> = plan
+            .iter()
+            .filter(|item| item.kind == DecisionKind::Cancel)
+            .map(|item| item.task_id)
+            .collect();
         sqlx::query("UPDATE flow_cycles SET status = 'completed', completed_at = NOW() WHERE id = ? AND business_id = ?")
             .bind(cycle.id)
             .bind(c.business)
@@ -429,133 +749,6 @@ impl Store {
         self.cycle_by_id(c.business, id)
             .await?
             .ok_or(Error::NotFound)
-    }
-    async fn settle_task(
-        &self,
-        tx: &mut MySqlConnection,
-        c: Caller,
-        cycle: &CycleRow,
-        item: &Planned,
-        previous: Option<&(String, Option<i64>, String)>,
-    ) -> Result<(), Error> {
-        let mut to_cycle = None;
-        match item.kind {
-            DecisionKind::Move => {
-                if item.to_cycle_id == cycle.id {
-                    return Err(Error::Decision {
-                        outdated: false,
-                        reason: "a task cannot be moved to the cycle being completed".into(),
-                    });
-                }
-                let target = match read_cycle_for_update(tx, c.business, item.to_cycle_id).await {
-                    Ok(target) => target,
-                    Err(Error::NotFound) => {
-                        return Err(Error::Decision {
-                            outdated: true,
-                            reason: "the target cycle is not a cycle of this project".into(),
-                        })
-                    }
-                    Err(e) => return Err(e),
-                };
-                if target.project_id != cycle.project_id {
-                    return Err(Error::Decision {
-                        outdated: true,
-                        reason: "the target cycle is not a cycle of this project".into(),
-                    });
-                }
-                if target.status == "completed" {
-                    return Err(Error::Decision {
-                        outdated: true,
-                        reason: "the target cycle is completed".into(),
-                    });
-                }
-                place_task(
-                    tx,
-                    c.business,
-                    cycle.project_id,
-                    item.task_id,
-                    item.to_cycle_id,
-                    0,
-                    0,
-                )
-                .await?;
-                to_cycle = Some(item.to_cycle_id);
-            }
-            DecisionKind::Cancel => {
-                sqlx::query("UPDATE flow_tasks SET status = 'cancelled', completed_at = NULL WHERE id = ? AND business_id = ?")
-                    .bind(item.task_id)
-                    .bind(c.business)
-                    .execute(&mut *tx)
-                    .await?;
-                sync_task_from_legacy(tx, item.task_id).await?;
-            }
-            DecisionKind::Backlog => {
-                place_task(tx, c.business, cycle.project_id, item.task_id, 0, 0, 0).await?;
-            }
-        }
-        let decision = match item.kind {
-            DecisionKind::Move => "move",
-            DecisionKind::Cancel => "cancel",
-            DecisionKind::Backlog => "backlog",
-        };
-        sqlx::query("INSERT INTO flow_cycle_carryovers(business_id, cycle_id, task_id, to_cycle_id, decision, created_by) VALUES (?, ?, ?, ?, ?, ?)")
-            .bind(c.business)
-            .bind(cycle.id)
-            .bind(item.task_id)
-            .bind(to_cycle)
-            .bind(decision)
-            .bind(c.user)
-            .execute(&mut *tx)
-            .await?;
-        match item.kind {
-            DecisionKind::Cancel => {
-                let (after_id, after_legacy, after_name) = sqlx::query_as::<_, (Option<i64>, String, String)>(
-                    "SELECT t.status_id,COALESCE(t.status,'todo'),COALESCE(fs.name,'') FROM flow_tasks t LEFT JOIN flow_statuses fs ON fs.id=t.status_id AND fs.project_id=t.project_id WHERE t.id = ? AND t.business_id = ?",
-                )
-                .bind(item.task_id)
-                .bind(c.business)
-                .fetch_one(&mut *tx)
-                .await?;
-                if let Some((old_legacy, old_id, old_name)) = previous {
-                    let before_view = StatusView {
-                        legacy: old_legacy,
-                        id: *old_id,
-                        name: old_name,
-                    };
-                    let after_view = StatusView {
-                        legacy: &after_legacy,
-                        id: after_id,
-                        name: &after_name,
-                    };
-                    if let Some((from, to)) = status_change(&before_view, &after_view) {
-                        log_activity(tx, item.task_id, c.user, "status_changed", &from, &to)
-                            .await?;
-                    }
-                }
-            }
-            DecisionKind::Move => {
-                let target_name: String = sqlx::query_scalar(
-                    "SELECT name FROM flow_cycles WHERE id = ? AND business_id = ?",
-                )
-                .bind(item.to_cycle_id)
-                .bind(c.business)
-                .fetch_one(&mut *tx)
-                .await?;
-                log_activity(
-                    tx,
-                    item.task_id,
-                    c.user,
-                    "cycle_changed",
-                    &cycle.name,
-                    &target_name,
-                )
-                .await?;
-            }
-            DecisionKind::Backlog => {
-                log_activity(tx, item.task_id, c.user, "cycle_changed", &cycle.name, "").await?;
-            }
-        }
-        Ok(())
     }
     pub async fn move_cycle_task(
         &self,

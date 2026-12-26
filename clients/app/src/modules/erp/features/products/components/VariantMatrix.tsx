@@ -411,6 +411,7 @@ const VariantMatrix: React.FC<VariantMatrixProps> = ({ productId, productSku, ba
                     type="button"
                     onClick={() => removeValue(idx, v)}
                     aria-label={t('erpCommon.remove')}
+                    className="flex items-center justify-center"
                     style={{ color: 'var(--hub-text-dim)' }}
                   >
                     <X size={11} />

@@ -26,7 +26,7 @@ function cellText(
       return task.title;
     case 'status': {
       const status = resolveTaskStatus(task, ordered);
-      return status ? displayStatusName(status.name, ctx.t) : (task.statusName ?? task.status);
+      return displayStatusName(status?.name ?? task.statusName ?? task.status, ctx.t);
     }
     case 'assignee':
       return task.assignee;

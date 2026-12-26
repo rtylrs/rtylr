@@ -15,6 +15,7 @@ import type {
   UpdatePurchaseOrderStatusResponse,
 } from '@voxire/voxie/erp/purchase_order/v1/types';
 import { invalidateStockDerivedQueries } from '../../shared/lib/stockInvalidation';
+import { displayPurchaseOrderStatus, purchaseOrderLabel } from './purchaseOrderStatusUtils';
 
 const purchaseOrderClient = createOneKitClient(PurchaseOrderServiceClient, 'erp');
 
@@ -47,6 +48,39 @@ export async function fetchAllPurchaseOrders(
     if (!hasMore || pageOrders.length === 0) return purchaseOrders;
     page += 1;
   }
+}
+
+export async function fetchPurchaseOrderExport(
+  status: string | undefined,
+  supplierName: (id: string | undefined) => string,
+  unavailable: string
+) {
+  const orders = await fetchAllPurchaseOrders({ status });
+  const rows = [];
+  const batchSize = 5;
+  for (let i = 0; i < orders.length; i += batchSize) {
+    const batch = await Promise.all(
+      orders.slice(i, i + batchSize).map(async ({ id }) => {
+        if (!id) throw new Error(unavailable);
+        const { purchaseOrder: order, destinationLocationName } =
+          await purchaseOrderClient.getPurchaseOrder({ id });
+        if (!order) throw new Error(unavailable);
+        return {
+          id,
+          poNumber: purchaseOrderLabel(order),
+          supplier: supplierName(order.supplierId),
+          createdAt: order.createdAt,
+          expectedDelivery: order.expectedDelivery ?? '',
+          deliveryLocation: destinationLocationName ?? '',
+          items: order.items?.length ?? 0,
+          total: order.total,
+          status: displayPurchaseOrderStatus(order.status ?? ''),
+        };
+      })
+    );
+    rows.push(...batch);
+  }
+  return rows;
 }
 
 export function usePurchaseOrders(params: UsePurchaseOrdersParams = {}) {

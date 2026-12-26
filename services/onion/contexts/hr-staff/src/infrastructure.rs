@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use chrono::{NaiveDate, NaiveDateTime};
 use onion_platform::database::begin_read_committed;
+use onion_platform::email::same_address;
 use sqlx::mysql::{MySqlPool, MySqlRow};
 use sqlx::Row;
 
@@ -694,15 +695,18 @@ async fn sync_employee_from_staff(
     }
     if employee_id.is_none() && !staff.email.is_empty() {
         let email = staff.email.trim().to_lowercase();
-        let found = sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM hr_employees WHERE business_id = ? AND email = ? ORDER BY id ASC LIMIT 1",
+        let found = sqlx::query_as::<_, (i64, String)>(
+            "SELECT id, email FROM hr_employees WHERE business_id = ? AND email = ? ORDER BY id ASC",
         )
         .bind(staff.business_id)
         .bind(&email)
-        .fetch_optional(&mut **transaction)
+        .fetch_all(&mut **transaction)
         .await
         .map_err(other)?;
-        employee_id = found;
+        employee_id = found
+            .into_iter()
+            .find(|(_, stored)| same_address(stored, &email))
+            .map(|(id, _)| id);
     }
     let employment_type = staff
         .employment_type
@@ -807,3 +811,6 @@ async fn sync_employee_from_staff(
         .map_err(other)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod address_tests;

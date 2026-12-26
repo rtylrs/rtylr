@@ -246,7 +246,7 @@ function StatusCell({ task, width, canEdit }: CellProps) {
   const { data: statuses } = useProjectStatuses(task.projectId);
   const ordered = useMemo(() => sortStatuses(statuses ?? []), [statuses]);
   const current = resolveTaskStatus(task, ordered);
-  const name = current ? displayStatusName(current.name, t) : (task.statusName ?? '');
+  const name = displayStatusName(current?.name ?? task.statusName ?? '', t);
   return (
     <CellFrame
       column="status"

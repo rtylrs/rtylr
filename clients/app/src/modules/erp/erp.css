@@ -29,3 +29,32 @@
 [dir='rtl'] .erp-directional-icon {
   transform: rotate(180deg);
 }
+
+/* A finger needs 44px. A mouse keeps the compact controls. */
+@media (pointer: coarse) {
+  .portal-page.is-erp :where(button, [role='button'], a[href], summary, select, textarea),
+  .portal-page.is-erp :where(input):not([type='hidden'], [type='checkbox'], [type='radio']) {
+    min-height: 44px;
+  }
+  /* Lone icons only. On a button with a label this would let a full row squeeze the label. */
+  .portal-page.is-erp :where(button.justify-center:not([class*='px-'])) {
+    min-width: 44px;
+  }
+  /* A link is a plain block in some rows, so its text would sit at the top of the 44px. */
+  .portal-page.is-erp :where(a[href]) {
+    align-content: center;
+  }
+}
+
+/* These follow the utility class names: small text is 12px on a phone, and as written elsewhere. */
+.portal-page.is-erp :is(.text-\[10px\], .text-\[11px\]) {
+  font-size: var(--text-xs);
+}
+@media print, (min-width: 768px) {
+  .portal-page.is-erp .text-\[10px\] {
+    font-size: 10px;
+  }
+  .portal-page.is-erp .text-\[11px\] {
+    font-size: 11px;
+  }
+}

@@ -7,6 +7,7 @@ import { useWarehouses, useCreateWarehouse, useDeleteWarehouse } from './useWare
 import PageHeader from '../../shared/components/PageHeader';
 import { Skeleton } from '../../shared/components/Skeleton';
 import ConfirmModal from '../../shared/components/ConfirmModal';
+import FormDialog from '../../shared/components/FormDialog';
 import { formatNumber } from '../../shared/lib/format';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -138,17 +139,20 @@ const Warehouses: React.FC = () => {
                 style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
               >
                 <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <div
-                      className="h-10 w-10 rounded-lg flex items-center justify-center"
+                      className="h-10 w-10 shrink-0 rounded-lg flex items-center justify-center"
                       style={{
                         background: 'color-mix(in srgb, var(--erp-accent) 10%, transparent)',
                       }}
                     >
                       <WarehouseIcon size={16} style={{ color: ACCENT }} />
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <p
+                        className="min-w-0 break-words text-sm font-semibold"
+                        style={{ color: 'var(--hub-text)' }}
+                      >
                         {w.name}
                       </p>
                       {w.isDefault && (
@@ -179,7 +183,7 @@ const Warehouses: React.FC = () => {
                     type="button"
                     aria-label={t('erp.warehouses.delete')}
                     onClick={() => setConfirmDeleteId(w.id ?? null)}
-                    className="h-7 w-7 rounded-lg flex items-center justify-center"
+                    className="h-7 w-7 shrink-0 rounded-lg flex items-center justify-center"
                     style={{ color: 'var(--erp-danger)' }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLElement).style.background =
@@ -247,70 +251,58 @@ const Warehouses: React.FC = () => {
         onCancel={() => setConfirmDeleteId(null)}
       />
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
-          }}
-        >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+      <FormDialog
+        open={showCreate}
+        title={t('erp.warehouses.new')}
+        onClose={() => setShowCreate(false)}
+      >
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder={t('erp.warehouses.fields.name')}
+          style={inputStyle}
+        />
+        <input
+          value={newAddress}
+          onChange={(e) => setNewAddress(e.target.value)}
+          placeholder={t('erp.warehouses.fields.address')}
+          style={inputStyle}
+        />
+        <input
+          value={newManagerName}
+          onChange={(e) => setNewManagerName(e.target.value)}
+          placeholder={t('erp.warehouses.fields.manager')}
+          style={inputStyle}
+        />
+        <input
+          value={newCapacity}
+          onChange={(e) => setNewCapacity(e.target.value)}
+          placeholder={t('erp.warehouses.fields.capacity')}
+          type="number"
+          min={0}
+          step={1}
+          style={inputStyle}
+        />
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.warehouses.new')}
-            </h3>
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t('erp.warehouses.fields.name')}
-              style={inputStyle}
-            />
-            <input
-              value={newAddress}
-              onChange={(e) => setNewAddress(e.target.value)}
-              placeholder={t('erp.warehouses.fields.address')}
-              style={inputStyle}
-            />
-            <input
-              value={newManagerName}
-              onChange={(e) => setNewManagerName(e.target.value)}
-              placeholder={t('erp.warehouses.fields.manager')}
-              style={inputStyle}
-            />
-            <input
-              value={newCapacity}
-              onChange={(e) => setNewCapacity(e.target.value)}
-              placeholder={t('erp.warehouses.fields.capacity')}
-              type="number"
-              min={0}
-              step={1}
-              style={inputStyle}
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={createMut.isPending || !newName.trim()}
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending ? t('erp.common.creating') : t('erpCommon.create')}
-              </button>
-            </div>
-          </div>
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={createMut.isPending || !newName.trim()}
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? t('erp.common.creating') : t('erpCommon.create')}
+          </button>
         </div>
-      )}
+      </FormDialog>
     </motion.div>
   );
 };

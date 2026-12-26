@@ -1,10 +1,11 @@
 import React from 'react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import flow from '../../locales/en/flow.json';
 import { chooseFlowOption, flowSelectTrigger } from '../../../../../test/flowSelect';
+import { DESKTOP_WIDTH, MOBILE_WIDTH, setViewportWidth } from '../../../../../test/viewport';
 import flowCommon from '../../locales/en/flowCommon.json';
 import type { ApiStatus, ApiTask, ApiTaskDetail } from '../../shared/services/flowApi';
 import { useFlowStore } from '../../shared/stores/flowStore';
@@ -86,6 +87,7 @@ vi.mock('../../shared/lib/currentUser', () => ({
 vi.mock('./components/TimePanel', () => ({ default: () => null }));
 
 import TaskDetail from './TaskDetail';
+vi.mock('./useTaskRelations', () => ({ useTaskRelations: () => ({ data: [] }) }));
 const i18n = createInstance();
 void i18n.init({
   lng: 'en',
@@ -141,6 +143,79 @@ const status = (id: string, name: string, bucket: ApiStatus['bucket'], sortOrder
   sortOrder,
   isDefault: false,
   createdAt: '',
+});
+
+describe('Where the fields are drawn', () => {
+  afterEach(() => setViewportWidth(DESKTOP_WIDTH));
+  const fieldsComeFirst = () =>
+    Boolean(
+      flowSelectTrigger(flow.taskDetail.status).compareDocumentPosition(
+        screen.getByRole('tablist')
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+
+  it('moves them without losing or saving what is being typed', () => {
+    setViewportWidth(MOBILE_WIDTH);
+    renderDetail();
+    expect(fieldsComeFirst()).toBe(true);
+    const waiting = screen.getByPlaceholderText(flow.taskDetail.waitingPlaceholder);
+    act(() => waiting.focus());
+    fireEvent.change(waiting, { target: { value: 'the landlord' } });
+
+    act(() => setViewportWidth(DESKTOP_WIDTH));
+    expect(fieldsComeFirst()).toBe(false);
+    expect(screen.getByPlaceholderText(flow.taskDetail.waitingPlaceholder)).toBe(waiting);
+    expect(waiting).toHaveValue('the landlord');
+    expect(waiting).toHaveFocus();
+    expect(update).not.toHaveBeenCalled();
+
+    act(() => waiting.blur());
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  describe('in a browser without popovers', () => {
+    const openPicker = () => {
+      setViewportWidth(MOBILE_WIDTH);
+      const view = renderDetail();
+      const trigger = screen
+        .getAllByRole('button', { name: flowCommon.datePicker.setDate })
+        .at(-1)!;
+      fireEvent.click(trigger);
+      const typed = screen.getByLabelText(flowCommon.datePicker.typeLabel);
+      fireEvent.change(typed, { target: { value: 'tomo' } });
+      return { view, typed };
+    };
+
+    beforeEach(() => {
+      expect('showPopover' in HTMLElement.prototype).toBe(false);
+      const matches = Element.prototype.matches;
+      vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+        this: Element,
+        selector: string
+      ) {
+        if (selector.includes(':popover-open')) {
+          throw new DOMException(`'${selector}' is not a valid selector`, 'SyntaxError');
+        }
+        return matches.call(this, selector);
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('keeps an open date picker and what was typed in it', () => {
+      const { typed } = openPicker();
+      act(() => setViewportWidth(DESKTOP_WIDTH));
+      expect(fieldsComeFirst()).toBe(false);
+      expect(screen.getByLabelText(flowCommon.datePicker.typeLabel)).toBe(typed);
+      expect(typed).toHaveValue('tomo');
+      expect(typed).toHaveFocus();
+    });
+
+    it('can be left with the date picker open', () => {
+      const { view, typed } = openPicker();
+      expect(() => view.unmount()).not.toThrow();
+      expect(typed).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('Task detail persistence controls', () => {
