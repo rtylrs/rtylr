@@ -1042,6 +1042,7 @@ a.sales-contact-line:hover {
 /* Task rows */
 .sales-task {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
@@ -1052,7 +1053,8 @@ a.sales-contact-line:hover {
   border-bottom: 0;
 }
 .sales-task-main {
-  flex: 1;
+  flex: 1 1 100px;
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 .sales-task-title {

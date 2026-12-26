@@ -1,4 +1,4 @@
-import { unwrap } from '@voxire/api';
+import { getOneKitErrorMessage, unwrap } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EmployeePayload } from '@voxire/voxie/hr/employee/v1/types';
 import type { ListEmployeesResponse } from '@voxire/voxie/hr/employee/v1/types';
@@ -149,8 +149,8 @@ export const useCreateEmployee = () => {
       queryClient.invalidateQueries({ queryKey: ['hr', 'employees'] });
       toast.success(t('hrEmployees.created'));
     },
-    onError: () => {
-      toast.error(t('hrErrors.generic'));
+    onError: (error) => {
+      toast.error(getOneKitErrorMessage(error, t('hrErrors.generic')));
     },
   });
 };
