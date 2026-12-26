@@ -391,7 +391,7 @@ impl Sales {
             eprintln!("crm sales: failed to clear converted lead notifications")
         }
         if let Some(deal) = &result.deal {
-            if let Some(user) = deal.assigned_to.filter(|n| *n > 0 && *n != actor) {
+            if let Some(user) = deal.assigned_to.filter(|n| *n > 0) {
                 if self
                     .notices
                     .assigned(b, actor, deal.id, user, deal.title.clone(), Some(pipeline))
@@ -433,7 +433,7 @@ impl Sales {
         if moved.deal.status != "open" && self.notices.resolve(b, id, None, true).await.is_err() {
             eprintln!("crm sales: failed to clear closed deal notifications")
         }
-        if let Some(user) = moved.deal.assigned_to.filter(|v| *v > 0 && *v != actor) {
+        if let Some(user) = moved.deal.assigned_to.filter(|v| moved.changed && *v > 0) {
             if self.notices.moved(b, actor, user, &moved).await.is_err() {
                 eprintln!("crm sales: failed to notify deal owner of stage change")
             }
@@ -460,7 +460,7 @@ impl Sales {
             {
                 eprintln!("crm sales: failed to resolve deal assignment")
             }
-            if let Some(user) = deal.assigned_to.filter(|v| *v != actor && !closed) {
+            if let Some(user) = deal.assigned_to.filter(|v| *v > 0 && !closed) {
                 if self
                     .notices
                     .assigned(b, actor, deal.id, user, deal.title.clone(), Some(pipeline))
@@ -528,8 +528,8 @@ impl Sales {
                 if self.notices.resolve_leads(business, &leads).await.is_err() {
                     eprintln!("crm sales: failed to resolve reassigned leads")
                 }
-                if let Some(user) = next.filter(|v| *v != actor && !changes.is_empty()) {
-                    let leads = changes.into_iter().take(200);
+                if let Some(user) = next.filter(|v| *v > 0 && !changes.is_empty()) {
+                    let leads = changes.into_iter();
                     let leads = leads.map(|c| (c.id, c.title)).collect();
                     if self
                         .notices
@@ -566,7 +566,7 @@ impl Sales {
             {
                 eprintln!("crm sales: failed to clear previous lead assignment")
             }
-            if let Some(user) = lead.assigned_to.filter(|v| *v != actor) {
+            if let Some(user) = lead.assigned_to.filter(|v| *v > 0) {
                 let title = if lead.company_name.is_empty() {
                     format!("{} {}", lead.first_name, lead.last_name)
                         .trim()

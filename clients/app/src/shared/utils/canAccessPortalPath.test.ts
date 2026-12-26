@@ -154,6 +154,25 @@ describe('HR employee self-service', () => {
     '/hr/operations',
   ];
 
+  it('keeps staff pages out of leave-only profiles without hiding them from employee viewers', () => {
+    const member = {
+      effectiveAccess: createEffectiveAccess('hr', { permissions: ['hr:time_off:request'] }),
+    };
+    expect(canAccessPortalPath(member, '/hr/leave')).toBe(true);
+    for (const path of [
+      '/hr/staff',
+      '/hr/reports',
+      '/hr/org-chart',
+      '/hr/documents',
+      '/hr/benefits',
+    ]) {
+      expect(canAccessPortalPath(member, path), path).toBe(false);
+      expect(canAccessPortalPath(employee, path), path).toBe(true);
+    }
+    expect(canAccessPortalPath(member, '/hr/one-on-ones')).toBe(false);
+    expect(canAccessPortalPath(employee, '/hr/one-on-ones')).toBe(false);
+  });
+
   it('opens every self-service screen to a plain employee', () => {
     for (const path of selfService) expect(canAccessPortalPath(employee, path), path).toBe(true);
   });
@@ -259,6 +278,8 @@ describe('pager staff board', () => {
     expect(canAccessPortalPath(null, '/pager/poster')).toBe(false);
     expect(canAccessPortalPath(user, '/pager/display')).toBe(true);
     expect(canAccessPortalPath(null, '/pager/display')).toBe(false);
+    expect(canAccessPortalPath(user, '/pager/insights')).toBe(true);
+    expect(canAccessPortalPath(null, '/pager/insights')).toBe(false);
   });
 });
 

@@ -4,13 +4,17 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 
+const updateTask = vi.hoisted(() => vi.fn());
+const listTaskRelations = vi.hoisted(() => vi.fn());
+
 vi.mock('../../shared/services/flowApi', () => ({
   flowApi: {
     getTasks: vi.fn(),
     getMyTasks: vi.fn(),
     getTaskDetail: vi.fn(),
     createTask: vi.fn(),
-    updateTask: vi.fn(),
+    updateTask,
+    listTaskRelations,
     deleteTask: vi.fn(),
     updateTaskStatus: vi.fn(),
     createSubtask: vi.fn(),
@@ -42,10 +46,12 @@ import {
   useUpdateTask,
   useDeleteTask,
   useUpdateTaskStatus,
+  useToggleSubtask,
   useBulkUpdateArchive,
   useAddSubtask,
   useDuplicateTask,
 } from './useTasks';
+import { useTaskRelations } from './useTaskRelations';
 import { flowApi } from '../../shared/services/flowApi';
 import { toast } from 'sonner';
 import i18next from '../../shared/services/i18next';
@@ -292,6 +298,30 @@ describe('useDeleteTask', () => {
     await act(() => result.current.mutateAsync('t-3').catch(() => undefined));
     expect(toast.error).toHaveBeenCalledWith(i18next.t('flowToasts.subtask.deleteFailed'));
     expect(toast.error).not.toHaveBeenCalledWith(i18next.t('flowToasts.task.deleteFailed'));
+  });
+});
+
+describe('blocking task status changes', () => {
+  it('refreshes the open parent drawer after completing and reopening its blocking subtask', async () => {
+    const relations = (statusBucket: string) => [
+      { relation: 'blocked_by', tasks: [{ taskId: 'child', statusBucket }] },
+    ];
+    let bucket = 'active';
+    listTaskRelations.mockImplementation(async () => relations(bucket));
+    const changeStatus = async (id: string, { status }: { status: string }) => {
+      if (id === 'child') bucket = status === 'done' ? 'done' : 'backlog';
+      return {};
+    };
+    updateTask.mockImplementationOnce(changeStatus).mockImplementationOnce(changeStatus);
+    const { result } = renderHook(
+      () => ({ parent: useTaskRelations('parent'), toggle: useToggleSubtask() }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(result.current.parent.data).toEqual(relations('active')));
+    await act(() => result.current.toggle.mutateAsync({ id: 'child', completed: false }));
+    await waitFor(() => expect(result.current.parent.data).toEqual(relations('done')));
+    await act(() => result.current.toggle.mutateAsync({ id: 'child', completed: true }));
+    await waitFor(() => expect(result.current.parent.data).toEqual(relations('backlog')));
   });
 });
 

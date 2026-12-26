@@ -34,6 +34,7 @@ shared/zz_authorization_pos_register.sql	internal/modules/organization/sql/schem
 shared/zz_authorization_pos_pager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_pager.sql
 shared/zz_authorization_pos_history.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_history.sql
 shared/zz_authorization_pos_refund.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_refund.sql
+shared/zz_authorization_pos_rates.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_rates.sql
 shared/zz_authorization_recruit_jobs.sql	internal/modules/organization/sql/schema/shared/zz_authorization_recruit_jobs.sql
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
 shared/zz_authorization_unique_assignments.sql	internal/modules/organization/sql/schema/shared/zz_authorization_unique_assignments.sql

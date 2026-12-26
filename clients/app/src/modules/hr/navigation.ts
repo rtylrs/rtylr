@@ -83,7 +83,12 @@ export const hrNavSections: NavSection[] = [
         icon: Building2,
         permission: 'hr:employees:view',
       },
-      { i18nKey: 'hrNav.orgChart', path: '/hr/org-chart', icon: Network },
+      {
+        i18nKey: 'hrNav.orgChart',
+        path: '/hr/org-chart',
+        icon: Network,
+        permission: 'hr:employees:view',
+      },
       {
         i18nKey: 'hrNav.reportingLines',
         path: '/hr/staff/reporting-lines',
@@ -236,7 +241,12 @@ export const hrNavSections: NavSection[] = [
         icon: Settings,
         permission: 'hr:payroll:view',
       },
-      { i18nKey: 'hrNav.benefits', path: '/hr/benefits', icon: Shield },
+      {
+        i18nKey: 'hrNav.benefits',
+        path: '/hr/benefits',
+        icon: Shield,
+        permission: 'hr:employees:view',
+      },
       {
         i18nKey: 'hrNav.equipment',
         path: '/hr/equipment',
@@ -249,7 +259,12 @@ export const hrNavSections: NavSection[] = [
         icon: HardDrive,
         configGuard: (_m, cfg) => isEquipmentEnabled(cfg),
       },
-      { i18nKey: 'hrNav.documents', path: '/hr/documents', icon: FileText },
+      {
+        i18nKey: 'hrNav.documents',
+        path: '/hr/documents',
+        icon: FileText,
+        permission: 'hr:employees:view',
+      },
       {
         i18nKey: 'hrNav.reports',
         path: '/hr/reports',

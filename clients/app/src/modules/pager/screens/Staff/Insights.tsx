@@ -71,6 +71,8 @@ const Insights = (): React.JSX.Element => {
   const stats = useQuery({
     queryKey: ['pager', 'stats', days],
     queryFn: () => staffPagerClient.getStats({ days }),
+    // Returning from the board can add a Ready time to any period.
+    staleTime: 0,
     retry: false,
   });
 
@@ -95,11 +97,13 @@ const Insights = (): React.JSX.Element => {
     const byHour = data.byHour ?? [];
     const busiest = byHour.reduce((best, value, hour) => (value > byHour[best] ? hour : best), 0);
     const byDay = data.byDay ?? [];
+    const hasWaits = (data.readyOrders ?? 0) > 0;
+    const wait = (seconds: number | undefined): string => (hasWaits ? duration(seconds) : '—');
     const cards = [
       { label: t('pager.insights.orders'), value: number.format(orders) },
-      { label: t('pager.insights.avgWait'), value: duration(data.avgWaitSeconds) },
-      { label: t('pager.insights.medianWait'), value: duration(data.medianWaitSeconds) },
-      { label: t('pager.insights.longestWait'), value: duration(data.longestWaitSeconds) },
+      { label: t('pager.insights.avgWait'), value: wait(data.avgWaitSeconds) },
+      { label: t('pager.insights.medianWait'), value: wait(data.medianWaitSeconds) },
+      { label: t('pager.insights.longestWait'), value: wait(data.longestWaitSeconds) },
     ];
 
     return (
@@ -121,7 +125,9 @@ const Insights = (): React.JSX.Element => {
           ))}
         </dl>
         <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
-          {t('pager.insights.readyOf', { ready: data.readyOrders ?? 0, count: orders })}
+          {hasWaits
+            ? t('pager.insights.readyOf', { ready: data.readyOrders, count: orders })
+            : t('pager.insights.noWaits')}
         </p>
 
         <section

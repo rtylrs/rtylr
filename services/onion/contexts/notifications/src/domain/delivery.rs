@@ -88,6 +88,7 @@ impl Notice {
     }
     pub fn format_sentence(&self, c: &Value, markup: bool) -> String {
         let kind = match self.event.rsplit('.').next().unwrap_or_default() {
+            "team_stage_changed" => "stage_changed",
             "assigned" if self.event.ends_with(".lead.assigned") => "lead_assigned",
             "assigned" if self.event.ends_with(".deal.assigned") => "deal_assigned",
             "assigned" if self.actor_id == 0 => "assignedNoActor",
