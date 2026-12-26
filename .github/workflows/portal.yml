@@ -128,6 +128,14 @@ jobs:
       - name: Install Playwright chromium
         run: pnpm --filter @rtylr/portal exec playwright install --with-deps chromium
 
+      - name: Capture Rennili Insights for review
+        run: pnpm --filter @rtylr/portal exec playwright test e2e/pager.spec.ts --project=chromium --grep 'Insights refreshes'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rennili-waits
+          path: clients/app/e2e/__screenshots__/waits-*.png
+
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
         run: pnpm --filter @rtylr/portal test:e2e

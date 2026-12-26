@@ -66,6 +66,19 @@ describe('pager insights', () => {
     expect(screen.getByText('Hours and days are in Asia/Beirut.')).toBeInTheDocument();
   });
 
+  it('distinguishes missing Ready times from a measured zero-second wait', async () => {
+    api.getStats
+      .mockResolvedValueOnce({ orders: 2, byHour })
+      .mockResolvedValueOnce({ orders: 2, readyOrders: 1, byHour });
+    renderInsights();
+
+    expect(await screen.findByText(/No orders were marked ready/)).toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(3);
+    expect(screen.queryByText('0 s')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
+    expect(await screen.findAllByText('0 s')).toHaveLength(3);
+  });
+
   it('switches the period', async () => {
     renderInsights();
     await screen.findByText('12');
