@@ -38,6 +38,15 @@ const newInvoiceRoute = getRouteApi('/business/finance/invoices/new');
 
 const STEPS = ['client', 'items', 'taxAndNotes', 'preview'] as const;
 
+const LINE_COLUMNS = [
+  { key: 'description', label: 'financeInvoices.preview.description', align: 'start' },
+  { key: 'quantity', label: 'financeInvoices.preview.qty', align: 'end' },
+  { key: 'price', label: 'financeInvoices.preview.price', align: 'start' },
+  { key: 'tax', label: 'financeInvoices.lineItem.tax', align: 'end' },
+  { key: 'total', label: 'financeInvoices.preview.total', align: 'end' },
+  { key: 'remove', label: '', align: 'start' },
+] as const;
+
 const NewInvoice: React.FC = () => {
   const { t } = useTranslation('finance');
   const navigate = useNavigate();
@@ -452,36 +461,38 @@ const NewInvoice: React.FC = () => {
                   </select>
                 </div>
               )}
-              <div style={{ overflowX: 'auto' }}>
+              <div className="sm:overflow-x-auto">
                 <table
-                  className="min-w-[640px] md:min-w-0"
+                  role="table"
+                  className="block sm:table sm:min-w-[640px] md:min-w-0"
                   style={{ width: '100%', borderCollapse: 'collapse' }}
                 >
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--hub-border)' }}>
-                      {['Description', 'Qty', 'Price', 'Tax %', 'Total', ''].map((h) => (
+                  <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
+                    <tr role="row" style={{ borderBottom: '1px solid var(--hub-border)' }}>
+                      {LINE_COLUMNS.map(({ key, label, align }) => (
                         <th
-                          key={h}
+                          key={key}
+                          role="columnheader"
+                          className="tracking-[0.06em] [[dir='rtl']_&]:tracking-normal"
                           style={{
                             padding: '8px',
-                            textAlign:
-                              h === 'Total' || h === 'Qty' || h === 'Tax %' ? 'end' : 'start',
+                            textAlign: align,
                             fontSize: 10,
                             textTransform: 'uppercase',
-                            letterSpacing: '0.06em',
                             color: 'var(--hub-text-dim)',
                           }}
                         >
-                          {h}
+                          {label && t(label)}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup" className="block sm:table-row-group">
                     {items.map((it, i) => (
                       <LineItemRow
                         key={it.id}
                         item={it}
+                        lineNumber={i + 1}
                         onChange={(v) => updateItem(i, v)}
                         onRemove={() => removeItem(i)}
                       />

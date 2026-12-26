@@ -1037,7 +1037,8 @@
     "discard": "Discard",
     "swapAmounts": "{{out}} for {{in}}",
     "undoFailed": "The undo was not accepted, so the entry still counts. If the register has closed or a manager already decided, a manager has to correct it.",
-    "undoAfterEntry": "Send the entry it undoes first, then this undo."
+    "undoAfterEntry": "Send the entry it undoes first, then this undo.",
+    "dismiss": "Dismiss"
   },
   "giftCards": {
     "title": "Gift Cards",
@@ -1813,6 +1814,7 @@
     "noDiscounts": "Your POS settings do not allow discounts. Ask a manager.",
     "overLimit": "This discount is above your allowed limit. Ask a manager.",
     "notHere": "Your PIN is not set up at this location. Ask a manager to add you here.",
+    "signInAgain": "Your PIN sign-in has ended. Enter your PIN again.",
     "zeroLimit": "Your discount limit is 0, so you cannot give discounts. Ask a manager to set a limit."
   }
 }

@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface PasswordStrengthMeterProps {
   password: string;
@@ -18,13 +19,14 @@ export const scorePassword = (pw: string): Strength => {
   return Math.min(score, 4) as Strength;
 };
 
-const LABELS = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'];
+const RATINGS = ['tooShort', 'weak', 'fair', 'good', 'strong'] as const;
 const COLORS = ['bg-[#e5e5e5]', 'bg-red-400', 'bg-amber-400', 'bg-sky-400', 'bg-green-500'];
 
 const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
   password,
   showLabel = true,
 }) => {
+  const { t } = useTranslation();
   const score = useMemo(() => scorePassword(password), [password]);
 
   return (
@@ -42,14 +44,14 @@ const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
       </div>
       {showLabel && (
         <p className="text-[11px] text-[#999]">
-          Password strength:{' '}
+          {t('auth.passwordStrength.label')}{' '}
           <span
             className={[
               'font-medium',
               score >= 3 ? 'text-green-600' : score === 2 ? 'text-amber-600' : 'text-[#666]',
             ].join(' ')}
           >
-            {LABELS[score]}
+            {t(`auth.passwordStrength.${RATINGS[score]}`)}
           </span>
         </p>
       )}

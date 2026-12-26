@@ -22,7 +22,10 @@
     "absent": "Absent",
     "partial": "Partial"
   },
+  "clockOutFailed": "Could not confirm clock-out. Refresh attendance and try again.",
+  "incompleteBreaks": "Some breaks may be missing",
   "table": {
+    "breaks": "Breaks",
     "date": "Date",
     "clockIn": "Clock In",
     "clockOut": "Clock Out",
