@@ -37,6 +37,8 @@ export function useMovablePlace(): MovablePlace {
       // edited is still recorded here.
       if (focused.current && host.contains(focused.current)) {
         focused.current.focus({ preventScroll: true });
+        // Does nothing when the field is already on the screen.
+        focused.current.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       }
     },
     [host]
