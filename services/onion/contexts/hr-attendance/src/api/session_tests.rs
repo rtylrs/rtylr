@@ -86,7 +86,7 @@ async fn clocking_out_ends_the_breaks_of_that_session_only() {
     .await
     .unwrap();
 
-    let closed = service.clock_out(81, 1).await.unwrap();
+    let closed = service.clock_out(81, 1, record.id).await.unwrap();
     assert_eq!(closed.id, record.id);
     assert!(closed.clock_out_at.is_some());
     assert_eq!(break_state(&pool, 1, record.id).await, (Some(1), Some(0)));
@@ -105,7 +105,7 @@ async fn clocking_out_ends_the_breaks_of_that_session_only() {
     .await
     .unwrap();
     assert_eq!(
-        service.clock_out(81, 1).await.unwrap_err(),
+        service.clock_out(81, 1, record.id).await.unwrap_err(),
         AttendanceError::NotClockedIn
     );
     let repository = SqlxAttendanceRepository::new(pool.clone());
@@ -133,4 +133,17 @@ async fn clocking_out_ends_the_breaks_of_that_session_only() {
     let next = service.clock_in(81, clock_in(1)).await.unwrap();
     assert_ne!(next.id, record.id);
     assert!(next.clock_out_at.is_none());
+
+    // A stale tab retrying the previous shift must not close the new one.
+    assert_eq!(
+        service.clock_out(81, 1, record.id).await.unwrap_err(),
+        AttendanceError::NotClockedIn
+    );
+    assert_eq!(break_state(&pool, 6, record.id).await, (None, None));
+    let active = service.get_active_clock_in(81, 1).await.unwrap().unwrap();
+    assert_eq!(active.id, next.id);
+    assert!(active.clock_out_at.is_none());
+    let finished = service.clock_out(81, 1, next.id).await.unwrap();
+    assert_eq!(finished.id, next.id);
+    assert!(finished.clock_out_at.is_some());
 }
