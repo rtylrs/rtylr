@@ -67,9 +67,7 @@ pub fn prepare(
     }
     super::task_type(&f.task_type)?;
     f.epic_color = f.epic_color.trim().into();
-    if f.epic_color.len() > 20 {
-        return Err("epic_color must be at most 20 characters");
-    }
+    super::epic_color(&f.epic_color)?;
     if !f.epic_color.is_empty() && f.task_type != "epic" {
         return Err("epic_color can only be set on an epic");
     }

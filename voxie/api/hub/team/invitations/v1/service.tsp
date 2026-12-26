@@ -18,6 +18,11 @@ interface InvitationsService {
   @route("/invitations/bulk")
   bulkInvite(...BulkInviteRequest): BulkInviteResponse;
 
+  /** Emails a new link to someone who has not accepted yet. Earlier links stop working. */
+  @post
+  @route("/invitations/{user_id}/resend")
+  resendInvitation(...ResendInvitationRequest): ResendInvitationResponse;
+
   /** Validates an invitation token. */
   @post
   @route("/invitations/verify")

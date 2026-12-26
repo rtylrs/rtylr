@@ -1735,7 +1735,7 @@
     ],
     "docs": {
       "title": "Vous cherchez la documentation pour développeurs ?",
-      "copy": "Référence complète de l’API, événements webhook et utilisation du SDK sur <docs>docs.rtylr.com</docs>. Ouvert à tous, sans connexion.",
+      "copy": "La <docs>présentation de l’API</docs> indique où envoyer vos requêtes et comment vérifier votre connexion avec un jeton d’accès OAuth.",
       "link": "Vous préférez parler à quelqu’un ? Contactez-nous →"
     }
   },

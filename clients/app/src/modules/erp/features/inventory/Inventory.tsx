@@ -13,6 +13,9 @@ import {
   type ProductStockStatus,
   useProducts,
 } from '../products/useProducts';
+import { useUserStore } from '../../../../shared/stores/userStore';
+import { canErpPermission } from '../../shared/lib/erpPermissions';
+import ProductImport from '../products/ProductImport';
 import QuickAddProductModal from '../../shared/components/QuickAddProductModal';
 import { useStockLevels } from './useInventory';
 import StockLocationBreakdown from './StockLocationBreakdown';
@@ -75,6 +78,8 @@ const SkeletonTableRow: React.FC = () => (
 const Inventory: React.FC = () => {
   const { t } = useTranslation();
   const currency = useErpCurrency();
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canCreateProduct = canErpPermission('erp:products:create', access);
   const [search, setSearch] = useState('');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -103,26 +108,32 @@ const Inventory: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/inventory'].title))} />
       {/* Header */}
-      <motion.div variants={itemVariants} className="flex items-center justify-between">
+      <motion.div
+        variants={itemVariants}
+        className="flex flex-wrap items-center justify-between gap-3"
+      >
         <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
           {t('erp.inventory.title')}
         </h2>
-        <button
-          type="button"
-          data-testid="inventory-add-product-button"
-          onClick={() => setQuickAddOpen(true)}
-          className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
-          style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.opacity = '0.9';
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.opacity = '1';
-          }}
-        >
-          <Plus size={14} />
-          {t('erp.inventory.addProduct')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canCreateProduct && <ProductImport />}
+          <button
+            type="button"
+            data-testid="inventory-add-product-button"
+            onClick={() => setQuickAddOpen(true)}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLElement).style.opacity = '0.9';
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLElement).style.opacity = '1';
+            }}
+          >
+            <Plus size={14} />
+            {t('erp.inventory.addProduct')}
+          </button>
+        </div>
       </motion.div>
 
       {/* Search */}

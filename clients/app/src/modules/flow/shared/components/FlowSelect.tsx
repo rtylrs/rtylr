@@ -11,8 +11,34 @@ import {
 export interface FlowSelectOption {
   value: string;
   label: string;
+  /** A code read before the label, such as a task ID. Always left to right. */
+  prefix?: string;
   /** Rendered before the label, in the trigger and in the list. */
   icon?: React.ReactNode;
+}
+
+/** An option as one line of text: for the trigger, its name and typing to find it. */
+const optionText = (option: Pick<FlowSelectOption, 'label' | 'prefix'>): string =>
+  option.prefix ? `${option.prefix} ${option.label}` : option.label;
+
+/**
+ * The words of an option in the open list. The label takes the direction of
+ * its own first letter, so a long one is cut at its end; a prefix stays apart
+ * from it, or a Latin task ID would decide the direction of an Arabic title.
+ */
+function OptionLabel({ label, prefix }: Pick<FlowSelectOption, 'label' | 'prefix'>) {
+  return (
+    <>
+      {prefix && (
+        <span dir="ltr" className="shrink-0">
+          {prefix}
+        </span>
+      )}
+      <span dir="auto" className="min-w-0 flex-1 truncate text-left [[dir='rtl']_&]:text-right">
+        {label}
+      </span>
+    </>
+  );
 }
 
 interface FlowSelectProps {
@@ -47,12 +73,14 @@ export const FLOW_MENU_SURFACE: React.CSSProperties = {
  */
 export function FlowMenuItem({
   label,
+  prefix,
   icon,
   selected,
   checkable = false,
   onSelect,
 }: {
   label: string;
+  prefix?: string;
   icon?: React.ReactNode;
   selected: boolean;
   checkable?: boolean;
@@ -68,11 +96,14 @@ export function FlowMenuItem({
         if (checkable) event.preventDefault();
         onSelect();
       }}
+      // Two spans would otherwise run together as one word for a screen reader.
+      aria-label={prefix ? optionText({ label, prefix }) : undefined}
+      textValue={optionText({ label, prefix })}
       className="text-flow-meta"
       style={{ color: 'var(--flow-text)' }}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <OptionLabel label={label} prefix={prefix} />
       {selected && <Check size={13} aria-hidden="true" className="shrink-0" />}
     </DropdownMenuItem>
   );
@@ -102,7 +133,7 @@ export const FlowSelect: React.FC<FlowSelectProps> = ({
   // The action runs once the menu has closed and given focus back, so a
   // dialog it opens does not fight the menu's focus trap.
   const actionChosen = useRef(false);
-  const text = selected?.label ?? placeholder ?? '';
+  const text = selected ? optionText(selected) : (placeholder ?? '');
 
   return (
     <DropdownMenu>
@@ -117,7 +148,11 @@ export const FlowSelect: React.FC<FlowSelectProps> = ({
         }}
       >
         {leading ?? selected?.icon}
-        <span className="min-w-0 flex-1 truncate">{text}</span>
+        {selected?.prefix ? (
+          <OptionLabel label={selected.label} prefix={selected.prefix} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{text}</span>
+        )}
         <ChevronDown
           size={13}
           aria-hidden="true"
@@ -141,6 +176,7 @@ export const FlowSelect: React.FC<FlowSelectProps> = ({
             <FlowMenuItem
               key={option.value}
               label={option.label}
+              prefix={option.prefix}
               icon={option.icon}
               selected={isSelected}
               onSelect={() => {
@@ -195,7 +231,7 @@ export const FlowMultiSelect: React.FC<FlowMultiSelectProps> = ({
   className,
 }) => {
   const picked = options.filter((option) => values.includes(option.value));
-  const text = picked.length > 0 ? picked.map((option) => option.label).join(', ') : placeholder;
+  const text = picked.length > 0 ? picked.map(optionText).join(', ') : placeholder;
 
   return (
     <DropdownMenu>
@@ -243,11 +279,13 @@ export const FlowMultiSelect: React.FC<FlowMultiSelectProps> = ({
                         .filter((v) => v === option.value || values.includes(v))
                 );
               }}
+              aria-label={option.prefix ? optionText(option) : undefined}
+              textValue={optionText(option)}
               className="text-flow-meta"
               style={{ color: 'var(--flow-text)' }}
             >
               {option.icon}
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
+              <OptionLabel label={option.label} prefix={option.prefix} />
               {isPicked && <Check size={13} aria-hidden="true" className="shrink-0" />}
             </DropdownMenuItem>
           );

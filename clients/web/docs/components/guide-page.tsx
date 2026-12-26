@@ -7,7 +7,7 @@ import {
   guidePageHtml,
   guidePagePath,
 } from '../lib/guide';
-import { DOC_LANGUAGES, type DocLanguage } from '../lib/languages';
+import { languageAlternates, type DocLanguage } from '../lib/languages';
 import { moduleName, strings } from '../lib/strings';
 import { ArticlePage } from './article-page';
 
@@ -27,12 +27,7 @@ export async function guideMetadata(
   return {
     title,
     description: summary,
-    alternates: {
-      canonical: guidePagePath(language, page.id),
-      languages: Object.fromEntries(
-        DOC_LANGUAGES.map((target) => [target, guidePagePath(target, page.id)])
-      ),
-    },
+    alternates: languageAlternates(language, (target) => guidePagePath(target, page.id)),
   };
 }
 

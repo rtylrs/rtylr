@@ -135,6 +135,7 @@ pub async fn create<const V2: bool>(
     let mut checks = ContractChecks::default();
     checks.required_positive("project_id", p);
     checks.required("name", &name);
+    color_fits(&mut checks, &color);
     checks.finish()?;
     let c = projects::caller(&s, &u, "flow:projects:edit").await?;
     let col = s
@@ -180,6 +181,7 @@ pub async fn update<const V2: bool>(
     let mut checks = ContractChecks::default();
     let id = checks.positive_path_id("id", &raw)?;
     checks.required("name", &f.name);
+    color_fits(&mut checks, &f.color);
     checks.finish()?;
     let c = projects::caller(&s, &u, "flow:projects:edit").await?;
     let p = s
