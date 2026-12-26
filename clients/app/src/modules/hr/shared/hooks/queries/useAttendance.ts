@@ -120,12 +120,29 @@ export const useClockOut = () => {
   const { t } = useTranslation('hrCommon');
 
   return useMutation({
-    mutationFn: (data: ClockOutPayload): Promise<AttendanceClockOutResponse> =>
-      attendanceClient.attendanceClockOut({
-        attendanceRecordId: data.attendanceRecordId,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['hr', 'attendance'] });
+    mutationFn: async (data: ClockOutPayload): Promise<AttendanceClockOutResponse> => {
+      const response = await attendanceClient.attendanceClockOut(data);
+      if (!response.record?.clockOutAt || response.record.id !== data.attendanceRecordId)
+        throw new Error(t('hrAttendance.clockOutFailed'));
+      return response;
+    },
+    onSettled: async () => {
+      await Promise.all(
+        ['attendance', 'breaks'].map((key) =>
+          queryClient.invalidateQueries({ queryKey: ['hr', key] })
+        )
+      );
+    },
+    onSuccess: ({ record }) => {
+      if (record)
+        queryClient.setQueriesData<ListAttendanceResponse>(
+          { queryKey: ['hr', 'attendance', 'filter'] },
+          (old) =>
+            old && {
+              ...old,
+              records: old.records?.map((row) => (row.id === record.id ? record : row)),
+            }
+        );
       toast.success(t('hrAttendance.clockedOut'));
     },
     onError: (error) => {
