@@ -21,8 +21,9 @@ export function useMovablePlace(): MovablePlace {
     (element: HTMLElement | null) => {
       if (!element) {
         // The browser closes a popover that leaves the page, without telling React.
-        open.current = [...host.querySelectorAll<HTMLElement>('[popover]')].filter((popover) =>
-          popover.matches(':popover-open')
+        // One without popovers closes nothing, and throws on the selector.
+        open.current = [...host.querySelectorAll<HTMLElement>('[popover]')].filter(
+          (popover) => typeof popover.showPopover === 'function' && popover.matches(':popover-open')
         );
         return;
       }
@@ -31,7 +32,7 @@ export function useMovablePlace(): MovablePlace {
       open.current = [];
       reopen.forEach((popover) => popover.showPopover());
       // Popovers place themselves on resize, and that event came before the move.
-      if (reopen.length) window.dispatchEvent(new Event('resize'));
+      if (host.querySelector('[popover]')) window.dispatchEvent(new Event('resize'));
       // React reports no blur while it swaps the slots, so the field being
       // edited is still recorded here.
       if (focused.current && host.contains(focused.current)) {
