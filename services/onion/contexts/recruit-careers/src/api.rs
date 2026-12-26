@@ -2191,6 +2191,10 @@ mod tests {
         let result = json(download(11,true).await).await;
         let url = result["url"].as_str().unwrap();
         assert!(url.starts_with("http://127.0.0.1:9000/onion-dev/"));
+        assert!(url.to_ascii_lowercase().contains("x-amz-signature="));
+        let unsigned = url.split('?').next().unwrap();
+        let response = std::process::Command::new("curl").args(["-sS","-o","/dev/null","-w","%{http_code}",unsigned]).output().unwrap();
+        assert_eq!(response.stdout, b"403");
         assert!(std::process::Command::new("curl").args(["-fsS","-o","/tmp/downloaded.pdf",url]).status().unwrap().success());
         println!("Authorized signed download succeeded");
     }

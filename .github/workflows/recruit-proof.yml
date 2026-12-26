@@ -30,8 +30,10 @@ jobs:
           workspaces: services/onion
       - working-directory: services/onion
         run: |
-          docker run -d --name store -p 127.0.0.1:9000:9000 quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
-          curl --retry 15 --retry-connrefused -fsS http://127.0.0.1:9000/minio/health/ready
+          python3 -m venv /tmp/fixture
+          /tmp/fixture/bin/pip install 'moto[server]==5.1.17' reportlab
+          /tmp/fixture/bin/moto_server -H 127.0.0.1 -p 9000 >/tmp/emulator.log 2>&1 &
+          curl --retry 15 --retry-connrefused -fsS http://127.0.0.1:9000/
           curl -fsS --aws-sigv4 "aws:amz:us-east-1:s3" -u minioadmin:minioadmin -X PUT http://127.0.0.1:9000/onion-dev
           for f in voxire/careers recruit/recruit_v1_base recruit/recruit_v4_forms; do
             mysql -h127.0.0.1 -P33306 -uroot -pfixture recruit < "internal/modules/recruit/sql/schema/$f.sql"
@@ -43,8 +45,7 @@ jobs:
           INSERT INTO careers_customizations (owner_id,business_id,slug,brand_name,email_notifications) VALUES (21,11,'demo','Demo',false);
           INSERT INTO careers (id,owner_id,business_id,slug,title,details,is_published) VALUES (34,21,11,'role','Role','Synthetic',true);
           SQL
-          python3 -m pip install --target /tmp/pdfdeps reportlab
-          PYTHONPATH=/tmp/pdfdeps python3 -c "from reportlab.pdfgen import canvas; c=canvas.Canvas('/tmp/cv.pdf'); c.drawString(80,700,'Synthetic applicant CV'); c.save()"
+          /tmp/fixture/bin/python -c "from reportlab.pdfgen import canvas; c=canvas.Canvas('/tmp/cv.pdf'); c.drawString(80,700,'Synthetic applicant CV'); c.save()"
       - working-directory: services/onion
         env:
           FLOCI_ENABLED: 'true'
