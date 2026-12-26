@@ -97,7 +97,8 @@ const MenuPromosPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-7 w-7 p-0 text-red-500 shrink-0"
+                    className="h-11 w-11 p-0 text-red-500 shrink-0 sm:h-7 sm:w-7"
+                    aria-label={t('design.studio.deleteBanner', { title: banner.title })}
                     disabled={deleteBanner.isPending}
                     onClick={() => deleteBanner.mutate(String(banner.id))}
                   >
