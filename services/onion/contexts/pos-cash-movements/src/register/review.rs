@@ -1,0 +1,313 @@
+//! Lets a manager look back at Register entries at the till. An entry already
+//! counts when it is recorded: a review only confirms it or, for an expense,
+//! has Finance reject it by the same rules as its own screen.
+
+use super::{
+    application::legacy_access,
+    infrastructure::review::{self as store, Waiting},
+    *,
+};
+use axum::{
+    extract::RawQuery,
+    http::HeaderMap,
+    routing::{get, post},
+};
+use onion_finance_expenses::{
+    application::Expenses,
+    domain::review::{normalize, Failure as Finance},
+};
+use onion_platform::http::{first_query_value, parse_query_i64};
+use onion_pos_orders::application::resume::Actor;
+use sqlx::MySqlPool;
+use voxie_contracts::contracts::{
+    finance::expenses::v1::types::ReviewRegisterExpenseBody,
+    pos::register_review::v1::types::{
+        DecideRegisterReviewRequest, DecideRegisterReviewResponse, ListRegisterReviewsResponse,
+        RegisterReview,
+    },
+};
+
+const APPROVE: &str = "pos:cash:approve";
+
+pub struct Reviews {
+    pub tenant: Arc<dyn TenantResolver>,
+    pub orders: Orders,
+    pub gate: Arc<Gate>,
+    pub files: onion_cdn::file_links::FileLinks,
+    pub pool: MySqlPool,
+    pub expenses: Arc<Expenses>,
+}
+
+pub fn router(service: Reviews) -> Router {
+    Router::new()
+        .route("/pos/register-review/v1/entries", get(list))
+        .route("/pos/register-review/v1/decisions", post(decide))
+        .with_state(Arc::new(service))
+}
+
+fn denied() -> Response {
+    ApiError::permission_denied().into_response()
+}
+
+fn failed(what: &'static str, error: impl std::fmt::Display) -> Response {
+    eprintln!("register review: {what}: {error}");
+    ApiError::internal(what).into_response()
+}
+
+fn conflict(code: &str, message: &str) -> Response {
+    refusal(StatusCode::CONFLICT, code, message)
+}
+
+fn refusal(status: StatusCode, code: &str, message: &str) -> Response {
+    json_response(status, &serde_json::json!({"code":code,"message":message}))
+}
+
+/// Whether the manager recorded the entry. Without a PIN it carries the till's
+/// own account, so whoever that account belongs to counts as well.
+fn own(entry: &CashMovement, manager: &Actor) -> bool {
+    entry.employee_id == manager.employee
+        || entry.pos_user_id.is_some() && entry.pos_user_id == manager.roster
+}
+
+impl Reviews {
+    /// The manager behind the PIN, who may approve cash at the location now.
+    /// The till's own account never stands in for one.
+    async fn manager(
+        &self,
+        device: &AuthUser,
+        location: i64,
+        token: &str,
+    ) -> Result<(i64, Actor), Response> {
+        let business = self
+            .tenant
+            .resolve_business_id(device.business_id, device.user_id)
+            .await
+            .map_err(|_| denied())?;
+        let token = token.trim();
+        if token.is_empty() || token.len() > 4096 {
+            return Err(ApiError::bad_request("A PIN sign-in is required").into_response());
+        }
+        let (actor, manager) = onion_pos_orders::api::till_identity(
+            &self.orders,
+            &self.gate,
+            device,
+            business,
+            location,
+            token,
+        )
+        .await?;
+        if actor.roster.is_none()
+            || actor.employee != manager.user_id
+            || manager.business_id != business
+            || legacy_access(&manager, location, &[APPROVE]).is_none()
+        {
+            return Err(denied());
+        }
+        Ok((business, actor))
+    }
+
+    async fn shown(&self, waiting: Waiting, manager: &Actor) -> RegisterReview {
+        let mut entry = waiting.entry;
+        if let Some(raw) = entry.attachment_url.take() {
+            entry.attachment_url = self
+                .files
+                .delivery(&self.pool, entry.business_id, &raw)
+                .await;
+        }
+        RegisterReview {
+            review_version: waiting.version,
+            employee_name: waiting.employee,
+            category_name: waiting.category,
+            own: own(&entry, manager),
+            without_pin: entry.pos_user_id.is_none(),
+            needs_rate: waiting.needs_rate,
+            has_goods: waiting.has_goods,
+            entry: Some(Box::new(entry)),
+        }
+    }
+}
+
+async fn list(
+    State(s): State<Arc<Reviews>>,
+    Extension(device): Extension<AuthUser>,
+    headers: HeaderMap,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let raw = raw.as_deref();
+    let location = parse_query_i64(raw, "location_id")?;
+    let mut checks = ContractChecks::default();
+    checks.required_positive(
+        "location_id",
+        first_query_value(raw, "location_id").map(|_| location),
+    );
+    checks.finish()?;
+    let after = parse_query_i64(raw, "cursor")?.max(0);
+    let token = headers
+        .get(onion_platform::posoperator::HEADER)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let (business, manager) = s.manager(&device, location, token).await?;
+    let unread = |error| failed("Failed to list the entries to review", error);
+    let (page, more) = store::waiting(&s.pool, business, location, after)
+        .await
+        .map_err(unread)?;
+    let waiting = store::waiting_for(
+        &s.pool,
+        business,
+        location,
+        manager.employee,
+        manager.roster,
+    )
+    .await
+    .map_err(unread)?;
+    let next_cursor = page.last().filter(|_| more).map(|last| last.entry.id);
+    let mut reviews = Vec::with_capacity(page.len());
+    for entry in page {
+        reviews.push(s.shown(entry, &manager).await);
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &ListRegisterReviewsResponse {
+            reviews,
+            next_cursor,
+            waiting: waiting.try_into().unwrap_or(i32::MAX),
+        },
+    ))
+}
+
+fn validate(r: &DecideRegisterReviewRequest) -> Result<(), Response> {
+    let mut checks = ContractChecks::default();
+    checks.required_positive("location_id", r.location_id);
+    checks.required_positive("entry_id", r.entry_id);
+    checks.required("action", domain::text(&r.action));
+    checks.length("reason", r.reason.as_deref(), 0, 255);
+    if domain::text(&r.action) == "reject" {
+        checks.required("reason", domain::text(&r.reason));
+    }
+    checks.range("review_version", r.review_version, 0, i32::MAX);
+    checks.required("operator_token", domain::text(&r.operator_token));
+    checks.length("operator_token", r.operator_token.as_deref(), 1, 4096);
+    checks.finish()?;
+    if !matches!(domain::text(&r.action), "confirm" | "reject") {
+        return Err(ApiError::bad_request("action must be confirm or reject").into_response());
+    }
+    if r.review_version.is_none() {
+        return Err(ApiError::bad_request("The review version is required").into_response());
+    }
+    Ok(())
+}
+
+fn refused(reason: Finance) -> Response {
+    match reason {
+        Finance::Rejected | Finance::Settled | Finance::WrittenOff | Finance::Stale => conflict(
+            "register_review_decided",
+            "Someone else decided on this entry in the meantime",
+        ),
+        Finance::Voided => conflict(
+            "register_entry_undone",
+            "The cashier undid this entry, so there is nothing left to review",
+        ),
+        Finance::Unvalued => conflict(
+            "register_review_needs_rate",
+            "This entry has no exchange rate yet. Confirm it in Finance, which asks for the rate",
+        ),
+        Finance::Invalid(message) => ApiError::bad_request(message).into_response(),
+        other => failed("Failed to review the entry", format!("{other:?}")),
+    }
+}
+
+async fn decide(
+    State(s): State<Arc<Reviews>>,
+    Extension(device): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let r: DecideRegisterReviewRequest = contract_body(request).await?;
+    validate(&r)?;
+    let location = r.location_id.unwrap_or_default();
+    let (business, manager) = s
+        .manager(&device, location, domain::text(&r.operator_token))
+        .await?;
+    let unread = |error| failed("Failed to review the entry", error);
+    // An entry of another location reads the same as one that is not there.
+    let entry = store::entry(&s.pool, business, location, r.entry_id.unwrap_or_default())
+        .await
+        .map_err(unread)?
+        .ok_or_else(|| ApiError::not_found("Register entry not found").into_response())?;
+    if own(&entry, &manager) {
+        return Err(refusal(
+            StatusCode::FORBIDDEN,
+            "register_entry_own",
+            "Someone else has to review an entry you recorded",
+        ));
+    }
+    if entry.r#type != "expense" {
+        return Err(conflict(
+            "register_entry_not_reviewable",
+            "Entries of this type are not reviewed here",
+        ));
+    }
+    // Every decision raises the version, so only an undecided entry is at 0.
+    // Changing a decision is Finance's to do.
+    if r.review_version != Some(0) {
+        return Err(refused(Finance::Stale));
+    }
+    let expense = store::expense_of(&s.pool, &entry)
+        .await
+        .map_err(unread)?
+        .ok_or_else(|| refused(Finance::Voided))?;
+    let body = normalize(ReviewRegisterExpenseBody {
+        action: domain::text(&r.action).into(),
+        reason: r.reason.clone(),
+        review_version: r.review_version,
+        ..Default::default()
+    })
+    .map_err(refused)?;
+    let (wanted, reason) = (
+        if body.action == "reject" {
+            "rejected"
+        } else {
+            "approved"
+        },
+        body.reason.clone(),
+    );
+    let name = s
+        .expenses
+        .names
+        .business_user_name(business, manager.employee)
+        .await
+        .unwrap_or_default();
+    let result = s
+        .expenses
+        .store
+        .review(business, expense, manager.employee, &name, body)
+        .await;
+    s.expenses.invalidate(business).await;
+    // Brings the decision to the till's own entry and its History line. Finance
+    // has it either way, and any later read tries again.
+    let _ = s.expenses.read(business, expense, false).await;
+    let (status, version, by, why) = store::decision(&s.pool, business, expense)
+        .await
+        .map_err(unread)?;
+    if let Err(reason_refused) = result {
+        // The answer to the first try may have been lost on its way.
+        let mine = status.as_deref() == Some(wanted)
+            && by == Some(manager.employee)
+            && why == reason
+            && r.review_version.and_then(|seen| seen.checked_add(1)) == Some(version);
+        if !mine {
+            return Err(refused(reason_refused));
+        }
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &DecideRegisterReviewResponse {
+            entry_id: entry.id,
+            review_status: status.unwrap_or_default(),
+            review_version: version,
+        },
+    ))
+}
+
+#[cfg(test)]
+#[path = "review_tests.rs"]
+mod tests;
