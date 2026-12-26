@@ -811,3 +811,6 @@ async fn sync_employee_from_staff(
         .map_err(other)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod address_tests;
