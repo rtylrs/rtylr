@@ -1,6 +1,7 @@
 import { flowAuthFields } from './support/flow-auth';
 import { test, expect, type Route } from './fixtures';
-import { captureResponsivePair } from './support/screenshot';
+import { captureForPR, captureResponsivePair } from './support/screenshot';
+import arStatus from '../src/modules/flow/locales/ar/flowStatus.json' with { type: 'json' };
 import { stubStatuses, type WireStatus } from './support/flow-statuses';
 
 /**
@@ -275,6 +276,20 @@ test.describe('Flow - Project Board', () => {
       })
     );
   });
+
+  for (const view of ['board', 'list']) {
+    test(`Arabic status names on the ${view} @screenshots`, async ({ page, context }) => {
+      await context.addCookies([
+        { name: 'language', value: 'ar', domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      await page.goto(`${FLOW_URL}/p/1${view === 'list' ? '/list' : ''}`);
+      await expect(page.getByText(FAKE_TASKS[0].title).first()).toBeVisible();
+      await expect(page.getByText(arStatus.inProgress, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('In Progress', { exact: true })).toHaveCount(0);
+      await captureForPR(page, `flow-status-${view}-${page.viewportSize()!.width}`);
+    });
+  }
 
   test('project board stays under the Flow route prefix', async ({ page }) => {
     await page.goto(`${FLOW_URL}/p/1`);
