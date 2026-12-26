@@ -1555,7 +1555,8 @@
         "needsRate": "This entry has no exchange rate yet. Confirm it in Finance.",
         "own": "Someone else has to review an entry you recorded.",
         "failed": "The decision could not be saved. Try again.",
-        "unread": "The entries to review could not be read."
+        "unread": "The entries to review could not be read.",
+        "notAssigned": "Ask an owner to assign you to this location in Team."
       }
     },
     "undo": {
