@@ -1,0 +1,165 @@
+# Guide Markers, Plan 4: Every Area of the Portal
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Question marks with checked explanations in English, French and Arabic on every area of the portal, prepared out of sight and switched on together.
+
+**Architecture:** Each area is written, checked, and merged while hidden behind one feature flag, `app.guide.allAreas`. A list of released pages in the guide package keeps Account visible as today and keeps unreleased pages off the docs site. On release day the docs pages go live first, then the flag is turned on for everyone. Turning the flag off hides the new areas again without a deploy.
+
+**Tech Stack:** `@voxire/guide` (Markdown topics), React 19, Vitest, Playwright, the server feature flags in `services/onion`.
+
+**Spec:** `docs/superpowers/specs/2026-12-25-in-app-guide-markers-design.md`
+
+## Decided by Abed on 2026-12-26
+
+1. **Markers before search.** Plan 3 (Help Center search) pauses after its first task and resumes after this plan.
+2. **Coverage: what needs explaining.** This replaces "every field and every button" for the first release. The rest can follow later.
+3. **All areas, released together.** Nothing new shows until all of them are ready.
+4. **A sample per area** goes to Abed, with screenshots. A second agent checks every topic.
+
+## Not in this plan
+
+POS and its desktop build: most POS screens are not translated today, and the spec gives them their own phase. Public pages (menus, careers, pager display) are left out by the spec.
+
+## What gets a marker
+
+A **page** gets one, beside its title. A **section** gets one when its title does not say what it is for. A **field or button** gets one only when at least one of these is true:
+
+1. Its name is a business or rtylr term: Reconcile, Accrual, Segment, Cycle, Reorder point.
+2. It changes something the person cannot see from there: another screen, stock, money, a teammate's access, a message sent to someone.
+3. It cannot be undone, or undoing it takes work.
+4. It expects a certain format, unit or rule that the screen does not show.
+5. Two controls on the screen could be mistaken for each other.
+
+Never: Name, Phone, Email, Notes and similar; Save, Cancel and Close; navigation and menu items; icon-only toolbar buttons; table rows (explain once at the column header).
+
+If one screen has more than 8 markers outside its page title, the reviewer checks each of the extra ones against the five reasons and removes those that only just qualify.
+
+## Areas, in working order
+
+Counts are fields, action buttons and headings found in the code on 2026-12-26. They are the ceiling, not the target: the rule above should leave a third to a half.
+
+| #   | Area                                                                                        | Module id        | Ceiling |
+| --- | ------------------------------------------------------------------------------------------- | ---------------- | ------- |
+| 1   | Home, team, groups, permissions, billing, security, notifications, settings, developer      | `hub`            | 245     |
+| 2   | Work                                                                                        | `flow`           | 335     |
+| 3   | Finance                                                                                     | `finance`        | 186     |
+| 4   | HR                                                                                          | `hr`             | 248     |
+| 5   | Operations                                                                                  | `erp`            | 134     |
+| 6   | CRM                                                                                         | `crm`            | 270     |
+| 7   | Menu, orders, QR codes, design                                                              | `menu`           | 152     |
+| 8   | Insights, Recruit, Rennili pager                                                            | `insights`, `recruit`, `pager` | 262 |
+
+Screens behind a flag that is off in production (`app.flow.previewRoutes`, `app.flow.labelCreate`, `app.flow.previews`, `app.flow.releases`, `app.flow.changelog`, `app.pos.register`) are listed in the area's inventory and skipped. They get markers when they launch.
+
+## Global Constraints
+
+- Read `AGENTS.md` first. pnpm only, as `pnpm -C clients ...`. No new dependencies.
+- `cargo` is not on PATH: `~/.rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo`, run from `services/onion`.
+- `src/generated/` and `voxie/gen/` are generated. Never edit or commit them.
+- A topic describes only what the code does today. No claims about security, compliance, retention or billing beyond that. Prices in USD. No em dashes.
+- Summary at most 140 characters. The body stands alone, because the pop-up shows no other context. About 40 to 100 words.
+- Topic ids have two segments for a page and three for anything on it, for example `finance.reconcile.match`.
+- Every topic exists in `en`, `fr` and `ar`, and lists its `sources`.
+- Works at 390px, in light and dark, and mirrored in Arabic. No marker inside another control. Theme tokens only.
+- Never test against production data. Local apps default to the production API, so set `API_URL` to a stub or a local server.
+- Commits: one per file or logical unit, content one per language, short imperative subject, no prefixes, no attribution lines. Push and merge only when Abed says so.
+
+## Review Focus
+
+1. An explanation says something the code does not do. A reader acts on it with real money or real staff records. Every claim is checked by an agent that did not write it.
+2. A merged but unreleased area shows up early: as a marker, a Help button that does nothing, or a page on docs.rtylr.com. Task 1.
+3. A person without permission for a control sees a marker for it. The marker is rendered inside the same condition as the control.
+4. A crowded table header or a 390px form breaks because of a marker. Browser check in each area.
+5. A screen changes between writing and release, and its text is no longer true. Task R1 re-checks all of them.
+
+---
+
+### Task 1: Hide unreleased areas
+
+**Files:**
+
+- Create: `clients/packages/guide/src/catalogue/released.ts`
+- Modify: `clients/packages/guide/node/build.ts`, `clients/packages/guide/src/types.ts`, `clients/packages/guide/src/GuideMarker.tsx`, `clients/app/src/shell/PortalGuide.tsx`, `clients/packages/config/src/flags.ts`
+- Create: `services/onion/internal/modules/organization/sql/schema/shared/feature_flags_guide.sql`, registered the same way as `feature_flags_pos.sql`
+- Test: `released.test.ts`, `GuideMarker.test.tsx`, `PortalGuide.test.tsx`
+
+**Interfaces:**
+
+```ts
+// released.ts
+/** Page topics whose markers everyone sees. The rest need the flag. */
+export const RELEASED_PAGES: readonly string[] = ['hub.account'];
+/** Page topics on docs.rtylr.com. Published first on release day, so no link is dead. */
+export const PUBLISHED_PAGES: readonly string[] = ['hub.account'];
+export function isReleased(topicId: string): boolean; // a child follows its page
+
+// types.ts, on GuideContextValue
+/** Shows topics that are not released yet. */
+showUnreleased?: boolean;
+
+// flags.ts
+APP_GUIDE_ALL_AREAS: 'app.guide.allAreas' // production default false
+```
+
+- [ ] **Step 1: Write failing tests**
+  - `isReleased('hub.account.phone')` is true; `isReleased('hub.accounting')` and `isReleased('flow.board')` are false.
+  - A marker for `flow.board` renders nothing and does not count towards the Help button unless `showUnreleased` is true. A marker for `hub.account` always renders.
+  - `PortalGuide` passes `showUnreleased` from the flag.
+  - `docs.json` holds only pages in `PUBLISHED_PAGES`.
+- [ ] **Step 2: Run and see them fail:** `clients/app/scripts/vitest.sh run clients/packages/guide clients/app/src/shell/PortalGuide.test.tsx`
+- [ ] **Step 3: Implement.** The seed inserts the flag switched off, and a re-run only refreshes its description.
+- [ ] **Step 4: Run the tests, the guide build and the docs tests, then commit**
+
+### Task 2: Help button in Work and Insights, and markers in shared parts
+
+**Files:**
+
+- Modify: `clients/app/src/modules/flow/layouts/FlowLayout.tsx`, `clients/app/src/modules/insights/InsightsHeader.tsx`
+- Modify: the page header of each module (`shared/components/dash/PageHeader.tsx`, and those in `crm`, `finance`, `erp`) and the field label parts in `hr` and `crm`
+- Test: beside each changed part
+
+**Interfaces:** each page header and field label part takes `guide?: GuideTopicId`, as `Label` in `clients/app/src/shared/components/ui/label.tsx` does. Without it, the output is unchanged.
+
+- [ ] **Step 1: Write failing tests:** with `guide`, a marker sits beside the title or label and outside the `<label>` and `<h1>`; without it, the markup is identical to before. The Help button appears in the Work and Insights headers only when the page has markers.
+- [ ] **Step 2: Run and see them fail**
+- [ ] **Step 3: Implement,** then check the Work and Insights headers at 390px in English and Arabic
+- [ ] **Step 4: Commit,** one per part
+
+### Tasks 3 to 10: One per area, in the table's order
+
+Each area follows the same steps. The brief for an area names its row in the table and its screens from the module's `navigation.ts`.
+
+**Files:**
+
+- Create: `docs/superpowers/guide-inventory/<module>.md`
+- Create: `clients/packages/guide/content/{en,fr,ar}/<module>/<page>/*.md`
+- Modify: the area's components, to place markers
+- Modify: `clients/web/docs/lib/strings.ts`, with the module's name in three languages
+
+- [ ] **Step 1: Inventory.** Open every screen's code, dialogs and empty states included. List each page, section, field and button with: marker or not, which of the five reasons, topic id, source files. This file decides what is written.
+- [ ] **Step 2: Check the inventory.** A fresh agent looks for missed screens and for markers that meet none of the five reasons.
+- [ ] **Step 3: Write in English.** For each topic, read the handler and the server code behind the control first. List `sources`.
+- [ ] **Step 4: Check the facts.** A fresh agent on the most capable model tries to prove each statement wrong against the code. Every finding is fixed or answered with a file and line.
+- [ ] **Step 5: Write French and Arabic** from the checked English, using the exact words the app shows for its buttons and menus in that language. A fresh agent reviews them with the `french-copy-review` and `arabic-copy-review` skills.
+- [ ] **Step 6: Place the markers,** each inside the same permission condition as its control
+- [ ] **Step 7: Verify:** the guide build has no warnings for this module; typecheck, eslint on changed files, and the area's own Vitest folder pass
+- [ ] **Step 8: Browser check** with the flag on, against stubs: each screen at 390px and desktop, English and Arabic. No overlap, no sideways scrolling, pop-up inside the screen.
+- [ ] **Step 9: Sample for Abed:** five topics in three languages, chosen for risk and not for looks, and screenshots of the two busiest screens. Changes Abed asks for apply to the whole area and to the rule for later areas.
+- [ ] **Step 10: Pull request.** Hidden in production. Merge when Abed says so.
+
+Steps 1 to 5 of one area may run while steps 6 to 8 of the one before it run, since they touch different files. No more than two agents at once: this computer is shared with other sessions.
+
+### Task R1: Re-check before release
+
+- [ ] **Step 1:** For every topic, compare its `sources` with the commit its area was checked at. Re-check the facts of each topic whose sources changed, in all three languages.
+- [ ] **Step 2:** Turn the flag on for Two Shots Coffee only, by a rule on `business_id`. Walk every area live in Chrome in one language per area, rotating English, French and Arabic, and with one account that is not an owner. "Read more" links of new areas lead nowhere until R2 publishes the pages, so check those there.
+- [ ] **Step 3:** Measure what a page loads. Text is loaded per module on first use. If a module's text for one language is over 60 KB compressed, split it by page before release.
+
+### Task R2: Release
+
+- [ ] **Step 1:** Add every page to `PUBLISHED_PAGES` and merge. Confirm every docs address answers 200 in three languages.
+- [ ] **Step 2:** With Abed's go, turn the flag on for everyone. Check live. If something is wrong, turn it off.
+- [ ] **Step 3:** A week later, remove the flag and both lists, so no dead switch stays behind.
+
+Then plan 3 (Help Center search) resumes at its Task 2. If it ships before this release, its topic list must leave out pages that are not released.
