@@ -298,6 +298,27 @@ test.describe('Finance - Bills list', () => {
     await seedAuth(page);
   });
 
+  test('reuses an Operations supplier on a new bill', async ({ page }) => {
+    await page.route(`${API_URL}/erp/supplier/v1/suppliers**`, (route) =>
+      route.fulfill({ json: { suppliers: [{ id: '42', name: 'Paper House', is_active: true }] } })
+    );
+    let posted: unknown;
+    await page.route(`${API_URL}/finance/bill/v1/bills**`, (route) => {
+      if (route.request().method() !== 'POST') return route.fulfill({ json: { bills: [] } });
+      posted = route.request().postDataJSON();
+      return route.fulfill({ json: { id: '3001' } });
+    });
+    await page.goto(`${FINANCE_URL}/bills`);
+    await page.getByRole('button', { name: 'New Bill' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('combobox', { name: 'Supplier' }).selectOption('42');
+    await dialog.getByPlaceholder('0.00').fill('75.00');
+    await dialog.getByRole('button', { name: 'Create Bill' }).click();
+    await expect
+      .poll(() => posted)
+      .toMatchObject({ supplier_id: '42', supplier_name: 'Paper House' });
+  });
+
   test('renders a draft bill with vendor name', async ({ page }) => {
     await page.route(`${API_URL}/finance/bill/v1/bills**`, async (route) => {
       if (route.request().method() !== 'GET') {
