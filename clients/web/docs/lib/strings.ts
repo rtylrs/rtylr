@@ -9,7 +9,6 @@ type SiteStrings = {
   openNavigation: string;
   closeNavigation: string;
   backToMainMenu: string;
-  toggleTheme: string;
   openSearch: string;
   searchButton: string;
   searchTitle: string;
@@ -44,7 +43,6 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     openNavigation: 'Toggle navigation bar',
     closeNavigation: 'Close navigation bar',
     backToMainMenu: 'Back to main menu',
-    toggleTheme: 'Toggle dark mode',
     openSearch: 'Open Search',
     searchButton: 'SEARCH',
     searchTitle: 'Search rtylr docs',
@@ -78,7 +76,6 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     openNavigation: 'Ouvrir le menu de navigation',
     closeNavigation: 'Fermer le menu de navigation',
     backToMainMenu: 'Retour au menu principal',
-    toggleTheme: 'Changer de thème',
     openSearch: 'Ouvrir la recherche',
     searchButton: 'RECHERCHER',
     searchTitle: 'Rechercher dans la documentation',
@@ -111,7 +108,6 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     openNavigation: 'فتح قائمة التنقل',
     closeNavigation: 'إغلاق قائمة التنقل',
     backToMainMenu: 'العودة إلى القائمة الرئيسية',
-    toggleTheme: 'تبديل المظهر',
     openSearch: 'فتح البحث',
     searchButton: 'بحث',
     searchTitle: 'البحث في الوثائق',
