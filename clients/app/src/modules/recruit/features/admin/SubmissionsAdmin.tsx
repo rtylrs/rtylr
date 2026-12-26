@@ -5,7 +5,7 @@ import { useLocation } from '@tanstack/react-router';
 import { cn, EmptyState } from '@voxire/ui';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import { Mail, Phone, FileText, Inbox } from 'lucide-react';
+import { Mail, Phone, FileText, Inbox, ChevronDown } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
 
 import {
@@ -29,6 +29,7 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
   // label is translated. One helper keeps the filter chips, the dropdown and
   // the confirmation prompt from drifting apart.
   const statusLabel = (status: string): string => t(`recruitAdmin.submissions.status.${status}`);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const [filter, setFilter] = useState<string>('');
   const [page, setPage] = useState<number>(0);
   const { data, isLoading, isError, refetch } = useAdminSubmissions(
@@ -56,6 +57,7 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
   }, [highlightedSubmissionId, submissions]);
 
   const handleFilterChange = (newFilter: string) => {
+    setExpandedId(null);
     setFilter(newFilter);
     setPage(0);
   };
@@ -119,6 +121,12 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                 {submissions.map((s) => (
                   <li
                     key={s.id}
+                    onClick={(event) => {
+                      if (!(event.target instanceof Element)) return;
+                      if (event.target.closest('a, button, select, [role="region"]')) return;
+                      if (window.getSelection()?.toString()) return;
+                      setExpandedId(expandedId === s.id ? null : s.id);
+                    }}
                     id={`submission-${s.id}`}
                     className={cn(
                       'flex flex-col items-start gap-3 px-6 py-5 transition sm:flex-row sm:gap-6 hover:bg-[var(--dash-hover)]',
@@ -128,7 +136,19 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                   >
                     <div className="w-full min-w-0 [overflow-wrap:anywhere] sm:flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-3">
-                        <div className="font-semibold">{s.candidateName}</div>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-start font-semibold hover:underline"
+                          aria-expanded={expandedId === s.id}
+                          aria-controls={`application-${s.id}`}
+                          onClick={() => setExpandedId(expandedId === s.id ? null : s.id)}
+                        >
+                          {s.candidateName}
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={cn('h-4 w-4 shrink-0', expandedId === s.id && 'rotate-180')}
+                          />
+                        </button>
                         <div className="text-xs text-[var(--dash-text-dim)]">
                           {new Date(s.createdAt).toLocaleDateString()}
                         </div>
@@ -183,17 +203,27 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                           </span>
                         )}
                       </div>
-                      {s.coverLetter && (
+                      {s.coverLetter && expandedId !== s.id && (
                         <p className="mt-3 line-clamp-3 text-sm text-[var(--dash-text-muted)]">
                           {s.coverLetter}
                         </p>
                       )}
-
-                      {/* Custom question answers - shown after the cover
-                      letter so the reviewer sees them in reading order.
-                      We render labels only once we've fetched the field
-                      definitions for this submission's career. */}
-                      <CustomAnswers submission={s} />
+                      <div
+                        id={`application-${s.id}`}
+                        role="region"
+                        aria-label={s.candidateName}
+                        hidden={expandedId !== s.id}
+                        className="mt-4 space-y-2 border-t pt-3 text-sm [overflow-wrap:anywhere]"
+                      >
+                        {expandedId === s.id && (
+                          <>
+                            <time dateTime={s.createdAt}>{new Date(s.createdAt).toLocaleString()}</time>
+                            <h3 className="font-semibold">{t('recruitCommon.coverLetter')}</h3>
+                            <p className="whitespace-pre-wrap">{s.coverLetter || '—'}</p>
+                            <CustomAnswers submission={s} />
+                          </>
+                        )}
+                      </div>
                     </div>
 
                     <select
@@ -321,7 +351,7 @@ const CustomAnswers: React.FC<{ submission: Submission }> = ({ submission }) => 
             ? 'Yes'
             : String(value);
         return (
-          <div key={id} className="flex gap-2 text-xs">
+          <div key={id} className="flex flex-col gap-2 text-xs sm:flex-row">
             <span className="min-w-[140px] text-[var(--dash-text-dim)]">
               {field?.label ?? `Question ${id}`}
             </span>
