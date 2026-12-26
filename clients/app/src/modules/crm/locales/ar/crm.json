@@ -197,8 +197,8 @@
     "clicks": "النقرات"
   },
   "segments": {
-    "created": "Segment created",
-    "createFailed": "Failed to create segment",
+    "created": "أُنشئت الشريحة",
+    "createFailed": "تعذّر إنشاء الشريحة",
     "deleted": "Segment deleted",
     "deleteFailed": "Failed to delete segment",
     "deleteConfirmTitle": "Delete segment?",
@@ -618,7 +618,10 @@
     "and": "و",
     "addRule": "إضافة قاعدة",
     "allRules": "القواعد (يجب أن تنطبق كلها)",
-    "createSegment": "إنشاء الشريحة"
+    "createSegment": "إنشاء الشريحة",
+    "required": "مطلوب",
+    "nameMissing": "أدخل اسم الشريحة.",
+    "descriptionMissing": "أدخل وصفًا للشريحة."
   },
   "loyaltyTiers": {
     "pageTitle": "مستويات الولاء",
