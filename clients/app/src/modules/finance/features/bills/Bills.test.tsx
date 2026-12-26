@@ -71,6 +71,9 @@ vi.mock('../../shared/hooks/queries/useBills', () => ({
 vi.mock('../../shared/hooks/queries/useErpReceivedPurchaseOrders', () => ({
   useErpReceivedPurchaseOrders: useErpReceivedPurchaseOrdersMock,
 }));
+vi.mock('../../shared/hooks/queries/useErpSuppliers', () => ({
+  useErpSuppliers: () => ({ data: null }),
+}));
 vi.mock('../../../../shared/stores/userStore', () => ({
   useUserStore: Object.assign(useUserStoreMock, {
     getState: () => ({ user: { effectiveAccess: undefined } }),

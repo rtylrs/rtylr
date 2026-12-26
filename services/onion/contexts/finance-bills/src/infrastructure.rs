@@ -405,6 +405,15 @@ impl BillRepository for SqlxBillRepository {
 
     async fn create(&self, business_id: i64, input: &BillInput) -> Result<i64, BillError> {
         validate_bill_references(&self.pool, business_id, input.purchase_order_id).await?;
+        if input.supplier_id != 0 {
+            let mut conn = self.pool.acquire().await.map_err(|e| BillError::Other(e.to_string()))?;
+            let name = onion_erp_suppliers::named::name_of(&mut conn, business_id, input.supplier_id)
+                .await
+                .map_err(|e| BillError::Other(e.to_string()))?;
+            if name.is_none() {
+                return Err(BillError::ReferenceNotFound);
+            }
+        }
         let status = if input.status.is_empty() {
             "pending".to_string()
         } else if input.status != "pending" {

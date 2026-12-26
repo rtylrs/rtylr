@@ -98,6 +98,14 @@ for (const language of MOBILE_LANGUAGES) {
     // A right to left field scrolls to the end of the address.
     const email = page.locator('input#email');
     await expect.soft(email).toHaveCSS('direction', 'ltr');
+    const picker = page.getByRole('button', {
+      name: language === 'ar' ? 'اللغة العربية' : 'Language English',
+    });
+    await expect(picker).toBeVisible();
+    await picker.click();
+    await expect(page.getByRole('menuitemradio', { name: 'Français' })).toBeVisible();
+    await captureMobile(page, 'settings-account-language');
+    await page.keyboard.press('Escape');
     await email.scrollIntoViewIfNeeded();
     await captureMobile(page, 'settings-account-profile');
 
@@ -121,8 +129,13 @@ for (const language of MOBILE_LANGUAGES) {
     const device = cells(2).locator('p.font-medium').first();
     const ends = ['Chrome', 'macOS'];
     await expectDrawnLeftToRight(device, language === 'ar' ? ends.reverse() : ends);
-    await cells(6).first().scrollIntoViewIfNeeded();
-    await captureMobile(page, 'settings-account-history-end');
+    const overflow = await page.locator('table').evaluate((table) => {
+      const root = document.documentElement;
+      return [root, table.parentElement!, table, ...table.querySelectorAll('td')].map(
+        (node) => node.scrollWidth - node.clientWidth
+      );
+    });
+    expect(Math.max(...overflow)).toBe(0);
 
     await invalidate.click();
     const dialog = page.getByRole('dialog').filter({ hasText: text.dialog });

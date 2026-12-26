@@ -6,7 +6,7 @@ struct Tenant;
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
 async fn records_only_the_open_balance_once_in_the_bills_business() -> sqlx::Result<()> {
-    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/quotes").await?;
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/expenses").await?;
     let id = sqlx::query(
         "INSERT INTO finance_bills(owner_id,business_id,amount,amount_paid,currency,due_date) \
          VALUES(71,72,100.50,20.25,'EUR','2026-04-30')",
@@ -14,7 +14,10 @@ async fn records_only_the_open_balance_once_in_the_bills_business() -> sqlx::Res
     .execute(&pool)
     .await?
     .last_insert_id() as i64;
-    let service = BillsService::new(Arc::new(SqlxBillRepository::new(pool.clone())), Arc::new(Tenant));
+    let service = BillsService::new(
+        Arc::new(SqlxBillRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
     let input = crate::domain::BillInput {
         amount_cents: 10050,
         currency: "EUR".into(),
@@ -39,6 +42,35 @@ async fn records_only_the_open_balance_once_in_the_bills_business() -> sqlx::Res
         records,
         vec![("bank_transfer".into(), "2026-04-12".into(), "80.25".into())]
     );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "isolated Finance and ERP schemas"]
+async fn supplier_bills_link_only_within_the_business() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/expenses").await?;
+    let supplier = sqlx::query(
+        "INSERT INTO erp_suppliers(owner_id,business_id,name) VALUES(731,731,'Paper House')",
+    )
+    .execute(&pool)
+    .await?
+    .last_insert_id() as i64;
+    let service = BillsService::new(Arc::new(SqlxBillRepository::new(pool)), Arc::new(Tenant));
+    let input = crate::domain::BillInput {
+        supplier_id: supplier,
+        supplier_name: "Paper House".into(),
+        amount_cents: 7500,
+        due_date: "2026-05-01".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        service.create(732, &input).await,
+        Err(crate::domain::BillError::ReferenceNotFound)
+    );
+    let id = service.create(731, &input).await.unwrap();
+    let bill = service.get_bill(731, id).await.unwrap();
+    assert_eq!(bill.supplier_id, supplier);
+    assert_eq!(bill.supplier_name, "Paper House");
     Ok(())
 }
 
@@ -81,7 +113,8 @@ async fn filtered_pages_keep_order_and_business() -> sqlx::Result<()> {
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
 async fn lira_sized_bills_keep_their_amount_and_total() -> sqlx::Result<()> {
-    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/quotes").await?;
+    // Leave the quotes database's fixed bill IDs to the pagination test.
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/expenses").await?;
     sqlx::query("DELETE FROM finance_bills WHERE business_id IN (31, 32)")
         .execute(&pool)
         .await?;

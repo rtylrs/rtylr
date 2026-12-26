@@ -40,6 +40,7 @@ vi.mock('@tanstack/react-router', () => ({
     <a href={to}>{children}</a>
   ),
   useNavigate: () => mocks.navigate,
+  useLocation: () => '',
 }));
 
 vi.mock('../../shared/hooks/queries/useLeave', () => ({
@@ -52,6 +53,10 @@ vi.mock('../../shared/hooks/queries/useLeave', () => ({
 
 vi.mock('../../shared/hooks/queries/useEmployees', () => ({
   useListEmployees: () => ({ data: { employees: [] }, isLoading: false }),
+}));
+
+vi.mock('../staff/useStaff', () => ({
+  useStaff: () => ({ data: [] }),
 }));
 
 vi.mock('../../shared/hooks/useHrExtras', () => ({

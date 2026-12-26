@@ -3,6 +3,8 @@
   "popup": {
     "gotIt": "Got it",
     "showAgain": "Show this again",
+    "readMore": "Read more",
+    "readMoreLabel": "Read more (opens in a new tab)",
     "close": "Close"
   },
   "help": { "show": "Show help markers", "hide": "Hide help markers" },
