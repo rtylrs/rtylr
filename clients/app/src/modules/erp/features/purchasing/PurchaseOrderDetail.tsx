@@ -69,7 +69,7 @@ const PurchaseOrderDetail: React.FC = () => {
   const detailQuery = usePurchaseOrderDetail(id || undefined);
   const { data: supplierResult } = useSuppliers();
   const { data: products = [] } = useAllProducts();
-  const currency = useErpCurrency();
+  const businessCurrency = useErpCurrency();
   const [editing, setEditing] = useState(false);
   const productNameById = useMemo(
     () => new Map(products.map((product) => [product.id ?? '', product.name ?? ''])),
@@ -102,6 +102,7 @@ const PurchaseOrderDetail: React.FC = () => {
 
   const response = detailQuery.data;
   const order = response?.purchaseOrder;
+  const currency = order?.currency || businessCurrency;
   if (detailQuery.isError || !order) {
     const notFound = !detailQuery.isError || isPurchaseOrderNotFound(detailQuery.error);
     return (

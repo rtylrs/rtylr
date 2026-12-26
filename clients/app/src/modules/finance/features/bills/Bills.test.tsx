@@ -131,6 +131,14 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
     expect(sent.body.description).toBe(bill.description);
   });
 
+  it('shows the received order amount in its original currency', () => {
+    useErpReceivedPurchaseOrdersMock.mockReturnValue({
+      data: [{ id: '42', poNumber: 'PO-42', total: 200000.1, currency: 'LBP' }],
+    });
+    render(<Bills />);
+    expect(screen.getByText('200000.1')).toHaveAttribute('data-currency', 'LBP');
+  });
+
   it('shows each bill in its own currency', () => {
     render(<Bills />);
 

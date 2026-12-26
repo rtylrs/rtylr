@@ -67,6 +67,98 @@ fn lines(items: &[(i64, f64, f64)]) -> Value {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn direct_create_checks_the_currency_flag_before_writing() -> sqlx::Result<()> {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    // The flag and all test data exist only on this fixture connection.
+    for table in [
+        "erp_purchase_orders",
+        "erp_purchase_order_items",
+        "erp_suppliers",
+        "erp_outbox",
+        "business_currencies",
+        "business_exchange_rates",
+        "feature_flags",
+        "feature_targets",
+        "feature_rules",
+        "feature_rule_conditions",
+    ] {
+        let ddl = format!(
+            "CREATE TEMPORARY TABLE t_{table} LIKE {table}; ALTER TABLE t_{table} RENAME TO {table};"
+        );
+        sqlx::raw_sql(sqlx::AssertSqlSafe(ddl.as_str()))
+            .execute(&pool)
+            .await?;
+    }
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE businesses(id BIGINT PRIMARY KEY,currency CHAR(3));
+         INSERT INTO businesses VALUES(71,'USD');
+         CREATE TEMPORARY TABLE erp_products(id BIGINT PRIMARY KEY,business_id BIGINT);
+         INSERT INTO erp_products VALUES(40,71);
+         INSERT INTO erp_suppliers(id,owner_id,business_id,name) VALUES(7,501,71,'Test Mill');
+         INSERT INTO business_currencies(business_id,code,minor_units,created_by) VALUES(71,'LBP',2,501);
+         INSERT INTO business_exchange_rates(business_id,code,manual_rate) VALUES(71,'LBP',89500);",
+    )
+    .execute(&pool)
+    .await?;
+    let service = Arc::new(Purchases {
+        store: Store(pool.clone()),
+        tenant: Arc::new(TestTenant),
+        backplane: Arc::new(Backplane::from_env().unwrap()),
+    });
+    let submit = |id, number: &str, currency: Option<&str>| {
+        let mut body = json!({
+            "supplier_id": "7", "po_number": number, "expected_delivery": "2027-01-05",
+            "tax_amount": 0, "notes": "",
+            "items": [{"product_id": "40", "quantity_ordered": 1, "unit_cost": 89500}]
+        });
+        if let Some(code) = currency {
+            body["currency"] = json!(code);
+        }
+        let state = State(service.clone());
+        async move {
+            let request = Request::new(Body::from(body.to_string()));
+            let actor = Extension(user(id, 71, &["erp:purchasing:create"]));
+            match create(state, actor, request).await {
+                Ok(response) | Err(response) => response.status(),
+            }
+        }
+    };
+    assert_eq!(submit(9, "legacy", None).await, StatusCode::OK);
+    assert_eq!(submit(9, "base", Some("USD")).await, StatusCode::OK);
+    assert_eq!(submit(9, "absent", Some("LBP")).await, StatusCode::FORBIDDEN);
+    sqlx::query("INSERT INTO feature_flags(feature_key,enabled,rollout_percentage) VALUES('app.erp.purchaseCurrency',0,100)")
+        .execute(&pool)
+        .await?;
+    assert_eq!(submit(9, "off", Some("LBP")).await, StatusCode::FORBIDDEN);
+    sqlx::query("UPDATE feature_flags SET enabled=1 WHERE feature_key='app.erp.purchaseCurrency'")
+        .execute(&pool)
+        .await?;
+    sqlx::query("INSERT INTO feature_targets(feature_key,owner_id,enabled) VALUES('app.erp.purchaseCurrency',10,0)")
+        .execute(&pool)
+        .await?;
+    assert_eq!(submit(10, "excluded", Some("LBP")).await, StatusCode::FORBIDDEN);
+    assert_eq!(submit(9, "on", Some("LBP")).await, StatusCode::OK);
+    let saved = sqlx::query_as::<_, (String, Option<String>, f64)>(
+        "SELECT po_number,currency,CAST(exchange_rate AS DOUBLE) FROM erp_purchase_orders ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(
+        saved,
+        vec![
+            ("legacy".into(), None, 1.),
+            ("base".into(), Some("USD".into()), 1.),
+            ("on".into(), Some("LBP".into()), 89500.),
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_lines() {
     let pool = MySqlPoolOptions::new()
         .max_connections(1)
@@ -105,6 +197,7 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
     let order = |number: &str, quantity: f64, cost: f64| CreatePurchaseOrderRequest {
         supplier_id: Some(7),
         po_number: number.into(),
+        currency: None,
         tax_amount: 0.5,
         expected_delivery: "2027-01-05".into(),
         notes: String::new(),

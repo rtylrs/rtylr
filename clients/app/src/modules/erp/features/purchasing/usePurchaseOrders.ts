@@ -74,6 +74,7 @@ export async function fetchPurchaseOrderExport(
           deliveryLocation: destinationLocationName ?? '',
           items: order.items?.length ?? 0,
           total: order.total,
+          currency: order.currency ?? '',
           status: displayPurchaseOrderStatus(order.status ?? ''),
         };
       })

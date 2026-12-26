@@ -56,6 +56,12 @@ export const FLAG_KEYS = {
    * (onion feature_flags_pos.sql).
    */
   APP_POS_REGISTER: 'app.pos.register',
+  /**
+   * Choosing a currency on a new purchase order. An API without the field
+   * ignores it and saves the prices as the business currency, so turn this on
+   * only once the live API reads it.
+   */
+  APP_ERP_PURCHASE_CURRENCY: 'app.erp.purchaseCurrency',
 } as const;
 
 export type FlagKey = (typeof FLAG_KEYS)[keyof typeof FLAG_KEYS];
@@ -93,6 +99,7 @@ export const FLAG_PROD_DEFAULTS: Record<FlagKey, boolean> = {
   [FLAG_KEYS.APP_FLOW_CHANGELOG]: false,
   // Off until launch; turned on per business (feature_flags_pos.sql).
   [FLAG_KEYS.APP_POS_REGISTER]: false,
+  [FLAG_KEYS.APP_ERP_PURCHASE_CURRENCY]: false,
 };
 
 /**

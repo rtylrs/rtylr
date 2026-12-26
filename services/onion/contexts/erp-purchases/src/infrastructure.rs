@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 pub struct Store(pub MySqlPool);
 const SELECT:&str="SELECT id,owner_id,supplier_id,po_number,CAST(status AS CHAR),CAST(subtotal AS DOUBLE),CAST(tax_amount AS DOUBLE),CAST(total AS DOUBLE),
  DATE_FORMAT(expected_delivery,'%Y-%m-%d'),DATE_FORMAT(received_at,'%Y-%m-%dT%H:%i:%sZ'),notes,created_by,
- DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ') FROM erp_purchase_orders WHERE business_id=?";
+ DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ'),currency FROM erp_purchase_orders WHERE business_id=?";
 fn order(row: MySqlRow) -> sqlx::Result<PurchaseOrder> {
     let stamp = |i: usize| {
         row.try_get::<Option<String>, _>(i)
@@ -32,6 +32,7 @@ fn order(row: MySqlRow) -> sqlx::Result<PurchaseOrder> {
         created_by: row.try_get::<Option<i64>, _>(11)?.unwrap_or_default(),
         created_at: stamp(12)?,
         updated_at: stamp(13)?,
+        currency: row.try_get(14)?,
         items: vec![],
     })
 }
@@ -286,11 +287,51 @@ impl Store {
             .iter()
             .map(|line| json!({"product_id":line.product_id,"quantity_ordered":line.quantity_ordered,"unit_cost":line.unit_cost}))
             .collect::<Vec<_>>();
-        let result=sqlx::query("INSERT INTO erp_purchase_orders(owner_id,business_id,supplier_id,po_number,status,subtotal,tax_amount,total,expected_delivery,notes,created_by) VALUES(?,?,?,?,'draft',0,?,?,?,NULLIF(?,''),?)")
-        .bind(a.id).bind(b).bind(f.supplier_id).bind(&f.po_number).bind(format!("{:.2}",f.tax_amount)).bind(format!("{:.2}",f.tax_amount)).bind(&f.expected_delivery).bind(&f.notes).bind(a.id).execute(&mut *tx).await?;
+        let rate = match &f.currency {
+            None => "1".to_owned(),
+            Some(code) => {
+                if code.len() != 3 || !code.bytes().all(|c| c.is_ascii_uppercase()) {
+                    return Err(Error::Invalid);
+                }
+                let base = sqlx::query_scalar::<_, String>(
+                    "SELECT COALESCE(NULLIF(UPPER(TRIM(currency)),''),'USD') FROM businesses WHERE id=?",
+                )
+                .bind(b)
+                .fetch_one(&mut *tx)
+                .await?;
+                if code == &base {
+                    "1".to_owned()
+                } else {
+                    if !onion_platform::feature_flags::enabled(
+                        &mut tx,
+                        "app.erp.purchaseCurrency",
+                        b,
+                        a.id,
+                    )
+                    .await?
+                    {
+                        return Err(Error::CurrencyDisabled);
+                    }
+                    sqlx::query_scalar::<_, String>(
+                        "SELECT CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
+                         FROM business_currencies c JOIN business_exchange_rates r
+                           ON r.business_id=c.business_id AND r.code=c.code
+                         WHERE c.business_id=? AND c.code=? AND c.removed_at IS NULL
+                           AND COALESCE(r.manual_rate,r.auto_rate)>0",
+                    )
+                    .bind(b)
+                    .bind(code)
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .ok_or(Error::Invalid)?
+                }
+            }
+        };
+        let result=sqlx::query("INSERT INTO erp_purchase_orders(owner_id,business_id,supplier_id,po_number,currency,exchange_rate,status,subtotal,tax_amount,total,expected_delivery,notes,created_by) VALUES(?,?,?,?,?,?,'draft',0,?,?,?,NULLIF(?,''),?)")
+        .bind(a.id).bind(b).bind(f.supplier_id).bind(&f.po_number).bind(&f.currency).bind(&rate).bind(format!("{:.2}",f.tax_amount)).bind(format!("{:.2}",f.tax_amount)).bind(&f.expected_delivery).bind(&f.notes).bind(a.id).execute(&mut *tx).await?;
         let id = i64::try_from(result.last_insert_id()).map_err(|_| Error::Storage)?;
         write_lines(&mut tx, b, id, &f.items).await?;
-        audit(&mut tx,a,id,"created",Value::Null,json!({"supplier_id":f.supplier_id,"po_number":f.po_number,"tax_amount":f.tax_amount,"expected_delivery":f.expected_delivery,"notes":f.notes,"items":items})).await?;
+        audit(&mut tx,a,id,"created",Value::Null,json!({"supplier_id":f.supplier_id,"po_number":f.po_number,"currency":f.currency,"exchange_rate":rate,"tax_amount":f.tax_amount,"expected_delivery":f.expected_delivery,"notes":f.notes,"items":items})).await?;
         tx.commit().await?;
         Ok(id)
     }
@@ -381,7 +422,11 @@ impl Store {
             let location =
                 adjustment::receiving_location(&mut tx, b, f.warehouse_id.unwrap_or_default())
                     .await?;
-            let plan = record_receipt(&mut tx, &po, &f.items).await?;
+            let mut plan = record_receipt(&mut tx, &po, &f.items).await?;
+            let rate = receipt_rate(&mut tx, b, &po).await?;
+            for line in plan.lines.values_mut() {
+                line.cost /= rate;
+            }
             adjustment::receive(&mut tx, b, location, id, plan.lines.into_values()).await?;
             (plan.status, "received", snapshot(b, &po))
         } else {
@@ -402,6 +447,27 @@ impl Store {
         tx.commit().await?;
         Ok(())
     }
+}
+// Both receiving paths value stock in base units at the order's original quote.
+async fn receipt_rate(
+    conn: &mut MySqlConnection,
+    business: i64,
+    po: &PurchaseOrder,
+) -> Result<f64, Error> {
+    if po.currency.is_none() {
+        return Ok(1.);
+    }
+    let rate = sqlx::query_scalar::<_, f64>(
+        "SELECT CAST(exchange_rate AS DOUBLE) FROM erp_purchase_orders WHERE business_id=? AND id=?",
+    )
+    .bind(business)
+    .bind(po.id)
+    .fetch_one(conn)
+    .await?;
+    if rate <= 0. {
+        return Err(Error::Invalid);
+    }
+    Ok(rate)
 }
 /// Writes the quantities received so far on a purchase order the caller has locked.
 async fn record_receipt(
@@ -480,10 +546,11 @@ pub async fn receive_at_till(
     .bind(id)
     .fetch_one(&mut *conn)
     .await?;
+    let rate = receipt_rate(conn, b, &po).await?;
     let lines = po
         .items
         .iter()
-        .map(|line| (line.id, (line.product_id, line.unit_cost)))
+        .map(|line| (line.id, (line.product_id, line.unit_cost / rate)))
         .collect::<HashMap<_, _>>();
     let mut wanted = HashMap::<i64, f64>::new();
     for &(line, product, quantity) in arrived {

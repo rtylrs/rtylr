@@ -3,6 +3,7 @@ import { motion, type Variants } from 'motion/react';
 import { Plus } from 'lucide-react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import {
   type PurchaseOrder,
   usePurchaseOrders,
@@ -35,6 +36,7 @@ import { apiErrorMessage } from '../../shared/lib/apiErrorMessage';
 import { toIsoDate } from '../../shared/lib/dateUtils';
 import { formatCurrency, formatDate } from '../../shared/lib/format';
 import { useErpCurrency } from '../../shared/hooks/useErpCurrency';
+import { useExchangeRates } from '../../../../shared/hooks/queries/useCurrencies';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
 import { useTranslation } from 'react-i18next';
@@ -138,7 +140,7 @@ const PurchaseOrderPrintAction: React.FC<{
       order={printableOrder}
       supplierName={supplierName}
       productNameById={productNameById}
-      currency={currency}
+      currency={printableOrder.currency || currency}
     />
   );
 };
@@ -167,6 +169,19 @@ const Purchasing: React.FC = () => {
     [products]
   );
   const currency = useErpCurrency();
+  const canChooseCurrency = useFeatureFlag(FLAG_KEYS.APP_ERP_PURCHASE_CURRENCY);
+  const { data: quotes, isLoading: loadingCurrency } = useExchangeRates(canChooseCurrency);
+  const [selectedCurrency, setSelectedCurrency] = useState('');
+  // Only the rates response names the currency the server checks an order against.
+  // The Operations settings fall back to USD, so they must not stand in for it.
+  const baseCurrency = quotes?.baseCurrency ?? '';
+  const orderCurrency = selectedCurrency || baseCurrency;
+  const rates = quotes?.rates ?? [];
+  const missingCurrency = canChooseCurrency && !baseCurrency;
+  const missingRate =
+    canChooseCurrency &&
+    orderCurrency !== baseCurrency &&
+    !rates.some((quote) => quote.code === orderCurrency && Number(quote.rate) > 0);
   const [showCreate, setShowCreate] = useState(false);
   const [newSupplierId, setNewSupplierId] = useState('');
   const [newPoNumber, setNewPoNumber] = useState('');
@@ -211,6 +226,7 @@ const Purchasing: React.FC = () => {
       await createMut.mutateAsync({
         supplierId: newSupplierId,
         poNumber: newPoNumber.trim(),
+        ...(canChooseCurrency && { currency: orderCurrency }),
         taxAmount: 0,
         expectedDelivery: newExpectedDelivery,
         notes: newNotes.trim(),
@@ -224,6 +240,7 @@ const Purchasing: React.FC = () => {
       setShowCreate(false);
       setNewSupplierId('');
       setNewPoNumber('');
+      setSelectedCurrency('');
       setNewExpectedDelivery(toIsoDate(new Date(Date.now() + 7 * 86400000)));
       setNewNotes('');
       setNewItems([{ ...EMPTY_LINE }]);
@@ -381,7 +398,7 @@ const Purchasing: React.FC = () => {
                       <PurchaseOrderItemCount order={order} />
                     </span>
                     <span className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
-                      {formatCurrency(order.total ?? 0, currency)}
+                      {formatCurrency(order.total ?? 0, order.currency || currency)}
                     </span>
                     <span>
                       <PurchaseOrderStatusBadge status={order.status} />
@@ -392,7 +409,7 @@ const Purchasing: React.FC = () => {
                         order={order}
                         supplierName={supplierName(order.supplierId)}
                         productNameById={productNameById}
-                        currency={currency}
+                        currency={order.currency || currency}
                       />
                     </div>
                   </div>
@@ -444,6 +461,42 @@ const Purchasing: React.FC = () => {
             </option>
           ))}
         </select>
+        {canChooseCurrency && (
+          <label
+            className="flex items-center gap-3 text-sm"
+            style={{ color: 'var(--hub-text)' }}
+          >
+            {t('erp.purchasing.form.currency')}
+            <select
+              className="flex-1 px-3 py-2 rounded-lg"
+              style={{
+                background: 'var(--hub-input-bg)',
+                border: '1px solid var(--hub-border)',
+              }}
+              disabled={missingCurrency}
+              value={orderCurrency}
+              onChange={(e) => setSelectedCurrency(e.target.value)}
+            >
+              <option value={baseCurrency}>
+                {baseCurrency || (loadingCurrency ? t('erpCommon.loading') : '')}
+              </option>
+              {rates.map(({ code }) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(missingRate || (missingCurrency && !loadingCurrency)) && (
+          <p role="alert" className="text-sm" style={{ color: 'var(--erp-danger)' }}>
+            {t(
+              missingRate
+                ? 'erp.purchasing.form.rateUnavailable'
+                : 'erp.purchasing.form.currencyLoadFailed'
+            )}
+          </p>
+        )}
         <input
           value={newPoNumber}
           onChange={(e) => setNewPoNumber(e.target.value)}
@@ -498,6 +551,8 @@ const Purchasing: React.FC = () => {
             onClick={handleCreatePO}
             disabled={
               createMut.isPending ||
+              missingCurrency ||
+              missingRate ||
               needsSupplier ||
               needsProduct ||
               !newSupplierId ||

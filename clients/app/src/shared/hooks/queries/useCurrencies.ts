@@ -89,9 +89,10 @@ export const useAcceptedCurrencies = (): UseQueryResult<AcceptedCurrency[]> =>
   });
 
 /** The rate in use for each accepted currency besides the base. */
-export const useExchangeRates = (): UseQueryResult<ListExchangeRatesResponse> =>
+export const useExchangeRates = (enabled = true): UseQueryResult<ListExchangeRatesResponse> =>
   useQuery({
     queryKey: RATES_KEY,
+    enabled,
     queryFn: async (): Promise<ListExchangeRatesResponse> => currencyClient.listExchangeRates({}),
   });
 

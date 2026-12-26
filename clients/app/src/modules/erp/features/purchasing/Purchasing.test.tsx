@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18n } from '../../shared/testing/i18n';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
@@ -16,6 +16,10 @@ const mocks = vi.hoisted(() => ({
   products: [] as Array<{ id: string; name: string }>,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  suppliers: [] as Array<{ id: string; name: string }>,
+  createOrder: vi.fn(),
+  currencyChoice: false,
+  exchangeRates: vi.fn(),
 }));
 
 const sentOrder = {
@@ -82,12 +86,29 @@ vi.mock('./usePurchaseOrders', () => ({
   useAllPurchaseOrders: () => ({ data: [sentOrder], isLoading: false }),
   useApprovePurchaseOrder: () => ({ mutate: mocks.approveMutate, isPending: false }),
   useUpdatePurchaseOrderStatus: () => ({ mutate: vi.fn(), isPending: false }),
-  useCreatePurchaseOrder: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useCreatePurchaseOrder: () => ({
+    mutate: vi.fn(),
+    mutateAsync: mocks.createOrder,
+    isPending: false,
+  }),
   fetchAllPurchaseOrders: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock('../../../../shared/hooks/queries/useCurrencies', () => ({
+  useExchangeRates: mocks.exchangeRates,
+}));
+
+vi.mock('@voxire/config', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@voxire/config')>();
+  return {
+    ...original,
+    useFeatureFlag: (flag: string) =>
+      flag === original.FLAG_KEYS.APP_ERP_PURCHASE_CURRENCY && mocks.currencyChoice,
+  };
+});
+
 vi.mock('../suppliers/useSuppliers', () => ({
-  useSuppliers: () => ({ data: { suppliers: [] } }),
+  useSuppliers: () => ({ data: { suppliers: mocks.suppliers } }),
 }));
 
 vi.mock('../products/useProducts', () => ({
@@ -105,8 +126,19 @@ vi.mock('../../shared/components/PaginationControls', () => ({ default: () => nu
 import Purchasing from './Purchasing';
 import { useSettings } from '../../shared/lib/settingsStore';
 
+const loadedRates = {
+  data: { baseCurrency: 'LBP', rates: [{ code: 'USD', rate: '0.0000111' }, { code: 'EUR' }] },
+  isLoading: false,
+};
+
 beforeAll(async () => {
   await initTestI18n('en');
+});
+
+beforeEach(() => {
+  mocks.currencyChoice = false;
+  mocks.suppliers = [];
+  mocks.exchangeRates.mockReturnValue({ data: undefined, isLoading: false });
 });
 
 describe('Purchasing approval gating', () => {
@@ -188,7 +220,7 @@ describe('Purchasing list and form', () => {
     render(<Purchasing />);
 
     fireEvent.click(screen.getByRole('button', { name: 'New Order' }));
-    const picker = screen.getAllByRole('combobox')[1];
+    const picker = screen.getByRole('combobox', { name: 'Product' });
     expect(within(picker).getByRole('option', { name: 'Product 74' })).toBeInTheDocument();
     expect(within(picker).getAllByRole('option')).toHaveLength(76);
   });
@@ -222,5 +254,97 @@ describe('Purchasing list and form', () => {
     expect(id).toBe('po1');
     handlers.onSuccess();
     expect(mocks.toastSuccess).toHaveBeenCalledWith('ACME-77 approved');
+  });
+});
+
+describe('Purchasing order currency', () => {
+  const currencyPicker = () => screen.queryByRole('combobox', { name: 'Order currency' });
+  const createButton = () => screen.getByRole('button', { name: 'Create draft' });
+
+  const fillOrder = (): void => {
+    fireEvent.click(screen.getByRole('button', { name: 'New Order' }));
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 's1' } });
+    fireEvent.change(screen.getByPlaceholderText(/PO number/), { target: { value: 'TEA-42' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Product' }), {
+      target: { value: 'p1' },
+    });
+    fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '2' } });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.effectiveAccess = createEffectiveAccess('erp', { isAdmin: true });
+    mocks.suppliers = [{ id: 's1', name: 'Global Grains Co.' }];
+    mocks.products = [{ id: 'p1', name: 'Tea' }];
+    mocks.createOrder.mockResolvedValue({});
+    mocks.currencyChoice = true;
+    mocks.exchangeRates.mockReturnValue(loadedRates);
+    useSettings.getState().setCurrency('USD');
+  });
+
+  it('shows no picker, loads no rates and sends no currency while the flag is off', async () => {
+    mocks.currencyChoice = false;
+    mocks.exchangeRates.mockReturnValue({ data: undefined, isLoading: false });
+    render(<Purchasing />);
+    fillOrder();
+
+    expect(currencyPicker()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mocks.exchangeRates).toHaveBeenLastCalledWith(false);
+    fireEvent.click(createButton());
+    await waitFor(() => expect(mocks.createOrder).toHaveBeenCalledTimes(1));
+    expect(mocks.createOrder.mock.calls[0][0]).not.toHaveProperty('currency');
+  });
+
+  it('preselects the business currency and sends the chosen one', async () => {
+    render(<Purchasing />);
+    fillOrder();
+
+    expect(currencyPicker()).toHaveValue('LBP');
+    fireEvent.change(currencyPicker()!, { target: { value: 'USD' } });
+    fireEvent.click(createButton());
+    await waitFor(() =>
+      expect(mocks.createOrder).toHaveBeenCalledWith(expect.objectContaining({ currency: 'USD' }))
+    );
+  });
+
+  it('blocks an order in a currency without a rate', () => {
+    render(<Purchasing />);
+    fillOrder();
+
+    fireEvent.change(currencyPicker()!, { target: { value: 'EUR' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Exchange rate unavailable');
+    expect(createButton()).toBeDisabled();
+    fireEvent.change(currencyPicker()!, { target: { value: 'LBP' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(createButton()).toBeEnabled();
+  });
+
+  it('keeps Create blocked and guesses no currency until the business currency loads', () => {
+    mocks.exchangeRates.mockReturnValue({ data: undefined, isLoading: true });
+    const { rerender } = render(<Purchasing />);
+    fillOrder();
+
+    expect(currencyPicker()).toHaveValue('');
+    expect(currencyPicker()).toHaveTextContent('Loading...');
+    expect(createButton()).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    mocks.exchangeRates.mockReturnValue(loadedRates);
+    rerender(<Purchasing />);
+    expect(currencyPicker()).toHaveValue('LBP');
+    expect(createButton()).toBeEnabled();
+  });
+
+  it('says the business currency could not load and keeps Create blocked', () => {
+    mocks.exchangeRates.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    render(<Purchasing />);
+    fillOrder();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the business currency');
+    expect(currencyPicker()).toHaveValue('');
+    expect(createButton()).toBeDisabled();
+    fireEvent.click(createButton());
+    expect(mocks.createOrder).not.toHaveBeenCalled();
   });
 });
