@@ -266,10 +266,24 @@ impl Fixture {
         (status, version, apps)
     }
 
-    /// Granting leaves the person as they were and takes the request off the list.
+    async fn set_membership(&self, business: &Business, name: &str, status: &str) {
+        sqlx::query(
+            "UPDATE authorization_business_members SET status = ? \
+             WHERE business_id = ? AND user_id = ?",
+        )
+        .bind(status)
+        .bind(business.id)
+        .bind(business.people[name])
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// Granting leaves the person as they were and takes the waiting request off the list.
     async fn assert_refused(&self, business: &Business, name: &str, app: &str) {
         let before = self.membership(business, name).await;
-        let (request, _) = self.request(business, name).await;
+        let (request, waiting) = self.request(business, name).await;
+        assert_eq!(waiting, "pending", "{name}");
         let (status, body) = self.grant(business, request, name, app).await;
         assert_eq!(status, StatusCode::CONFLICT, "{name} {body}");
         assert_eq!(body["code"], "member_inactive", "{name} {body}");
@@ -465,23 +479,22 @@ async fn granting_an_app_does_not_bring_a_removed_person_back() {
     ] {
         assert_eq!(fixture.ask(business, name, "hr").await, StatusCode::OK);
     }
-    // An admin holds every app of the plan, so this request is for one they already have.
     for name in ["plain", "admin"] {
         fixture.remove(&business, name).await;
         assert_eq!(fixture.membership(&business, name).await.0, "revoked");
         fixture.assert_refused(&business, name, "hr").await;
     }
 
-    // Someone invited who has not accepted is not made a member by it either.
-    sqlx::query(
-        "UPDATE authorization_business_members SET status = 'pending' \
-         WHERE business_id = ? AND user_id = ?",
-    )
-    .bind(business.id)
-    .bind(business.people["plain"])
-    .execute(&fixture.pool)
-    .await
-    .unwrap();
+    // The same when they still hold the app they asked for.
+    assert_eq!(fixture.ask(&business, "sales", "crm").await, StatusCode::OK);
+    fixture.set_membership(&business, "sales", "revoked").await;
+    assert_eq!(fixture.membership(&business, "sales").await.2, ["crm"]);
+    fixture.assert_refused(&business, "sales", "crm").await;
+
+    // Someone who comes back can ask again. Invited and not accepted is not enough.
+    fixture.set_membership(&business, "plain", "active").await;
+    assert_eq!(fixture.ask(&business, "plain", "hr").await, StatusCode::OK);
+    fixture.set_membership(&business, "plain", "pending").await;
     fixture.assert_refused(&business, "plain", "hr").await;
 
     let (_, listed) = fixture
