@@ -985,3 +985,6 @@ fn classify_google_http_status(status: u16) -> UserError {
         UserError::GoogleTokenInvalid
     }
 }
+
+#[cfg(test)]
+mod address_access_tests;
