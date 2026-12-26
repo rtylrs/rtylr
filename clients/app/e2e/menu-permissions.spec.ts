@@ -1,6 +1,6 @@
 import { encodeListPermissionCatalogResponse } from '@voxire/voxie/hub/permission/v1/types';
-import ar from '../src/locales/ar/common.json';
-import en from '../src/locales/en/common.json';
+import ar from '../src/locales/ar/common.json' with { type: 'json' };
+import en from '../src/locales/en/common.json' with { type: 'json' };
 import { expect, test } from './fixtures';
 import { PORTAL_URL, stubPortalSession } from './portal-session';
 import { captureForPR } from './support/screenshot';
