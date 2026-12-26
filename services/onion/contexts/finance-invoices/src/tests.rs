@@ -85,16 +85,17 @@ async fn a_lira_invoice_is_saved_and_paid_in_full() -> sqlx::Result<()> {
 #[ignore = "isolated Finance and HR schemas"]
 async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
+    // High ids: other tests share this table and take the low, automatic ones.
     sqlx::raw_sql("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,customer_id,project_id,issue_date,due_date) VALUES
-        (1,1,1,'A','Northwind',8,7,'2026-01-01','2026-01-10'),
-        (2,1,1,'B','Northwind',9,6,'2026-01-01','2026-01-10'),
-        (3,2,2,'C','Northwind',8,6,'2026-01-01','2026-01-10');
-        INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,total) VALUES(1,'Service',1.125,8,9);
+        (800001,1,1,'A','Northwind',8,7,'2026-01-01','2026-01-10'),
+        (800002,1,1,'B','Northwind',9,6,'2026-01-01','2026-01-10'),
+        (800003,2,2,'C','Northwind',8,6,'2026-01-01','2026-01-10');
+        INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,total) VALUES(800001,'Service',1.125,8,9);
         INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,payment_date,method) VALUES
-        (1,1,1,5,'2026-01-03','cash'),(1,1,1,4,'2026-01-02','card');
+        (1,1,800001,5,'2026-01-03','cash'),(1,1,800001,4,'2026-01-02','card');
         INSERT INTO hr_time_entries(owner_id,business_id,employee_id,date,duration_minutes,is_billable,status,billable_invoice_id) VALUES
         (1,1,7,'2026-01-01',15,1,'approved',NULL),(1,1,7,'2026-01-02',30,1,'approved',NULL),
-        (1,1,7,'2026-01-01',60,1,'approved',1),(1,1,7,'2026-01-01',60,1,'draft',NULL),
+        (1,1,7,'2026-01-01',60,1,'approved',800001),(1,1,7,'2026-01-01',60,1,'draft',NULL),
         (2,2,7,'2026-01-01',60,1,'approved',NULL)").execute(&pool).await?;
     sqlx::raw_sql(
         "CREATE TABLE flow_projects(id BIGINT PRIMARY KEY,business_id BIGINT);
@@ -154,24 +155,27 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
         Err(crate::domain::draft::Error::Locked)
     ));
     assert!(matches!(
-        s.project(1, 2, 8).await,
+        s.project(1, 800002, 8).await,
         Err(ProjectError::Missing)
     ));
-    s.project(1, 2, 7).await.unwrap();
-    assert_eq!(s.detail(1, 2).await?.invoice.unwrap().project_id, Some(7));
-    s.project(1, 2, 0).await.unwrap();
-    assert!(!s.status(1, 2, "paid").await?);
-    assert!(s.status(1, 2, "sent").await?);
-    s.delete_draft(1, 2).await?;
-    assert!(s.status(1, 2, "void").await?);
+    s.project(1, 800002, 7).await.unwrap();
+    assert_eq!(
+        s.detail(1, 800002).await?.invoice.unwrap().project_id,
+        Some(7)
+    );
+    s.project(1, 800002, 0).await.unwrap();
+    assert!(!s.status(1, 800002, "paid").await?);
+    assert!(s.status(1, 800002, "sent").await?);
+    s.delete_draft(1, 800002).await?;
+    assert!(s.status(1, 800002, "void").await?);
     assert!(matches!(
-        s.project(1, 2, 7).await,
+        s.project(1, 800002, 7).await,
         Err(ProjectError::Locked)
     ));
-    assert!(!s.status(1, 2, "draft").await?);
-    s.delete_draft(2, 3).await?;
+    assert!(!s.status(1, 800002, "draft").await?);
+    s.delete_draft(2, 800003).await?;
     assert!(matches!(
-        s.detail(2, 3).await,
+        s.detail(2, 800003).await,
         Err(sqlx::Error::RowNotFound)
     ));
     let page = s
@@ -186,12 +190,12 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
         )
         .await?;
     assert_eq!(page.invoices.len(), 1);
-    assert_eq!(page.invoices[0].id, 1);
+    assert_eq!(page.invoices[0].id, 800001);
     assert!(matches!(
-        s.detail(2, 1).await,
+        s.detail(2, 800001).await,
         Err(sqlx::Error::RowNotFound)
     ));
-    let detail = s.detail(1, 1).await?;
+    let detail = s.detail(1, 800001).await?;
     assert_eq!(detail.invoice.unwrap().items[0].quantity, 1.125);
     assert_eq!(detail.payments[0].amount, 4.);
     let time = s.billable(1, Page::new(1, 1)).await?;
