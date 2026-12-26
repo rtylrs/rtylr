@@ -43,10 +43,10 @@ describe('every screen that reads useCurrentProject separates missing from faile
       const source = fs.readFileSync(file, 'utf8');
       // A screen that never says "not found" has nothing to disambiguate: it
       // shows the project inline and an absent one is not its concern.
-      if (!/project\.notFound|projectNotFound/.test(source)) return;
+      if (!/<ProjectUnavailable/.test(source)) return;
 
       expect(source, 'destructure loadFailed from useCurrentProject').toMatch(/loadFailed/);
-      expect(source, 'render ListLoadFailed when it is set').toMatch(/ListLoadFailed/);
+      expect(source, 'pass it to the screen shown instead').toMatch(/loadFailed=\{\w+\}/);
     }
   );
 });

@@ -74,6 +74,7 @@ import { erpNavItems } from '../modules/erp/navigation';
 import { crmNavItems, crmSalesNavItems, crmSidebarItems } from '../modules/crm/navigation';
 import { insightsNavItems } from '../modules/insights/navigation';
 import ProfileMenu from './ProfileMenu';
+import { HeaderIdentity } from './HeaderIdentity';
 import { Tooltip } from '../shared/components/ui/tooltip';
 import SettingsModal from '../features/settings/SettingsModal';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
@@ -780,7 +781,9 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                 )}
                 <span>{pageTitle}</span>
               </div>
-              <GuideHelpButton />
+              {isCrm && <HeaderIdentity user={user} />}
+              {/* The margins keep it beside the other header buttons. */}
+              <GuideHelpButton className="ms-auto -me-2" />
               {actions}
             </header>
           ) : null}

@@ -119,10 +119,7 @@ impl Store {
     ) -> sqlx::Result<()> {
         let mut tx = self.0.begin().await?;
         lock_business(&mut tx, b).await?;
-        sqlx::query("UPDATE finance_tax_config SET is_default=FALSE WHERE business_id=?")
-            .bind(b)
-            .execute(&mut *tx)
-            .await?;
+        clear_default(&mut tx, b).await?;
         sqlx::query("INSERT INTO finance_tax_config(owner_id,business_id,name,rate,type,is_default,is_active,is_inclusive) VALUES(?,?,?,?,'vat',TRUE,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),rate=VALUES(rate),is_default=TRUE,is_active=VALUES(is_active),is_inclusive=VALUES(is_inclusive)").bind(actor).bind(b).bind(f.tax_name).bind(format_cents((f.tax_rate*100.).round() as i64)).bind(f.is_active).bind(f.is_inclusive).execute(&mut *tx).await?;
         tx.commit().await
     }
@@ -203,11 +200,61 @@ async fn lock_business(tx: &mut sqlx::MySqlConnection, b: i64) -> sqlx::Result<(
 }
 
 async fn clear_default(tx: &mut sqlx::MySqlConnection, b: i64) -> sqlx::Result<()> {
-    sqlx::query(
-        "UPDATE finance_tax_config SET is_default=FALSE WHERE business_id=? AND is_default=TRUE",
+    // All writers lock the business before this first consistent read. A range
+    // UPDATE would lock even an empty index gap shared by adjacent businesses,
+    // deadlocking when both insert their first rate.
+    let ids = sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM finance_tax_config WHERE business_id=? AND is_default=TRUE ORDER BY id",
     )
     .bind(b)
-    .execute(&mut *tx)
-    .await
-    .map(|_| ())
+    .fetch_all(&mut *tx)
+    .await?;
+    for id in ids {
+        sqlx::query("UPDATE finance_tax_config SET is_default=FALSE WHERE id=? AND business_id=?")
+            .bind(id)
+            .bind(b)
+            .execute(&mut *tx)
+            .await?;
+    }
+    Ok(())
 }
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn first_defaults_in_neighboring_businesses_can_overlap() {
+    let _guard = TAX_FIXTURE.lock().await;
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "DELETE FROM businesses WHERE id IN (93207,93208);
+        INSERT INTO businesses(id,name,owner_id,currency,is_active) VALUES
+        (93207,'Tax test 93207',93207,'USD',TRUE),(93208,'Tax test 93208',93208,'USD',TRUE)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut left = pool.begin().await.unwrap();
+    let mut right = pool.begin().await.unwrap();
+    for (tx, b) in [(&mut left, 93207), (&mut right, 93208)] {
+        lock_business(tx, b).await.unwrap();
+        clear_default(tx, b).await.unwrap();
+    }
+    async fn insert(tx: &mut sqlx::MySqlConnection, b: i64) {
+        sqlx::query("INSERT INTO finance_tax_config(owner_id,business_id,name,rate,type,is_default,is_active) VALUES(?,?,'VAT',1,'vat',TRUE,TRUE)")
+            .bind(b).bind(b).execute(tx).await.unwrap();
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(insert(&mut left, 93207), insert(&mut right, 93208));
+    })
+    .await
+    .unwrap();
+    left.rollback().await.unwrap();
+    right.rollback().await.unwrap();
+}
+
+// Fixture cleanup may scan the whole table. Keep it away from other tests'
+// transactions while preserving concurrent requests within each test.
+#[cfg(test)]
+pub(crate) static TAX_FIXTURE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

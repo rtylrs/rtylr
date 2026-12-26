@@ -18,7 +18,7 @@
     "received": "Candidature reçue",
     "submitFailed": "Envoi impossible. Réessayez.",
     "doneTitle": "C'est envoyé.",
-    "doneBody": "Merci d'avoir postulé à <name>{{title}}</name>. L'équipe {{brand}} examinera votre candidature et vous répondra si votre profil correspond.",
+    "doneBody": "Merci d'avoir postulé à <name>{{title}}</name>. L'équipe <brand>{{brand}}</brand> examinera votre candidature et vous répondra si votre profil correspond.",
     "backToRoles": "Retour aux postes ouverts",
     "backToRole": "Retour au poste",
     "heading": "Postuler à {{title}}",
@@ -40,10 +40,10 @@
     "submitting": "Envoi en cours…",
     "submit": "Envoyer ma candidature",
     "select": "Sélectionner…",
-    "consent": "J'accepte le traitement des données de ma candidature par {{brand}}.",
-    "consentWithPrivacy": "J'accepte le traitement des données de ma candidature par {{brand}}. Consultez la <privacy>politique de confidentialité</privacy>.",
-    "consentWithTerms": "J'accepte le traitement des données de ma candidature par {{brand}}. Consultez les <terms>conditions</terms>.",
-    "consentWithBoth": "J'accepte le traitement des données de ma candidature par {{brand}}. Consultez la <privacy>politique de confidentialité</privacy> et les <terms>conditions</terms>."
+    "consent": "J'accepte le traitement des données de ma candidature par <brand>{{brand}}</brand>.",
+    "consentWithPrivacy": "J'accepte le traitement des données de ma candidature par <brand>{{brand}}</brand>. Consultez la <privacy>politique de confidentialité</privacy>.",
+    "consentWithTerms": "J'accepte le traitement des données de ma candidature par <brand>{{brand}}</brand>. Consultez les <terms>conditions</terms>.",
+    "consentWithBoth": "J'accepte le traitement des données de ma candidature par <brand>{{brand}}</brand>. Consultez la <privacy>politique de confidentialité</privacy> et les <terms>conditions</terms>."
   },
   "notFound": {
     "metaTitle": "Introuvable · rtylr",

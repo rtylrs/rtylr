@@ -88,6 +88,7 @@ hr/schema.sql	internal/modules/hr/sql/schema/hr/schema.sql
 hr/zz_hr_benefit_enrollments.sql	internal/modules/hr/sql/schema/hr/zz_hr_benefit_enrollments.sql
 hr/zz_hr_payroll_records_uniqueness.sql	internal/modules/hr/sql/schema/hr/zz_hr_payroll_records_uniqueness.sql
 hr_core/schema.sql	internal/modules/hr/sql/schema/hr_core/schema.sql
+hr_core/zz_work_week_start.sql	internal/modules/hr/sql/schema/hr_core/zz_work_week_start.sql
 hr_attendance/schema.sql	internal/modules/hr/sql/schema/hr_attendance/schema.sql
 hr_equipment/schema.sql	internal/modules/hr/sql/schema/hr_equipment/schema.sql
 hr_leave/schema.sql	internal/modules/hr/sql/schema/hr_leave/schema.sql
@@ -254,3 +255,4 @@ internal/modules/portal/sql/migration_20261225_portal_guide_preferences.sql	inte
 internal/modules/websitelead/sql/migration_20261225_forms_to_crm.sql	internal/modules/websitelead/sql/migration_20261225_forms_to_crm.sql
 internal/modules/websitelead/sql/migration_20261225_forms_to_crm_index.sql	internal/modules/websitelead/sql/migration_20261225_forms_to_crm_index.sql
 internal/modules/flow/sql/migration_20261225_flow_project_view_settings.sql	internal/modules/flow/sql/migration_20261225_flow_project_view_settings.sql
+internal/modules/flow/sql/migration_20261225_flow_status_colour_repair.sql	internal/modules/flow/sql/migration_20261225_flow_status_colour_repair.sql

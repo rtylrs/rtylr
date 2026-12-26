@@ -4,11 +4,12 @@ use std::sync::Arc;
 use chrono::Duration;
 use onion_platform::authorization::{resolve, AssignmentSource, EffectiveAccess};
 use onion_platform::backplane::Backplane;
+use onion_platform::email::same_address;
 use onion_platform::tenant::TenantResolver;
 
 use crate::authorization::{
-    can_delegate_permissions, get_business_apps, get_effective_access_for_profile, load_snapshot,
-    scope_signature, RoleGrant,
+    can_delegate_permissions, get_business_apps, get_effective_access_for_profile,
+    is_tenant_app_id, load_snapshot, scope_signature, RoleGrant,
 };
 use crate::email;
 use crate::notification::{create_notifications, record_team_audit, record_team_audits};
@@ -18,7 +19,7 @@ use crate::team::domain::{
     Group, GroupDetail, GroupSummary, InviteDetails, InviteUserInput, StaffUser, TeamError,
     UpdatePermissionsInput,
 };
-use crate::team::repo::{InviteTokenLookup, InviteTokenRow, TeamRepository};
+use crate::team::repo::{check_member_access, InviteTokenLookup, InviteTokenRow, TeamRepository};
 
 #[derive(Clone)]
 pub struct TeamService {
@@ -448,15 +449,21 @@ impl TeamService {
         (inviter_name, business_name)
     }
 
+    /// Sends the link to the address of the account it is for.
     pub async fn enqueue_invite_email(
         &self,
         (inviter_name, business_name): &(String, String),
-        to_email: &str,
+        user_id: i64,
         invite_link: &str,
     ) -> Result<(), String> {
+        let (to_email, _, _) = self
+            .repo
+            .get_user_by_id(user_id)
+            .await?
+            .ok_or("invited user was not found")?;
         email::enqueue_invitation(
             &self.repo.pool,
-            to_email,
+            to_email.trim(),
             inviter_name,
             business_name,
             invite_link,
@@ -564,10 +571,7 @@ impl TeamService {
         target_user_id: i64,
         app: &str,
     ) -> Result<(), TeamError> {
-        if !matches!(
-            app,
-            "pos" | "erp" | "hr" | "crm" | "finance" | "flow" | "insights" | "menu" | "recruit"
-        ) {
+        if !is_tenant_app_id(app) {
             return Err(TeamError::PermissionNotFound);
         }
         self.require_team_manager(actor_id, business_id)
@@ -581,9 +585,8 @@ impl TeamService {
         if apps.iter().any(|licensed| licensed == app) {
             return self
                 .repo
-                .resolve_access_request(request_id, business_id, "approved")
-                .await
-                .map_err(TeamError::Other);
+                .grant_access_request(business_id, actor_id, target_user_id, request_id, None)
+                .await;
         }
         apps.push(app.to_string());
         let assignments: Vec<AppRoleAssignmentInput> = existing
@@ -608,16 +611,14 @@ impl TeamService {
         } else {
             existing.member_type.clone()
         };
+        let access = check_member_access(&apps, &member_type, "active", &assignments, &group_ids)?;
         self.repo
-            .upsert_normalized_authorization(
+            .grant_access_request(
                 business_id,
                 actor_id,
                 target_user_id,
-                &apps,
-                &member_type,
-                "active",
-                &assignments,
-                &group_ids,
+                request_id,
+                Some(&access),
             )
             .await?;
         self.invalidate_user(target_user_id).await;
@@ -637,10 +638,7 @@ impl TeamService {
             ),
         )
         .await;
-        self.repo
-            .resolve_access_request(request_id, business_id, "approved")
-            .await
-            .map_err(TeamError::Other)
+        Ok(())
     }
 
     async fn open_invite(&self, token: &str) -> Result<(InviteTokenRow, String), TeamError> {
@@ -659,7 +657,14 @@ impl TeamService {
             .repo
             .get_inviting_business_name(invite.business_id, invite.user_id)
             .await?;
-        if used {
+        // A link sent again while the person was accepting must not work afterwards.
+        if used
+            || self
+                .repo
+                .is_active_member(invite.business_id, invite.user_id)
+                .await
+                .map_err(TeamError::Other)?
+        {
             return Err(TeamError::TokenAlreadyUsed);
         }
         Ok((invite, business_name))
@@ -793,6 +798,45 @@ impl TeamService {
             .await
     }
 
+    /// Makes a new link for someone who has not accepted yet and returns it with
+    /// their email. The access they were given stays as it is.
+    pub async fn resend_invitation(
+        &self,
+        actor_id: i64,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<(String, String), TeamError> {
+        self.require_team_manager(actor_id, business_id).await?;
+        let member = self.get_staff_user(business_id, user_id).await?;
+        if !member.invitation_pending {
+            return Err(TeamError::NoPendingInvitation);
+        }
+        let token = random_hex(32);
+        let expires_at = chrono::Utc::now().naive_utc() + Duration::days(7);
+        if !self
+            .repo
+            .replace_invite_token(user_id, business_id, &token, expires_at)
+            .await
+            .map_err(TeamError::Other)?
+        {
+            return Err(TeamError::NoPendingInvitation);
+        }
+        record_team_audit(
+            &self.repo.pool,
+            business_id,
+            actor_id,
+            "member",
+            user_id,
+            "member.invitation_resent",
+            &format!(
+                "Sent {} a new invitation",
+                member_label(&member.full_name, &member.email)
+            ),
+        )
+        .await;
+        Ok((member.email, token))
+    }
+
     /// `may_invite` carries the permission check between the people of one bulk
     /// invite, who all get the same access.
     async fn invite_one(
@@ -871,6 +915,12 @@ impl TeamService {
             .get_user_by_email(&normalized_email)
             .await
             .map_err(TeamError::Other)?;
+        if existing
+            .as_ref()
+            .is_some_and(|row| !same_address(&row.1, &normalized_email))
+        {
+            return Err(TeamError::AddressRefused);
+        }
         let existing_id = existing.as_ref().map(|row| row.0).unwrap_or(0);
         // The invite below replaces all the access a person has in this business.
         if existing_id != 0
@@ -950,12 +1000,11 @@ impl TeamService {
             };
         if let Err(error) = self
             .repo
-            .upsert_provisioning_state(
+            .start_provisioning(
                 user_id,
                 business_id,
                 &provisioning_mode,
                 provisioning_state,
-                false,
                 password_change_required,
             )
             .await

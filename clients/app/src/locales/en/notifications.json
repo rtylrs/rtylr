@@ -81,6 +81,7 @@
   "muted": "Muted. You won’t hear about {{subject}} any more.",
   "undo": "Undo",
   "actionFailed": "That didn’t work. Try again.",
+  "rowFailed": "This notification can’t be shown.",
   "settings": {
     "pageTitle": "Notification settings",
     "description": "Choose what you hear about and where.",

@@ -8,6 +8,10 @@ import type { ApiTask, ApiTaskDetail } from '../../shared/services/flowApi';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 import { useFinishedCalls } from '../../../crm/features/sales/data/finishedCalls';
 
+// Looks the item up on the server, which its own suite covers.
+vi.mock('../../shared/components/ItemNotHere', () => ({
+  ItemNotHere: ({ item, id }: { item: string; id: string }) => <p>{`not here: ${item} ${id}`}</p>,
+}));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -53,6 +57,7 @@ const taskDetailData = vi.hoisted(() => ({
   isError: false,
   isPaused: false,
   failureCount: 0,
+  error: null as unknown,
   refetch: vi.fn(),
 }));
 vi.mock('./useTask', () => ({
@@ -117,6 +122,7 @@ vi.mock('../projects-v2/useDeveloperMode', () => ({
 }));
 vi.mock('./components/LinksSection', () => ({ default: () => null }));
 vi.mock('./components/RelationsSection', () => ({ default: () => null }));
+vi.mock('./useTaskRelations', () => ({ useTaskRelations: () => ({ data: [] }) }));
 vi.mock('./useTaskLinks', () => ({ useTaskLinks: () => ({ data: [] }) }));
 // Following and group mentions read the server; they have their own tests.
 vi.mock('./components/FollowButton', () => ({ default: () => null }));
@@ -230,6 +236,7 @@ beforeEach(() => {
   taskDetailData.isError = false;
   taskDetailData.isPaused = false;
   taskDetailData.failureCount = 0;
+  taskDetailData.error = null;
   useFlowStore.setState({
     projects: [],
   });
@@ -629,11 +636,32 @@ describe('TaskDetail when the request fails', () => {
     expect(screen.getByText('flow.loadFailed.title')).toBeInTheDocument();
   });
 
+  it.each([403, 404])('looks for the task in another business on a %i', (statusCode) => {
+    taskDetailData.data = undefined;
+    taskDetailData.isError = true;
+    taskDetailData.failureCount = 1;
+    taskDetailData.error = Object.assign(new Error('refused'), { statusCode });
+    renderTaskDetail();
+    expect(screen.getByText(/^not here: task/)).toBeInTheDocument();
+    expect(screen.queryByText('flow.loadFailed.title')).not.toBeInTheDocument();
+  });
+
+  it('closes an open task when a refetch says it may no longer be seen', () => {
+    // A failed refetch keeps the data it had.
+    taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
+    taskDetailData.isError = true;
+    taskDetailData.failureCount = 1;
+    taskDetailData.error = Object.assign(new Error('refused'), { statusCode: 403 });
+    renderTaskDetail();
+    expect(screen.getByText(/^not here: task/)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
   it('still reports a genuinely missing task as not found', () => {
     // Both directions, or the branch above could swallow a real deletion.
     taskDetailData.data = undefined;
     renderTaskDetail();
-    expect(screen.getByText('flow.taskDetail.notFound')).toBeInTheDocument();
+    expect(screen.getByText(/^not here: task/)).toBeInTheDocument();
     expect(screen.queryByText('flow.loadFailed.title')).not.toBeInTheDocument();
   });
 });
@@ -714,7 +742,7 @@ describe('TaskDetail Duplicate (T-343)', () => {
     }) as unknown as ApiTaskDetail;
 
   it('duplicates the task for someone who can create tasks', () => {
-    taskDetailData.data = detail();
+    taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();
     fireEvent.click(screen.getByTitle('flow.taskDetail.duplicateHint'));
     expect(duplicateTaskMutate).toHaveBeenCalledWith(
@@ -725,7 +753,7 @@ describe('TaskDetail Duplicate (T-343)', () => {
 
   it('offers no Duplicate to a viewer', () => {
     canEditMock.mockReturnValue(false);
-    taskDetailData.data = detail();
+    taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();
     expect(screen.queryByTitle('flow.taskDetail.duplicateHint')).not.toBeInTheDocument();
     canEditMock.mockReturnValue(true);
@@ -742,14 +770,14 @@ describe('TaskDetail Development section (T-365)', () => {
     }) as unknown as ApiTaskDetail;
 
   it('is hidden on a project without developer features', () => {
-    taskDetailData.data = detail();
+    taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();
     expect(screen.queryByText('flow.taskDetail.development')).not.toBeInTheDocument();
   });
 
   it('appears with the dev fields on a developer project', () => {
     developerProjectMock.mockReturnValue(true);
-    taskDetailData.data = detail();
+    taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();
     expect(
       screen.getByRole('heading', { name: 'flow.taskDetail.development' })
@@ -760,7 +788,7 @@ describe('TaskDetail Development section (T-365)', () => {
   it('sets story points from the project scale (T-381)', () => {
     developerProjectMock.mockReturnValue(true);
     pointsScaleMock.mockReturnValue('tshirt');
-    taskDetailData.data = detail();
+    taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();
     const group = screen.getByRole('group', { name: 'flow.taskDetail.points' });
     expect(within(group).queryByRole('button', { name: '13' })).not.toBeInTheDocument();
@@ -770,7 +798,7 @@ describe('TaskDetail Development section (T-365)', () => {
   });
 
   it('shows no points field outside developer projects', () => {
-    taskDetailData.data = detail();
+    taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();
     expect(screen.queryByRole('group', { name: 'flow.taskDetail.points' })).not.toBeInTheDocument();
   });

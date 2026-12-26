@@ -1404,6 +1404,7 @@
     "taskCount_few": "{{count}} مهام",
     "taskCount_many": "{{count}} مهمة",
     "taskCount_other": "{{count}} مهمة",
+    "openCount": "المفتوحة: {{count}}",
     "completedCount_zero": "لا مهام مكتملة",
     "completedCount_one": "مهمة مكتملة",
     "completedCount_two": "مهمتان مكتملتان",
@@ -1533,7 +1534,12 @@
     "description": "قد يكون الرابط قديماً، أو ربما حُذف العنصر. لم يُفقد أي شيء.",
     "cta": "الانتقال إلى مهامي"
   },
-  "projectNotFound": "المشروع غير موجود. قد يكون الرابط قديماً، أو ربما حُذف.",
+  "otherBusiness": {
+    "project": "هذه اللوحة موجودة في {{business}}.",
+    "task": "هذه المهمة موجودة في {{business}}.",
+    "current": "أنت الآن في {{business}}.",
+    "switch": "الانتقال إلى {{business}}"
+  },
   "labels": {
     "removeLabel": "إزالة {{name}}",
     "searchOrCreate": "ابحث عن تسمية أو أنشئ واحدة",

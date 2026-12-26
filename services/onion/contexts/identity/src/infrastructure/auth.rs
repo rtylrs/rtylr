@@ -1,6 +1,8 @@
 use chrono::{NaiveDateTime, Utc};
 use sqlx::Row;
 
+use onion_platform::email::same_address;
+
 use crate::domain::{InviteTokenRow, SessionRecord, UserError, UserRecord};
 use crate::infrastructure::IdentityRepository;
 
@@ -18,6 +20,16 @@ fn user_from_row(row: &sqlx::mysql::MySqlRow) -> Result<UserRecord, UserError> {
 }
 
 impl IdentityRepository {
+    /// The account with this address.
+    pub async fn find_account_by_email(
+        &self,
+        email: &str,
+    ) -> Result<Option<UserRecord>, UserError> {
+        let found = self.get_user_by_email_record(email).await?;
+        Ok(found.filter(|user| same_address(&user.email, email)))
+    }
+
+    /// Used to check whether an address is taken. Act on `find_account_by_email` instead.
     pub async fn get_user_by_email_record(
         &self,
         email: &str,
@@ -56,19 +68,26 @@ impl IdentityRepository {
         &self,
         identifier: &str,
     ) -> Result<Option<UserRecord>, UserError> {
-        let row = sqlx::query(
+        let rows = sqlx::query(
             "SELECT id, CAST(0 AS SIGNED), email, password_hash, COALESCE(full_name, ''), \
                     CAST(is_console_admin AS SIGNED), CAST(is_banned AS SIGNED), \
-                    CAST(token_epoch AS SIGNED) \
+                    CAST(token_epoch AS SIGNED), COALESCE(username, '') \
              FROM users WHERE email = ? OR LOWER(username) = LOWER(?) \
-             ORDER BY id ASC LIMIT 1",
+             ORDER BY id ASC",
         )
         .bind(identifier)
         .bind(identifier)
-        .fetch_optional(&self.pool)
+        .fetch_all(&self.pool)
         .await
         .map_err(UserError::database)?;
-        row.as_ref().map(user_from_row).transpose()
+        for row in &rows {
+            let user = user_from_row(row)?;
+            let username: String = row.try_get(8).map_err(UserError::database)?;
+            if same_address(&user.email, identifier) || same_address(&username, identifier) {
+                return Ok(Some(user));
+            }
+        }
+        Ok(None)
     }
 
     pub async fn create_user_record(
@@ -503,6 +522,23 @@ impl IdentityRepository {
         .bind(business_id)
         .fetch_optional(&self.pool)
         .await
+        .map_err(UserError::database)
+    }
+
+    pub async fn is_active_member(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<bool, UserError> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM authorization_business_members \
+             WHERE business_id = ? AND user_id = ? AND status = 'active'",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await
+        .map(|count| count > 0)
         .map_err(UserError::database)
     }
 

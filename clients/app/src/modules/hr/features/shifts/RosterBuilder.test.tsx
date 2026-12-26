@@ -3,11 +3,16 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
 
-const mocks = vi.hoisted(() => ({ roster: vi.fn(), setOutcome: vi.fn(), assign: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  roster: vi.fn(),
+  setOutcome: vi.fn(),
+  assign: vi.fn(),
+  shifts: vi.fn(),
+}));
 
 vi.mock('../../shared/hooks/queries/useShifts', () => ({
   useGetRoster: () => ({ data: mocks.roster(), isLoading: false, refetch: vi.fn() }),
-  useListShifts: () => ({ data: [] }),
+  useListShifts: () => ({ data: mocks.shifts() }),
   useCreateShiftAssignment: () => ({ mutate: mocks.assign, isPending: false }),
   usePublishRoster: () => ({ mutate: vi.fn(), isPending: false }),
   useSetShiftOutcome: () => ({ mutate: mocks.setOutcome, isPending: false }),
@@ -28,6 +33,7 @@ beforeAll(() => initTestI18nFrom(path.resolve(__dirname, '../../locales')));
 beforeEach(() => {
   vi.clearAllMocks();
   const shift = { shiftId: 1, shiftName: 'Morning', startTime: '09:00', endTime: '17:00' };
+  mocks.shifts.mockReturnValue([]);
   mocks.roster.mockReturnValue([
     {
       staffId: 4,
@@ -62,4 +68,19 @@ describe('shift outcomes on the roster', () => {
     render(<RosterBuilder />);
     expect(screen.getByRole('button', { name: /09:00–17:00/ })).toHaveTextContent(/^09:00–17:00$/);
   });
+});
+
+it('shows hours and minutes, without the seconds the server sends', () => {
+  const times = { startTime: '09:00:00', endTime: '17:00:00' };
+  const [row] = mocks.roster();
+  mocks.roster.mockReturnValue([{ ...row, assignments: [{ ...row.assignments[0], ...times }] }]);
+  mocks.shifts.mockReturnValue([{ id: 1, name: 'Morning', ...times }]);
+  render(<RosterBuilder />);
+
+  fireEvent.click(screen.getByRole('button', { name: /09:00–17:00/ }));
+  expect(screen.getByText(/· 09:00–17:00$/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Assign Shift' })[0]);
+  expect(screen.getByRole('option', { name: '09:00 – 17:00 (Morning)' })).toBeInTheDocument();
 });

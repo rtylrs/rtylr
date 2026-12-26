@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MembersServiceClient } from '@voxire/voxie/hub/team/members/v1/client';
 import { PermissionsServiceClient } from '@voxire/voxie/hub/team/permissions/v1/client';
 import { ApiError, InvitationsServiceClient } from '@voxire/voxie/hub/team/invitations/v1/client';
-import { AccessServiceClient } from '@voxire/voxie/hub/team/access/v1/client';
+import {
+  AccessServiceClient,
+  ApiError as AccessApiError,
+} from '@voxire/voxie/hub/team/access/v1/client';
 import type { AccessRequest as ApiAccessRequest } from '@voxire/voxie/hub/team/access/v1/types';
 import type {
   StaffUserPayload,
@@ -59,7 +62,7 @@ function fromApiMember(u: StaffUserPayload | StaffUserWithGroups): TeamMember {
       .array(permissionProfileAssignmentSchema)
       .parse(u.permissionProfileAssignments ?? []),
     isActive: u.isActive ?? false,
-    status: u.isActive ? 'active' : 'inactive',
+    status: u.isActive ? 'active' : u.invitationPending ? 'pending' : 'inactive',
     effectiveAccess: effectiveAccess ?? undefined,
     isOwner: effectiveAccess?.isOwner ?? false,
     createdAt: u.createdAt ?? '',
@@ -183,6 +186,23 @@ export const useInviteMember = () => {
   });
 };
 
+export const useResendInvitation = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => invitationsClient.resendInvitation({ userId }),
+    onSuccess: () => toast.success(i18next.t('common.toasts.invitationSent')),
+    onError: (error) => {
+      const settled = error instanceof ApiError && error.code === 'no_pending_invitation';
+      toast.error(
+        settled
+          ? i18next.t('team.memberDetail.invitationSettled')
+          : getOneKitErrorMessage(error, i18next.t('common.toasts.failedSendInvitation'))
+      );
+      if (settled) void qc.invalidateQueries({ queryKey: ['team'] });
+    },
+  });
+};
+
 export const useUpdateMember = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -287,12 +307,17 @@ export const useApproveAccessRequest = () => {
       void qc.invalidateQueries({ queryKey: ['team', 'access-requests'] });
       void qc.invalidateQueries({ queryKey: ['team'] });
     },
-    onError: (error) =>
+    onError: (error) => {
+      const inactive = error instanceof AccessApiError && error.code === 'member_inactive';
       toast.error(
-        getOneKitErrorMessage(
-          error,
-          i18next.t('common.toasts.failedGrantAccess', 'Failed to grant access')
-        )
-      ),
+        inactive
+          ? i18next.t('team.list.accessRequestInactive')
+          : getOneKitErrorMessage(
+              error,
+              i18next.t('common.toasts.failedGrantAccess', 'Failed to grant access')
+            )
+      );
+      if (inactive) void qc.invalidateQueries({ queryKey: ['team'] });
+    },
   });
 };

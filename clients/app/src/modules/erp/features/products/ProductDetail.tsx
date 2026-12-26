@@ -226,8 +226,8 @@ const ProductDetail: React.FC = () => {
               >
                 <Package size={32} style={{ color: 'var(--hub-text-dim)' }} />
               </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
                   <StockBadge
                     stock={product.stockQuantity ?? 0}
                     lowStock={product.lowStockThreshold ?? 0}

@@ -7,8 +7,8 @@ import { withAlpha } from '../lib/colorUtils';
 
 interface BlockedBadgeProps {
   taskId: string;
-  /** Open blockers, from the task listing. */
-  count: number;
+  /** Listings provide a count; task detail already loads the relations. */
+  count?: number;
 }
 
 /**
@@ -16,15 +16,18 @@ interface BlockedBadgeProps {
  * The tooltip names the blockers. They are fetched the first time someone
  * points at the badge, not for every card on the board.
  */
-const BlockedBadge: React.FC<BlockedBadgeProps> = ({ taskId, count }) => {
+const BlockedBadge: React.FC<BlockedBadgeProps> = ({ taskId, count: listedCount }) => {
   const { t } = useTranslation();
   const [wanted, setWanted] = useState(false);
-  const relations = useTaskRelations(taskId, wanted);
+  const relations = useTaskRelations(taskId, listedCount === undefined || wanted);
   const blockers =
     relations.data
       ?.find((group) => group.relation === 'blocked_by')
       ?.tasks.filter((task) => task.statusBucket !== 'done' && task.statusBucket !== 'cancelled') ??
     [];
+
+  const count = listedCount ?? blockers.length;
+  if (!count) return null;
 
   const content = (
     <span className="block">

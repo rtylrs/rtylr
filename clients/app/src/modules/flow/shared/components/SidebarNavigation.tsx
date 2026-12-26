@@ -65,6 +65,7 @@ const ICONS: Record<SidebarIconKey, React.ComponentType<{ size?: number; classNa
 interface SidebarNavigationProps {
   preferences: SidebarPreferences;
   update: (mutator: (draft: SidebarPreferences) => SidebarPreferences) => void;
+  onToggleGroup: (groupId: string) => void;
   showPreviewRoutes: boolean;
   unreadNotifications: number;
   myIssuesCount?: number;
@@ -138,13 +139,6 @@ const hideItem = (preferences: SidebarPreferences, itemId: string): SidebarPrefe
   const next = updatePreferencesCopy(preferences);
   const item = next.items.find((candidate) => candidate.id === itemId);
   if (item && !item.lockedVisibility) item.visible = false;
-  return next;
-};
-
-const toggleGroup = (preferences: SidebarPreferences, groupId: string): SidebarPreferences => {
-  const next = updatePreferencesCopy(preferences);
-  const group = next.groups.find((candidate) => candidate.id === groupId);
-  if (group) group.collapsed = !group.collapsed;
   return next;
 };
 
@@ -334,6 +328,7 @@ const SidebarGroup: React.FC<{
   group: SidebarGroupPreference;
   preferences: SidebarPreferences;
   update: SidebarNavigationProps['update'];
+  onToggleGroup: SidebarNavigationProps['onToggleGroup'];
   showPreviewRoutes: boolean;
   projects: ApiProject[];
   projectId?: string;
@@ -353,6 +348,7 @@ const SidebarGroup: React.FC<{
   group,
   preferences,
   update,
+  onToggleGroup,
   showPreviewRoutes,
   projects,
   projectId,
@@ -440,7 +436,7 @@ const SidebarGroup: React.FC<{
       >
         <button
           type="button"
-          onClick={() => update((draft) => toggleGroup(draft, group.id))}
+          onClick={() => onToggleGroup(group.id)}
           aria-expanded={!group.collapsed}
           className="flex min-h-8 min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-1.5 text-start"
         >
@@ -528,6 +524,7 @@ const SidebarGroup: React.FC<{
         >
           {visibleProjects.map((project) => {
             const active = projectId === project.id;
+            const open = (project.taskCount ?? 0) - (project.completedCount ?? 0);
             return (
               <Link
                 key={project.id}
@@ -545,16 +542,17 @@ const SidebarGroup: React.FC<{
                   style={{ color: project.color }}
                 />
                 <span className="relative min-w-0 flex-1 truncate font-medium">{project.name}</span>
-                {(project.taskCount ?? 0) - (project.completedCount ?? 0) > 0 && (
+                {open > 0 && (
                   <span
                     // Hidden at zero, and tabular so the column does not shift
                     // as digits change. A finished project showed a bare "0",
                     // which reads as a count worth noting rather than as
                     // nothing left to do (#1097, D-058 and G-T5).
-                    className="relative text-flow-meta tabular-nums"
+                    className="relative shrink-0 text-flow-meta tabular-nums"
                     style={{ color: 'var(--flow-text-dim)' }}
+                    title={t('flow.allProjects.taskCount', { count: project.taskCount })}
                   >
-                    {(project.taskCount ?? 0) - (project.completedCount ?? 0)}
+                    {t('flow.allProjects.openCount', { count: open })}
                   </span>
                 )}
               </Link>
@@ -635,6 +633,7 @@ const SidebarGroup: React.FC<{
 export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
   preferences,
   update,
+  onToggleGroup,
   showPreviewRoutes,
   unreadNotifications,
   myIssuesCount,
@@ -830,6 +829,7 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
             group={group}
             preferences={shown}
             update={update}
+            onToggleGroup={onToggleGroup}
             showPreviewRoutes={showPreviewRoutes}
             projects={projects}
             projectId={projectId}

@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { useUserStore } from '../../../shared/stores/userStore';
 import { Button } from '../../../shared/components/ui/button';
 import { usePortalHeaderActions } from '../../../shell/PortalHeaderActions';
+import { HeaderIdentity } from '../../../shell/HeaderIdentity';
 import { PortalMenuButton, PortalMenuContent, usePortalMenu } from '../../../shell/PortalMenu';
 import { useSidebarCollapse } from '../../../shell/SidebarCollapseContext';
 import { canAccessPortalPath } from '../../../shared/utils/canAccessPortalPath';
@@ -53,7 +54,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
   const user = useUserStore((state) => state.user);
   const { projectId } = useParams({ strict: false });
   const showPreviewRoutes = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEW_ROUTES);
-  const { preferences, update } = useSidebarPreferences();
+  const { preferences, update, toggleGroup } = useSidebarPreferences();
   const { prefs: lifePrefs } = useLifePreferences();
   const setProjects = useFlowStore((state) => state.setProjects);
   const setMembers = useFlowStore((state) => state.setMembers);
@@ -181,6 +182,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
       <SidebarNavigation
         preferences={visiblePreferences}
         update={update}
+        onToggleGroup={toggleGroup}
         showPreviewRoutes={showPreviewRoutes}
         unreadNotifications={notifications.filter((notification) => !notification.read).length}
         myIssuesCount={myIssuesQuery.isError ? undefined : activeTasks.length}
@@ -256,6 +258,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
               </button>
             )}
           </div>
+          <HeaderIdentity user={user} />
           {headerActions}
         </header>
         <TrialBanner />

@@ -47,6 +47,15 @@
     "sentFailed": "Invoice {{number}} saved as draft, but it could not be marked as sent",
     "saveFailed": "Failed to save invoice"
   },
+  "wizard": {
+    "steps": {
+      "client": "Client",
+      "items": "Items",
+      "taxAndNotes": "Tax & Notes",
+      "preview": "Preview"
+    },
+    "previewHint": "Review the invoice preview. Click <draft/> or <send/> to finalize."
+  },
   "preview": {
     "heading": "INVOICE",
     "billTo": "Bill To",
@@ -69,7 +78,9 @@
   "createdNotReturned": "Invoice created but not returned",
   "updatedNotReturned": "Invoice updated but not returned",
   "lineItem": {
-    "remove": "Remove line"
+    "remove": "Remove line",
+    "removeNumber": "Remove line {{number}}",
+    "tax": "Tax %"
   },
   "send": {
     "notice": "This invoice will be sent to the recipient configured for it."

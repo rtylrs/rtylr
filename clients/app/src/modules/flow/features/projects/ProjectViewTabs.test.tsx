@@ -1,10 +1,13 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectViewTabs from './ProjectViewTabs';
 import { initTestI18n } from '../../shared/testing/i18n';
+import { DESKTOP_WIDTH, MOBILE_WIDTH, setViewportWidth } from '../../../../../test/viewport';
 // The bell reads the caller's levels from the server; it has its own tests.
-vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
+vi.mock('./components/ProjectNotifyMenu', () => ({
+  default: () => <button type="button">Notifications</button>,
+}));
 const state = vi.hoisted(() => ({
   pathname: '/flow/p/2',
   canAdminister: true,
@@ -78,7 +81,7 @@ vi.mock('@voxire/config', () => ({
 }));
 
 function renderTabs(
-  project: { name: string; color: string; icon?: string } = {
+  project: { name: string; color: string; icon?: string; taskCount?: number } = {
     name: 'Test Project',
     color: '#64C5B9',
   }
@@ -87,6 +90,11 @@ function renderTabs(
     <ProjectViewTabs project={project} projectId="2" taskCount={3} onNewTask={vi.fn()} />
   );
 }
+
+it.each([0, 329])('uses the project total of %i even when the view has three rows', (taskCount) => {
+  renderTabs({ name: 'Test Project', color: '#64C5B9', taskCount });
+  expect(screen.getByTitle(`${taskCount} tasks`)).toHaveTextContent(String(taskCount));
+});
 
 describe('ProjectViewTabs preview-route gating', () => {
   it('shows Releases on developer projects only, with app.flow.releases on (T-378)', () => {
@@ -175,6 +183,38 @@ describe('Portal project navigation', () => {
     renderTabs();
     expect(screen.queryByRole('button', { name: 'New task' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+  });
+});
+
+describe('focus order', () => {
+  const VIEWS = ['Backlog', 'Board', 'List', 'Timeline', 'Calendar', 'Dashboard'];
+  const names = () =>
+    [...document.querySelectorAll('a, button')].map(
+      (control) => control.getAttribute('aria-label') ?? control.textContent?.trim()
+    );
+  const show = (width: number) => {
+    setViewportWidth(width);
+    render(
+      <ProjectViewTabs
+        project={{ name: 'Test Project', color: '#64C5B9' }}
+        projectId="2"
+        taskCount={3}
+        onNewTask={vi.fn()}
+        rightSlot={<button type="button">Group</button>}
+      />
+    );
+  };
+  beforeEach(() => mockUseFeatureFlag.mockReturnValue(false));
+  afterEach(() => setViewportWidth(DESKTOP_WIDTH));
+
+  it('follows the rows a phone shows', () => {
+    show(MOBILE_WIDTH);
+    expect(names().slice(0, 9)).toEqual(['Notifications', 'Settings', ...VIEWS, 'Group']);
+  });
+
+  it('stays left to right on a desktop', () => {
+    show(DESKTOP_WIDTH);
+    expect(names()).toEqual(['Group', ...VIEWS, 'Notifications', 'Settings', 'New task']);
   });
 });
 

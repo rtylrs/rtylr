@@ -42,6 +42,7 @@ vi.mock('../../shared/components/PasswordStrengthMeter', () => ({
   scorePassword: () => 4,
 }));
 
+import { useUserStore } from '../../shared/stores/userStore';
 import Register from './Register';
 import { initTestI18n } from '../../shared/testing/i18n';
 
@@ -87,6 +88,17 @@ describe('Register Feature Component', () => {
     expect(screen.getByText(/This does not subscribe you to marketing/)).toBeInTheDocument();
   });
 
+  it('announces account creation while the request is pending', () => {
+    useUserStore.setState({ loading: true });
+    try {
+      render(<Register />);
+      expect(screen.getByRole('status')).toHaveTextContent('Creating account…');
+      expect(screen.getByRole('button', { name: /Creating account/ })).toBeDisabled();
+    } finally {
+      useUserStore.setState({ loading: false });
+    }
+  });
+
   it('submits registration form with business name', async () => {
     render(<Register />);
     fireEvent.change(screen.getByPlaceholderText(/jane doe/i), { target: { value: 'Alex Smith' } });
@@ -98,6 +110,13 @@ describe('Register Feature Component', () => {
     });
 
     const passwordInputs = screen.getAllByPlaceholderText(/characters/i);
+    expect(passwordInputs[0]).toHaveAccessibleDescription(/uppercase letter/);
+    for (const value of ['longbutlowercase', 'NoDigitsHere', 'nospace1', 'Ab1' + 'é'.repeat(35)]) {
+      fireEvent.change(passwordInputs[0], { target: { value } });
+      fireEvent.change(screen.getByPlaceholderText(/repeat password/i), { target: { value } });
+      expect(screen.getByRole('button', { name: /create account/i })).toBeDisabled();
+    }
+    expect(screen.getByText(/72 bytes/)).toBeVisible();
     fireEvent.change(passwordInputs[0], { target: { value: 'SecurePass123' } });
     fireEvent.change(screen.getByPlaceholderText(/repeat password/i), {
       target: { value: 'SecurePass123' },

@@ -103,6 +103,7 @@ pub struct HrConfigRecord {
     pub overtime_enabled: bool,
     pub overtime_multiplier: f64,
     pub directory_enabled: bool,
+    pub work_week_start: Option<String>,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
 }

@@ -5,6 +5,7 @@ use onion_platform::authorization::{
     AssignmentSource, License, ProvisioningState, ProvisioningStatus, RequestBusiness, Role,
     RoleAssignment, Scope, Snapshot,
 };
+use onion_platform::email::same_address;
 use sqlx::mysql::{MySqlPool, MySqlRow};
 use sqlx::types::Json;
 use sqlx::Row;
@@ -33,10 +34,14 @@ pub struct IdentityRepository {
 
 impl IdentityRepository {
     pub async fn account_by_email(&self, email: &str) -> sqlx::Result<Option<i64>> {
-        sqlx::query_scalar("SELECT id FROM users WHERE email=? LIMIT 1")
-            .bind(email)
-            .fetch_optional(&self.pool)
-            .await
+        let found: Option<(i64, String)> =
+            sqlx::query_as("SELECT id, email FROM users WHERE email=? LIMIT 1")
+                .bind(email)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(found
+            .filter(|(_, stored)| same_address(stored, email))
+            .map(|(id, _)| id))
     }
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
@@ -580,6 +585,8 @@ impl IdentityRepository {
 
 #[cfg(test)]
 mod access_tests;
+#[cfg(test)]
+mod invite_access_tests;
 #[cfg(test)]
 mod refund_grant_tests;
 

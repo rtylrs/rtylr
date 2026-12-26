@@ -33,6 +33,7 @@ import {
   Handshake,
 } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
+import { useMediaQuery } from '@voxire/utils';
 
 import { useTask } from './useTask';
 import {
@@ -98,18 +99,22 @@ import { TASK_STATUSES, STATUS_LABEL_KEYS } from '../../shared/lib/constantsFlow
 import { withAlpha } from '../../shared/lib/colorUtils';
 import { toLocalIso, todayIso } from '../../shared/lib/dateUtils';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
+import { isNotOpenable } from '../../shared/lib/notOpenable';
+import { ItemNotHere } from '../../shared/components/ItemNotHere';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 import DevelopmentSection from './components/DevelopmentSection';
 import { useIsDeveloperProject, useProjectPointsScale } from '../projects-v2/useDeveloperMode';
 import { branchNameFor } from '../../shared/lib/taskTemplates';
 import LinksSection from './components/LinksSection';
 import RelationsSection from './components/RelationsSection';
+import BlockedBadge from '../../shared/components/BlockedBadge';
 import TaskCustomFields from './components/TaskCustomFields';
 import TaskHierarchyFields from './components/TaskHierarchyFields';
 import EpicProgressSection from './components/EpicProgressSection';
 import { isEpic } from '../../shared/lib/taskHierarchy';
 import TaskActivityTabs from './components/TaskActivityTabs';
 import TaskPrintView from './components/TaskPrintView';
+import { Movable, useMovablePlace } from './components/Movable';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -119,6 +124,9 @@ function inferAttachmentMime(name: string): string {
   }
   return 'application/octet-stream';
 }
+
+/** Tailwind's `lg`: the fields sit beside the task from here, above its activity below. */
+const BESIDE = '(min-width: 1024px)';
 
 // ── Component ────────────────────────────────────────────────────────────────
 
@@ -211,6 +219,9 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
 
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const fieldsBeside = useMediaQuery(BESIDE);
+  // Turning a tablet moves the fields; what is being typed in them moves along.
+  const fieldsPlace = useMovablePlace();
 
   const updateTask = (
     taskId: string,
@@ -311,21 +322,16 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
     toggleSubtaskMut.mutate({ id: subtaskId, completed: raw?.status === 'done' });
   };
 
+  // Refused or gone, even if it was open a moment ago: a failed refetch keeps
+  // the old data, which this person may no longer see.
+  const closed = taskLoadFailed && isNotOpenable(taskQuery.error);
   // A failed request leaves `task` undefined exactly as a deleted one does,
   // so a 500 used to report the task as gone.
-  if (taskLoadFailed) {
+  if (taskLoadFailed && !closed) {
     return <ListLoadFailed onRetry={() => void taskQuery.refetch()} />;
   }
 
-  if (!task) {
-    return (
-      <div className="p-10 text-center">
-        <p className="text-flow-body" style={{ color: 'var(--flow-text-muted)' }}>
-          {t('flow.taskDetail.notFound')}
-        </p>
-      </div>
-    );
-  }
+  if (!task || closed) return <ItemNotHere item="task" id={id} />;
 
   const mappedTask = apiTaskToTask(task);
   const { assignee, assigneeInitials } = mappedTask;
@@ -463,21 +469,19 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   return (
     <div className="flow-task-detail flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       <HelmetContainer title={task.title} />
-      {/* Main area. shrink-0 with an auto basis below lg: as flex-1 its basis is
-          0%, so in this fixed-height scrolling column the taller rail claimed
-          every pixel and the title and description collapsed out of view on a
-          phone. It only shares the row with the rail from lg up. */}
+      {/* shrink-0 below lg: this column is the whole scrolling page there, and
+          shares the row with the fields only from lg up. */}
       <div className="flex min-h-0 w-full min-w-0 shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:overflow-hidden">
         <div
-          className="flow-task-detail-toolbar flex shrink-0 items-center justify-between gap-2 px-4 py-3 sm:px-6"
+          className="flow-task-detail-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-1 sm:flex-nowrap sm:px-6 sm:py-3"
           style={{ borderBottom: '1px solid var(--flow-border)' }}
         >
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className="flex min-w-0 basis-full items-center gap-1 sm:basis-auto sm:gap-3">
             <button
               type="button"
               onClick={() => closeTask()}
               aria-label={t('flowCommon.back')}
-              className="h-6 w-6 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
+              className="-ms-3 h-[44px] w-[44px] shrink-0 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] sm:ms-0 sm:h-6 sm:w-6 sm:shrink"
               style={{ color: 'var(--flow-text-muted)' }}
             >
               <ArrowLeft size={13} className="flow-directional-icon" />
@@ -493,13 +497,13 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
               ]}
             />
           </div>
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <div className="-mx-3 flex basis-[calc(100%+1.5rem)] flex-wrap items-center justify-end sm:mx-0 sm:shrink-0 sm:basis-auto sm:flex-nowrap sm:gap-1">
             {canAssignToMe && (
               <button
                 type="button"
                 onClick={assignToMe}
                 disabled={updateTaskMut.isPending}
-                className="flex h-8 items-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7"
+                className="flex h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7 sm:min-w-0"
                 style={{ color: 'var(--flow-text-muted)' }}
                 title={t('flow.taskDetail.assignToMe')}
                 aria-label={t('flow.taskDetail.assignToMe')}
@@ -518,7 +522,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                   toast.error(t('common.copyFailed'));
                 }
               }}
-              className="flex h-8 items-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)] sm:h-7"
+              className="flex h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)] sm:h-7 sm:min-w-0"
               style={{ color: 'var(--flow-text-muted)' }}
               title={t('flow.taskDetail.copyId')}
             >
@@ -545,7 +549,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                     }
                   )
                 }
-                className="flex h-8 items-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7"
+                className="flex h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7 sm:min-w-0"
                 style={{ color: 'var(--flow-text-muted)' }}
                 title={t('flow.taskDetail.duplicateHint')}
               >
@@ -580,7 +584,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                   }
                 );
               }}
-              className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] disabled:opacity-40"
+              className="h-[44px] w-[44px] rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7 sm:w-7"
               style={{ color: 'var(--flow-text-muted)' }}
               title={!canEdit ? t('flowCommon.readOnlyAccess') : t('flow.taskDetail.archive')}
               aria-label={!canEdit ? t('flowCommon.readOnlyAccess') : t('flow.taskDetail.archive')}
@@ -591,7 +595,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
             <button
               type="button"
               onClick={() => setConfirmingDelete(true)}
-              className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] disabled:opacity-40"
+              className="h-[44px] w-[44px] rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7 sm:w-7"
               style={{ color: 'var(--flow-danger-fg)' }}
               title={!canRemove ? t('flowCommon.deleteRestricted') : t('flow.taskDetail.delete')}
               aria-label={
@@ -620,6 +624,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
           className="min-h-0 flex-1 overflow-y-auto lg:min-h-0"
         >
           <div className="flow-task-detail-body max-w-3xl mx-auto px-4 py-6 sm:px-8 sm:py-8">
+            <BlockedBadge taskId={String(task.id)} />
             {/* Title */}
             <TaskTextField
               aria-label={t('flow.taskDetail.taskTitle')}
@@ -724,6 +729,14 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
 
             <LinksSection taskId={task.id} canEdit={canEdit} peopleNames={peopleNames} />
 
+            {!fieldsBeside && (
+              <aside
+                ref={fieldsPlace.slot}
+                className="flow-task-detail-properties mb-8 rounded-lg border border-[var(--flow-border)] p-5"
+                style={{ background: 'var(--flow-surface)' }}
+              />
+            )}
+
             <TaskActivityTabs
               taskId={task.id}
               projectId={task.projectId}
@@ -773,13 +786,14 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
         </motion.div>
       </div>
 
-      {/* Side panel, below main on small screens */}
-      <aside
-        className="flow-task-detail-properties w-full shrink-0 overflow-y-auto border-t border-[var(--flow-border)] px-4 py-6 sm:px-5 lg:w-[256px] lg:border-s lg:border-t-0"
-        style={{
-          background: 'var(--flow-surface)',
-        }}
-      >
+      {fieldsBeside && (
+        <aside
+          ref={fieldsPlace.slot}
+          className="flow-task-detail-properties w-[256px] shrink-0 overflow-y-auto border-s border-[var(--flow-border)] px-5 py-6"
+          style={{ background: 'var(--flow-surface)' }}
+        />
+      )}
+      <Movable place={fieldsPlace}>
         <TaskHierarchyFields
           task={mappedTask}
           allTasks={allTasks}
@@ -911,7 +925,11 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
                 seed={reporterId}
                 size={18}
               />
-              <span className="truncate text-flow-meta" style={{ color: 'var(--flow-text)' }}>
+              <span
+                dir="auto"
+                className="truncate text-flow-meta"
+                style={{ color: 'var(--flow-text)' }}
+              >
                 {reporterName}
               </span>
             </div>
@@ -1197,7 +1215,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
             )}
           </div>
         </DetailField>
-      </aside>
+      </Movable>
       {printing && (
         <TaskPrintView
           identifier={task.identifier ?? task.id}

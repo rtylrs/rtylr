@@ -25,6 +25,9 @@ pub(super) async fn linked(
     let tasks: Vec<Option<i64>> = q.build_query_scalar().fetch_all(c).await?;
     Ok(tasks.into_iter().flatten().collect())
 }
+/// How often deleting a lead or deal starts over when one of its tasks gets a Work task meanwhile.
+/// The Work task has to be locked first, so it cannot be added to a delete that is under way.
+pub(super) const DELETE_TRIES: usize = 3;
 type Links = (Option<i64>, Option<i64>, Option<i64>);
 /// Locks a task for a change and returns its lead, deal and Work task. A linked task is locked
 /// through its Work task alone, because the change starts there.

@@ -81,6 +81,7 @@
     "promoBannerTitlePlaceholder": "Titre (ex. Happy Hour -20 %)",
     "promoBannerBodyPlaceholder": "Détails courts (optionnel)",
     "addBanner": "Ajouter une bannière",
+    "deleteBanner": "Supprimer la bannière {{title}}",
     "crmCapture": "Capture client CRM",
     "crmCaptureHint": "Permettez aux clients de laisser leurs coordonnées dans votre CRM.",
     "posOpsHint": "Les demandes à table et la disponibilité / prix par site se gèrent dans la caisse POS.",
