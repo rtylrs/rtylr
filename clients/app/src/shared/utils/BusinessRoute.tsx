@@ -118,7 +118,7 @@ function BusinessRoute({
   const [authLoadFailed, setAuthLoadFailed] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const unknownHrPage = useRouterState({
-    select: (s) => s.matches.at(-1)?.routeId.endsWith('/hr/$'),
+    select: (s) => s.matches[s.matches.length - 1]?.routeId.endsWith('/hr/$'),
   });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
