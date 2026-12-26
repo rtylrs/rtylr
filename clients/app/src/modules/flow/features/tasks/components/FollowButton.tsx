@@ -34,7 +34,7 @@ export const FollowButton: React.FC<{ taskId: string }> = ({ taskId }) => {
           onError: () => toast.error(t('flow.taskDetail.follow.failed')),
         })
       }
-      className="flex h-8 items-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7"
+      className="flex h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-sm px-1 text-flow-meta hover:bg-[var(--flow-hover)] disabled:opacity-40 sm:h-7 sm:min-w-0 sm:px-2"
       style={{ color: following ? 'var(--flow-text)' : 'var(--flow-text-muted)' }}
       title={t('flow.taskDetail.follow.hint', { count: followers })}
     >

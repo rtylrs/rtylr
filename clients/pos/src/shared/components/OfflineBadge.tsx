@@ -5,13 +5,14 @@ import { db } from '../services/db';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../stores/sessionCloseQueueStore';
 import { useCashMovementQueueStore } from '../stores/cashMovementQueueStore';
+import { withoutDismissed } from '../stores/undoneEntries';
 
 const OfflineBadge: React.FC = () => {
   const { t } = useTranslation();
   const online = useOfflineQueueStore((s) => s.online);
   const orderQueueSize = useOfflineQueueStore((s) => s.queue.length);
   const sessionCloseQueueSize = useSessionCloseQueueStore((s) => s.queue.length);
-  const cashMovementQueueSize = useCashMovementQueueStore((s) => s.queue.length);
+  const cashMovementQueueSize = useCashMovementQueueStore((s) => withoutDismissed(s.queue).length);
   const apiMutationQueueSize =
     useLiveQuery(
       () => db.apiMutations.where('status').anyOf('pending', 'syncing', 'failed').count(),

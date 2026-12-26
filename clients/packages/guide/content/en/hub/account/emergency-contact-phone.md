@@ -5,6 +5,6 @@ sources:
   - clients/app/src/features/settings/Settings/components/Account/EmployeeContactSettings.tsx
 ---
 
-Enter a number this person is likely to answer at any time, with the country code if they live abroad.
+Enter a number your emergency contact is likely to answer at any time, with the country code if they live abroad.
 
 Check it from time to time: rtylr does not test the number or call it.

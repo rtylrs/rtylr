@@ -20,7 +20,7 @@ Yes. The POS app is designed to work offline. When the internet connection drops
 
 ## Does rtylr support multiple languages?
 
-The admin interface is available in English with more languages in development. For customer-facing content (Store, booking pages, emails), the Multi-Language addon lets you translate content into any supported language. Right-to-left (RTL) layouts are supported.
+The admin portal is available in English, French and Arabic. For customer-facing content (Store, booking pages, emails), the Multi-Language addon lets you translate content into any supported language. Right-to-left (RTL) layouts are supported.
 
 ## Can I use my own domain?
 

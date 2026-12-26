@@ -1,6 +1,6 @@
 ---
 title: Address
-summary: Your home address, saved on your employee record.
+summary: Your home address.
 sources:
   - clients/app/src/features/settings/Settings/components/Account/EmployeeContactSettings.tsx
   - services/onion/contexts/hr-staff/src/api.rs

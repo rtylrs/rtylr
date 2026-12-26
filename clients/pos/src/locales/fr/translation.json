@@ -1055,7 +1055,8 @@
     "discard": "Supprimer",
     "swapAmounts": "{{out}} contre {{in}}",
     "undoFailed": "L’annulation n’a pas été acceptée : l’opération compte toujours. Si la caisse est clôturée ou si un responsable a déjà décidé, un responsable doit la corriger.",
-    "undoAfterEntry": "Envoyez d’abord l’opération à annuler, puis cette annulation."
+    "undoAfterEntry": "Envoyez d’abord l’opération à annuler, puis cette annulation.",
+    "dismiss": "Ignorer"
   },
   "giftCards": {
     "title": "Cartes cadeaux",
@@ -1836,6 +1837,7 @@
     "noDiscounts": "Vos réglages de caisse ne permettent pas d’appliquer une remise. Demandez à un responsable.",
     "overLimit": "Cette remise dépasse votre limite autorisée. Demandez à un responsable.",
     "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici.",
+    "signInAgain": "Votre connexion par code PIN a pris fin. Saisissez à nouveau votre code PIN.",
     "zeroLimit": "Votre limite de remise est de 0\u00a0: vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
   }
 }

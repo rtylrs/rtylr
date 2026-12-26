@@ -1,6 +1,7 @@
 import { cashSessionIds, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { canSendClose, sameQueuedClose, useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { withoutDismissed } from '../../shared/stores/undoneEntries';
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
@@ -45,7 +46,7 @@ export function pendingMoneyAtClose(sessionId: number): string {
     ...useOfflineQueueStore.getState().latest().filter((row) =>
       row.businessId === business && Number(row.sessionId ?? row.order.sessionId) === sessionId
     ),
-    ...useCashMovementQueueStore.getState().latest().filter((row) =>
+    ...withoutDismissed(useCashMovementQueueStore.getState().latest()).filter((row) =>
       row.businessId === business && cashSessionIds(row).has(sessionId)
     ),
   ].map(({ id, retries, status }) => [id, retries, status]));

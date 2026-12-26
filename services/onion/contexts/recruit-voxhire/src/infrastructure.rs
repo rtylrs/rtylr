@@ -4,6 +4,8 @@ use chrono::{Duration as ChronoDuration, NaiveDateTime, Utc};
 use sqlx::mysql::MySqlRow;
 use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
 
+use onion_platform::email::same_address;
+
 use crate::domain::*;
 
 #[derive(Clone)]
@@ -241,10 +243,10 @@ impl Repository {
         .bind(email)
         .fetch_optional(&self.pool)
         .await?;
-        match row {
-            Some(row) => admin_from_row(&row),
-            None => Err(AppError::AdminNotFound),
-        }
+        let admin = row.as_ref().map(admin_from_row).transpose()?;
+        admin
+            .filter(|admin| same_address(&admin.email, email))
+            .ok_or(AppError::AdminNotFound)
     }
 
     pub async fn get_admin_by_id(&self, id: i64) -> AppResult<Admin> {
