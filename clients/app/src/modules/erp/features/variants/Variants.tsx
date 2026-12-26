@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Plus, Layers } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
@@ -43,6 +43,9 @@ const Variants: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [newSku, setNewSku] = useState('');
   const [newPrice, setNewPrice] = useState('');
+  const [asksPrice, setAsksPrice] = useState(false);
+  const priceRef = useRef<HTMLInputElement>(null);
+  const createRef = useRef<HTMLButtonElement>(null);
   const [productSearch, setProductSearch] = useState('');
   const [productPage, setProductPage] = useState(1);
   const {
@@ -64,6 +67,11 @@ const Variants: React.FC = () => {
     }
     if (!newName.trim()) {
       toast.error(t('erp.variants.nameRequired'));
+      return;
+    }
+    if (newPrice.trim() === '') {
+      setAsksPrice(true);
+      priceRef.current?.focus();
       return;
     }
     const price = Number(newPrice);
@@ -276,15 +284,50 @@ const Variants: React.FC = () => {
           placeholder={t('erp.variants.skuPlaceholder')}
           style={inputStyle}
         />
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={newPrice}
-          onChange={(e) => setNewPrice(e.target.value)}
-          placeholder={t('erpCommon.price')}
-          style={inputStyle}
-        />
+        <div>
+          <input
+            ref={priceRef}
+            type="number"
+            min="0"
+            step="0.01"
+            value={newPrice}
+            onChange={(e) => {
+              setNewPrice(e.target.value);
+              setAsksPrice(false);
+            }}
+            placeholder={t('erpCommon.price')}
+            aria-label={t('erpCommon.price')}
+            aria-invalid={asksPrice || undefined}
+            aria-describedby={asksPrice ? 'variant-price-problem' : undefined}
+            style={
+              asksPrice ? { ...inputStyle, border: '1px solid var(--erp-danger)' } : inputStyle
+            }
+          />
+          {asksPrice && (
+            <>
+              <p
+                id="variant-price-problem"
+                role="alert"
+                className="mt-1 text-xs leading-5"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                {t('erp.variants.priceBlank')}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewPrice('0');
+                  setAsksPrice(false);
+                  createRef.current?.focus();
+                }}
+                className="text-xs font-semibold underline"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                {t('erp.variants.priceUseZero')}
+              </button>
+            </>
+          )}
+        </div>
         <div className="flex gap-2 justify-end">
           <button
             type="button"
@@ -295,6 +338,7 @@ const Variants: React.FC = () => {
             {t('erpCommon.cancel')}
           </button>
           <button
+            ref={createRef}
             type="button"
             onClick={handleCreate}
             disabled={createMut.isPending || !newProductId.trim() || !newName.trim()}
