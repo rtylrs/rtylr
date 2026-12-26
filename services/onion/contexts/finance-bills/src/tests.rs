@@ -105,3 +105,48 @@ async fn lira_sized_bills_keep_their_amount_and_total() -> sqlx::Result<()> {
     assert_eq!(service.sum_by_status(32, "pending").await.unwrap(), 100);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn bills_kept_with_three_decimals_are_read_or_refused_never_zero() -> sqlx::Result<()> {
+    let url = "mysql://root:fixture@127.0.0.1:33306/quotes";
+    sqlx::raw_sql(
+        "DROP DATABASE IF EXISTS threedecimalbills; CREATE DATABASE threedecimalbills;
+        CREATE TABLE threedecimalbills.finance_bills LIKE finance_bills;
+        ALTER TABLE threedecimalbills.finance_bills MODIFY amount decimal(19,3) NOT NULL;
+        INSERT INTO threedecimalbills.finance_bills(id,owner_id,business_id,amount,due_date,status) VALUES
+        (1,41,41,100,'2026-01-01','pending'),(2,41,41,0.25,'2026-01-02','pending'),(3,42,42,1.235,'2026-01-01','pending')",
+    )
+    .execute(&sqlx::MySqlPool::connect(url).await?)
+    .await?;
+    let options: sqlx::mysql::MySqlConnectOptions = url.parse()?;
+    let pool = sqlx::MySqlPool::connect_with(options.database("threedecimalbills")).await?;
+    let service = BillsService::new(
+        Arc::new(SqlxBillRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    let page = service
+        .list_filtered_page(41, None, None, 1, 50)
+        .await
+        .unwrap();
+    assert_eq!(
+        page.bills
+            .iter()
+            .map(|bill| bill.amount_cents)
+            .collect::<Vec<_>>(),
+        [10_000, 25]
+    );
+    assert_eq!(service.sum_by_status(41, "pending").await.unwrap(), 10_025);
+    assert_eq!(service.sum_by_status(41, "paid").await.unwrap(), 0);
+    // Bills are counted in hundredths, so this one has no true value to show.
+    assert!(service.get_bill(42, 3).await.is_err());
+    assert!(service
+        .list_filtered_page(42, None, None, 1, 50)
+        .await
+        .is_err());
+    assert!(service.sum_by_status(42, "pending").await.is_err());
+    sqlx::raw_sql("DROP DATABASE threedecimalbills")
+        .execute(&pool)
+        .await?;
+    Ok(())
+}
