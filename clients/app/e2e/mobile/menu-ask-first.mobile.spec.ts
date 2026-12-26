@@ -50,6 +50,8 @@ const COPY = {
     keepOrder: 'Keep order',
     cancelOrder: 'Cancel order',
     movedOn: 'The status of this order has changed, so it was not cancelled.',
+    refundFirst:
+      "This order is already paid, so it can't be cancelled. Refund it at the till first.",
     updateFailed: 'Failed to update order status',
     deleteTitle: 'Delete this banner?',
     keepBanner: 'Keep banner',
@@ -64,6 +66,7 @@ const COPY = {
     keepOrder: 'الإبقاء على الطلب',
     cancelOrder: 'إلغاء الطلب',
     movedOn: 'تغيّرت حالة هذا الطلب، لذلك لم يتم إلغاؤه.',
+    refundFirst: 'هذا الطلب مدفوع، لذلك لا يمكن إلغاؤه. يجب استرداد مبلغه في نقطة البيع أولاً.',
     updateFailed: 'فشل تحديث حالة الطلب',
     deleteTitle: 'حذف هذه اللافتة؟',
     keepBanner: 'الإبقاء على اللافتة',
@@ -111,6 +114,9 @@ async function expectSafeQuestion(page: Page, question: Locator, keep: string, a
 interface OrderServer {
   /** What the server says the order is when it is asked again. */
   status: string;
+  paymentStatus: string;
+  /** The till takes the payment just before the change arrives, so it is refused. */
+  paidOnTheWay?: boolean;
   /** Answers the change itself. */
   fails: boolean;
   changes: unknown[];
@@ -123,16 +129,26 @@ async function openOrder(
   server: OrderServer
 ): Promise<Locator> {
   const orders = [
-    menuOrder(9374, [[2417, 'Flat white', 2, 4.25]], { customer_name: 'Karim Nassar' }),
+    menuOrder(9374, [[2417, 'Flat white', 2, 4.25]], {
+      customer_name: 'Karim Nassar',
+      status: server.status,
+      payment_status: server.paymentStatus,
+    }),
     menuOrder(9351, [[2402, 'Flat white', 1, 4.25]], { customer_name: 'Rana Haddad' }),
   ];
   await stubMenuWorkspace(page, context, { language, orders, now: null });
   await stubRead(page, '/pos/orders/v1/orders/:id', (_url, id) =>
-    encodeGetOrderDetailResponse({ order: { id, status: server.status } })
+    encodeGetOrderDetailResponse({
+      order: { id, status: server.status, paymentStatus: server.paymentStatus },
+    })
   );
   await page.route(api('/pos/orders/v1/orders/:id/status'), (route) => {
     const { pathname } = new URL(route.request().url());
     server.changes.push([pathname.split('/').at(-2), route.request().postDataJSON()]);
+    if (server.paidOnTheWay) {
+      Object.assign(server, { status: 'paid', paymentStatus: 'paid' });
+      return route.fulfill({ status: 409, json: { error: 'refused' } });
+    }
     return server.fails
       ? route.fulfill({ status: 500, json: { error: 'internal' } })
       : route.fulfill({ json: { message: 'Order status updated' } });
@@ -179,7 +195,7 @@ for (const language of MOBILE_LANGUAGES) {
   test.describe(`cancelling an order in ${language}`, () => {
     let server: OrderServer;
     test.beforeEach(() => {
-      server = { status: 'pending', fails: false, changes: [] };
+      server = { status: 'pending', paymentStatus: 'unpaid', fails: false, changes: [] };
     });
 
     test('asks first and names the order @screenshots', async ({ page, context }) => {
@@ -268,13 +284,57 @@ for (const language of MOBILE_LANGUAGES) {
       const question = page.getByRole('dialog', { name: copy.cancelTitle });
       await expect(question).toBeVisible();
       await pastTheDoubleTap(page);
-      server.status = 'paid';
+      server.status = 'served';
       await button(question, copy.cancelOrder).tap();
       await expect(page.getByText(copy.movedOn)).toBeVisible();
-      await expect(order.getByText('Paid', { exact: true })).toBeVisible();
+      await expect(order.getByText('Served', { exact: true })).toBeVisible();
       await unstubbed.settled();
       expect(server.changes).toEqual([]);
     });
+
+    test('a paid order says to refund it first and offers no cancel @screenshots', async ({
+      page,
+      context,
+    }) => {
+      // Paid first and prepared afterwards, so the status does not show the payment.
+      Object.assign(server, { status: 'ready', paymentStatus: 'paid' });
+      const order = await openOrder(page, context, language, server);
+      await captureMobile(page, 'menu-paid-order');
+      const reason = order.getByText(copy.refundFirst);
+      await expect(reason).toBeVisible();
+      await expectNoHorizontalOverflow(page, order);
+      const [first, second] = [await charBox(reason, 0), await charBox(reason, 1)];
+      expect(first.left > second.left, 'it starts on its own side').toBe(language === 'ar');
+      await expect(button(order, 'Cancel Order')).toHaveCount(0);
+      await expect(button(order, 'Close')).toBeVisible();
+      await unstubbed.settled();
+      expect(server.changes).toEqual([]);
+    });
+
+    for (const [when, requests] of [
+      ['while the question is open', 0],
+      ['while the cancel is on its way', 1],
+    ] as const) {
+      test(`an order paid ${when} is not cancelled`, async ({ page, context }) => {
+        const order = await openOrder(page, context, language, server);
+        await button(order, 'Cancel Order').tap();
+        const question = page.getByRole('dialog', { name: copy.cancelTitle });
+        await expect(question).toBeVisible();
+        await pastTheDoubleTap(page);
+        if (requests === 0) Object.assign(server, { status: 'paid', paymentStatus: 'paid' });
+        else server.paidOnTheWay = true;
+        await button(question, copy.cancelOrder).tap();
+
+        await expect(question).toBeHidden();
+        const toast = page.locator('[data-sonner-toast]', { hasText: copy.refundFirst });
+        await expect(toast).toBeVisible();
+        await expect(order.getByText('Paid', { exact: true })).toBeVisible();
+        await expect(button(order, 'Cancel Order')).toHaveCount(0);
+        await expect(button(order, 'Close')).toBeFocused();
+        await unstubbed.settled();
+        expect(server.changes).toHaveLength(requests);
+      });
+    }
 
     test('a failed request keeps the order and shows the error', async ({ page, context }) => {
       server.fails = true;
