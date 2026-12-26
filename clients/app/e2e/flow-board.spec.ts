@@ -1,6 +1,6 @@
 import { flowAuthFields } from './support/flow-auth';
 import { test, expect, type Route } from './fixtures';
-import { captureResponsivePair } from './support/screenshot';
+import { captureForPR, captureResponsivePair } from './support/screenshot';
 import { stubStatuses, type WireStatus } from './support/flow-statuses';
 
 /**
@@ -296,6 +296,46 @@ test.describe('Flow - Project Board', () => {
       })
     );
   });
+
+  for (const [language, open, total] of [
+    ['en', '2 open', '3 tasks'],
+    ['ar', 'المفتوحة: 2', '3 مهام'],
+  ] as const) {
+    test(`project totals stay consistent across views (${language}) @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      await context.addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      const width = page.viewportSize()?.width ?? 1280;
+      // The project has three tasks, one finished. Only two rows load in the work views.
+      await page.goto(`${FLOW_URL}/projects`);
+      await expect(
+        page
+          .getByRole('button')
+          .filter({ hasText: 'Alpha Project' })
+          .getByText(total, { exact: true })
+      ).toBeVisible();
+      if (width >= 1280) await expect(page.getByText(open, { exact: true })).toBeVisible();
+      await captureForPR(page, `counts-projects-${language}-${width}`);
+      for (const view of ['', '/list']) {
+        await page.goto(`${FLOW_URL}/p/1${view}`);
+        await expect(page.getByText('Implement SSO Auth Flow').first()).toBeVisible();
+        await expect(
+          page.getByTitle(total, { exact: true }).filter({ hasText: /^3/ })
+        ).toBeVisible();
+        if (width >= 1280) await expect(page.getByText(open, { exact: true })).toBeVisible();
+        await captureForPR(page, `counts-${view ? 'list' : 'board'}-${language}-${width}`);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+          )
+        ).toBe(0);
+      }
+    });
+  }
 
   test('project board stays under the Flow route prefix', async ({ page }) => {
     await page.goto(`${FLOW_URL}/p/1`);
