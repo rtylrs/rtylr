@@ -1,0 +1,78 @@
+name: Receipt 1909
+on:
+  push:
+    branches: [homsi/proof-receipt-1909]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@v4
+
+      - &setup-pnpm
+        name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+
+      - &setup-node
+        name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+
+      - &install
+        name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Contract output is gitignored; every Portal build and test imports it.
+      - &contracts
+        name: Generate contracts
+        working-directory: .
+        run: make -C voxie generate
+      - run: pnpm -C pos test src/shared/components/ReceiptPreview.test.tsx
+      - run: pnpm -C app exec playwright install chromium
+      - run: |
+          cat > pos/proof.html <<'EOF'
+          <!doctype html><div id="root"></div><script type="module" src="/src/proof.tsx"></script>
+          EOF
+          cat > pos/src/proof.tsx <<'EOF'
+          import React from 'react';
+          import {createRoot} from 'react-dom/client';
+          import ReceiptPreview from './shared/components/ReceiptPreview';
+          import {initTestI18n,switchLanguage} from './test/i18n';
+          import './globals.css';
+          const lang=location.search.slice(1);
+          await initTestI18n(); await switchLanguage(lang);
+          document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+          createRoot(document.querySelector('#root')).render(<ReceiptPreview receipt={{id:'1',orderId:'ORD-20261217-0001',total:4.5,printedAt:'2026-12-17T16:30:00Z',items:[{name:'Espresso',qty:1,price:4.5}],payments:[],note:'Ring twice',deliveryAddress:'12 Hamra Street'}} />);
+          EOF
+          pnpm -C pos exec vite --host 127.0.0.1 &
+          curl --retry 10 --retry-connrefused http://127.0.0.1:5178/proof.html
+          cd app
+          node --input-type=module <<'EOF'
+          import {chromium} from '@playwright/test';
+          const b=await chromium.launch(); const p=await b.newPage();
+          p.on('pageerror',console.error);
+          await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:5178/')?r.continue():r.abort());
+          for(const lang of ['en','fr','ar']){
+            await p.goto('http://127.0.0.1:5178/proof.html?'+lang);
+            await p.getByRole('note').waitFor();
+            await p.locator('#root > div').screenshot({path:lang+'.png'});
+          }
+          await b.close();
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: receipts
+          path: clients/app/??.png
