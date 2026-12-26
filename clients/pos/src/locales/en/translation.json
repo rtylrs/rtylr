@@ -1561,7 +1561,8 @@
         "cash": "Cash",
         "card": "Card",
         "whish": "Whish",
-        "omt": "OMT"
+        "omt": "OMT",
+        "on_account": "On account"
       },
       "printFailed": "The slip could not be printed. Check the printer and try again."
     },
@@ -1705,7 +1706,8 @@
         "swap_out": "Currency given in a swap",
         "swap_in": "Currency taken in a swap",
         "customer_payment": "Customer payment",
-        "customer_deposit": "Customer deposit"
+        "customer_deposit": "Customer deposit",
+        "delivery_on_account": "Delivery on account"
       },
       "payment_method": {
         "cash": "Cash",

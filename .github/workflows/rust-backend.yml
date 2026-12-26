@@ -87,7 +87,7 @@ jobs:
       - name: Register entry validation and attribution
         run: cargo test --locked -p onion-pos-cash-movements --lib
       - name: Register supplier and due date rules
-        run: cargo test --locked -p onion-pos-register --lib
+        run: cargo test --locked -p onion-pos-register -p onion-erp-suppliers --lib
       - name: POS recipe inventory
         run: "cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::"
       - name: Start MySQL fixtures
@@ -205,7 +205,7 @@ jobs:
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
-          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::history register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests register::review
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::history register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests register::api::delivery_tests register::review
           # On their own: they watch who waits for which lock.
           cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::api::void_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1

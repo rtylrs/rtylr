@@ -64,6 +64,13 @@ impl Register {
             let mut conn = pool.acquire().await.map_err(|_| failed())?;
             posting::expense(&mut conn, e).await.map_err(|_| failed())?;
         }
+        if e.r#type == delivery::KIND {
+            let mut conn = pool.acquire().await.map_err(|_| failed())?;
+            let photo = e.attachment_url.as_deref().unwrap_or_default();
+            onion_finance_bills::till::attach_from_register(&mut conn, e.business_id, e.id, photo)
+                .await
+                .map_err(|_| failed())?;
+        }
         if retry && updated.rows_affected() == 0 {
             let owed=sqlx::query("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=? AND JSON_EXTRACT(after_state,'$.attachment_url') IS NULL")
                 .bind(e.business_id).bind(format!("register.entry.recorded:{}",e.id)).fetch_optional(pool).await.map_err(|_|failed())?;

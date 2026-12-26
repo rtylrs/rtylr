@@ -581,6 +581,14 @@ async fn update_bill(
             StatusCode::BAD_REQUEST,
             "Purchase order is not available in this business",
         ),
+        Err(BillError::FromTill) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "This bill came from the till and is already in the journal, so its amount, currency and supplier cannot change",
+        ),
+        Err(BillError::BelowPaid) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "The amount cannot be less than what is already paid",
+        ),
         Err(_) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update bill"),
     }
 }
@@ -648,6 +656,14 @@ async fn delete_bill(
         Err(BillError::PaidBillImmutable) => {
             onekit_error_response(StatusCode::CONFLICT, "Paid bills cannot be deleted")
         }
+        Err(BillError::FromTill) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "This bill came from the till and is already in the journal, so it cannot be deleted",
+        ),
+        Err(BillError::PartPaid) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "Part of this bill is paid, so it cannot be deleted",
+        ),
         Err(_) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to delete bill"),
     }
 }

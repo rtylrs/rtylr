@@ -1584,7 +1584,8 @@
         "cash": "Espèces",
         "card": "Carte",
         "whish": "Whish",
-        "omt": "OMT"
+        "omt": "OMT",
+        "on_account": "Sur compte"
       },
       "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
     },
@@ -1728,7 +1729,8 @@
         "swap_out": "Devise donnée lors d’un change",
         "swap_in": "Devise reçue lors d’un change",
         "customer_payment": "Paiement d’un client",
-        "customer_deposit": "Acompte d’un client"
+        "customer_deposit": "Acompte d’un client",
+        "delivery_on_account": "Livraison sur compte"
       },
       "payment_method": {
         "cash": "Espèces",

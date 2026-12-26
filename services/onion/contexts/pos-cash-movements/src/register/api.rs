@@ -393,4 +393,7 @@ mod supplier_tests;
 mod goods_tests;
 
 #[cfg(test)]
+mod delivery_tests;
+
+#[cfg(test)]
 mod void_tests;
