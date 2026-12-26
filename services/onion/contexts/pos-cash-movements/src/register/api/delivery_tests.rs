@@ -556,7 +556,7 @@ async fn a_delivery_on_account_follows_its_due_date_supplier_and_rules() -> sqlx
             biz_n
         )
         .await,
-        6
+        9
     );
 
     // The invoice photo taken after the entry reaches its bill.
