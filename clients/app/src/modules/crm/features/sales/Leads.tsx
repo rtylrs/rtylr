@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
+import { useMediaQuery } from '@voxire/utils';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Contact, Phone, Plus, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -98,7 +99,8 @@ const Leads: React.FC = () => {
     [leads.data]
   );
   const total = leads.data?.pages[0]?.total;
-  const virtual = useVirtualRows(rows.length, { estimateSize: 53, headerRows: 1 });
+  const stacked = useMediaQuery('(max-width: 720px)');
+  const virtual = useVirtualRows(rows.length, { estimateSize: stacked ? 220 : 53, headerRows: 1 });
   const counts = useMemo(() => {
     const byStatus = new Map(
       (stats.data?.byStatus ?? []).map((item) => [item.status, item.count ?? 0])
@@ -135,7 +137,7 @@ const Leads: React.FC = () => {
   const open = (lead: Lead) => navigate({ to: `/crm/sales/leads/${lead.id}` });
 
   return (
-    <div className="sales-page">
+    <div className="sales-page sales-leads">
       <HelmetContainer title={`${t('crmSales.leads.title')} · rtylr`} />
       <header className="sales-header">
         <div>
@@ -312,14 +314,15 @@ const Leads: React.FC = () => {
                           )
                         }
                       />
+                      <span className="sales-select-label">{t('crmSales.common.selectAll')}</span>
                     </th>
-                    <th>{t('crmSales.fields.lead')}</th>
-                    <th>{t('crmSales.fields.phone')}</th>
-                    <th>{t('crmSales.fields.status')}</th>
-                    <th>{t('crmSales.fields.rep')}</th>
-                    <th>{t('crmSales.fields.lastActivity')}</th>
-                    <th>{t('crmSales.fields.followUp')}</th>
-                    <th>{t('crmSales.fields.source')}</th>
+                    <th className="sales-lead-heading">{t('crmSales.fields.lead')}</th>
+                    <th className="sales-lead-heading">{t('crmSales.fields.phone')}</th>
+                    <th className="sales-lead-heading">{t('crmSales.fields.status')}</th>
+                    <th className="sales-lead-heading">{t('crmSales.fields.rep')}</th>
+                    <th className="sales-lead-heading">{t('crmSales.fields.lastActivity')}</th>
+                    <th className="sales-lead-heading">{t('crmSales.fields.followUp')}</th>
+                    <th className="sales-lead-heading">{t('crmSales.fields.source')}</th>
                   </tr>
                 </thead>
                 <tbody ref={virtual.listRef}>
@@ -364,10 +367,10 @@ const Leads: React.FC = () => {
                         <td>
                           <LeadStatusBadge status={lead.status} />
                         </td>
-                        <td>
+                        <td data-label={t('crmSales.fields.rep')}>
                           <RepName id={lead.assignedTo} names={names} />
                         </td>
-                        <td className="sales-muted">
+                        <td data-label={t('crmSales.fields.lastActivity')} className="sales-muted">
                           {lead.lastActivityAt
                             ? formatRelative(dateOf(lead.lastActivityAt), i18n.language)
                             : t('crmSales.leads.neverWorked')}
@@ -377,10 +380,12 @@ const Leads: React.FC = () => {
                             </div>
                           )}
                         </td>
-                        <td>
+                        <td data-label={t('crmSales.fields.followUp')}>
                           <DueDate date={lead.nextFollowUp} />
                         </td>
-                        <td className="sales-muted">{lead.source || '—'}</td>
+                        <td data-label={t('crmSales.fields.source')} className="sales-muted">
+                          {lead.source || '—'}
+                        </td>
                       </tr>
                     );
                   })}
