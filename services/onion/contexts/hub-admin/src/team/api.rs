@@ -1031,6 +1031,13 @@ async fn invite_user(
                         "message": "This person is already a member of this business",
                     }),
                 ),
+                TeamError::AddressRefused => json_response(
+                    StatusCode::BAD_REQUEST,
+                    &serde_json::json!({
+                        "code": "address_not_accepted",
+                        "message": "This address cannot be invited. Check it for typing mistakes",
+                    }),
+                ),
                 TeamError::Other(message) => {
                     let lower = message.to_lowercase();
                     if lower.contains("permission profile")
@@ -1051,7 +1058,7 @@ async fn invite_user(
         let invite_link = format!("{}/invite/{token}", service.auth_app_url);
         let sender = service.invite_sender(user.user_id, user.business_id).await;
         let _ = service
-            .enqueue_invite_email(&sender, &req.email, &invite_link)
+            .enqueue_invite_email(&sender, user_id, &invite_link)
             .await;
         return json_response(
             StatusCode::OK,
@@ -1122,7 +1129,7 @@ async fn bulk_invite(
         if result.status == "invited" && !result.token.is_empty() {
             let invite_link = format!("{}/invite/{}", service.auth_app_url, result.token);
             if service
-                .enqueue_invite_email(&sender, &result.email, &invite_link)
+                .enqueue_invite_email(&sender, result.user_id, &invite_link)
                 .await
                 .is_err()
             {
@@ -1163,7 +1170,7 @@ async fn resend_invitation(
     if let Err(response) = require_hub_permission(&user, "hub:team:invite") {
         return response;
     }
-    let (email, token) = match service
+    let (_, token) = match service
         .resend_invitation(user.user_id, user.business_id, user_id)
         .await
     {
@@ -1189,7 +1196,7 @@ async fn resend_invitation(
     let sender = service.invite_sender(user.user_id, user.business_id).await;
     let invite_link = format!("{}/invite/{token}", service.auth_app_url);
     if service
-        .enqueue_invite_email(&sender, &email, &invite_link)
+        .enqueue_invite_email(&sender, user_id, &invite_link)
         .await
         .is_err()
     {

@@ -7,6 +7,7 @@ import { presetRangeInTimeZone, type RegisterDatePreset } from './registerDateRa
 import CashOutSection from './CashOutSection';
 import DrawerDifferencesSection from './DrawerDifferencesSection';
 import WasteCostSection from './WasteCostSection';
+import RegisterHistory from './RegisterHistory';
 
 export interface ResolvedRegisterContext {
   from: string;
@@ -220,6 +221,16 @@ const Register: React.FC = (): React.JSX.Element => {
           </p>
         )}
       </div>
+
+      {dateRangeValid && displayedFrom && displayedTo && serverContext.timezone && (
+        <RegisterHistory
+          from={displayedFrom}
+          to={displayedTo}
+          timezone={serverContext.timezone}
+          locationId={locationId}
+          locations={locations}
+        />
+      )}
 
       <CashOutSection
         from={queryFrom}

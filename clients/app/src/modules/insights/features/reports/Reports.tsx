@@ -30,11 +30,11 @@ const Reports: React.FC = (): React.JSX.Element => {
   return (
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.reports.metaTitle')} />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
           {t('insights.reports.title')}
         </h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canExportReports && (
             <button
               type="button"

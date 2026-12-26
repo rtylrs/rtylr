@@ -81,7 +81,7 @@ vi.mock('@voxire/config', () => ({
 }));
 
 function renderTabs(
-  project: { name: string; color: string; icon?: string } = {
+  project: { name: string; color: string; icon?: string; taskCount?: number } = {
     name: 'Test Project',
     color: '#64C5B9',
   }
@@ -90,6 +90,11 @@ function renderTabs(
     <ProjectViewTabs project={project} projectId="2" taskCount={3} onNewTask={vi.fn()} />
   );
 }
+
+it.each([0, 329])('uses the project total of %i even when the view has three rows', (taskCount) => {
+  renderTabs({ name: 'Test Project', color: '#64C5B9', taskCount });
+  expect(screen.getByTitle(`${taskCount} tasks`)).toHaveTextContent(String(taskCount));
+});
 
 describe('ProjectViewTabs preview-route gating', () => {
   it('shows Releases on developer projects only, with app.flow.releases on (T-378)', () => {

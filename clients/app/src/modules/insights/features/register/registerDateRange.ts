@@ -46,6 +46,32 @@ function subtractCalendarDays(isoDate: string, days: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
+/** Find the first instant of a reporting day, including days that skip midnight. */
+export function reportingDayStart(day: string, timeZone: string): string {
+  const midnight = Date.parse(`${day}T00:00:00Z`);
+  const formatter = new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  let lo = midnight - 86400000;
+  let hi = midnight + 86400000;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (formatter.format(mid) < day) lo = mid + 1;
+    else hi = mid;
+  }
+  return new Date(lo).toISOString();
+}
+
+export function historyRange(from: string, to: string, timezone: string) {
+  return {
+    from: reportingDayStart(from, timezone),
+    to: reportingDayStart(subtractCalendarDays(to, -1), timezone),
+  };
+}
+
 /** Computes a preset date range anchored to "today" in the business time zone. */
 export function presetRangeInTimeZone(
   preset: RegisterDatePreset,

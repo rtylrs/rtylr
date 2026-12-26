@@ -156,7 +156,7 @@ const Operations: React.FC = (): React.JSX.Element => {
                     color: headcount.momDelta >= 0 ? 'var(--delta-up)' : 'var(--delta-down)',
                   }}
                 >
-                  {formatPercent(headcount.momDeltaPct)} MoM
+                  {formatPercent(headcount.momDeltaPct)} {t('insights.operations.monthOverMonth')}
                 </span>
               </div>
             </div>

@@ -243,9 +243,11 @@ for (const language of MOBILE_LANGUAGES) {
   }
 }
 
-// It was 418 when the header had four rows.
+// Measured from under the top bar, which has its own height. It was 360 when the
+// project header had four rows.
 test('The board starts higher up the phone', async ({ page, context }) => {
   await openProject(page, context, 'en');
+  const topBar = await boxOf(page.locator('.portal-topbar'));
   const { y } = await boxOf(page.locator('[data-board-column]').first());
-  expect(y).toBeLessThanOrEqual(385);
+  expect(y - topBar.bottom).toBeLessThanOrEqual(327);
 });
