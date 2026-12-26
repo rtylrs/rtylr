@@ -24,7 +24,13 @@ import PurchaseOrderStatusBadge, {
 } from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
 import FormDialog from '../../shared/components/FormDialog';
-import PurchaseOrderLineFields, { EMPTY_LINE, type LineDraft } from './PurchaseOrderLineFields';
+import LinesNotice from '../../shared/components/LinesNotice';
+import { useDraftLines } from '../../shared/hooks/useDraftLines';
+import PurchaseOrderLineFields, {
+  EMPTY_LINE,
+  purchaseLineValues,
+  withZeroCost,
+} from './PurchaseOrderLineFields';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
 import PrintPOButton from '../../shared/components/PrintPOButton';
@@ -174,7 +180,7 @@ const Purchasing: React.FC = () => {
     toIsoDate(new Date(Date.now() + 7 * 86400000))
   );
   const [newNotes, setNewNotes] = useState('');
-  const [newItems, setNewItems] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
+  const draft = useDraftLines([{ ...EMPTY_LINE }], purchaseLineValues, withZeroCost);
 
   const supplierNameById = useMemo(
     () =>
@@ -202,8 +208,9 @@ const Purchasing: React.FC = () => {
       toast.error(t('erp.purchasing.supplierAndPoRequired'));
       return;
     }
-    const validItems = newItems.filter((it) => it.productId && Number(it.quantityOrdered) > 0);
-    if (validItems.length === 0) {
+    const lines = draft.check();
+    if (!lines) return;
+    if (lines.length === 0) {
       toast.error(t('erp.purchasing.itemRequired'));
       return;
     }
@@ -214,10 +221,10 @@ const Purchasing: React.FC = () => {
         taxAmount: 0,
         expectedDelivery: newExpectedDelivery,
         notes: newNotes.trim(),
-        items: validItems.map((it) => ({
+        items: lines.map((it) => ({
           productId: it.productId,
           quantityOrdered: Number(it.quantityOrdered),
-          unitCost: it.unitCost ? Number(it.unitCost) : 0,
+          unitCost: Number(it.unitCost),
         })),
       });
       toast.success(t('erp.purchasing.draftCreated'));
@@ -226,7 +233,7 @@ const Purchasing: React.FC = () => {
       setNewPoNumber('');
       setNewExpectedDelivery(toIsoDate(new Date(Date.now() + 7 * 86400000)));
       setNewNotes('');
-      setNewItems([{ ...EMPTY_LINE }]);
+      draft.setLines([{ ...EMPTY_LINE }]);
     } catch (error) {
       toast.error(apiErrorMessage(error, t('erp.purchasing.createFailed')));
     }
@@ -483,7 +490,14 @@ const Purchasing: React.FC = () => {
         >
           {t('erp.purchasing.form.items')}
         </p>
-        <PurchaseOrderLineFields items={newItems} onChange={setNewItems} products={products} />
+        <div ref={draft.linesRef} className="space-y-4">
+          <PurchaseOrderLineFields
+            items={draft.lines}
+            onChange={draft.setLines}
+            products={products}
+          />
+        </div>
+        <LinesNotice draft={draft} />
         <div className="flex gap-2 justify-end">
           <button
             type="button"
@@ -494,6 +508,7 @@ const Purchasing: React.FC = () => {
             {t('erpCommon.cancel')}
           </button>
           <button
+            ref={draft.submitRef}
             type="button"
             onClick={handleCreatePO}
             disabled={
