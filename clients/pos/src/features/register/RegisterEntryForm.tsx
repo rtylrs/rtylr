@@ -28,7 +28,7 @@ import {
 } from '../cash-drop/cashDrawerWorkflow';
 import { syncCashMovementWithApi } from '../cash-drop/cashMovementQueueSync';
 import { resolveTenantBusinessId } from '@voxire/api';
-import type { RegisterType, RegisterTypeId } from './registerTypes';
+import type { CashRegisterType, CashTypeId } from './registerTypes';
 import ReceiptFields, { EMPTY_RECEIPT, type ReceiptValue } from './receipt/ReceiptFields';
 import { forgetReceiptPhoto, keepReceiptPhoto } from './receipt/receiptPhotoQueue';
 import SupplierPicker from './supplier/SupplierPicker';
@@ -37,7 +37,7 @@ import { NO_GOODS, entryGoods, goodsProblem, type ArrivedGoods } from './goods/a
 import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface RegisterEntryFormProps {
-  type: RegisterType & { action: NonNullable<RegisterType['action']> };
+  type: CashRegisterType & { action: NonNullable<CashRegisterType['action']> };
   /** The base first, then every other currency the business takes. */
   currencies: TillCurrency[];
   /** The drawer's own currency, the one its expected cash is counted in. */
@@ -54,7 +54,7 @@ interface RegisterEntryFormProps {
 /** Long enough to reach for the button after the message appears. */
 const SLIP_TOAST_MS = 10_000;
 
-const RECORDED_KEY: Record<RegisterTypeId, string> = {
+const RECORDED_KEY: Record<CashTypeId, string> = {
   supplier_payment: 'register.recorded.supplierPayment',
   expense: 'register.recorded.expense',
   paid_out: 'register.recorded.paidOut',

@@ -142,6 +142,8 @@
     "editContent": "Modifier le contenu",
     "aboutHint": "L’adresse et le logo sont repris de votre fiche établissement. Remplissez les champs ci-dessous pour personnaliser.",
     "story": "Notre histoire",
+    "arabic": "Arabe",
+    "arabicHint": "Ces traductions s’affichent dans le menu en arabe. Laissez un champ vide pour conserver le texte d’origine.",
     "storyPlaceholder": "Présentez votre établissement, votre cuisine ou votre savoir-faire...",
     "hours": "Horaires d’ouverture",
     "hoursPlaceholder": "ex. Tous les jours 8h00 – 22h00",
