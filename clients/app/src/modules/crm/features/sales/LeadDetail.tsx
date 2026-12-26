@@ -7,7 +7,7 @@ import { Breadcrumbs, Button, ConfirmModal } from '../../shared/components/ui';
 import { type Lead, leadTitle, personName, telHref } from './data/model';
 import { useDeleteLead, useLead, useUpdateLead } from './data/queries';
 import { LeadStatusBadge, LoadFailed, Money, RepPicker } from './components/common';
-import { LogActivityPanel, SubjectTasks, Timeline } from './components/Activity';
+import { LeadTaskReminder, LogActivityPanel, SubjectTasks, Timeline } from './components/Activity';
 import LeadFormModal, { leadFieldsOf } from './components/LeadFormModal';
 import { ConvertLeadModal, DisqualifyModal } from './components/LeadModals';
 
@@ -156,6 +156,7 @@ const LeadDetail: React.FC = () => {
           )}
         </div>
       </header>
+      {data.id && <LeadTaskReminder leadId={data.id} />}
 
       {converted && data.dealId && (
         <div className="sales-banner" role="status">

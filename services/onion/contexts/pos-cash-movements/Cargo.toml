@@ -26,4 +26,5 @@ url.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 
 [dev-dependencies]
+onion-finance-expenses = { path = "../finance-expenses" }
 tower = { version = "0.5", features = ["util"] }

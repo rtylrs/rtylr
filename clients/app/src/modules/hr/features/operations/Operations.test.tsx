@@ -40,7 +40,7 @@ vi.mock('@voxire/components', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 
 vi.mock('../../shared/hooks/useHrExtras', () => ({
@@ -147,8 +147,8 @@ describe('Operations empty states', () => {
           staffName: 'Eli',
           type: 'Short',
           start: '2026-12-23T08:00:00Z',
-          end: '2026-12-23T08:12:00Z',
-          durationMin: 12,
+          end: '2026-12-23T08:02:00Z',
+          durationMin: 0,
         },
       ],
     });
@@ -158,7 +158,7 @@ describe('Operations empty states', () => {
 
     expect(screen.getByText('hrOperations.breakInProgress')).toBeInTheDocument();
     expect(screen.getByText('hrOperations.breakTypes.Lunch')).toBeInTheDocument();
-    expect(screen.getByText('hrOperations.breakMinutes')).toBeInTheDocument();
+    expect(screen.getByText('2 min')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'hrOperations.endBreak' })).toHaveLength(1);
   });
 

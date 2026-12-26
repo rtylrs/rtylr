@@ -46,7 +46,7 @@ button { color: inherit; }
 .site-logo img { width: auto; height: 42px; display: block; }
 .desktop-nav { display: flex; align-items: center; gap: 22px; }
 .nav-group { position: relative; }
-.nav-group__button, .get-started-link, .theme-button, .search-button, .mobile-menu-button, .mobile-search-button {
+.nav-group__button, .get-started-link, .search-button, .mobile-menu-button, .mobile-search-button {
   border: 0;
   background: transparent;
   text-decoration: none;
@@ -72,8 +72,6 @@ button { color: inherit; }
 .nav-dropdown__items span { color: var(--text); font-size: 14px; }
 .nav-dropdown__items small { color: var(--text-dim); font-size: 12px; line-height: 1.35; }
 .site-header__actions { margin-inline-start: auto; display: flex; align-items: center; gap: 22px; }
-.theme-button { width: 28px; height: 28px; color: var(--text-muted); font-size: 20px; padding: 0; }
-.theme-button:hover { color: var(--text); }
 .search-button, .mobile-search-button {
   display: inline-flex;
   align-items: center;

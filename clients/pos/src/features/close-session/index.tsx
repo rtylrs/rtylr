@@ -148,7 +148,7 @@ const CloseSessionForm: React.FC = () => {
   const blocksSubmission = heldCash && !offline && !dirty;
   const operator = activeCloseScope();
   const failedEntries = operator ? cashQueue.filter((entry) =>
-    entry.status === 'failed' && canSendTwice(entry) && ownsCashEntry(operator, entry)
+    entry.status === 'failed' && !entry.dismissed && canSendTwice(entry) && ownsCashEntry(operator, entry)
   ) : [];
   // Closing twice would open a second register session; a disabled button does
   // not cover two clicks inside one tick, so the latch flips before the await.

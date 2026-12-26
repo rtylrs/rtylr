@@ -20,6 +20,39 @@ async fn catalog(tables: &[&str]) -> Catalog {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn public_menu_respects_item_visibility_without_changing_the_register() -> sqlx::Result<()> {
+    let catalog = catalog(&[
+        "erp_products",
+        "erp_categories",
+        "erp_product_images",
+        "stock_levels",
+        "hub_menu_branch_items",
+    ])
+    .await;
+    sqlx::raw_sql(
+        "INSERT INTO erp_products(id,owner_id,business_id,name,is_active,is_supply) VALUES
+         (1,71,71,'Coffee',TRUE,FALSE),(2,71,71,'Internal',TRUE,FALSE),
+         (3,71,71,'Tea',TRUE,FALSE),(4,71,71,'Milk',TRUE,TRUE),(5,71,71,'Retired',FALSE,FALSE);
+         INSERT INTO hub_menu_branch_items(id,business_id,location_id,menu_item_id,is_visible,
+             dietary_tags,allergens,media_urls,upsell_item_ids) VALUES
+         (1,71,0,2,FALSE,'[]','[]','[]','[]'),(2,71,0,3,TRUE,'[]','[]','[]','[]'),
+         (3,71,9,3,FALSE,'[]','[]','[]','[]'),(4,71,8,2,TRUE,'[]','[]','[]','[]'),
+         (5,72,9,1,FALSE,'[]','[]','[]','[]'),(6,71,9,4,TRUE,'[]','[]','[]','[]');",
+    )
+    .execute(&catalog.0)
+    .await?;
+    let ids = |items: Vec<voxie_contracts::contracts::pos::menu_item::v1::types::MenuItem>| {
+        items.into_iter().map(|item| item.id).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(catalog.public_menu(71, 0).await?), [1, 3]);
+    assert_eq!(ids(catalog.public_menu(71, 9).await?), [1]);
+    assert_eq!(ids(catalog.public_menu(71, 8).await?), [1, 2, 3]);
+    assert_eq!(ids(catalog.menu(71).await?), [1, 2, 3]);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn menu_totals_stock_and_picks_the_cover_image_within_the_business() -> sqlx::Result<()> {
     let catalog = catalog(&[
         "erp_products",
