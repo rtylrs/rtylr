@@ -90,14 +90,12 @@ function RequiredField({
   );
 }
 
-function RuleBuilder({
-  onClose,
-  onSave,
-}: {
-  onClose: () => void;
-  onSave: (name: string, description: string, rules: SegmentRule[]) => void;
-}) {
+function RuleBuilder({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
+  // Held here, not by the page: an answer that comes after this dialog closed must not reach the next one.
+  const createSegment = useCreateSegment();
+  // `isPending` is a render late, which lets the second click of a double click through.
+  const isCreating = useRef(false);
   const [rules, setRules] = useState<SegmentRule[]>([
     { id: 1, field: 'totalSpent', operator: '>', value: '500' },
   ]);
@@ -111,6 +109,26 @@ function RuleBuilder({
   const nameMissing = showMissing && !segmentName.trim();
   const descriptionMissing = showMissing && !description.trim();
 
+  const create = () => {
+    if (isCreating.current) return;
+    isCreating.current = true;
+    createSegment.mutate(
+      { name: segmentName, description, rules: rules.map(serializeSegmentRule) },
+      {
+        onSuccess: () => {
+          toast.success(t('crm.segments.created'));
+          onClose();
+        },
+        onError: () => {
+          toast.error(t('crm.segments.createFailed'));
+        },
+        onSettled: () => {
+          isCreating.current = false;
+        },
+      }
+    );
+  };
+
   const save = () => {
     const firstMissing = !segmentName.trim()
       ? nameRef.current
@@ -118,7 +136,7 @@ function RuleBuilder({
         ? descriptionRef.current
         : null;
     if (!firstMissing) {
-      onSave(segmentName, description, rules);
+      create();
       return;
     }
     // The message is on the page before the focus arrives, so it is read with the field.
@@ -184,7 +202,17 @@ function RuleBuilder({
           <Button variant="outline" onClick={onClose}>
             {t('crmCommon.cancel')}
           </Button>
-          <Button onClick={save}>{t('crm.segmentBuilder.createSegment')}</Button>
+          <Button
+            onClick={save}
+            // Not `disabled`, which would drop the focus.
+            aria-disabled={createSegment.isPending}
+            aria-busy={createSegment.isPending}
+            style={createSegment.isPending ? { opacity: 0.6, cursor: 'progress' } : undefined}
+          >
+            {createSegment.isPending
+              ? t('crm.segmentBuilder.creating')
+              : t('crm.segmentBuilder.createSegment')}
+          </Button>
         </>
       }
     >
@@ -535,9 +563,6 @@ const Segments: React.FC = () => {
   const segmentsLoading = segmentsQuery.isPending && !segmentsLoadFailed;
   const { data: fetchedSegments } = segmentsQuery;
   const removeSegment = useDeleteSegment();
-  const createSegment = useCreateSegment();
-  // `isPending` is a render late, which lets the second click of a double click through.
-  const isCreating = useRef(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const newSegmentRef = useRef<HTMLButtonElement>(null);
   const builderWasOpen = useRef(false);
@@ -566,26 +591,6 @@ const Segments: React.FC = () => {
         setConfirmDeleteId(null);
       },
     });
-  };
-
-  const handleCreate = (name: string, description: string, rules: SegmentRule[]): void => {
-    if (isCreating.current) return;
-    isCreating.current = true;
-    createSegment.mutate(
-      { name, description, rules: rules.map(serializeSegmentRule) },
-      {
-        onSuccess: () => {
-          toast.success(t('crm.segments.created'));
-          setBuilderOpen(false);
-        },
-        onError: () => {
-          toast.error(t('crm.segments.createFailed'));
-        },
-        onSettled: () => {
-          isCreating.current = false;
-        },
-      }
-    );
   };
 
   const deleteTarget = segments.find((s) => s.id === confirmDeleteId);
@@ -682,7 +687,7 @@ const Segments: React.FC = () => {
           variant="danger"
         />
 
-        {builderOpen && <RuleBuilder onClose={() => setBuilderOpen(false)} onSave={handleCreate} />}
+        {builderOpen && <RuleBuilder onClose={() => setBuilderOpen(false)} />}
       </div>
     </>
   );
