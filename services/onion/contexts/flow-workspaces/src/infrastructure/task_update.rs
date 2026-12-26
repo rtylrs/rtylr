@@ -88,10 +88,8 @@ impl Store {
             }
         }
         let color = f.epic_color.as_deref().map(str::trim);
-        if color.is_some_and(|v| v.len() > 20) {
-            return Err(Error::Invalid(
-                "epic_color must be at most 20 characters".into(),
-            ));
+        if let Some(v) = color {
+            crate::domain::epic_color(v).map_err(|e| Error::Invalid(e.into()))?;
         }
         if kind != "epic" && color.is_some_and(|v| !v.is_empty()) {
             return Err(Error::Invalid(

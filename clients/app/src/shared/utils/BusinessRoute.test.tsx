@@ -117,6 +117,35 @@ describe('BusinessRoute authorization', () => {
     await waitFor(() => expect(screen.getByTestId('outlet')).toBeTruthy());
   });
 
+  it('recovers from a temporary gateway failure before showing the account', async () => {
+    mockGetMe.mockRejectedValueOnce({ statusCode: 503 }).mockResolvedValueOnce({
+      id: 1,
+      businessId: 10,
+      effectiveAccess: accessDocument({ isOwner: true }),
+    });
+
+    render(<BusinessRoute />);
+
+    expect(screen.queryByTestId('outlet')).toBeNull();
+    expect(await screen.findByTestId('outlet')).toBeTruthy();
+    expect(mockGetMe).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a failed check from an earlier mount of the effect', async () => {
+    mockGetMe.mockRejectedValueOnce(new Error('stale')).mockResolvedValueOnce({
+      id: 1,
+      businessId: 10,
+      effectiveAccess: accessDocument({ isOwner: true }),
+    });
+    render(
+      <React.StrictMode>
+        <BusinessRoute />
+      </React.StrictMode>
+    );
+    expect(await screen.findByTestId('outlet')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('shows a retryable error instead of cached member restrictions when account loading fails', async () => {
     useUserStore.setState({
       user: { id: 1, email: 'owner@example.com', fullName: 'Cached User', businessId: 10 },

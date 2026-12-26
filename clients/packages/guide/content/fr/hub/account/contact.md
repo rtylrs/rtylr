@@ -3,7 +3,7 @@ title: Coordonnées et contact d’urgence
 summary: Comment votre employeur peut vous joindre, et qui prévenir en cas d’urgence.
 ---
 
-Cette section s’affiche parce que votre compte est lié à un profil employé dans l’entreprise active.
+Cette section apparaît sur la page Compte quand votre compte est lié à un profil employé dans l’entreprise active.
 
 Ces informations sont enregistrées sur ce profil, où les RH peuvent les utiliser. Si vous travaillez dans plusieurs entreprises, chacune garde sa propre copie.
 

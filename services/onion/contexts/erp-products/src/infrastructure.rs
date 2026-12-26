@@ -74,10 +74,14 @@ fn filters(q: &mut QueryBuilder<MySql>, b: i64, search: &str, category: i64) {
         .push_bind(b)
         .push(" AND TRIM(COALESCE(p.name,''))<>''");
     if !search.is_empty() {
-        q.push(" AND (p.sku=")
+        // FULLTEXT can omit short words and splits hyphenated SKUs into tokens.
+        let pattern = onion_platform::search::pattern(search);
+        q.push(" AND (p.barcode=")
             .push_bind(search.to_owned())
-            .push(" OR p.barcode=")
-            .push_bind(search.to_owned());
+            .push(" OR p.sku LIKE ")
+            .push_bind(pattern.clone())
+            .push(" OR p.name LIKE ")
+            .push_bind(pattern);
         let prefix = onion_platform::search::prefix(search);
         if !prefix.is_empty() {
             q.push(" OR MATCH(p.name,p.sku,p.barcode) AGAINST (")

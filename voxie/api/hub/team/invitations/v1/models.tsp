@@ -119,3 +119,14 @@ model AcceptInviteRequest {
 model AcceptInviteResponse {
   message: string;
 }
+
+model ResendInvitationRequest {
+  /** The invited person, as listed among the team members. */
+  @minValueExclusive(0)
+  @encode(string)
+  user_id: int64;
+}
+
+model ResendInvitationResponse {
+  message: string;
+}

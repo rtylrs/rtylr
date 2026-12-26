@@ -125,7 +125,7 @@ function BusinessRoute({
   // Rennili keeps its own icon on the staff pages.
   useBusinessFavicon(standalone ? undefined : logoUrl);
 
-  useEffect((): void => {
+  useEffect(() => {
     if (!token) {
       const elsewhere = standalone?.signedOutUrl?.(
         window.location.pathname,
@@ -152,10 +152,24 @@ function BusinessRoute({
     setToken(token);
     setAuthLoadFailed(false);
     let leaving = false;
+    let active = true;
+    const current = () => active && token === getCookieToken();
 
     userClient
       .getMe({})
+      .catch(async (error: unknown) => {
+        const status =
+          error && typeof error === 'object' && 'statusCode' in error ? error.statusCode : null;
+        if (status !== 502 && status !== 503 && status !== 504) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        if (!current()) throw error;
+        return userClient.getMe({});
+      })
       .then((res) => {
+        if (!current()) {
+          if (active) setReloadCount((count) => count + 1);
+          return;
+        }
         // Nothing past /users/me answers an account whose email is
         // unverified, so it goes back to the sign-in app's verification screen.
         if (res.provisioningStatus?.emailVerified === false) {
@@ -190,11 +204,16 @@ function BusinessRoute({
         void loadBusinessConfig(res.businessId);
       })
       .catch(() => {
-        setAuthLoadFailed(true);
+        if (!active) return;
+        if (current()) setAuthLoadFailed(true);
+        else setReloadCount((count) => count + 1);
       })
       .finally(() => {
-        if (!leaving) setLoading(false);
+        if (current() && !leaving) setLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [token, standalone, reloadCount, setToken, setUser]);
 
   if (!token) return null;
