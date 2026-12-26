@@ -181,7 +181,12 @@ const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
               >
                 <FileText size={14} /> Preview ({preview.length} rows)
               </h3>
-              <button type="button" onClick={close} disabled={importing}>
+              <button
+                type="button"
+                onClick={close}
+                disabled={importing}
+                className="flex items-center justify-center"
+              >
                 <X size={14} style={{ color: 'var(--hub-text-muted)' }} />
               </button>
             </div>

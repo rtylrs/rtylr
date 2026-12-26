@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, beforeAll } from 'vitest';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 import Categories from './Categories';
 import { initTestI18n } from '../../shared/testing/i18n';
 
@@ -12,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   updateCategory: vi.fn(),
   toastError: vi.fn(),
 }));
+
+let access = createEffectiveAccess('erp', { isAdmin: true });
+vi.mock('../../../../shared/stores/userStore', () => ({ useUserStore: () => access }));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: mocks.toastError } }));
 
@@ -120,6 +124,29 @@ describe('Categories write failures', () => {
     });
   });
 
+  beforeEach(() => {
+    access = createEffectiveAccess('erp', { isAdmin: true });
+  });
+
+  it('keeps rename available without offering deletion to an ERP manager', () => {
+    access = createEffectiveAccess('erp', {
+      permissions: ['erp:products:view', 'erp:products:create', 'erp:products:edit'],
+    });
+    render(<Categories />);
+    expect(screen.getByRole('button', { name: 'Edit category' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
+  it('allows menu editors to confirm category deletion', async () => {
+    access = createEffectiveAccess('menu', { permissions: ['menu:menus:edit'] });
+    render(<Categories />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(
+      within(screen.getByTestId('confirm-modal')).getByRole('button', { name: 'Delete' })
+    );
+    await waitFor(() => expect(mocks.deleteCategory).toHaveBeenCalledWith('c1'));
+  });
+
   it('shows a translated error when a rename fails', () => {
     mocks.updateCategory.mockImplementation((_vars: unknown, options: { onError?: () => void }) =>
       options.onError?.()
@@ -133,9 +160,7 @@ describe('Categories write failures', () => {
   it('shows a translated error when a delete fails', async () => {
     mocks.deleteCategory.mockRejectedValue(new Error('refused'));
     render(<Categories />);
-    const row = screen.getByText('Beverages').closest('div.flex') as HTMLElement;
-    const buttons = within(row).getAllByRole('button');
-    fireEvent.click(buttons[buttons.length - 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(
       within(screen.getByTestId('confirm-modal')).getByRole('button', { name: 'Delete' })
     );

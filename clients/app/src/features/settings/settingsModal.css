@@ -19,8 +19,20 @@
   background: var(--dash-bg);
 }
 
-.settings-modal-title {
+.settings-modal-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 8px 14px;
+}
+
+/* Taller than the title, so it must not push the menu down when it appears. */
+.settings-modal-heading > .portal-icon-button {
+  margin-block: -8px;
+}
+
+.settings-modal-title {
+  margin: 0;
   font-size: 15px;
   font-weight: 650;
   color: var(--dash-text);

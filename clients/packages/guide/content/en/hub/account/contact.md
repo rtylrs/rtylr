@@ -5,7 +5,7 @@ sources:
   - clients/app/src/features/settings/Settings/components/Account/EmployeeContactSettings.tsx
 ---
 
-You see this section because your account is linked to an employee record in the business you have open.
+This section appears on the Account page when your account is linked to an employee record in the business you have open.
 
 These details are saved on that employee record, where HR can use them. If you work in more than one business, each one keeps its own copy.
 

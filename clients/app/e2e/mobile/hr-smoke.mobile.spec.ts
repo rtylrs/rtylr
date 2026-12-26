@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures';
+import { encodeListTeamResponse } from '@voxire/voxie/hub/team/members/v1/types';
 import {
   HR_PAYROLL_RUN_ID,
   HR_REVIEW_CYCLE_ID,
@@ -44,7 +45,7 @@ const screens: Screen[] = [
     path: '/shifts/roster',
     heading: 'Roster Builder',
     shows: (hr) => fullName(hr, 1),
-    // HR-M02: the week does not fit, and Sunday is past the edge.
+    // The week scrolls sideways, so Sunday starts past the edge.
     cutOff: (scope) => scope.getByText('Sun15', { exact: true }),
   },
   { path: '/shifts', heading: 'Shifts', shows: (hr) => fullName(hr) },
@@ -167,6 +168,23 @@ for (const language of ['en', 'ar'] as const) {
         const unstubbed = await recordUnstubbedCalls(context);
         const failures = recordFailures(page);
         const hr = await stubHrWorkspace(page, context, { ...screen.options, language });
+        if (screen.path === '/employees/new') {
+          await page.route('**/hub/team/members/v1/members?*', (route) => {
+            if (route.request().method() !== 'GET') return route.fallback();
+            const params = new URL(route.request().url()).searchParams;
+            if (params.get('page') !== '1' || params.get('page_size') !== '50') {
+              return route.fallback();
+            }
+            return route.fulfill({
+              json: encodeListTeamResponse({
+                users: [
+                  { id: '58742', fullName: 'Lee Chen', email: 'lee@example.com', isActive: true },
+                ],
+                total: 1,
+              }),
+            });
+          });
+        }
         await page.goto(`${HR_URL}${screen.path}`);
 
         await expect(page.locator('html')).toHaveAttribute(
@@ -174,6 +192,14 @@ for (const language of ['en', 'ar'] as const) {
           language === 'ar' ? 'rtl' : 'ltr'
         );
         await expectSmokeScreen(page, screen, hr);
+        if (screen.path === '/employees/new') {
+          const member = page.getByRole('combobox', { name: 'Team member (optional)' });
+          await expect(
+            member.getByRole('option', { name: 'Lee Chen (lee@example.com)', exact: true })
+          ).toBeEnabled();
+          await member.selectOption('58742');
+          await expect(member).toHaveValue('58742');
+        }
         await expectNoUnstubbedCalls(page, unstubbed);
         await expectNoFailures(page, failures);
       });

@@ -108,9 +108,6 @@ export function SiteHeader({ language, navGroups, searchEntries }: SiteHeaderPro
               </Link>
             )}
             <LanguageSwitcher language={language} />
-            <button className="theme-button" aria-label={text.toggleTheme}>
-              ◐
-            </button>
             <button className="search-button" aria-label={text.openSearch} onClick={() => setSearchOpen(true)}>
               <span aria-hidden="true">⌕</span> {text.searchButton} <kbd>/</kbd>
             </button>
@@ -132,7 +129,6 @@ export function SiteHeader({ language, navGroups, searchEntries }: SiteHeaderPro
                 <img src="/logo-light.png" alt="rtylr" />
               </Link>
               <div className="mobile-drawer__actions">
-                <button className="theme-button" aria-label={text.toggleTheme}>◔</button>
                 <button className="drawer-close" aria-label={text.closeNavigation} onClick={() => setMobileOpen(false)}>
                   ×
                 </button>
