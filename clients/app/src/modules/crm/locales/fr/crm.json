@@ -560,6 +560,7 @@
     "allRules": "Règles (toutes doivent être remplies)",
     "createSegment": "Créer le segment",
     "required": "Obligatoire",
+    "creating": "Création…",
     "nameMissing": "Saisissez un nom de segment.",
     "descriptionMissing": "Saisissez une description."
   },
