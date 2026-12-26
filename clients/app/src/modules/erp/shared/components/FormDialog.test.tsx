@@ -47,6 +47,20 @@ describe('FormDialog', () => {
     expect(dialog).not.toBeInTheDocument();
   });
 
+  it('opens in the page container, outside the part that slides in', async () => {
+    render(
+      <main id="main-content">
+        <div data-testid="sliding-page">
+          <Page />
+        </div>
+      </main>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'New Brand' }));
+    const dialog = screen.getByRole('dialog', { name: 'New Brand form' });
+    expect(screen.getByRole('main')).toContainElement(dialog);
+    expect(screen.getByTestId('sliding-page')).not.toContainElement(dialog);
+  });
+
   it('keeps Tab inside, in both directions', async () => {
     await openForm();
     const name = screen.getByLabelText('Name');
