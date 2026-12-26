@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Receipt } from '../types/pos';
+import { switchLanguage } from '../../test/i18n';
 import ReceiptPreview from './ReceiptPreview';
 
 const receipt: Receipt = {
@@ -40,8 +41,22 @@ describe('ReceiptPreview notes', () => {
 
     const itemNote = screen.getByText('no sugar');
     expect(within(itemNote.parentElement!).getByText('>>')).toBeTruthy();
-    expect(isBefore(itemNote, screen.getByText('12 Hamra Street'))).toBe(true);
+    expect(isBefore(itemNote, screen.getByText('Delivery address: 12 Hamra Street'))).toBe(true);
     expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it.each([
+    ['fr', 'NOTE DE COMMANDE', 'Adresse de livraison'],
+    ['ar', 'ملاحظة الطلب', 'عنوان التوصيل'],
+  ] as const)('localizes the note and address in %s', async (lang, heading, label) => {
+    await switchLanguage(lang);
+    render(
+      <ReceiptPreview
+        receipt={{ ...receipt, note: 'Ring twice', deliveryAddress: '12 Hamra Street' }}
+      />
+    );
+    expect(within(screen.getByRole('note')).getByText(heading)).toBeTruthy();
+    expect(screen.getByText(/12 Hamra Street/).textContent).toContain(label);
   });
 
   it('shows nothing extra without notes', () => {

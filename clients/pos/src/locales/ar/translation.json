@@ -564,6 +564,7 @@
   "orders": {
     "notes": {
       "item": "⁨{{item}}⁩: ⁨{{note}}⁩",
+      "heading": "ملاحظة الطلب",
       "order": "ملاحظة الطلب: ⁨{{note}}⁩",
       "address": "عنوان التوصيل: ⁨{{address}}⁩"
     },

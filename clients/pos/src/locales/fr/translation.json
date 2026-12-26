@@ -534,6 +534,7 @@
   "orders": {
     "notes": {
       "item": "{{item}} : {{note}}",
+      "heading": "NOTE DE COMMANDE",
       "order": "Note de commande : {{note}}",
       "address": "Adresse de livraison : {{address}}"
     },
