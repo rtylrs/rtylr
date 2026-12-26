@@ -37,6 +37,7 @@
     "published": "تم نشر الجدول"
   },
   "schedule": {
+    "addShift": "+ إضافة مناوبة",
     "fillAllFields": "أكمل جميع الحقول",
     "shiftSaved": "تم حفظ المناوبة",
     "shiftRemoved": "تم حذف المناوبة",

@@ -1,4 +1,5 @@
 import type { Task } from '../../shared/stores/flowStore';
+import { isCurrentCycle } from '../cycles/cycleModel';
 import type { ApiCycle, ApiStatus } from '../../shared/services/flowApi';
 import {
   EMPTY_TASK_FILTERS,
@@ -124,7 +125,7 @@ export function computeProjectSummary(input: SummaryInput): ProjectSummaryData {
   };
 
   const unassignedInCycles = cycles
-    .filter((c) => c.status === 'active')
+    .filter((c) => isCurrentCycle(c, today))
     .map((c) => {
       const cycleId = String(c.id);
       return {

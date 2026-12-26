@@ -118,7 +118,10 @@ test.describe('Flow: a project in the recycle bin @screenshots', () => {
       await bar.getByRole('button', { name: restore }).click();
       await expect(bar).toHaveCount(0);
       expect(restores).toHaveLength(1);
-      await expect(page.getByText(newTask, { exact: true })).toBeVisible();
+      // Back in the header, where a phone leaves it to the plus in the top bar.
+      const create = page.getByText(newTask, { exact: true });
+      await expect(create).toHaveCount(1);
+      await expect(create).toBeVisible({ visible: width >= 640 });
       await captureForPR(page, `flow-restored-project-${language}-${width}`);
     });
   }

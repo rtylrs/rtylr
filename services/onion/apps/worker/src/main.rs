@@ -4,6 +4,7 @@ use onion_caret::{
     buddy_enabled, run_buddy_schedule, BuddyEvents, BUDDY_DEFAULT_SCHEDULE, BUDDY_SCHEDULE_ENV,
     BUDDY_SCHEDULE_JOB_NAME,
 };
+use onion_follow_ups::backfill::{self, Backfill};
 use onion_hr_leave::{application::LeaveService, infrastructure::SqlxLeaveRepository};
 use onion_hr_overtime::{application::OvertimeService, infrastructure::SqlxOvertimeRepository};
 use onion_hr_payroll::{application::PayrollService, infrastructure::SqlxPayrollRepository};
@@ -57,10 +58,11 @@ enum Job {
     TeamTerminatedAccessReconciliation,
     VoxhireProcessCvs,
     PayrollPeriodNotifications,
+    FollowUpBackfill,
 }
 
 impl Job {
-    const ALL: [Self; 28] = [
+    const ALL: [Self; 29] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -89,6 +91,7 @@ impl Job {
         Self::TeamTerminatedAccessReconciliation,
         Self::VoxhireProcessCvs,
         Self::PayrollPeriodNotifications,
+        Self::FollowUpBackfill,
     ];
 
     fn name(self) -> &'static str {
@@ -121,6 +124,7 @@ impl Job {
             Self::TeamTerminatedAccessReconciliation => "team.terminated_access_reconciliation",
             Self::VoxhireProcessCvs => "voxhire.process_cvs",
             Self::PayrollPeriodNotifications => "hr_payroll.period_open_notifications",
+            Self::FollowUpBackfill => backfill::JOB_NAME,
         }
     }
 
@@ -175,6 +179,7 @@ impl Job {
             Self::PayrollPeriodNotifications => {
                 ("HR_PAYROLL_PERIOD_OPEN_NOTIFICATIONS_SCHEDULE", "0 9 * * *")
             }
+            Self::FollowUpBackfill => (backfill::SCHEDULE_ENV, backfill::DEFAULT_SCHEDULE),
         };
         let raw = env_trimmed(key);
         let expression = if raw.is_empty() {
@@ -187,9 +192,10 @@ impl Job {
             .map_err(|e| format!("{key}: {e}"))
     }
 
-    fn enabled(self) -> bool {
+    fn enabled(self, worker: &Worker) -> bool {
         match self {
             Self::CaretBuddy => buddy_enabled(),
+            Self::FollowUpBackfill => worker.backfill.is_on(),
             _ => true,
         }
     }
@@ -203,6 +209,10 @@ fn enabled(key: &str, default: bool) -> bool {
     }
 }
 
+fn log(line: String) {
+    eprintln!("{line}");
+}
+
 struct Worker {
     invoices: onion_finance_invoices::application::Invoices,
     identity: Arc<onion_identity::application::IdentityService>,
@@ -213,6 +223,7 @@ struct Worker {
     audience: String,
     timeout: Duration,
     journal_replay: tokio::sync::Mutex<Option<chrono::DateTime<Utc>>>,
+    backfill: Backfill,
 }
 
 impl Worker {
@@ -569,6 +580,11 @@ impl Worker {
                 .notify_payroll_period_open()
                 .await
                 .map_err(|err| err.to_string()),
+                Job::FollowUpBackfill => self
+                    .backfill
+                    .run(pool, &log)
+                    .await
+                    .map_err(|err| err.to_string()),
             }
         })
         .await;
@@ -598,7 +614,7 @@ impl Worker {
         ));
         for job in Job::ALL
             .into_iter()
-            .filter(|job| scheduled && job.enabled())
+            .filter(|job| scheduled && job.enabled(self))
         {
             let cron = job.schedule()?;
             let worker = self.clone();
@@ -723,6 +739,7 @@ async fn main() -> Result<(), String> {
             .filter(|d| !d.is_zero())
             .unwrap_or(Duration::from_secs(1800)),
         journal_replay: tokio::sync::Mutex::new(None),
+        backfill: Backfill::new(&env_trimmed(backfill::BUSINESSES_ENV), &log),
     });
     let result = match selected {
         Some(job) => worker.run(job).await,

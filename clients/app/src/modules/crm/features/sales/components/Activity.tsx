@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
 import {
@@ -7,6 +7,7 @@ import {
   Check,
   Mail,
   MessageSquare,
+  Pencil,
   Phone,
   StickyNote,
   Trash2,
@@ -14,7 +15,8 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { Button } from '../../../shared/components/ui';
+import { Field, FieldGrid, TextInput } from './fields';
+import { Button, Modal } from '../../../shared/components/ui';
 import {
   ACTIVITY_TYPES,
   type ActivityType,
@@ -38,6 +40,8 @@ import {
   useDeleteTask,
   useLogActivity,
   useTaskList,
+  useUpdateTask,
+  salesErrorMessage,
 } from '../data/queries';
 import { askCallOutcome } from '../data/finishedCalls';
 import { canCrmPermission } from '../../../shared/lib/crmPermissions';
@@ -422,6 +426,73 @@ export const Timeline: React.FC<{ subject: Subject }> = ({ subject }) => {
   );
 };
 
+function EditTaskModal({ task, onClose }: { task: SalesTask; onClose: () => void }) {
+  const { t } = useTranslation();
+  const formId = useId();
+  const update = useUpdateTask();
+  const [title, setTitle] = useState(task.title ?? '');
+  const [type, setType] = useState(task.type || 'todo');
+  const [dueDate, setDueDate] = useState(task.dueDate ?? '');
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!task.id || !title.trim() || !dueDate || update.isPending) return;
+    update.mutate(
+      { id: task.id, body: { title: title.trim(), type, dueDate, assignedTo: task.assignedTo } },
+      { onSuccess: onClose }
+    );
+  };
+  return (
+    <Modal
+      open
+      title={t('crmSales.tasks.edit')}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {t('crmSales.common.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            disabled={update.isPending || !title.trim() || !dueDate}
+          >
+            {t('crmSales.common.save')}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={save}>
+        <FieldGrid>
+          <Field wide label={t('crmSales.tasks.taskTitle')}>
+            {(id) => <TextInput id={id} required value={title} onChange={setTitle} />}
+          </Field>
+          <Field label={t('crmSales.tasks.type')}>
+            {(id) => (
+              <select
+                className="sales-select"
+                id={id}
+                value={type}
+                onChange={(event) => setType(event.target.value)}
+              >
+                {TASK_TYPES.map((item) => (
+                  <option key={item} value={item}>
+                    {t(`crmSales.taskType.${item}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label={t('crmSales.tasks.dueDate')}>
+            {(id) => (
+              <TextInput id={id} type="date" required value={dueDate} onChange={setDueDate} />
+            )}
+          </Field>
+        </FieldGrid>
+      </form>
+    </Modal>
+  );
+}
+
 export const TaskRow: React.FC<{
   task: SalesTask;
   showSubject?: boolean;
@@ -430,6 +501,9 @@ export const TaskRow: React.FC<{
   const { t } = useTranslation();
   const complete = useCompleteTask();
   const remove = useDeleteTask();
+  const [editing, setEditing] = useState(false);
+  const canEdit = canCrmPermission('crm:customers:edit');
+  const canDelete = canCrmPermission('crm:customers:delete');
   const done = Boolean(task.completedAt);
   const href = task.type === 'call' ? telHref(task.phone) : undefined;
   const subject = task.dealTitle || task.companyName || task.leadName;
@@ -481,15 +555,34 @@ export const TaskRow: React.FC<{
         </div>
       </div>
       <DueDate date={task.dueDate} />
-      <button
-        type="button"
-        className="sales-chip"
-        style={{ minHeight: 26, padding: 4 }}
-        aria-label={t('crmSales.tasks.delete')}
-        onClick={() => task.id && remove.mutate(task.id)}
-      >
-        <Trash2 size={12} />
-      </button>
+      {canEdit && task.id && (
+        <button
+          type="button"
+          className="sales-chip"
+          aria-label={t('crmSales.tasks.edit')}
+          disabled={remove.isPending}
+          onClick={() => setEditing(true)}
+        >
+          <Pencil size={14} />
+        </button>
+      )}
+      {canDelete && task.id && (
+        <button
+          type="button"
+          className="sales-chip"
+          disabled={remove.isPending}
+          aria-label={t('crmSales.tasks.delete')}
+          onClick={() => task.id && remove.mutate(task.id)}
+        >
+          <Trash2 size={12} />
+        </button>
+      )}
+      {remove.isError && (
+        <div role="alert" style={{ flexBasis: '100%' }}>
+          {salesErrorMessage(remove.error, 'crmSales.errors.deleteTask')}
+        </div>
+      )}
+      {editing && canEdit && <EditTaskModal task={task} onClose={() => setEditing(false)} />}
     </div>
   );
 };
@@ -498,6 +591,31 @@ export const TaskRow: React.FC<{
 function useSubjectTasks(subject: Subject, enabled = true) {
   const tasks = useTaskList({ scope: 'open', rep: 'all', due: '', ...subject }, 200, enabled);
   return { tasks, items: tasks.data?.pages.flatMap((page) => page.tasks ?? []) ?? [] };
+}
+
+export function LeadTaskReminder({ leadId }: { leadId: string }) {
+  const { t } = useTranslation();
+  const { tasks, items } = useSubjectTasks({ leadId });
+  const [today, setToday] = useState(todayISO);
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = window.setTimeout(() => setToday(todayISO()), midnight.getTime() - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [today]);
+  const due = items.filter((task) => task.dueDate === today && !task.completedAt);
+  if (tasks.isPlaceholderData || !due.length) return null;
+  return (
+    <div className="sales-banner" role="status">
+      <CalendarClock size={16} aria-hidden="true" />
+      <div style={{ overflowWrap: 'anywhere' }}>
+        <strong>{t('crmSales.tasks.counts.today')}</strong>
+        {due.map((task) => (
+          <div key={task.id}>{task.title || t(`crmSales.taskType.${task.type}`)}</div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Open tasks for a lead or deal, with a quick way to add one. */

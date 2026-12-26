@@ -150,14 +150,15 @@ async fn member(pool: &MySqlPool, business: i64, name: &str, app: &str, role: Op
 
 /// A member whose only right to manage employees is a legacy HR role
 /// (`hr_roles` and `hr_employee_roles`), next to the plain HR employee role.
-async fn legacy_hr_admin(pool: &MySqlPool, business: i64) -> i64 {
-    let user = member(pool, business, "legacy", "hr", Some("hr.employee")).await;
+async fn legacy_hr_admin(pool: &MySqlPool, business: i64, payroll: bool) -> i64 {
+    let name = if payroll { "payroll" } else { "legacy" };
+    let user = member(pool, business, name, "hr", Some("hr.employee")).await;
     let employee = insert(
         pool,
         format!(
             "INSERT INTO hr_employees (owner_id, business_id, user_id, first_name, last_name, email, status) \
              VALUES ({business}, {business}, {user}, 'Legacy', 'Admin', \
-               'legacy-{business}@example.invalid', 'active')"
+               '{name}-{business}@example.invalid', 'active')"
         ),
     )
     .await;
@@ -165,8 +166,8 @@ async fn legacy_hr_admin(pool: &MySqlPool, business: i64) -> i64 {
         pool,
         format!(
             "INSERT INTO hr_roles (owner_id, business_id, name, permissions) \
-             VALUES ({business}, {business}, 'Legacy HR admin', \
-               '{{\"manage_employees\": true, \"view_directory\": true}}')"
+             VALUES ({business}, {business}, 'Legacy HR {name}', \
+               '{{\"manage_employees\": true, \"manage_payroll\": {payroll}, \"view_directory\": true}}')"
         ),
     )
     .await;
@@ -272,9 +273,7 @@ async fn staff_list_follows_the_role_and_the_directory_switch() {
             directory: off,
             sensitive: false,
         };
-        // Legacy grants stay behind the switch; past it they still see pay,
-        // as they did before.
-        let legacy = Want {
+        let legacy_payroll = Want {
             sensitive: true,
             ..reads
         };
@@ -309,8 +308,13 @@ async fn staff_list_follows_the_role_and_the_directory_switch() {
             // switch still applies to them.
             (
                 "legacy HR admin",
-                legacy_hr_admin(&pool, first).await,
-                legacy,
+                legacy_hr_admin(&pool, first, false).await,
+                reads,
+            ),
+            (
+                "legacy payroll admin",
+                legacy_hr_admin(&pool, first, true).await,
+                legacy_payroll,
             ),
         ];
 
