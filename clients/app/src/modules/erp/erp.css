@@ -36,7 +36,8 @@
   .portal-page.is-erp :where(input):not([type='hidden'], [type='checkbox'], [type='radio']) {
     min-height: 44px;
   }
-  .portal-page.is-erp :where(button) {
+  /* Lone icons only. On a button with a label this would let a full row squeeze the label. */
+  .portal-page.is-erp :where(button.justify-center:not([class*='px-'])) {
     min-width: 44px;
   }
   /* A link is a plain block in some rows, so its text would sit at the top of the 44px. */
