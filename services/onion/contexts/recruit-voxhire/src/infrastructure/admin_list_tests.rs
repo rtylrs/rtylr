@@ -216,3 +216,21 @@ async fn openings_count_applications_and_new_slugs_skip_taken_ones() {
         "cook"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn admins_are_found_whatever_the_capitals() {
+    let repository = repository(&["voxhire_admins"]).await;
+    let admin = repository
+        .create_admin("Sam@example.test", "hash", "Sam")
+        .await
+        .unwrap();
+    for typed in ["Sam@example.test", "sam@example.test", "SAM@example.test"] {
+        let found = repository.get_admin_by_email(typed).await.unwrap();
+        assert_eq!(found.id, admin);
+    }
+    assert!(matches!(
+        repository.get_admin_by_email("kim@example.test").await,
+        Err(AppError::AdminNotFound)
+    ));
+}

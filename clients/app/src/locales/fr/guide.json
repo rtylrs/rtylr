@@ -3,6 +3,8 @@
   "popup": {
     "gotIt": "Compris",
     "showAgain": "Afficher à nouveau",
+    "readMore": "En savoir plus",
+    "readMoreLabel": "En savoir plus (s’ouvre dans un nouvel onglet)",
     "close": "Fermer"
   },
   "help": { "show": "Afficher les repères d’aide", "hide": "Masquer les repères d’aide" },

@@ -1735,7 +1735,7 @@
     ],
     "docs": {
       "title": "Looking for developer docs?",
-      "copy": "Full API reference, webhook events, and SDK usage, at <docs>docs.rtylr.com</docs>. Public for everyone, no login required.",
+      "copy": "The <docs>API overview</docs> shows you where to send requests and how to check your connection with an OAuth access token.",
       "link": "Still need a human? Contact us →"
     }
   },

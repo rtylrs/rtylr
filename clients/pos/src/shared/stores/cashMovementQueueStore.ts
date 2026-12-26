@@ -11,6 +11,7 @@ import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
 import type { FailedTries } from '../types/pos';
 import type { UndoTarget } from './cashDrawerStore';
+import { finalUndoRefusal } from './undoneEntries';
 
 function positiveIntOrNull(value: unknown): number | null {
   const num = Number(value);
@@ -129,6 +130,13 @@ export interface QueuedCashMovement {
   queuedAt: string;
   retries: number;
   lastError?: string;
+  /** The code of the server's refusal; absent when it gave none or never answered. */
+  refusal?: string;
+  /**
+   * The cashier put this refused undo away. The row stays while its register
+   * is open: an entry whose undo has no row left reads as undone.
+   */
+  dismissed?: true;
   /** Failed sends counted towards giving up; absent on an entry from an older version. */
   failedAttempts?: number;
   failingSince?: string;
@@ -164,7 +172,9 @@ interface CashMovementQueueActions {
   finishReservation: (claim: QueuedCashMovement, next: 'pending' | 'failed' | 'retired') => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
-  markFailed: (id: string, error: string) => void;
+  markFailed: (id: string, error: string, refusal?: string | null) => void;
+  /** Puts an undo the server refused for good away: its entry counts as if it was never undone. */
+  dismissUndo: (id: string) => void;
   /** Keep an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** A lost first response can leave even a zero-retry cash entry in doubt. */
@@ -326,7 +336,9 @@ export const useCashMovementQueueStore = create<
           retries: reserve ? 1 : 0,
           status: reserve ? 'syncing' : 'pending',
         };
-        set((state) => ({ queue: [...state.queue, queued] }));
+        set((state) => ({
+          queue: [...state.queue.filter((row) => !row.dismissed || row.sessionId === resolvedSessionId), queued],
+        }));
         return queued;
       },
       finishReservation: (claim, next) => {
@@ -346,7 +358,7 @@ export const useCashMovementQueueStore = create<
         set((state) => ({
           queue: state.queue.map((item) =>
             item.id === id && canSendTwice(item) && !originalBySnapshot.has(item)
-              ? { ...item, staged: undefined, retries: item.retries + 1, status: 'syncing' as const }
+              ? { ...item, staged: undefined, refusal: undefined, retries: item.retries + 1, status: 'syncing' as const }
               : item
           ),
         })),
@@ -354,12 +366,18 @@ export const useCashMovementQueueStore = create<
         set((state) => ({
           queue: state.queue.filter((item) => item.id !== id || !canSendTwice(item)),
         })),
-      markFailed: (id, error) =>
+      markFailed: (id, error, refusal) =>
         set((state) => ({
           queue: state.queue.map((item) =>
             item.id === id && !originalBySnapshot.has(item)
-              ? { ...item, status: 'failed' as const, lastError: error }
+              ? { ...item, status: 'failed' as const, lastError: error, refusal: refusal ?? undefined }
               : item
+          ),
+        })),
+      dismissUndo: (id) =>
+        set((state) => ({
+          queue: state.queue.map((item) =>
+            item.id === id && finalUndoRefusal(item) ? { ...item, dismissed: true as const } : item
           ),
         })),
       markWaiting: (id, error, tries) =>

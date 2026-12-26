@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
@@ -17,7 +17,7 @@ import {
 import { useWorkProjects } from '../../shared/hooks/queries/useWorkProjects';
 import TaxBreakdown from '../../shared/components/TaxBreakdown';
 import InvoicePreview from '../../shared/components/InvoicePreview';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { useCreateInvoice, useInvoiceDetail, useUpdateInvoiceStatus } from './useInvoices';
 import {
   cardStyle,
@@ -36,7 +36,16 @@ import { addDays, paymentTermDays, toLocalIso, todayIso } from '../../shared/lib
 
 const newInvoiceRoute = getRouteApi('/business/finance/invoices/new');
 
-const STEPS = ['Client', 'Items', 'Tax & Notes', 'Preview'] as const;
+const STEPS = ['client', 'items', 'taxAndNotes', 'preview'] as const;
+
+const LINE_COLUMNS = [
+  { key: 'description', label: 'financeInvoices.preview.description', align: 'start' },
+  { key: 'quantity', label: 'financeInvoices.preview.qty', align: 'end' },
+  { key: 'price', label: 'financeInvoices.preview.price', align: 'start' },
+  { key: 'tax', label: 'financeInvoices.lineItem.tax', align: 'end' },
+  { key: 'total', label: 'financeInvoices.preview.total', align: 'end' },
+  { key: 'remove', label: '', align: 'start' },
+] as const;
 
 const NewInvoice: React.FC = () => {
   const { t } = useTranslation('finance');
@@ -45,6 +54,7 @@ const NewInvoice: React.FC = () => {
   const settings = useSettings();
   const settingsReady = useFinanceSettingsReady();
   const [step, setStep] = useState(0);
+  const currentStepRef = useRef<HTMLButtonElement>(null);
   const [client, setClient] = useState<Client | null>(null);
   const today = todayIso();
   // Calendar days: 30 times 24 hours lands a day early across a change of clocks.
@@ -70,6 +80,13 @@ const NewInvoice: React.FC = () => {
   // is not idempotent, so a second submit before both settle persists a
   // duplicate. Keep the footer disabled until the whole flow is done.
   const saving = createInvoice.isPending || updateInvoiceStatus.isPending;
+
+  // Only a strip too narrow for its steps scrolls, so a wide page never moves.
+  useEffect(() => {
+    const strip = currentStepRef.current?.parentElement;
+    if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+    currentStepRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [step]);
 
   useEffect(() => {
     if (sourceInvoice) {
@@ -260,14 +277,28 @@ const NewInvoice: React.FC = () => {
       />
 
       {/* Stepper */}
-      <div style={{ ...cardStyle, padding: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div
+        style={{
+          ...cardStyle,
+          padding: 12,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          overflowX: 'auto',
+          scrollPaddingInline: 12,
+        }}
+      >
         {STEPS.map((s, i) => (
           <React.Fragment key={s}>
             <button
+              ref={step === i ? currentStepRef : undefined}
               type="button"
+              aria-current={step === i ? 'step' : undefined}
               onClick={() => setStep(i)}
               style={{
                 display: 'flex',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
                 alignItems: 'center',
                 gap: 6,
                 padding: '6px 12px',
@@ -295,18 +326,20 @@ const NewInvoice: React.FC = () => {
               >
                 {i + 1}
               </span>
-              {s}
+              {t(`financeInvoices.wizard.steps.${s}`)}
             </button>
             {i < STEPS.length - 1 && (
-              <ChevronRight size={12} style={{ color: 'var(--hub-text-dim)' }} />
+              <ChevronRight
+                size={12}
+                className="rtl:rotate-180"
+                style={{ color: 'var(--hub-text-dim)', flexShrink: 0 }}
+              />
             )}
           </React.Fragment>
         ))}
       </div>
 
-      <div
-        style={{ display: 'grid', gridTemplateColumns: step === 3 ? '1fr 1fr' : '1fr', gap: 20 }}
-      >
+      <div className={`grid grid-cols-1 ${step === 3 ? 'md:grid-cols-2' : ''}`} style={{ gap: 20 }}>
         <div style={{ ...cardStyle, padding: 20 }}>
           {step === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -316,14 +349,20 @@ const NewInvoice: React.FC = () => {
                   <ClientSelect value={client} onChange={setClient} />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+                  gap: 12,
+                }}
+              >
                 <div>
                   <label style={labelStyle}>{t('financeInvoices.new.issued')}</label>
                   <input
                     type="date"
                     value={issuedDate}
                     onChange={(e) => setIssuedDate(e.target.value)}
-                    style={{ ...inputStyle, marginTop: 6 }}
+                    style={{ ...inputStyle, marginTop: 6, minWidth: 0 }}
                   />
                 </div>
                 <div>
@@ -332,7 +371,7 @@ const NewInvoice: React.FC = () => {
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
-                    style={{ ...inputStyle, marginTop: 6 }}
+                    style={{ ...inputStyle, marginTop: 6, minWidth: 0 }}
                   />
                 </div>
               </div>
@@ -406,7 +445,8 @@ const NewInvoice: React.FC = () => {
                       background: 'var(--hub-surface)',
                       color: 'var(--hub-text)',
                       fontSize: 16,
-                      minWidth: 220,
+                      minWidth: 'min(100%, 220px)',
+                      maxWidth: '100%',
                     }}
                   >
                     <option value="">{t('finance.invoices.chooseContract')}</option>
@@ -421,38 +461,45 @@ const NewInvoice: React.FC = () => {
                   </select>
                 </div>
               )}
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--hub-border)' }}>
-                    {['Description', 'Qty', 'Price', 'Tax %', 'Total', ''].map((h) => (
-                      <th
-                        key={h}
-                        style={{
-                          padding: '8px',
-                          textAlign:
-                            h === 'Total' || h === 'Qty' || h === 'Tax %' ? 'end' : 'start',
-                          fontSize: 10,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.06em',
-                          color: 'var(--hub-text-dim)',
-                        }}
-                      >
-                        {h}
-                      </th>
+              <div className="sm:overflow-x-auto">
+                <table
+                  role="table"
+                  className="block sm:table sm:min-w-[640px] md:min-w-0"
+                  style={{ width: '100%', borderCollapse: 'collapse' }}
+                >
+                  <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
+                    <tr role="row" style={{ borderBottom: '1px solid var(--hub-border)' }}>
+                      {LINE_COLUMNS.map(({ key, label, align }) => (
+                        <th
+                          key={key}
+                          role="columnheader"
+                          className="tracking-[0.06em] [[dir='rtl']_&]:tracking-normal"
+                          style={{
+                            padding: '8px',
+                            textAlign: align,
+                            fontSize: 10,
+                            textTransform: 'uppercase',
+                            color: 'var(--hub-text-dim)',
+                          }}
+                        >
+                          {label && t(label)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup" className="block sm:table-row-group">
+                    {items.map((it, i) => (
+                      <LineItemRow
+                        key={it.id}
+                        item={it}
+                        lineNumber={i + 1}
+                        onChange={(v) => updateItem(i, v)}
+                        onRemove={() => removeItem(i)}
+                      />
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((it, i) => (
-                    <LineItemRow
-                      key={it.id}
-                      item={it}
-                      onChange={(v) => updateItem(i, v)}
-                      onRemove={() => removeItem(i)}
-                    />
-                  ))}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
               <button type="button" style={{ ...ghostBtn, marginTop: 12 }} onClick={addItem}>
                 <Plus size={13} /> Add line item
               </button>
@@ -491,9 +538,14 @@ const NewInvoice: React.FC = () => {
 
           {step === 3 && (
             <div style={{ color: 'var(--hub-text-muted)', fontSize: 12 }}>
-              Review the invoice on the right. Click{' '}
-              <strong>{t('financeInvoices.new.saveDraft')}</strong> or{' '}
-              <strong>{t('financeInvoices.new.saveAndSend')}</strong> to finalize.
+              <Trans
+                t={t}
+                i18nKey="financeInvoices.wizard.previewHint"
+                components={{
+                  draft: <strong>{t('financeInvoices.new.saveDraft')}</strong>,
+                  send: <strong>{t('financeInvoices.new.saveAndSend')}</strong>,
+                }}
+              />
             </div>
           )}
         </div>
@@ -511,41 +563,51 @@ const NewInvoice: React.FC = () => {
         )}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
         <button
           type="button"
-          style={ghostBtn}
+          style={{ ...ghostBtn, whiteSpace: 'nowrap' }}
           onClick={() => (step === 0 ? navigate({ to: '/finance/invoices' }) : setStep(step - 1))}
         >
-          <ArrowLeft size={13} /> {step === 0 ? 'Cancel' : 'Back'}
+          <ArrowLeft size={13} className="rtl:rotate-180" />{' '}
+          {step === 0 ? t('financeCommon.cancel') : t('financeCommon.back')}
         </button>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginInlineStart: 'auto' }}>
           {step < STEPS.length - 1 ? (
             <button
               type="button"
-              style={primaryBtn}
+              style={{ ...primaryBtn, whiteSpace: 'nowrap' }}
               disabled={!canProceed()}
               onClick={() => setStep(step + 1)}
             >
-              Next <ChevronRight size={13} />
+              {t('financeCommon.next')} <ChevronRight size={13} className="rtl:rotate-180" />
             </button>
           ) : (
             <>
               <button
                 type="button"
-                style={{ ...ghostBtn, opacity: saving || !settingsReady ? 0.6 : 1 }}
+                style={{
+                  ...ghostBtn,
+                  whiteSpace: 'nowrap',
+                  opacity: saving || !settingsReady ? 0.6 : 1,
+                }}
                 onClick={() => handleSave('Draft')}
                 disabled={saving || !settingsReady}
               >
-                <Save size={13} /> {saving ? 'Saving...' : 'Save as Draft'}
+                <Save size={13} />{' '}
+                {saving ? t('finance.invoices.saving') : t('financeInvoices.new.saveDraft')}
               </button>
               <button
                 type="button"
-                style={{ ...primaryBtn, opacity: saving || !settingsReady ? 0.6 : 1 }}
+                style={{
+                  ...primaryBtn,
+                  whiteSpace: 'nowrap',
+                  opacity: saving || !settingsReady ? 0.6 : 1,
+                }}
                 onClick={() => handleSave('Sent')}
                 disabled={saving || !settingsReady}
               >
-                {saving ? 'Saving...' : 'Save & Send'}
+                {saving ? t('finance.invoices.saving') : t('financeInvoices.new.saveAndSend')}
               </button>
             </>
           )}

@@ -41,6 +41,7 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
 }) => {
   const { t } = useTranslation();
   const about = content.about ?? {};
+  const arabic = about.translations?.ar ?? {};
   const gallery = content.gallery ?? [];
   const offers = content.offers ?? [];
   const includeBannersInOffers = content.includeBannersInOffers !== false;
@@ -189,8 +190,10 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
               {t('design.pagesEditor.aboutHint')}
             </p>
             <div className="space-y-1">
-              <Label className="text-xs">{t('design.pagesEditor.story')}</Label>
+              <Label htmlFor="about-story" className="text-xs">{t('design.pagesEditor.story')}</Label>
               <textarea
+                id="about-story"
+                dir="auto"
                 rows={3}
                 value={about.story ?? ''}
                 onChange={(e) => patchAbout({ story: e.target.value })}
@@ -204,8 +207,10 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">{t('design.pagesEditor.hours')}</Label>
+              <Label htmlFor="about-hours" className="text-xs">{t('design.pagesEditor.hours')}</Label>
               <Input
+                id="about-hours"
+                dir="auto"
                 value={about.hours ?? ''}
                 onChange={(e) => patchAbout({ hours: e.target.value })}
                 placeholder={t('design.pagesEditor.hoursPlaceholder')}
@@ -213,14 +218,49 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">{t('design.pagesEditor.address')}</Label>
+              <Label htmlFor="about-address" className="text-xs">{t('design.pagesEditor.address')}</Label>
               <Input
+                id="about-address"
+                dir="auto"
                 value={about.address ?? ''}
                 onChange={(e) => patchAbout({ address: e.target.value })}
                 placeholder={defaultAddress || t('design.pagesEditor.addressPlaceholder')}
                 className="h-8 text-xs"
               />
             </div>
+            <fieldset className="min-w-0 space-y-2 rounded-lg border p-3">
+              <legend className="px-1 text-xs font-medium">{t('design.pagesEditor.arabic')}</legend>
+              <p className="text-xs" style={{ color: 'var(--dash-text-muted)' }}>
+                {t('design.pagesEditor.arabicHint')}
+              </p>
+              {(['story', 'hours', 'address'] as const).map((field) => {
+                const props = {
+                  id: `about-${field}-ar`,
+                  lang: 'ar',
+                  dir: 'rtl',
+                  value: arabic[field] ?? '',
+                  onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+                    patchAbout({
+                      translations: {
+                        ...about.translations,
+                        ar: { ...arabic, [field]: event.target.value },
+                      },
+                    }),
+                };
+                return (
+                  <div key={field} className="space-y-1">
+                    <Label htmlFor={props.id} className="text-xs">
+                      {t(`design.pagesEditor.${field}`)} · {t('design.pagesEditor.arabic')}
+                    </Label>
+                    {field === 'story' ? (
+                      <textarea {...props} rows={3} className="w-full rounded-lg border bg-[var(--dash-input-bg)] p-2.5 text-xs" />
+                    ) : (
+                      <Input {...props} className="h-9 text-xs" />
+                    )}
+                  </div>
+                );
+              })}
+            </fieldset>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label className="text-xs">{t('design.pagesEditor.phone')}</Label>

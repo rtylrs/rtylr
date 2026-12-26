@@ -5,6 +5,7 @@ import { Button, HelmetContainer } from '@voxire/components';
 import AuthShell from '../../shared/components/AuthShell';
 import { createOneKitClient } from '@voxire/api';
 import { getCookie, holdSession } from '@voxire/auth';
+import { TypedText } from '@voxire/i18n';
 import { InvitationsServiceClient } from '@voxire/voxie/hub/team/invitations/v1/client';
 import type { VerifyInviteResponse } from '@voxire/voxie/hub/team/invitations/v1/types';
 import { ApiError, AuthServiceClient } from '@voxire/voxie/common/auth/v1/client';
@@ -36,6 +37,11 @@ const isRefusal = (error: unknown): error is ApiError =>
 
 const sameEmail = (a: string, b: string): boolean =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** A name or an email inside a sentence. */
+const SetApart = ({ text }: { text: string }): React.JSX.Element => (
+  <TypedText className="font-medium text-[#111]" text={text} />
+);
 
 const InviteAccept: React.FC = () => {
   const { t } = useTranslation();
@@ -241,8 +247,8 @@ const InviteAccept: React.FC = () => {
                 i18nKey={
                   signedInEmail ? 'auth.invite.anotherSignsOut' : 'auth.invite.unnamedSignsOut'
                 }
-                values={{ email: signedInEmail }}
-                components={{ account: <bdi className="font-medium text-[#111]" /> }}
+                values={{ email: '' }}
+                components={{ account: <SetApart text={signedInEmail} /> }}
               />
             </AuthAlert>
           )}
@@ -301,8 +307,11 @@ const InviteAccept: React.FC = () => {
           <Trans
             t={t}
             i18nKey={businessName ? 'auth.invite.invitedBy' : 'auth.invite.invitedAs'}
-            values={{ business: businessName, email }}
-            components={{ name: <bdi className="font-medium text-[#111]" /> }}
+            values={{ business: '', email: '' }}
+            components={{
+              business: <SetApart text={businessName} />,
+              email: <SetApart text={email} />,
+            }}
           />
         }
       >
@@ -318,8 +327,8 @@ const InviteAccept: React.FC = () => {
               <Trans
                 t={t}
                 i18nKey="auth.invite.signedInAs"
-                values={{ email: signedInEmail }}
-                components={{ account: <bdi className="font-medium text-[#111]" /> }}
+                values={{ email: '' }}
+                components={{ account: <SetApart text={signedInEmail} /> }}
               />
             </AuthAlert>
           )}

@@ -922,6 +922,172 @@ async fn the_invite_endpoint_says_who_is_already_a_member() {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn a_pending_invitation_can_be_sent_again() {
+    use axum::body::{to_bytes, Body};
+    use axum::http::Request;
+    use onion_platform::auth::AuthUser;
+    use tower::ServiceExt;
+
+    use crate::team::domain::{InviteUserInput, TeamError};
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let elsewhere = team(&[("stranger", "member", "pending")]).await;
+    let mut team = team(&[
+        ("active", "member", "active"),
+        ("revoked", "member", "revoked"),
+        ("no link yet", "member", "pending"),
+        ("staff", "member", "active"),
+    ])
+    .await;
+    team.people.insert("stranger", elsewhere.people["stranger"]);
+    let service = team.service();
+    let (invited, first) = service
+        .invite_user(
+            team.owner,
+            team.business,
+            InviteUserInput {
+                email: team.email("outsider").await,
+                licensed_app_ids: vec!["crm".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let (direct, _) = service
+        .invite_user(
+            team.owner,
+            team.business,
+            InviteUserInput {
+                email: format!("direct-{}@example.test", uuid::Uuid::new_v4()),
+                username: format!("d{}", &uuid::Uuid::new_v4().simple().to_string()[..12]),
+                password: "Fixture-Passw0rd!".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    team.people.insert("direct", direct);
+
+    let (members, _) = service
+        .list_staff_users_by_business(team.business, 1, 50)
+        .await
+        .unwrap();
+    let mut pending: Vec<i64> = members
+        .iter()
+        .filter(|member| member.invitation_pending)
+        .map(|member| member.id)
+        .collect();
+    pending.sort_unstable();
+    let mut expected = vec![invited, team.people["no link yet"]];
+    expected.sort_unstable();
+    assert_eq!(pending, expected);
+
+    let resend = |actor: i64, permissions: &[&str], id: i64| {
+        let user = AuthUser {
+            user_id: actor,
+            business_id: team.business,
+            effective_access: Some(EffectiveAccess {
+                is_owner: actor == team.owner,
+                dash_permissions: permissions.iter().map(ToString::to_string).collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let router = crate::team::router(std::sync::Arc::new(team.service()));
+        async move {
+            let response = router
+                .layer(axum::Extension(user))
+                .oneshot(
+                    Request::post(format!("/hub/team/invitations/v1/invitations/{id}/resend"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status().as_u16();
+            let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            (
+                status,
+                body["code"].as_str().unwrap_or_default().to_string(),
+            )
+        }
+    };
+    let staff = team.people["staff"];
+    assert_eq!(resend(staff, &[], invited).await.0, 403);
+    assert_eq!(resend(staff, &["hub:team:invite"], invited).await.0, 403);
+    for person in ["active", "revoked", "direct"] {
+        assert_eq!(
+            resend(team.owner, &[], team.people[person]).await,
+            (409, "no_pending_invitation".into()),
+            "{person}"
+        );
+    }
+    assert_eq!(
+        resend(team.owner, &[], team.people["stranger"]).await.0,
+        404
+    );
+    assert!(service.verify_invite_token(&first).await.is_ok());
+
+    let access = invite_access(&team.pool, invited).await;
+    assert_eq!(resend(team.owner, &[], invited).await.0, 200);
+    assert_eq!(
+        resend(team.owner, &[], team.people["no link yet"]).await.0,
+        200
+    );
+    let emails: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM email_jobs WHERE to_email IN (?, ?)")
+            .bind(team.email("outsider").await)
+            .bind(team.email("no link yet").await)
+            .fetch_one(&team.pool)
+            .await
+            .unwrap();
+    assert_eq!(emails, 2);
+    assert_eq!(invite_access(&team.pool, invited).await, access);
+
+    let (_, second) = service
+        .resend_invitation(team.owner, team.business, invited)
+        .await
+        .unwrap();
+    assert!(matches!(
+        service.accept_invite(&first, "Fixture-Passw0rd!").await,
+        Err(TeamError::TokenExpired)
+    ));
+    service
+        .accept_invite(&second, "Fixture-Passw0rd!")
+        .await
+        .unwrap();
+    assert_eq!(resend(team.owner, &[], invited).await.0, 409);
+
+    // As if the link had been sent again in the middle of accepting.
+    let expires_at = chrono::Utc::now().naive_utc() + chrono::Duration::days(7);
+    let late = uuid::Uuid::new_v4().simple().to_string();
+    assert!(!team
+        .repo
+        .replace_invite_token(invited, team.business, &late, expires_at)
+        .await
+        .unwrap());
+    team.repo
+        .create_invite_token(invited, team.business, &late, expires_at)
+        .await
+        .unwrap();
+    assert!(matches!(
+        service.accept_invite(&late, "Another-Passw0rd!").await,
+        Err(TeamError::TokenAlreadyUsed)
+    ));
+}
+
+/// What an invited person will be able to use, without the link and activity records.
+async fn invite_access(pool: &MySqlPool, user: i64) -> Vec<String> {
+    let mut records = invite_records(pool, user).await;
+    records.retain(|record| {
+        !record.starts_with("invite_tokens") && !record.starts_with("team_outbox")
+    });
+    records
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
 async fn a_bulk_invite_reports_active_members_and_invites_the_others() {
     use crate::team::domain::BulkInviteInput;
 
@@ -1536,6 +1702,75 @@ async fn a_business_without_a_site_name_still_has_its_own_name() {
         assert_eq!(
             (record.site_name, record.business_name),
             (site_name.to_string(), name)
+        );
+    }
+}
+
+/// Invites this address as the owner and gives the status of the answer.
+async fn send_invite(team: &Team, path: &str, email: &str) -> u16 {
+    use axum::body::Body;
+    use axum::http::Request;
+    use onion_platform::auth::AuthUser;
+    use tower::ServiceExt;
+
+    let owner = AuthUser {
+        user_id: team.owner,
+        business_id: team.business,
+        effective_access: Some(EffectiveAccess {
+            is_owner: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let request = serde_json::json!({
+        "email": email,
+        "emails": [email],
+        "full_name": "Fixture",
+        "member_type": "member",
+        "licensed_app_ids": [],
+        "permission_profile_assignments": [],
+        "group_ids": [],
+    });
+    crate::team::router(std::sync::Arc::new(team.service()))
+        .layer(axum::Extension(owner))
+        .oneshot(
+            Request::post(format!("/hub/team/invitations/v1/invitations{path}"))
+                .header("content-type", "application/json")
+                .body(Body::from(request.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+}
+
+/// Where mail to this address went, as it was written.
+async fn mail(team: &Team, address: &str) -> Vec<String> {
+    sqlx::query_scalar("SELECT to_email FROM email_jobs WHERE to_email = ? ORDER BY id")
+        .bind(address)
+        .fetch_all(&team.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn an_invitation_goes_to_the_stored_address_of_the_account() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("waiting", "member", "pending")]).await;
+    for person in ["outsider", "waiting"] {
+        let stored = team.email(person).await;
+        for path in ["", "/bulk"] {
+            let status = send_invite(&team, path, &stored.to_uppercase()).await;
+            assert_eq!(status, 200, "{person}");
+        }
+        let resend = format!("/{}/resend", team.people[person]);
+        assert_eq!(send_invite(&team, &resend, "").await, 200, "{person}");
+        assert_eq!(
+            mail(&team, &stored).await,
+            vec![stored.clone(); 3],
+            "{person}"
         );
     }
 }

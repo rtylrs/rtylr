@@ -31,7 +31,7 @@ describe('Portal Home', () => {
         },
       });
       render(<Home />);
-      expect(screen.getByRole('heading', { name: 'Welcome back, Taylor' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Welcome, Taylor' })).toBeVisible();
       expect(screen.getByRole('link', { name: /Members and access/ })).toHaveAttribute(
         'href',
         '/team'
@@ -49,7 +49,7 @@ describe('Portal Home', () => {
       user: { id: 2, fullName: 'Member Test', effectiveAccess: createEffectiveAccess('flow') },
     });
     render(<Home />);
-    expect(screen.getByRole('heading', { name: 'Welcome back, Member' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Welcome, Member' })).toBeVisible();
     expect(screen.queryByRole('link', { name: /Members and access/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Shared permissions/ })).toBeNull();
     expect(screen.getByRole('link', { name: /Your profile and preferences/ })).toHaveAttribute(

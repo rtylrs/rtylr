@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   effectiveAccess: undefined as unknown,
   approveMutate: vi.fn(),
   navigate: vi.fn(),
+  productsFailed: false,
   products: [] as Array<{ id: string; name: string }>,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -90,7 +91,7 @@ vi.mock('../suppliers/useSuppliers', () => ({
 }));
 
 vi.mock('../products/useProducts', () => ({
-  useAllProducts: () => ({ data: mocks.products }),
+  useAllProducts: () => ({ data: mocks.products, isError: mocks.productsFailed }),
 }));
 
 vi.mock('sonner', () => ({
@@ -146,6 +147,7 @@ describe('Purchasing list and form', () => {
     vi.clearAllMocks();
     mocks.effectiveAccess = createEffectiveAccess('erp', { isAdmin: true });
     mocks.products = [];
+    mocks.productsFailed = false;
     useSettings.getState().setCurrency('USD');
   });
 
@@ -157,6 +159,28 @@ describe('Purchasing list and form', () => {
     expect(screen.getByText('€100.00')).toBeInTheDocument();
     expect(screen.queryByText('$100.00')).not.toBeInTheDocument();
     expect(screen.getAllByText('Sent').length).toBeGreaterThan(0);
+  });
+
+  it('links to the missing supplier and product setup before ordering', () => {
+    render(<Purchasing />);
+    fireEvent.click(screen.getByRole('button', { name: 'New Order' }));
+    const hint = within(screen.getByRole('status'));
+    expect(hint.getByRole('link', { name: /Add a supplier/ })).toHaveAttribute(
+      'href',
+      '/erp/suppliers'
+    );
+    expect(hint.getByRole('link', { name: /Add a product/ })).toHaveAttribute(
+      'href',
+      '/erp/inventory'
+    );
+  });
+
+  it('distinguishes a failed catalog query from missing products', () => {
+    mocks.productsFailed = true;
+    render(<Purchasing />);
+    fireEvent.click(screen.getByRole('button', { name: 'New Order' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Could not load suppliers or products');
+    expect(screen.queryByText(/Add a product in Inventory/)).toBeNull();
   });
 
   it('offers every catalog product in the line-item picker, not just the first page', () => {

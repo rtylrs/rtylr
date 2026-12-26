@@ -450,7 +450,10 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
         CREATE TEMPORARY TABLE pos_stock_movements(id BIGINT,branch_id BIGINT,business_id BIGINT,type VARCHAR(12),product_id BIGINT,quantity DECIMAL(10,3),created_at DATETIME);
         INSERT INTO pos_stock_movements VALUES(1,1,1,'waste',7,1.25,'2024-03-10 12:00:00'),(2,1,1,'waste',8,2,'2024-03-10 13:00:00');
         CREATE TEMPORARY TABLE stock_ledger(business_id BIGINT,reference_type VARCHAR(32),reference_id BIGINT,location_id BIGINT,product_id BIGINT,quantity_change DECIMAL(10,3),entry_type VARCHAR(12),created_at DATETIME);
-        INSERT INTO stock_ledger VALUES(1,NULL,NULL,6,7,-1.25,'waste','2024-03-10 12:00:00'),(1,NULL,NULL,6,9,-1,'waste','2024-03-10 12:00:00');
+        INSERT INTO stock_ledger VALUES(1,NULL,NULL,6,7,-1.25,'waste','2024-03-10 12:00:00'),(1,NULL,NULL,6,9,-1,'waste','2024-03-10 12:00:00'),
+            (1,'pos_stock_use',21,6,7,-9,'waste','2024-03-10 14:00:00'),(1,'pos_stock_use',22,6,7,-9,'waste','2024-03-10 14:00:00'),(1,'pos_stock_use',23,6,8,-3,'waste','2024-03-10 14:00:00');
+        CREATE TEMPORARY TABLE pos_stock_uses(id BIGINT,business_id BIGINT,use_kind VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin);
+        INSERT INTO pos_stock_uses VALUES(21,1,'staff_meal'),(22,1,'used_in_service'),(23,1,'waste');
         CREATE TEMPORARY TABLE erp_products(id BIGINT,business_id BIGINT,name TEXT,unit TEXT,currency VARCHAR(3),cost_price DECIMAL(10,3));
         INSERT INTO erp_products VALUES(7,1,'A','kg','KWD',1),(8,1,'B','kg','KWD',1);
         CREATE TEMPORARY TABLE inventory_cost_layers(id BIGINT,business_id BIGINT,product_id BIGINT,location_id BIGINT,received_at DATETIME,unit_cost DECIMAL(12,6));
@@ -473,10 +476,11 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
             waste.fallback_product_cost_entry_count,
             waste.missing_cost_entry_count
         ),
-        (3, 1, 1, 1)
+        // The staff meal and the stock used in service are not waste; the fourth entry is.
+        (4, 1, 2, 1)
     );
-    assert_eq!(waste.groups[0].quantity.as_deref(), Some("1.25"));
-    assert_eq!(waste.totals[0].amount, "4.503");
+    assert_eq!(waste.groups[0].quantity.as_deref(), Some("5"));
+    assert_eq!(waste.totals[0].amount, "7.503");
     Ok(())
 }
 #[tokio::test]

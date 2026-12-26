@@ -21,6 +21,9 @@ model StaffUserPayload {
 
   is_active: boolean;
 
+  /** The person was sent an invitation link and has not accepted it yet. */
+  invitation_pending: boolean;
+
   /** Administrative members inherit all business permissions. */
   member_type: string;
 
@@ -47,6 +50,9 @@ model StaffUserWithGroups {
   created_at: string;
 
   is_active: boolean;
+
+  /** The person was sent an invitation link and has not accepted it yet. */
+  invitation_pending: boolean;
 
   /** Administrative members inherit all business permissions. */
   member_type: string;

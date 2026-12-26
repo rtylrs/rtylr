@@ -229,3 +229,35 @@ async fn directory_lists_scope_historical_and_nullable_records() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn week_start_is_business_scoped_and_survives_unrelated_writes() {
+    use crate::application::CoreRepository;
+    use crate::domain::HrConfigRecord;
+
+    let pool = MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE test_config LIKE hr_company_config;
+         ALTER TABLE test_config RENAME TO hr_company_config;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = SqlxCoreRepository::new(pool);
+    let mut config = HrConfigRecord::default();
+    let initial = repo.upsert_hr_config(71, &config).await.unwrap();
+    assert_eq!(initial.work_week_start.as_deref(), Some("Monday"));
+    config.work_week_start = Some("Sunday".into());
+    repo.upsert_hr_config(71, &config).await.unwrap();
+    config.work_week_start = None;
+    config.directory_enabled = true;
+    let updated = repo.upsert_hr_config(71, &config).await.unwrap();
+    assert_eq!(updated.work_week_start.as_deref(), Some("Sunday"));
+    let other = repo.upsert_hr_config(72, &config).await.unwrap();
+    assert_eq!(other.work_week_start.as_deref(), Some("Monday"));
+}

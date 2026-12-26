@@ -37,6 +37,7 @@
     "published": "Roster published"
   },
   "schedule": {
+    "addShift": "+ add shift",
     "fillAllFields": "Fill all fields",
     "shiftSaved": "Shift saved",
     "shiftRemoved": "Shift removed",

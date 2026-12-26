@@ -10,6 +10,7 @@ async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
+onion-pos-access = { path = "../pos-access" }
 onion-pos-orders = { path = "../pos-orders" }
 onion-pos-store-credit = { path = "../pos-store-credit" }
 onion-pos-sessions = { path = "../pos-sessions" }
@@ -19,6 +20,7 @@ onion-erp-purchases = { path = "../erp-purchases" }
 onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 onion-erp-suppliers = { path = "../erp-suppliers" }
 onion-finance-bills = { path = "../finance-bills" }
+onion-finance-expenses = { path = "../finance-expenses" }
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
@@ -27,5 +29,6 @@ url.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 
 [dev-dependencies]
+onion-activity = { path = "../activity" }
 onion-finance-accounts = { path = "../finance-accounts" }
 tower = { version = "0.5", features = ["util"] }

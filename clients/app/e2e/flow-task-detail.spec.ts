@@ -1,8 +1,10 @@
 import { expectAppAction } from './support/app-appearance';
 import arFlow from '../src/modules/flow/locales/ar/flow.json' with { type: 'json' };
 import arCommon from '../src/modules/flow/locales/ar/flowCommon.json' with { type: 'json' };
+import arPriority from '../src/modules/flow/locales/ar/flowPriority.json' with { type: 'json' };
 import enFlow from '../src/modules/flow/locales/en/flow.json' with { type: 'json' };
 import enCommon from '../src/modules/flow/locales/en/flowCommon.json' with { type: 'json' };
+import enPriority from '../src/modules/flow/locales/en/flowPriority.json' with { type: 'json' };
 import { flowAuthFields } from './support/flow-auth';
 import { test, expect, type Route } from './fixtures';
 import { captureForPR, captureResponsivePair } from './support/screenshot';
@@ -238,6 +240,73 @@ test.describe('Flow - Task Detail', () => {
     );
   });
 
+  for (const language of ['en', 'ar'] as const) {
+    test(`new task queues and removes attachments in ${language} @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      const flow = language === 'ar' ? arFlow : enFlow;
+      await context.addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      await page.route(/localhost:9999\/flow\/task\/v2\/tasks(\?.*)?$/, (route) =>
+        route.fulfill({ json: { tasks: [] } })
+      );
+      await page.goto(`${FLOW_URL}/my-issues`);
+      await page.getByRole('button', { name: flow.shell.newTask, exact: true }).first().click();
+      const dialog = page.getByRole('dialog', { name: flow.quickCreate.title });
+      const button = dialog.getByRole('button', { name: flow.taskDetail.addAttachment });
+      const chooser = page.waitForEvent('filechooser');
+      await button.click();
+      await (
+        await chooser
+      ).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('QA notes') });
+      await expect(dialog.getByText('notes.txt')).toBeVisible();
+      await button.scrollIntoViewIfNeeded();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
+      await captureForPR(page, `flow-attachments-${language}-${page.viewportSize()!.width}`);
+      await dialog.getByRole('button', { name: /notes\.txt/ }).click();
+      await expect(dialog.getByText('notes.txt')).toHaveCount(0);
+    });
+
+    test(`new task shows priority names and selection in ${language} @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      const flow = language === 'ar' ? arFlow : enFlow;
+      const labels = language === 'ar' ? arPriority : enPriority;
+      await context.addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      await page.route(/localhost:9999\/flow\/task\/v2\/tasks(\?.*)?$/, (route) =>
+        route.fulfill({ json: { tasks: [] } })
+      );
+      await page.goto(`${FLOW_URL}/my-issues`);
+      await page.getByRole('button', { name: flow.shell.newTask, exact: true }).first().click();
+      const dialog = page.getByRole('dialog', { name: flow.quickCreate.title });
+      const option = (name: string) => dialog.getByRole('button', { name, exact: true });
+      for (const label of Object.values(labels)) {
+        await expect(option(label).getByText(label, { exact: true })).toBeVisible();
+      }
+      await expect(option(labels.medium)).toHaveAttribute('aria-pressed', 'true');
+      await option(labels.noPriority).click();
+      await expect(option(labels.noPriority)).toHaveAttribute('aria-pressed', 'true');
+      await expect(option(labels.medium)).toHaveAttribute('aria-pressed', 'false');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
+      await captureForPR(page, `flow-priorities-${language}-${page.viewportSize()!.width}`);
+    });
+  }
+
   /**
    * Captures task detail for a PR body, and asserts what a screenshot cannot.
    *
@@ -332,6 +401,22 @@ test.describe('Flow - Task Detail', () => {
       await expect(drawer.getByLabel(flow.taskDetail.taskTitle)).toHaveValue(
         FAKE_TASK_DETAIL.task.title
       );
+      const heading = drawer.getByRole('heading', {
+        name: flow.taskDetail.drawerLabel,
+        exact: true,
+      });
+      const close = drawer.getByRole('button', { name: common.close, exact: true });
+      await expect(close).toBeVisible();
+      // Measure the text itself: the heading box spans the entire drawer.
+      const title = await heading.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const { left, right } = range.getBoundingClientRect();
+        return { left, right };
+      });
+      const button = (await close.boundingBox())!;
+      if (language === 'ar') expect(button.x + button.width).toBeLessThan(title.left);
+      else expect(button.x).toBeGreaterThan(title.right);
       // The drawer has a start date and a due date picker; this test is about the due date.
       const dueField = drawer
         .locator('.flow-task-detail-field')
@@ -358,6 +443,14 @@ test.describe('Flow - Task Detail', () => {
         await expect(picker.getByRole('gridcell', { name: dateLabel, exact: true })).toBeVisible();
       };
       await assertBounds();
+      // The modal makes the banner inert, so a click can pass even if it paints over the grid.
+      await expect(page.locator('#cookie-consent-desc')).toBeVisible();
+      expect(await picker.evaluate((node) => node.matches(':popover-open'))).toBe(true);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
       await expectAppAction(
         picker.getByRole('gridcell').and(picker.locator('[aria-selected="true"]')),
         '#ef4444'

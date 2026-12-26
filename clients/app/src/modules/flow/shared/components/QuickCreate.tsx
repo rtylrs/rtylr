@@ -15,6 +15,7 @@ import {
   Hash,
   SlidersHorizontal,
   Shapes,
+  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DatePicker } from '@voxire/ui';
@@ -34,7 +35,6 @@ import { useProject } from '../../features/projects-v2/useAllProjects';
 import { apiProjectToProject } from '../lib/projectMapper';
 import { canFlowPermission } from '../lib/roleUtils';
 import { useFlowStore, Task } from '../stores/flowStore';
-import { priorityLabelKey } from '../lib/priorityLabels';
 import { useUserStore } from '../stores/userStore';
 import { Button } from '../../../../shared/components/ui/button';
 import ProjectSelect from './ProjectSelect';
@@ -43,7 +43,8 @@ import { cn, getInitials } from '../lib/utils';
 import { getCurrentUserId } from '../lib/currentUser';
 import { displayUserName } from '../lib/userDisplay';
 import EffortPicker from './EffortPicker';
-import { useCreateTask } from '../../features/tasks/useTasks';
+import { useAddAttachment, useCreateTask } from '../../features/tasks/useTasks';
+import AttachmentUpload, { attachmentErrorMessage, uploadTaskFile } from './AttachmentUpload';
 import { newClientKey } from '../../features/time/useWorkDay';
 import { useLabels } from '../../features/tasks/useLabels';
 import { LabelChip } from './LabelChip';
@@ -150,6 +151,9 @@ export const QuickCreate: React.FC = () => {
       useFlowStore.getState().setProjects(availableProjects.map(apiProjectToProject));
   }, [availableProjects]);
   const createTaskMutation = useCreateTask();
+  const addAttachment = useAddAttachment();
+  const canAttach = canCreate && canFlowPermission('flow:tasks:edit', user?.effectiveAccess);
+  const [files, setFiles] = useState<File[]>([]);
   const { data: labels = [] } = useLabels();
 
   const [title, setTitle] = useState('');
@@ -203,6 +207,7 @@ export const QuickCreate: React.FC = () => {
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    setFiles([]);
     if (quickCreateOpen) {
       setTitle('');
       setDescription('');
@@ -308,7 +313,21 @@ export const QuickCreate: React.FC = () => {
       toast.success(t('flowToasts.task.createdWithId', { id: task.identifier ?? taskId }), {
         description: task.title,
       });
-      if (createMore) {
+      // The task is already saved. An attachment failure must not resubmit it.
+      let failed = false;
+      if (canAttach) {
+        for (const file of files) {
+          try {
+            const uploaded = await uploadTaskFile(file);
+            await addAttachment.mutateAsync({ taskId, ...uploaded });
+          } catch (error) {
+            failed = true;
+            toast.error(`${file.name}: ${attachmentErrorMessage(error, t)}`);
+          }
+        }
+      }
+      setFiles([]);
+      if (createMore && !failed) {
         // Keep project, status, type and the other picks; start the next title fresh.
         setTitle('');
         if (!templated) setDescription('');
@@ -338,6 +357,7 @@ export const QuickCreate: React.FC = () => {
   // Picks that "Create more" carries over to the next task do not count.
   const { requestClose, discardPrompt } = useDiscardGuard({
     hasInput: () =>
+      files.length > 0 ||
       title.trim() !== '' ||
       (description.trim() !== '' && !templated) ||
       fieldTypedRef.current ||
@@ -350,7 +370,7 @@ export const QuickCreate: React.FC = () => {
   const assigneeName = displayUserName(user);
 
   return (
-    <Dialog open={quickCreateOpen} onOpenChange={requestClose}>
+    <Dialog open={quickCreateOpen} onOpenChange={sending ? undefined : requestClose}>
       <DialogContent
         className="portal-flow-dialog flex flex-col sm:max-w-lg"
         dir={i18n.dir()}
@@ -378,7 +398,7 @@ export const QuickCreate: React.FC = () => {
         </DialogHeader>
 
         {/* Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6" inert={sending}>
           <textarea
             ref={titleRef}
             value={title}
@@ -615,16 +635,15 @@ export const QuickCreate: React.FC = () => {
                     key={p}
                     type="button"
                     onClick={() => setPriority(p)}
-                    className="h-8 w-8 rounded-md flex items-center justify-center transition-colors"
+                    className="min-h-8 px-2 rounded-md flex items-center justify-center transition-colors"
                     style={{
                       background: priority === p ? 'var(--flow-hover)' : 'transparent',
                       border:
                         priority === p ? '1px solid var(--flow-border)' : '1px solid transparent',
                     }}
-                    title={t(p === 'no_priority' ? 'flowPriority.noPriority' : `flowPriority.${p}`)}
-                    aria-label={t(priorityLabelKey(p))}
+                    aria-pressed={priority === p}
                   >
-                    <PriorityIcon priority={p} />
+                    <PriorityIcon priority={p} showLabel />
                   </button>
                 ))}
               </div>
@@ -685,6 +704,28 @@ export const QuickCreate: React.FC = () => {
               }}
             />
           </div>
+          {canAttach && (
+            <div className="mt-4">
+              {files.map((file, index) => (
+                <div key={index} className="flex items-center gap-2 text-flow-meta">
+                  <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    className="p-2"
+                    aria-label={`${t('flow.taskDetail.removeAttachmentLabel')}: ${file.name}`}
+                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ))}
+              <AttachmentUpload
+                attachments={[]}
+                disabled={sending}
+                onQueue={(file) => setFiles((prev) => [...prev, file])}
+              />
+            </div>
+          )}
         </div>
 
         <DialogFooter className="shrink-0 sm:items-center">
@@ -692,6 +733,7 @@ export const QuickCreate: React.FC = () => {
             <input
               type="checkbox"
               checked={createMore}
+              disabled={sending}
               onChange={(e) => {
                 setCreateMore(e.target.checked);
                 writeCreateMore(e.target.checked);
@@ -702,7 +744,7 @@ export const QuickCreate: React.FC = () => {
               {t('flow.quickCreate.createMore')}
             </span>
           </label>
-          <Button variant="outline" onClick={() => setQuickCreateOpen(false)}>
+          <Button variant="outline" disabled={sending} onClick={requestClose}>
             {t('flowCommon.cancel')}
           </Button>
           <Button

@@ -18,7 +18,7 @@
     "received": "تم استلام طلبك",
     "submitFailed": "تعذر الإرسال. حاول مرة أخرى.",
     "doneTitle": "تم التقديم.",
-    "doneBody": "شكرًا لتقديمك على <name>{{title}}</name>. سيراجع فريق {{brand}} طلبك ويتواصل معك إن كان هناك تطابق.",
+    "doneBody": "شكرًا لتقديمك على <name>{{title}}</name>. سيراجع فريق <brand>{{brand}}</brand> طلبك ويتواصل معك إن كان هناك تطابق.",
     "backToRoles": "العودة إلى الوظائف المتاحة",
     "backToRole": "العودة إلى الوظيفة",
     "heading": "التقديم على {{title}}",
@@ -40,10 +40,10 @@
     "submitting": "جارٍ الإرسال…",
     "submit": "إرسال الطلب",
     "select": "اختر…",
-    "consent": "أوافق على معالجة {{brand}} لبيانات طلبي.",
-    "consentWithPrivacy": "أوافق على معالجة {{brand}} لبيانات طلبي. اطّلع على <privacy>سياسة الخصوصية</privacy>.",
-    "consentWithTerms": "أوافق على معالجة {{brand}} لبيانات طلبي. اطّلع على <terms>الشروط</terms>.",
-    "consentWithBoth": "أوافق على معالجة {{brand}} لبيانات طلبي. اطّلع على <privacy>سياسة الخصوصية</privacy> و<terms>الشروط</terms>."
+    "consent": "أوافق على معالجة <brand>{{brand}}</brand> لبيانات طلبي.",
+    "consentWithPrivacy": "أوافق على معالجة <brand>{{brand}}</brand> لبيانات طلبي. اطّلع على <privacy>سياسة الخصوصية</privacy>.",
+    "consentWithTerms": "أوافق على معالجة <brand>{{brand}}</brand> لبيانات طلبي. اطّلع على <terms>الشروط</terms>.",
+    "consentWithBoth": "أوافق على معالجة <brand>{{brand}}</brand> لبيانات طلبي. اطّلع على <privacy>سياسة الخصوصية</privacy> و<terms>الشروط</terms>."
   },
   "notFound": {
     "metaTitle": "غير موجود · rtylr",

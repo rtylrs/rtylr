@@ -34,7 +34,7 @@ const TOPIC_ICONS = [Rocket, CreditCard, Users, Settings, Zap, KeyRound];
 // names the tag, so a translator can move the link inside the sentence.
 const EMAIL_LINK = <a href="mailto:support@voxire.com" dir="ltr" />;
 const DOCS_LINK = (
-  <a href="https://docs.rtylr.com" target="_blank" rel="noopener noreferrer" dir="ltr" />
+  <a href="https://docs.rtylr.com/api/overview/" target="_blank" rel="noopener noreferrer" />
 );
 
 // Icon, href and target only. Title, detail and cta resolve from

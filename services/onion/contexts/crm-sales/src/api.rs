@@ -308,6 +308,10 @@ fn fail(e: SalesError, op: &str) -> Response {
             StatusCode::CONFLICT,
             "This lead is converted; its work continues on its deal",
         ),
+        SalesError::Busy => onekit_error_response(
+            StatusCode::CONFLICT,
+            "Its follow-ups are being changed, please try again",
+        ),
         SalesError::Invalid(reason) => onekit_error_response(StatusCode::BAD_REQUEST, &reason),
         SalesError::Storage => onekit_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,

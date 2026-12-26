@@ -18,7 +18,7 @@
     "received": "Application received",
     "submitFailed": "Couldn't submit. Try again.",
     "doneTitle": "You're in.",
-    "doneBody": "Thanks for applying to <name>{{title}}</name>. The {{brand}} team will review and reach out if there's a fit.",
+    "doneBody": "Thanks for applying to <name>{{title}}</name>. The <brand>{{brand}}</brand> team will review and reach out if there's a fit.",
     "backToRoles": "Back to open roles",
     "backToRole": "Back to role",
     "heading": "Apply for {{title}}",
@@ -40,10 +40,10 @@
     "submitting": "Submitting…",
     "submit": "Submit application",
     "select": "Select…",
-    "consent": "I agree to {{brand}}'s processing of my application data.",
-    "consentWithPrivacy": "I agree to {{brand}}'s processing of my application data. See the <privacy>privacy policy</privacy>.",
-    "consentWithTerms": "I agree to {{brand}}'s processing of my application data. See the <terms>terms</terms>.",
-    "consentWithBoth": "I agree to {{brand}}'s processing of my application data. See the <privacy>privacy policy</privacy> and <terms>terms</terms>."
+    "consent": "I agree to <brand>{{brand}}</brand>'s processing of my application data.",
+    "consentWithPrivacy": "I agree to <brand>{{brand}}</brand>'s processing of my application data. See the <privacy>privacy policy</privacy>.",
+    "consentWithTerms": "I agree to <brand>{{brand}}</brand>'s processing of my application data. See the <terms>terms</terms>.",
+    "consentWithBoth": "I agree to <brand>{{brand}}</brand>'s processing of my application data. See the <privacy>privacy policy</privacy> and <terms>terms</terms>."
   },
   "notFound": {
     "metaTitle": "Not found · rtylr",

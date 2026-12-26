@@ -356,10 +356,10 @@ const Team: React.FC = (): React.JSX.Element => {
           ) : (
             <>
               <div className="overflow-x-auto min-w-full">
-                <div className="min-w-[720px]">
+                <div className="md:min-w-[720px]">
                   {/* Header */}
                   <div
-                    className="portal-list-heading grid grid-cols-12 gap-3 items-center px-5 py-3"
+                    className="portal-list-heading grid grid-cols-12 gap-3 items-center px-5 py-3 max-md:flex max-md:px-3"
                     style={{
                       color: 'var(--dash-text-dim)',
                       borderBottom: '1px solid var(--dash-border)',
@@ -375,10 +375,10 @@ const Team: React.FC = (): React.JSX.Element => {
                       />
                     </div>
                     <div className="col-span-3">{t('team.list.colMember')}</div>
-                    <div className="col-span-2">{t('team.list.colRole')}</div>
-                    <div className="col-span-4">{t('team.list.colLicenses')}</div>
-                    <div className="col-span-1">{t('team.list.colStatus')}</div>
-                    <div className="col-span-1"></div>
+                    <div className="max-md:hidden col-span-2">{t('team.list.colRole')}</div>
+                    <div className="max-md:hidden col-span-4">{t('team.list.colLicenses')}</div>
+                    <div className="max-md:hidden col-span-1">{t('team.list.colStatus')}</div>
+                    <div className="max-md:hidden col-span-1"></div>
                   </div>
 
                   {/* Rows */}
@@ -392,7 +392,7 @@ const Team: React.FC = (): React.JSX.Element => {
                     return (
                       <div
                         key={m.id}
-                        className="grid grid-cols-12 gap-3 items-center px-5 py-4 transition-colors hover:bg-[var(--dash-hover)] cursor-pointer"
+                        className="grid grid-cols-12 gap-3 items-center px-5 py-4 max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:px-3 transition-colors hover:bg-[var(--dash-hover)] cursor-pointer"
                         style={{ borderBottom: '1px solid var(--dash-border)' }}
                         onClick={() => navigate({ to: `/team/${m.id}` })}
                       >
@@ -408,7 +408,7 @@ const Team: React.FC = (): React.JSX.Element => {
                         </div>
 
                         {/* Name + email */}
-                        <div className="col-span-3 flex items-center gap-3 min-w-0">
+                        <div className="md:col-span-3 flex items-center gap-3 min-w-0">
                           <div
                             className="h-8 w-8 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
                             style={{
@@ -440,12 +440,12 @@ const Team: React.FC = (): React.JSX.Element => {
                         </div>
 
                         {/* Role */}
-                        <div className="col-span-2">
+                        <div className="max-md:col-start-2 md:col-span-2">
                           <RoleBadge role={m.isOwner ? 'owner' : m.memberType} />
                         </div>
 
                         {/* App licenses */}
-                        <div className="col-span-4 flex items-center gap-1.5 flex-wrap">
+                        <div className="max-md:col-start-2 max-md:col-end-4 max-md:row-start-3 md:col-span-4 flex items-center gap-1.5 flex-wrap">
                           {apps.length === 0 ? (
                             <span className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
                               {t('team.list.noLicenses')}
@@ -487,7 +487,11 @@ const Team: React.FC = (): React.JSX.Element => {
                             className="h-2 w-2 rounded-full inline-block shrink-0"
                             style={{
                               background:
-                                m.status === 'active' || m.isActive ? '#10b981' : '#ef4444',
+                                m.status === 'active' || m.isActive
+                                  ? '#10b981'
+                                  : m.status === 'pending'
+                                    ? 'var(--dash-text-dim)'
+                                    : '#ef4444',
                             }}
                           />
                           <span
@@ -497,13 +501,15 @@ const Team: React.FC = (): React.JSX.Element => {
                             {t(
                               m.status === 'active' || m.isActive
                                 ? 'team.list.activeStatus'
-                                : 'team.list.inactiveStatus'
+                                : m.status === 'pending'
+                                  ? 'team.list.pendingStatus'
+                                  : 'team.list.inactiveStatus'
                             )}
                           </span>
                         </div>
 
                         {/* Actions */}
-                        <div className="col-span-1 flex justify-end">
+                        <div className="col-span-1 max-md:col-start-3 max-md:row-start-1 flex justify-end">
                           <DropdownMenu
                             open={menuOpen === m.id}
                             onOpenChange={(open) => setMenuOpen(open ? m.id : null)}
@@ -513,7 +519,7 @@ const Team: React.FC = (): React.JSX.Element => {
                                 type="button"
                                 aria-label={t('team.list.memberActions')}
                                 onClick={(event) => event.stopPropagation()}
-                                className="h-7 w-7 rounded-lg flex items-center justify-center hover:bg-[var(--dash-hover)]"
+                                className="h-11 w-11 md:h-7 md:w-7 rounded-lg flex items-center justify-center hover:bg-[var(--dash-hover)]"
                                 style={{ color: 'var(--dash-text-muted)' }}
                               >
                                 <MoreHorizontal size={14} />
