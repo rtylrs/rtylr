@@ -536,13 +536,17 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
             .await
             .map_err(db_error)?;
         }
-        sqlx::query("UPDATE subscriptions SET seat_count = ?, next_billing_date = ? WHERE id = ?")
-            .bind(seat_count)
-            .bind(next_billing)
-            .bind(subscription_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db_error)?;
+        sqlx::query(
+            "UPDATE subscriptions SET seat_count = ?, \
+            next_billing_date = IF(COALESCE(whop_membership_id, '') = '', ?, next_billing_date) \
+            WHERE id = ?",
+        )
+        .bind(seat_count)
+        .bind(next_billing)
+        .bind(subscription_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
         tx.commit().await.map_err(db_error)?;
         Ok(())
     }

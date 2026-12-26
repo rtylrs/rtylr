@@ -1,8 +1,40 @@
--- Existing installations only, once, before starting the new API.
--- Verify no legacy renewals remain. Keep historical IDs and events for audit.
-ALTER TABLE plans ADD COLUMN whop_product_id varchar(100);
-ALTER TABLE plan_region_prices ADD COLUMN whop_product_id varchar(100);
-ALTER TABLE subscriptions ADD COLUMN whop_membership_id varchar(100), ADD COLUMN whop_user_id varchar(100);
+-- Keep legacy provider IDs separate for reconciliation. Fresh installs already have these columns.
+
+SET @missing := (
+    SELECT COUNT(*) = 0 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'plans' AND column_name = 'whop_product_id'
+);
+SET @stmt := IF(@missing, 'ALTER TABLE plans ADD COLUMN whop_product_id varchar(100)', 'SELECT 1');
+PREPARE whop_stmt FROM @stmt;
+EXECUTE whop_stmt;
+DEALLOCATE PREPARE whop_stmt;
+
+SET @missing := (
+    SELECT COUNT(*) = 0 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'plan_region_prices' AND column_name = 'whop_product_id'
+);
+SET @stmt := IF(@missing, 'ALTER TABLE plan_region_prices ADD COLUMN whop_product_id varchar(100)', 'SELECT 1');
+PREPARE whop_stmt FROM @stmt;
+EXECUTE whop_stmt;
+DEALLOCATE PREPARE whop_stmt;
+
+SET @missing := (
+    SELECT COUNT(*) = 0 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'subscriptions' AND column_name = 'whop_membership_id'
+);
+SET @stmt := IF(@missing, 'ALTER TABLE subscriptions ADD COLUMN whop_membership_id varchar(100)', 'SELECT 1');
+PREPARE whop_stmt FROM @stmt;
+EXECUTE whop_stmt;
+DEALLOCATE PREPARE whop_stmt;
+
+SET @missing := (
+    SELECT COUNT(*) = 0 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'subscriptions' AND column_name = 'whop_user_id'
+);
+SET @stmt := IF(@missing, 'ALTER TABLE subscriptions ADD COLUMN whop_user_id varchar(100)', 'SELECT 1');
+PREPARE whop_stmt FROM @stmt;
+EXECUTE whop_stmt;
+DEALLOCATE PREPARE whop_stmt;
 
 CREATE TABLE IF NOT EXISTS whop_checkouts (
   token varchar(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,

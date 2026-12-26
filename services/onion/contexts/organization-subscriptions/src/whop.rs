@@ -281,3 +281,51 @@ fn whop_reference_signature() {
     assert!(!verified(secret, &h, b"{}", 1786381404));
     assert!(!verified(secret, &h, body, 1786381705));
 }
+
+#[tokio::test]
+#[ignore = "requires a local fixture database with the subscriptions schema"]
+async fn membership_lifecycle() -> sqlx::Result<()> {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").expect("fixture URL"))
+        .await?;
+    for table in ["subscriptions", "whop_checkouts"] {
+        let sql = format!("CREATE TEMPORARY TABLE fixture_{table} LIKE {table}");
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .execute(&pool)
+            .await?;
+        let sql = format!("ALTER TABLE fixture_{table} RENAME TO {table}");
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .execute(&pool)
+            .await?;
+    }
+    sqlx::query("INSERT INTO whop_checkouts(token,business_id,plan_id,seats,monthly_cents,annual_cents,variant_id)
+        VALUES ('test',42,2,13,699,499,'plan_test')")
+        .execute(&pool).await?;
+    let mut data = json!({
+        "id":"mem_test", "variant_id":"plan_wrong", "metadata":{"checkout_token":"test"},
+        "updated_at":"2026-12-01T00:00:00Z", "status":"active",
+        "current_period_end":"2026-12-31T00:00:00Z"
+    });
+    apply(&pool, &data).await?;
+    let query =
+        "SELECT CAST(status AS CHAR),whop_membership_id FROM subscriptions WHERE business_id=42";
+    assert!(sqlx::query(query).fetch_optional(&pool).await?.is_none());
+    data["variant_id"] = json!("plan_test");
+    apply(&pool, &data).await?;
+    let active = data.clone();
+    for (day, status, expected) in [
+        (1, "active", "active"),
+        (2, "past_due", "past_due"),
+        (3, "canceled", "cancelled"),
+    ] {
+        data["updated_at"] = json!(format!("2026-12-0{day}T00:00:00Z"));
+        data["status"] = json!(status);
+        apply(&pool, &data).await?;
+        apply(&pool, &active).await?;
+        let row: (String, Option<String>) = sqlx::query_as(query).fetch_one(&pool).await?;
+        assert_eq!(row.0, expected);
+        assert_eq!(row.1.as_deref(), (day != 3).then_some("mem_test"));
+    }
+    Ok(())
+}
