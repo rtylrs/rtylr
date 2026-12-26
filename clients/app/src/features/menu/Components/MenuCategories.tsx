@@ -70,7 +70,9 @@ const MenuCategories: React.FC = () => {
   // Menu editors manage categories as well as ERP catalogue staff; the server
   // checks the same pairs.
   const can = (erpPermission: PermissionKey) =>
-    canEffectiveAccess(access, MENU_EDIT) || canEffectiveAccess(access, erpPermission);
+    canEffectiveAccess(access, MENU_EDIT) ||
+    canEffectiveAccess(access, 'menu:categories:edit') ||
+    canEffectiveAccess(access, erpPermission);
   const canCreate = can('erp:products:create');
   const canRename = can('erp:products:edit');
   const canDelete = can('erp:products:delete');

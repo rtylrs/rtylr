@@ -11,6 +11,10 @@ use voxie_contracts::contracts::pos::menu_item::v1::types::{
 fn denied() -> Response {
     ApiError::permission_denied().into_response()
 }
+fn can_edit_items(user: &AuthUser) -> bool {
+    user.has_app_permission(APP_MENU, "menu:menus:edit")
+        || user.has_app_permission(APP_MENU, "menu:items:edit")
+}
 fn bad(message: &'static str) -> Response {
     ApiError::bad_request(message).into_response()
 }
@@ -106,7 +110,7 @@ pub(super) async fn create(
     checks.required("sku", &r.sku);
     checks.required_nonnegative("sale_price", Some(r.sale_price));
     checks.finish()?;
-    if !u.has_app_permission(APP_MENU, "menu:menus:edit") {
+    if !can_edit_items(&u) {
         return Err(denied());
     }
     let b = business(&s, &u).await?;
@@ -146,7 +150,7 @@ pub(super) async fn update(
         checks.nested("body", fields);
     }
     checks.finish()?;
-    if !u.has_app_permission(APP_MENU, "menu:menus:edit") {
+    if !can_edit_items(&u) {
         return Err(denied());
     }
     let b = business(&s, &u).await?;

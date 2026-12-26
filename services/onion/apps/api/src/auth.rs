@@ -159,7 +159,9 @@ fn has_menu_category_access(method: &Method, path: &str, user: &AuthUser) -> boo
         Method::PUT | Method::DELETE if one_category => "menu:menus:edit",
         _ => return false,
     };
-    user.has_app_access(APP_MENU) && user.has_app_permission(APP_MENU, permission)
+    user.has_app_access(APP_MENU)
+        && (user.has_app_permission(APP_MENU, permission)
+            || (*method != Method::GET && user.has_app_permission(APP_MENU, "menu:categories:edit")))
 }
 
 fn is_self_service_account_path(method: &Method, path: &str) -> bool {
@@ -438,8 +440,33 @@ mod tests {
     }
 
     #[test]
+    fn menu_resource_grants_do_not_unlock_other_editors() {
+        let items = menu_member(&["menu:items:edit"]);
+        let media = menu_member(&["menu:media:edit"]);
+        let categories = menu_member(&["menu:categories:edit"]);
+        for (method, path, item_ok, media_ok) in [
+            (Method::POST, "/pos/menu-item/v1/menu-items", true, false),
+            (Method::PUT, "/pos/menu-item/v1/menu-items/17", true, false),
+            (Method::PUT, "/hub/menu/v1/menu/branch-items", true, false),
+            (Method::GET, "/hub/menu/v1/menu/banners", false, true),
+            (Method::POST, "/hub/menu/v1/menu/banners", false, true),
+            (Method::DELETE, "/hub/menu/v1/menu/banners/1", false, true),
+            (Method::PUT, "/hub/menu/v1/branding/profile", false, false),
+            (Method::PUT, "/hub/menu/v1/menu", false, false),
+        ] {
+            let (app, permission) = feature_permission_for_request(&method, path).unwrap();
+            let mut keys = alternate_feature_permissions(&method, path);
+            keys.push(permission);
+            assert_eq!(has_any_feature_permission(&items, app, &keys), item_ok, "{path}");
+            assert_eq!(has_any_feature_permission(&media, app, &keys), media_ok, "{path}");
+            assert!(!has_any_feature_permission(&categories, app, &keys));
+        }
+    }
+
+    #[test]
     fn menu_members_reach_the_shared_categories_and_no_other_erp_route() {
         let editor = menu_member(&["menu:menus:view", "menu:menus:edit"]);
+        let categories = menu_member(&["menu:menus:view", "menu:categories:edit"]);
         let viewer = menu_member(&["menu:menus:view"]);
         let none = menu_member(&[]);
         let list = "/erp/category/v1/categories";
@@ -492,6 +519,7 @@ mod tests {
                 editor_ok,
                 "editor {method} {path}"
             );
+            assert_eq!(has_menu_category_access(&method, path, &categories), editor_ok);
             assert_eq!(
                 has_menu_category_access(&method, path, &viewer),
                 viewer_ok,

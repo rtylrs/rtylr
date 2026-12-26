@@ -30,6 +30,7 @@ shared/zz_authorization_finance_expense_approve.sql	internal/modules/organizatio
 shared/zz_authorization_hr_manager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_manager.sql
 shared/zz_authorization_hr_employee_leave.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_leave.sql
 shared/zz_authorization_insights_settings.sql	internal/modules/insights/sql/schema/shared/zz_authorization_insights_settings.sql
+shared/zz_authorization_menu_resources.sql	internal/modules/organization/sql/schema/shared/zz_authorization_menu_resources.sql
 shared/zz_authorization_pos_register.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_register.sql
 shared/zz_authorization_pos_pager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_pager.sql
 shared/zz_authorization_pos_history.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_history.sql
