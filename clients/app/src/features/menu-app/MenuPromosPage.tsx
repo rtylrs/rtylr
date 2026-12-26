@@ -78,9 +78,18 @@ const MenuPromosPage: React.FC = () => {
                   style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium truncate">{banner.title}</div>
+                    <div
+                      dir="auto"
+                      className="text-sm font-medium break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
+                    >
+                      {banner.title}
+                    </div>
                     {banner.body && (
-                      <div className="text-xs truncate" style={{ color: 'var(--dash-text-muted)' }}>
+                      <div
+                        dir="auto"
+                        className="text-xs break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
+                        style={{ color: 'var(--dash-text-muted)' }}
+                      >
                         {banner.body}
                       </div>
                     )}
@@ -149,9 +158,17 @@ const MenuPromosPage: React.FC = () => {
                   style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium truncate">{card.title}</div>
-                    <div className="text-xs" style={{ color: 'var(--dash-text-muted)' }}>
-                      {card.stampsRequired} → {card.rewardLabel}
+                    <div
+                      dir="auto"
+                      className="text-sm font-medium break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
+                    >
+                      {card.title}
+                    </div>
+                    <div
+                      className="break-words text-xs"
+                      style={{ color: 'var(--dash-text-muted)' }}
+                    >
+                      {card.stampsRequired} → <span dir="auto">{card.rewardLabel}</span>
                     </div>
                   </div>
                   <Badge variant={card.isActive ? 'success' : 'secondary'}>
