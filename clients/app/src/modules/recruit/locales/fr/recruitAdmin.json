@@ -44,6 +44,8 @@
     "heading": "Candidatures",
     "all": "Toutes",
     "loading": "Chargement…",
+    "noResume": "Aucun CV joint",
+    "resumeRestricted": "Accès au CV restreint",
     "resume": "CV",
     "previous": "Précédent",
     "next": "Suivant",
