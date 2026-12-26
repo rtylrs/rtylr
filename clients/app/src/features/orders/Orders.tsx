@@ -11,6 +11,7 @@ import {
   type HubOrder,
 } from '../../shared/hooks/queries/useOrders';
 import { useTapRest } from '../../shared/hooks/useTapRest';
+import { mustRefundFirst } from '../../shared/schemas/orders';
 import { formatMoney } from '../../shared/lib/money';
 import { cn } from '../../shared/lib/utils';
 import {
@@ -333,8 +334,8 @@ const Orders: React.FC = () => {
     if (!selectedOrder) return;
     const { id, status: seenStatus } = selectedOrder;
     try {
-      const { status } = await cancelMutation.mutateAsync({ id, seenStatus });
-      setSelectedOrder((prev) => (prev?.id === id ? { ...prev, status } : prev));
+      const now = await cancelMutation.mutateAsync({ id, seenStatus });
+      setSelectedOrder((prev) => (prev?.id === id ? { ...prev, ...now } : prev));
     } catch {
       // The mutation shows the error, and the order stays as it was.
     }
@@ -364,11 +365,12 @@ const Orders: React.FC = () => {
   };
   const selectedStatus = selectedOrder?.status as OrderServerStatus | undefined;
   const nextAction = selectedStatus ? nextOrderStatus[selectedStatus] : undefined;
-  const canCancel =
+  const isOpen =
     selectedStatus === 'pending' ||
     selectedStatus === 'confirmed' ||
     selectedStatus === 'preparing' ||
     selectedStatus === 'ready';
+  const refundFirst = mustRefundFirst(selectedOrder?.paymentStatus ?? '');
 
   if (isLoading) {
     return (
@@ -646,8 +648,14 @@ const Orders: React.FC = () => {
                 </div>
               )}
 
+              {isOpen && refundFirst && (
+                <p className="break-words text-sm text-[var(--dash-text-muted)]">
+                  {t('orders.cancel.refundFirst')}
+                </p>
+              )}
+
               <DialogFooter>
-                {canCancel && (
+                {isOpen && !refundFirst && (
                   <Button
                     ref={cancelRef}
                     variant="destructive"
