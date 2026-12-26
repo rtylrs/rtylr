@@ -207,6 +207,7 @@
     "metaTitle": "Financial · rtylr"
   },
   "operations": {
+    "monthOverMonth": "vs. last month",
     "title": "Workforce",
     "kpis": {
       "activeStaff": "Active Staff",

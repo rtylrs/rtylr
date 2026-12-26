@@ -216,6 +216,7 @@
     "metaTitle": "Finances · rtylr"
   },
   "operations": {
+    "monthOverMonth": "par rapport au mois précédent",
     "title": "Effectifs",
     "kpis": {
       "activeStaff": "Active Staff",
