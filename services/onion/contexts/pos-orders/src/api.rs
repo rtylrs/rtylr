@@ -77,19 +77,31 @@ pub async fn till_actor(
             ApiError::bad_request("location_id is required with a PIN sign-in").into_response(),
         );
     }
+    let (_, actor) = till_identity(orders, gate, user, business, location, &token).await?;
+    Ok(actor)
+}
+/// Whose PIN token this is, with what they may do now. Without a token it is
+/// the account the till is signed in with, which has no roster id.
+pub async fn till_identity(
+    orders: &Orders,
+    gate: &crate::application::resume::Gate,
+    user: &AuthUser,
+    business: i64,
+    location: i64,
+    token: &str,
+) -> Result<(crate::application::resume::Actor, AuthUser), Response> {
     let change = crate::application::resume::Change {
         business,
         user,
         id: 0,
         edit: (),
-        token: &token,
+        token,
         gate,
     };
-    let (_, actor) = change
+    change
         .identify_at(orders.repository.as_ref(), location)
         .await
-        .map_err(|reason| legacy::failure(crate::domain::resume::Failure::Actor(reason), ""))?;
-    Ok(actor)
+        .map_err(|reason| legacy::failure(crate::domain::resume::Failure::Actor(reason), ""))
 }
 mod settlement;
 #[cfg(test)]

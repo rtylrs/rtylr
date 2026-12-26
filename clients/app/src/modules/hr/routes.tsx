@@ -507,7 +507,8 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       wrap(
         <Suspense fallback={<PageLoader />}>
           <OneOnOnes />
-        </Suspense>
+        </Suspense>,
+        'hr:employees:view'
       ),
   });
 
@@ -554,7 +555,8 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       wrap(
         <Suspense fallback={<PageLoader />}>
           <Documents />
-        </Suspense>
+        </Suspense>,
+        'hr:employees:view'
       ),
   });
 
@@ -589,7 +591,8 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
       wrap(
         <Suspense fallback={<PageLoader />}>
           <Benefits />
-        </Suspense>
+        </Suspense>,
+        'hr:employees:view'
       ),
   });
 

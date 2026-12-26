@@ -4,6 +4,17 @@
     "emptyDescription": "Security-relevant events will appear here.",
     "filteredShowing": "Showing {{shown}} of {{total}} on this page",
     "loadFailedTitle": "Couldn't load the audit log",
-    "loadFailedDescription": "Something went wrong loading entries. Try again."
+    "loadFailedDescription": "Something went wrong loading entries. Try again.",
+    "search": "Search actor, action, target...",
+    "all": "All",
+    "info": "Info",
+    "warning": "Warning",
+    "critical": "Critical",
+    "previous": "Previous",
+    "next": "Next",
+    "noEntries": "No entries",
+    "range": "Showing {{start}}–{{end}} of {{total}}",
+    "page": "Page {{page}} of {{pages}}",
+    "exported": "Exported page {{page}} · Entries: {{shown}}"
   }
 }

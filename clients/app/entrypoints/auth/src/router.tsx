@@ -3,6 +3,8 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  defaultParseSearch,
+  defaultStringifySearch,
   Outlet,
   useRouterState,
 } from '@tanstack/react-router';
@@ -168,6 +170,20 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
   routeTree,
+  // Verification tokens look like decimals. JSON parsing would round long IDs
+  // and strip trailing zeros from the ten-digit code before the route sees it.
+  parseSearch: (search) => {
+    const parsed = defaultParseSearch(search);
+    const token = new URLSearchParams(search).get('token');
+    return token === null ? parsed : { ...parsed, token };
+  },
+  stringifySearch: (search) => {
+    const { token, ...rest } = search;
+    if (typeof token !== 'string') return defaultStringifySearch(search);
+    const query = new URLSearchParams(defaultStringifySearch(rest));
+    query.set('token', token);
+    return `?${query.toString()}`;
+  },
   defaultNotFoundComponent: () => (
     <Suspense fallback={<FullScreenLoader />}>
       <NotFound />

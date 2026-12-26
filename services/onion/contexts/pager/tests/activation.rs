@@ -48,9 +48,7 @@ async fn staff(pool: &MySqlPool, role: &str) -> AuthUser {
     }
 }
 
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
-async fn pos_admin_can_enable_customer_scans_for_their_cafe() {
+async fn cafe() -> (MySqlPool, Pager) {
     let pool = MySqlPoolOptions::new()
         .max_connections(1)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
@@ -64,7 +62,9 @@ async fn pos_admin_can_enable_customer_scans_for_their_cafe() {
          CREATE TEMPORARY TABLE settings_fixture LIKE pager_settings;
          ALTER TABLE settings_fixture RENAME TO pager_settings;
          CREATE TEMPORARY TABLE tickets_fixture LIKE pager_tickets;
-         ALTER TABLE tickets_fixture RENAME TO pager_tickets;",
+         ALTER TABLE tickets_fixture RENAME TO pager_tickets;
+         CREATE TEMPORARY TABLE subscriptions_fixture LIKE pager_push_subscriptions;
+         ALTER TABLE subscriptions_fixture RENAME TO pager_push_subscriptions;",
     )
     .execute(&pool)
     .await
@@ -78,6 +78,13 @@ async fn pos_admin_can_enable_customer_scans_for_their_cafe() {
         Arc::new(TestTenant),
         String::new(),
     );
+    (pool, pager)
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn pos_admin_can_enable_customer_scans_for_their_cafe() {
+    let (pool, pager) = cafe().await;
     let enable = || UpdateSettingsRequest {
         enabled: Some(true),
         ..Default::default()
@@ -109,4 +116,41 @@ async fn pos_admin_can_enable_customer_scans_for_their_cafe() {
         pager.scan("other").await,
         Err(PagerError::VenueNotFound)
     ));
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn marking_a_scan_ready_records_its_wait_in_insights() {
+    use onion_pager::domain::ticket::Action;
+
+    let (pool, pager) = cafe().await;
+    let manager = staff(&pool, "pos.admin").await;
+    let enable = UpdateSettingsRequest {
+        enabled: Some(true),
+        ..Default::default()
+    };
+    assert!(pager.update(&manager, enable).await.is_ok());
+    let Ok(scan) = pager.scan("cafe").await else {
+        panic!("expected a customer scan");
+    };
+    sqlx::query("UPDATE pager_tickets SET created_at=created_at - INTERVAL 90 SECOND WHERE public_token=?")
+        .bind(&scan.token)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id: i64 = sqlx::query_scalar("SELECT id FROM pager_tickets WHERE public_token=?")
+        .bind(scan.token)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(pager.label(&manager, id, "42", None).await.is_ok());
+    assert!(pager.stats(&manager, 7).await.is_ok_and(|s| s.ready == 0));
+    assert!(pager.transition(&manager, id, Action::Ready).await.is_ok());
+    let Ok(stats) = pager.stats(&manager, 7).await else {
+        panic!("expected wait statistics");
+    };
+    assert_eq!(stats.ready, 1);
+    assert!(stats.average >= 89);
+    assert_eq!(stats.median, stats.average);
+    assert_eq!(stats.longest, stats.average);
 }

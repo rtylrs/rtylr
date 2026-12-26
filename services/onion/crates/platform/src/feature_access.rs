@@ -547,6 +547,12 @@ fn pos_feature_permission(method: &str, is_get: bool, path: &str) -> Option<&'st
     if path.contains("/discount") {
         return Some("pos:orders:discount");
     }
+    // Who may review is decided by the manager's PIN, not by the till's account.
+    if (is_get && path == "/pos/register-review/v1/entries")
+        || (method == "POST" && path == "/pos/register-review/v1/decisions")
+    {
+        return Some("pos:orders:view");
+    }
     if path == "/pos/supplier/v1/suppliers"
         || (is_get && path == "/pos/expense-category/v1/categories")
         || (is_get && path == "/pos/user/v1/register-staff")
@@ -719,6 +725,20 @@ mod tests {
         ] {
             assert_eq!(
                 feature_permission_for_request(&Method::POST, path),
+                Some((APP_POS, "pos:orders:view")),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_register_review_passes_the_till_gate_and_leaves_the_rest_to_the_pin() {
+        for (method, path) in [
+            (Method::GET, "/pos/register-review/v1/entries"),
+            (Method::POST, "/pos/register-review/v1/decisions"),
+        ] {
+            assert_eq!(
+                feature_permission_for_request(&method, path),
                 Some((APP_POS, "pos:orders:view")),
                 "{path}"
             );

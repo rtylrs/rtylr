@@ -140,14 +140,6 @@ jobs:
           path: clients/app/test-results/hr-profile/
           retention-days: 7
 
-      - name: Collect deal task review screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crm-deal-task-review
-          path: clients/app/e2e/__screenshots__/crm-deal-task-*.png
-          retention-days: 7
-
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

@@ -44,8 +44,10 @@ export function useCreateBrand() {
   const qc = useQueryClient();
   return useMutation<CreateBrandResponse, Error, CreateBrandRequest>({
     mutationFn: (data) => brandClient.createBrand(data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['brands'] }),
-    onError: () => toast.error('Failed to create brand'),
+    onSuccess: () => {
+      // The POST committed. Reloading every catalog page should not keep the dialog pending.
+      void qc.invalidateQueries({ queryKey: ['brands'] });
+    },
   });
 }
 

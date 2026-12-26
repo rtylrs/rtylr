@@ -444,14 +444,7 @@ export function useToggleSubtask() {
   return useMutation({
     mutationFn: ({ id, completed }: { id: string; completed: boolean }) =>
       unwrap(flowApi.updateTask(id, { status: completed ? 'todo' : 'done' })).then(() => {}),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['task'] });
-      qc.invalidateQueries({ queryKey: ['tasks'] });
-      qc.invalidateQueries({ queryKey: ['epic-rollups'] });
-      qc.invalidateQueries({ queryKey: ['my-tasks'] });
-      qc.invalidateQueries({ queryKey: ['projects'] });
-      qc.invalidateQueries({ queryKey: ['projects-v2'] });
-    },
+    onSuccess: () => invalidateTaskProgress(qc),
     onError: () => toast.error(t('flowToasts.subtask.updateFailed')),
   });
 }

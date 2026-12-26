@@ -1774,3 +1774,21 @@ async fn an_invitation_goes_to_the_stored_address_of_the_account() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn an_invitation_needs_the_exact_address_of_the_account() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("waiting", "member", "pending")]).await;
+    for person in ["outsider", "waiting"] {
+        let id = team.people[person];
+        let stored = team.email(person).await;
+        let other = stored.replace("example", "éxample");
+        let before = invite_records(&team.pool, id).await;
+        assert_eq!(send_invite(&team, "", &other).await, 400, "{person}");
+        assert_eq!(send_invite(&team, "/bulk", &other).await, 200, "{person}");
+        assert!(mail(&team, &stored).await.is_empty(), "{person}");
+        assert!(mail(&team, &other).await.is_empty(), "{person}");
+        assert_eq!(invite_records(&team.pool, id).await, before, "{person}");
+    }
+}

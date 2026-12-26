@@ -88,7 +88,10 @@ async fn manager_roster(pool: &MySqlPool) -> sqlx::Result<()> {
         "CREATE TEMPORARY TABLE fixture LIKE pos_users;
         ALTER TABLE fixture RENAME TO pos_users;
         INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name) VALUES
-          (19,7,1,9,2,'Supervisor'),(20,8,2,9,4,'South'),(21,7,1,9,3,'Mall');",
+          (19,7,1,9,2,'Supervisor'),(20,8,2,9,4,'South'),(21,7,1,9,3,'Mall');
+        CREATE TEMPORARY TABLE team LIKE pos_member_locations;
+        ALTER TABLE team RENAME TO pos_member_locations;
+        INSERT INTO pos_member_locations(business_id,user_id,location_id) VALUES (1,9,2),(2,9,4),(1,9,3);",
     )
     .execute(pool)
     .await?;
@@ -252,6 +255,20 @@ async fn manager_is_verified_independently_of_device_and_queue() -> sqlx::Result
         Err(StatusCode::FORBIDDEN)
     );
     let device = member("pos:orders:view", "2", None);
+    // Without a Team assignment here the right and the PIN are not enough.
+    sqlx::query("DELETE FROM pos_member_locations WHERE user_id=9 AND location_id=2")
+        .execute(&pool)
+        .await?;
+    for scope in ["2", ""] {
+        let s = service(&pool, member("pos:cash:approve", scope, Some(scope)));
+        assert_eq!(
+            send(&s, device.clone(), &request(&s)).await,
+            Err(StatusCode::FORBIDDEN)
+        );
+    }
+    sqlx::query("INSERT INTO pos_member_locations(business_id,user_id,location_id) VALUES (1,9,2)")
+        .execute(&pool)
+        .await?;
     for (index, manager) in [
         member("pos:cash:approve", "2", Some("2")),
         owner,

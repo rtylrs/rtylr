@@ -3,6 +3,7 @@ import classNames from 'classnames';
 import { cdnImageUrl } from '@voxire/config';
 import { BusinessInfo, HeaderConfig, NavConfig, PageConfig } from '../../types';
 import styles from './MenuHeader.module.scss';
+import { aboutLabels } from '../../pages/AboutPage/labels';
 
 export type { BusinessInfo } from '../../types';
 
@@ -22,6 +23,7 @@ const COVER_HEIGHT: Record<string, string> = {
 };
 
 interface MenuHeaderProps {
+  language?: string;
   business: BusinessInfo;
   headerConfig: HeaderConfig;
   navConfig: NavConfig;
@@ -37,6 +39,7 @@ interface MenuHeaderProps {
 }
 
 const MenuHeader: React.FC<MenuHeaderProps> = ({
+  language,
   business,
   headerConfig,
   navConfig,
@@ -119,7 +122,7 @@ const MenuHeader: React.FC<MenuHeaderProps> = ({
                     })}
                     onClick={() => onPageChange(p.id)}
                   >
-                    {p.label}
+                    {p.id === 'about' ? aboutLabels(language).page : p.label}
                   </button>
                 ))}
               </nav>
