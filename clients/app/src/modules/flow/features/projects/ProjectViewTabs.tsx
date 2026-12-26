@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
   Activity,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useFeatureFlag, FLAG_KEYS } from '@voxire/config';
+import { useMediaQuery } from '@voxire/utils';
 import ProjectIcon from '../../shared/components/ProjectIcon';
 import ProjectNotifyMenu from './components/ProjectNotifyMenu';
 import { useCanAdministerProject, useCanCreateTask } from '../../shared/lib/currentUser';
@@ -124,6 +125,12 @@ const VIEWS: ViewDef[] = [
   },
 ];
 
+const scrollIntoStrip = (link: HTMLAnchorElement | null): void =>
+  link?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+
+/** Tailwind's `sm`: below it the header is a phone's stack of rows. */
+const WIDE = '(min-width: 640px)';
+
 const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
   project,
   projectId,
@@ -147,13 +154,89 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
       (v.key !== 'releases' || releasesOn)
   );
 
+  const isWide = useMediaQuery(WIDE);
+  const currentView = useRef<HTMLAnchorElement>(null);
+
+  // Below `md` the views scroll sideways, and the open one may be past the edge.
+  useEffect(() => {
+    scrollIntoStrip(currentView.current);
+  }, [pathname]);
+
+  const tools = rightSlot && (
+    <div key="tools" className="flex basis-full flex-wrap items-center gap-2 sm:contents">
+      {rightSlot}
+    </div>
+  );
+
+  // The padding leaves room for a focus ring, which a scrolling box would cut.
+  const viewSwitcher = (
+    <div
+      key="views"
+      className="-m-1 min-w-0 basis-[calc(100%+0.5rem)] scroll-px-8 overflow-x-auto p-1 sm:max-w-full sm:basis-auto md:m-0 md:min-w-auto md:max-w-none md:overflow-visible md:p-0"
+    >
+      <div
+        className="flex w-max items-center rounded-md p-0.5 md:w-auto"
+        style={{
+          background: 'var(--flow-surface)',
+          border: '1px solid var(--flow-border)',
+        }}
+      >
+        {visibleViews.map((v) => {
+          const active = v.match(pathname);
+          const Icon = v.icon;
+          return (
+            <Link
+              key={v.key}
+              ref={active ? currentView : undefined}
+              to={v.to}
+              params={{ projectId }}
+              aria-current={active ? 'page' : undefined}
+              // Keyboard only: scrolling under a finger would lose the tap.
+              onFocus={({ currentTarget }) => {
+                if (currentTarget.matches(':focus-visible')) scrollIntoStrip(currentTarget);
+              }}
+              className={[
+                'flex min-h-[44px] shrink-0 items-center gap-1.5 px-3 py-1 rounded-sm text-flow-meta font-medium transition-colors md:min-h-0 md:shrink md:px-2',
+                active ? '' : 'hover:bg-[var(--flow-hover)]',
+              ].join(' ')}
+              style={
+                active
+                  ? { background: 'var(--accent-muted)', color: 'var(--accent-on-muted)' }
+                  : { color: 'var(--flow-text-muted)' }
+              }
+            >
+              <Icon size={11} />
+              <span>{t(v.labelKey)}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const bell = <ProjectNotifyMenu key="bell" projectId={projectId} />;
+
+  // Settings opens live projects only.
+  const settings = canAdminister && !inRecycleBin && (
+    <Link
+      key="settings"
+      to="/flow/p/$projectId/settings"
+      params={{ projectId }}
+      className="h-[44px] w-[44px] shrink-0 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] transition-colors md:h-7 md:w-7"
+      style={{ color: 'var(--flow-text-dim)' }}
+      aria-label={t('flowNav.settings')}
+    >
+      <SettingsIcon size={13} />
+    </Link>
+  );
+
   return (
     <>
       <div
-        className="flex flex-col gap-2 px-4 py-2.5 shrink-0 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3"
+        className="flex flex-wrap items-center gap-2 px-4 py-2.5 shrink-0 sm:px-5 sm:py-3 md:flex-nowrap md:justify-between"
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:flex-initial sm:basis-full md:basis-auto">
           <ProjectIcon
             icon={project.icon}
             size={20}
@@ -161,7 +244,8 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
             style={{ color: project.color }}
           />
           <h1
-            className="portal-flow-project-title min-w-0 font-semibold truncate"
+            dir="auto"
+            className="portal-flow-project-title line-clamp-2 min-w-0 font-semibold wrap-anywhere sm:block sm:truncate"
             style={{ color: 'var(--flow-text)' }}
           >
             {project.name}
@@ -174,63 +258,16 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {rightSlot}
+        <div className="contents sm:flex sm:min-w-0 sm:basis-full sm:flex-wrap sm:items-center sm:gap-2 md:min-w-auto md:basis-auto">
+          {/* Rendered in the order each width shows it, so focus follows the eye. */}
+          {isWide ? [tools, viewSwitcher, bell, settings] : [bell, settings, viewSwitcher, tools]}
 
-          {/* View switcher */}
-          <div
-            className="flex items-center rounded-md p-0.5"
-            style={{
-              background: 'var(--flow-surface)',
-              border: '1px solid var(--flow-border)',
-            }}
-          >
-            {visibleViews.map((v) => {
-              const active = v.match(pathname);
-              const Icon = v.icon;
-              return (
-                <Link
-                  key={v.key}
-                  to={v.to}
-                  params={{ projectId }}
-                  aria-current={active ? 'page' : undefined}
-                  className={[
-                    'flex items-center gap-1.5 px-2 py-1 rounded-sm text-flow-meta font-medium transition-colors',
-                    active ? '' : 'hover:bg-[var(--flow-hover)]',
-                  ].join(' ')}
-                  style={
-                    active
-                      ? { background: 'var(--accent-muted)', color: 'var(--accent-on-muted)' }
-                      : { color: 'var(--flow-text-muted)' }
-                  }
-                >
-                  <Icon size={11} />
-                  <span className="hidden md:inline">{t(v.labelKey)}</span>
-                </Link>
-              );
-            })}
-          </div>
-
-          <ProjectNotifyMenu projectId={projectId} />
-
-          {/* Settings opens live projects only. */}
-          {canAdminister && !inRecycleBin && (
-            <Link
-              to="/flow/p/$projectId/settings"
-              params={{ projectId }}
-              className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] transition-colors"
-              style={{ color: 'var(--flow-text-dim)' }}
-              aria-label={t('flowNav.settings')}
-            >
-              <SettingsIcon size={13} />
-            </Link>
-          )}
-
+          {/* Below `sm` the plus in the top bar opens the same form. */}
           {canCreate && (
             <button
               type="button"
               onClick={onNewTask}
-              className="flex items-center gap-1.5 h-7 px-2.5 rounded-sm text-flow-meta font-semibold transition-opacity hover:opacity-90"
+              className="hidden items-center gap-1.5 h-7 px-2.5 rounded-sm text-flow-meta font-semibold transition-opacity hover:opacity-90 sm:flex"
               style={{ background: 'var(--flow-action-bg)', color: 'var(--flow-on-accent)' }}
             >
               <Plus size={12} strokeWidth={2.5} /> {t('flow.shell.newTask')}

@@ -57,8 +57,25 @@ export function buildBurndown(
   });
 }
 
-export function cyclePercent(cycle: Pick<ApiCycle, 'scope' | 'completed'>): number {
-  return cycle.scope > 0 ? Math.round((cycle.completed / cycle.scope) * 100) : 0;
+export function isCurrentCycle(cycle: ApiCycle, today: string): boolean {
+  return (
+    cycle.status === 'active' && !cycle.completedAt && (!cycle.endDate || cycle.endDate >= today)
+  );
+}
+
+export function cyclePercent(
+  cycle: Pick<ApiCycle, 'scope' | 'completed'>,
+  open: readonly { subtaskCount: number; completedSubtasks?: number }[] = []
+): number {
+  if (!cycle.scope) return 0;
+  const progress = open.reduce(
+    (sum, task) =>
+      task.subtaskCount > 0
+        ? sum + Math.min(1, (task.completedSubtasks ?? 0) / task.subtaskCount)
+        : sum,
+    cycle.completed
+  );
+  return Math.min(100, Math.round((progress / cycle.scope) * 100));
 }
 
 /** The end date `weeks` after a start date, inclusive of the start day. */
