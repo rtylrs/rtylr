@@ -87,7 +87,19 @@
     "tax": "TVA %"
   },
   "send": {
-    "notice": "Cette facture sera envoyée au destinataire configuré."
+    "notice": "Cette facture sera envoyée au destinataire configuré.",
+    "anywayTitle": "Envoyer quand même ?",
+    "anyway": "Envoyer quand même",
+    "incompleteLines": "Cette facture contient des lignes sans description ou sans prix :",
+    "lineNoDescription": "Ligne {{number}} : sans description",
+    "lineNoPrice": "Ligne {{number}} : sans prix",
+    "lineNoBoth": "Ligne {{number}} : sans description ni prix",
+    "incompleteInvoices": "Ces factures contiennent des lignes sans description ou sans prix :",
+    "confirmEach": "Vous confirmez chaque facture avant son envoi.",
+    "onlyComplete": "Envoyer seulement les complètes ({{number}})",
+    "all": "Tout envoyer ({{number}})",
+    "checking": "Vérification...",
+    "checkFailed": "Impossible de vérifier les lignes des factures. Rien n'a été envoyé. Réessayez."
   },
   "status": {
     "draft": "Brouillon",
