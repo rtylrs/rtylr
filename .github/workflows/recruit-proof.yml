@@ -30,9 +30,9 @@ jobs:
           workspaces: services/onion
       - working-directory: services/onion
         run: |
-          docker run -d --name store -p 127.0.0.1:9000:9000 minio/minio server /data
+          docker run -d --name store -p 127.0.0.1:9000:9000 quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
           curl --retry 15 --retry-connrefused -fsS http://127.0.0.1:9000/minio/health/ready
-          docker run --rm --network host -e MC_HOST_fixture=http://minioadmin:minioadmin@127.0.0.1:9000 minio/mc mb fixture/onion-dev
+          curl -fsS --aws-sigv4 "aws:amz:us-east-1:s3" -u minioadmin:minioadmin -X PUT http://127.0.0.1:9000/onion-dev
           for f in voxire/careers recruit/recruit_v1_base recruit/recruit_v4_forms; do
             mysql -h127.0.0.1 -P33306 -uroot -pfixture recruit < "internal/modules/recruit/sql/schema/$f.sql"
           done
