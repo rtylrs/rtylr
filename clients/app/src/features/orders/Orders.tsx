@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import { ShoppingBag, Clock, CheckCircle2, Loader2, Info } from 'lucide-react';
@@ -295,6 +295,7 @@ const Orders: React.FC = () => {
     [ordersPage]
   );
   const updateStatusMutation = useUpdateOrderStatus();
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   const handleStatusUpdate = (newStatus: OrderServerStatus) => {
     if (!selectedOrder) return;
@@ -506,7 +507,15 @@ const Orders: React.FC = () => {
 
       {/* Order Detail Modal */}
       <Dialog open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrder(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent
+          className="max-w-md"
+          onOpenAutoFocus={(event) => {
+            // The first control cancels the order at once, so it must not take the first focus.
+            if (!closeRef.current) return;
+            event.preventDefault();
+            closeRef.current.focus();
+          }}
+        >
           {selectedOrder && (
             <div className="space-y-4">
               <DialogHeader>
@@ -612,7 +621,12 @@ const Orders: React.FC = () => {
                     {nextAction.label}
                   </Button>
                 )}
-                <Button variant="outline" size="sm" onClick={() => setSelectedOrder(null)}>
+                <Button
+                  ref={closeRef}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedOrder(null)}
+                >
                   Close
                 </Button>
               </DialogFooter>
