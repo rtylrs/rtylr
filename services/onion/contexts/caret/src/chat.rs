@@ -37,7 +37,6 @@ const MAX_FILE_BYTES: usize = 60_000;
 const MAX_FILES: usize = 10;
 const MAX_IMAGES: usize = 6;
 const MAX_STORED_BYTES: usize = 60_000;
-const MAX_STORED_OUTPUT_BYTES: usize = 16 * 1024;
 const MAX_TOOL_ROUNDS: usize = 6;
 const MAX_TOOL_CALLS: usize = 16;
 const FAILED: &str = "I couldn't finish this answer. Nothing was changed. Please try again.";
@@ -495,6 +494,8 @@ fn system_prompt(chat: &ChatRequest, prepared: &Prepared, currency: Option<&Valu
 }
 
 struct Reply {
+    // Set before awaiting a read. Stop, timeout and provider errors all use finish().
+    used_tool: bool,
     events: mpsc::UnboundedSender<String>,
     message_id: String,
     started: Instant,
@@ -506,6 +507,7 @@ struct Reply {
 impl Reply {
     fn new(events: mpsc::UnboundedSender<String>) -> Self {
         Self {
+            used_tool: false,
             events,
             message_id: format!("assistant-{}", uuid::Uuid::new_v4()),
             started: Instant::now(),
@@ -515,7 +517,7 @@ impl Reply {
         }
     }
 
-    /// A closed connection is fine: the reply is still saved.
+    /// A closed connection does not cancel the server task.
     fn emit(&self, event: Value) {
         let _ = self.events.send(event.to_string());
     }
@@ -537,6 +539,7 @@ impl Reply {
     }
 
     fn tool_started(&mut self, block_id: &str, name: &str, input: &Map<String, Value>) {
+        self.used_tool = true;
         self.blocks.push(json!({
             "id": block_id, "type": "tool_call", "name": name, "mode": "agent",
             "input": input, "status": "running",
@@ -547,14 +550,19 @@ impl Reply {
         }));
     }
 
+    fn prepare_history(&mut self) {
+        // End background polling without retaining any part of a tool turn.
+        if self.used_tool {
+            self.text = "Ask again to look up current information with your current access.".into();
+            self.blocks.clear();
+        }
+    }
+
     fn tool_finished(&mut self, block_id: &str, result: &Result<Value, String>) {
         let mut outcome = Map::new();
         match result {
-            Ok(output) => {
+            Ok(_) => {
                 outcome.insert("status".into(), json!("success"));
-                if output.to_string().len() <= MAX_STORED_OUTPUT_BYTES {
-                    outcome.insert("output".into(), output.clone());
-                }
             }
             Err(error) => {
                 outcome.insert("status".into(), json!("error"));
@@ -726,8 +734,7 @@ async fn finish(
             "code": "reply_failed", "error": FAILED,
         }));
     }
-    // A reopened chat can't finish a lookup that was cut off.
-    reply.blocks.retain(|block| block["status"] != "running");
+    reply.prepare_history();
     if !reply.text.trim().is_empty() {
         let metadata = json!({
             "blocks": reply.blocks,
@@ -745,6 +752,9 @@ async fn finish(
             )
             .await;
         match saved {
+            Ok(_) if reply.used_tool => reply.emit(json!({
+                "type": "message_end", "message_id": reply.message_id,
+            })),
             Ok(id) => reply.emit(json!({
                 "type": "message_end", "message_id": reply.message_id, "stored_id": id.to_string(),
             })),
@@ -757,4 +767,30 @@ async fn finish(
         }
     }
     reply.emit(json!({"type": "done"}));
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    #[test]
+    fn every_read_is_live_only_even_when_interrupted() {
+        for tool in READ_TOOLS {
+            for completed in [false, true] {
+                let (tx, mut rx) = mpsc::unbounded_channel();
+                let mut reply = Reply::new(tx);
+                reply.tool_started("read", tool.name, &Map::new());
+                if completed {
+                    reply.tool_finished("read", &Ok(json!({"private_row": 42})));
+                }
+                reply.say("partial confidential answer");
+                reply.prepare_history();
+                assert!(reply.blocks.is_empty());
+                assert!(reply.text.starts_with("Ask again"));
+                while let Ok(event) = rx.try_recv() {
+                    assert!(!event.contains("private_row"));
+                }
+            }
+        }
+    }
 }

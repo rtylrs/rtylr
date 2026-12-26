@@ -1,6 +1,6 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useCaretStream } from "./useCaretStream";
+import { syncCaretAccess, useCaretStream } from "./useCaretStream";
 import type {
   UseCaretStreamParams,
   UseCaretStreamResult,
@@ -65,6 +65,26 @@ beforeEach(() => {
 });
 
 describe("useCaretStream", () => {
+  it("discards partial replies and ignores stale tab updates when access changes", async () => {
+    syncCaretAccess("business A: manager");
+    render(<Harness />);
+    const old = useCaretStore.getState().activeTabId;
+    await act(async () => {
+      void api!.sendMessage("Revenue?");
+    });
+    pushSseEvent('{"type":"text_delta","messageId":"m","delta":"Private amount"}');
+    await waitFor(() => expect(useCaretStore.getState().messages.at(-1)?.content).toBe("Private amount"));
+    expect(syncCaretAccess("business A: manager")).toBe(false);
+    act(() => {
+      syncCaretAccess("business A: restricted");
+      useCaretStore.getState().appendToLastAssistantMessage("late", old);
+    });
+    expect(abortSignal?.aborted).toBe(true);
+    expect(useCaretStore.getState().activeTabId).not.toBe(old);
+    expect(useCaretStore.getState().messages).toEqual([]);
+    expect(useCaretStore.getState().tabs).toHaveLength(1);
+  });
+
   it("stops a stream that was started before the hook remounted", async () => {
     const first = render(<Harness />);
     const tabId = useCaretStore.getState().activeTabId;

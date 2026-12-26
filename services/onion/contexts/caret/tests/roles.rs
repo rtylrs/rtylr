@@ -177,6 +177,16 @@ async fn execution() {
                 .fetch_one(&db)
                 .await
                 .unwrap();
+            assert!(out.contains("FixtureRose"));
+            assert!(!out.contains("\"output\":"));
+            let stored: String = sqlx::query_scalar("SELECT CONCAT(content,CAST(metadata AS CHAR)) FROM conversation_messages WHERE session_id=? AND role='assistant'")
+                .bind(&session).fetch_one(&db).await.unwrap();
+            assert!(stored.starts_with("Ask again"));
+            assert!(!stored.contains("FixtureRose") && !stored.contains("tool_call"));
+            sqlx::query("INSERT INTO conversation_messages(session_id,user_id,role,content,metadata) VALUES(?,77,'assistant','FixtureRose legacy',JSON_OBJECT('blocks',JSON_ARRAY(JSON_OBJECT('type','tool_call','name','erp.list_products'))))")
+                .bind(&session).execute(&db).await.unwrap();
+            let messages = onion_hub_admin::memory::repo::MemoryRepository::new(db.clone()).context_messages(&session).await.unwrap();
+            assert_eq!(messages.len(),2);
         }
         assert!(
             !prior,

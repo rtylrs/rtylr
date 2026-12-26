@@ -2361,6 +2361,7 @@ dependencies = [
  "chrono-tz",
  "futures-util",
  "onion-erp-products",
+ "onion-hub-admin",
  "onion-insights",
  "onion-platform",
  "reqwest",

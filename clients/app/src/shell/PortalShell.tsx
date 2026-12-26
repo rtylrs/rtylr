@@ -7,6 +7,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -45,6 +46,7 @@ import {
   CaretIcon,
   CaretPanel,
   onCaretToolSuccess,
+  syncCaretAccess,
   useCaretStore,
   useCaretSettingsStore,
   type CaretHost,
@@ -544,6 +546,13 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     );
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const caretAccess = JSON.stringify([user?.id, user?.businessId, user?.effectiveAccess]);
+  useLayoutEffect(() => {
+    if (syncCaretAccess(caretAccess)) {
+      queryClient.removeQueries({ queryKey: ['caret'] });
+      void queryClient.invalidateQueries({ queryKey: ['caret'] });
+    }
+  }, [caretAccess, queryClient]);
   // A page Caret points at opens with Caret still beside it; on a phone the
   // panel would cover the page, so it steps aside.
   const openPage = useCallback(

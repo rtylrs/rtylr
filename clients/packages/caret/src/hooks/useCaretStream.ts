@@ -44,6 +44,21 @@ interface OpenThinking {
  */
 const streamControllers = new Map<string, AbortController>();
 
+// The store outlives Portal routes. A new tab ID also invalidates late history
+// responses and deltas already queued when the access change was observed.
+let previousAccess: string | undefined;
+export function syncCaretAccess(scope: string): boolean {
+  const changed = previousAccess !== undefined && previousAccess !== scope;
+  previousAccess = scope;
+  if (!changed) return false;
+  for (const controller of streamControllers.values()) controller.abort();
+  streamControllers.clear();
+  const store = useCaretStore.getState();
+  store.newTab();
+  for (const tab of store.tabs) store.closeTab(tab.id);
+  return true;
+}
+
 export function useCaretStream({
   userId,
   apiBaseUrl,
@@ -213,6 +228,7 @@ export function useCaretStream({
         };
 
         for await (const event of consumeSse(response, assistantMessageId)) {
+          if (controller.signal.aborted) return;
           dispatch(event, openThinking, tabId);
           if (event.type === "done" || event.type === "message_end") {
             recordReplyTime();

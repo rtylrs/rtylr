@@ -12,6 +12,9 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -33,4 +36,8 @@ jobs:
             sudo apt-get install -y mysql-client
           fi
           env -i PATH="$PATH" DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/verify bash scripts/migrate.sh
-          cargo test --locked -p onion-caret --test roles -- --nocapture
+          cargo test --locked -p onion-caret --lib --test roles -- --nocapture
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: clients/app/scripts/vitest.sh run clients/packages/caret/src/hooks/useLoadCaretChat.test.ts clients/packages/caret/src/hooks/useCaretStream.test.tsx clients/packages/caret/src/components/CaretPanel.test.tsx
+        env:
+          VITEST_MAX_WORKERS: 3

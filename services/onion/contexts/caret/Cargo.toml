@@ -24,4 +24,5 @@ voxie-contracts = { path = "../../crates/voxie" }
 
 [dev-dependencies]
 onion-erp-products = { path = "../erp-products" }
+onion-hub-admin = { path = "../hub-admin" }
 onion-insights = { path = "../insights" }
