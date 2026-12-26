@@ -139,6 +139,7 @@ onion-portal = { path = "../../contexts/portal" }
 onion-emailtest = { path = "../../contexts/emailtest" }
 onion-caret = { path = "../../contexts/caret" }
 onion-websitelead = { path = "../../contexts/websitelead" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true

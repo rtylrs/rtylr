@@ -593,7 +593,9 @@ impl CaretRepository for SqlxCaretRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), session_id, CAST(user_id AS SIGNED), role, content, \
                     COALESCE(tokens_used, 0), COALESCE(CAST(metadata AS CHAR), ''), CAST(created_at AS DATETIME) AS created_at \
-             FROM conversation_messages WHERE session_id = ? ORDER BY conversation_messages.created_at ASC",
+             FROM conversation_messages WHERE session_id = ? \
+             AND role IN ('user','assistant') AND JSON_SEARCH(metadata,'one','tool_call',NULL,'$.blocks[*].type') IS NULL \
+             ORDER BY conversation_messages.created_at ASC",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -608,7 +610,9 @@ impl CaretRepository for SqlxCaretRepository {
                     COALESCE(tokens_used, 0), \
                     CAST(COALESCE(JSON_REMOVE(metadata, '$.images'), JSON_OBJECT()) AS CHAR), \
                     CAST(created_at AS DATETIME) AS created_at \
-             FROM conversation_messages WHERE session_id = ? ORDER BY id DESC LIMIT 400",
+             FROM conversation_messages WHERE session_id = ? \
+             AND role IN ('user','assistant') AND JSON_SEARCH(metadata,'one','tool_call',NULL,'$.blocks[*].type') IS NULL \
+             ORDER BY id DESC LIMIT 400",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -644,6 +648,76 @@ impl CaretRepository for SqlxCaretRepository {
         .await
         .map_err(|error| error.to_string())?;
         Ok(result.last_insert_id() as i64)
+    }
+
+    async fn save_chat_message(
+        &self,
+        session_id: &str,
+        user_id: i64,
+        role: &str,
+        content: &str,
+        tokens_used: i32,
+        metadata: &Value,
+    ) -> Result<i64, String> {
+        let result = sqlx::query(
+            "INSERT INTO conversation_messages \
+                    (session_id, user_id, role, content, tokens_used, metadata) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(session_id)
+        .bind(user_id)
+        .bind(role)
+        .bind(content)
+        .bind(tokens_used)
+        .bind(metadata.to_string())
+        .execute(&self.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        sqlx::query(
+            "UPDATE chat_sessions SET last_activity = CURRENT_TIMESTAMP, \
+                    updated_at = CURRENT_TIMESTAMP WHERE session_id = ? AND user_id = ?",
+        )
+        .bind(session_id)
+        .bind(user_id)
+        .execute(&self.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        Ok(result.last_insert_id() as i64)
+    }
+
+    async fn project_context(
+        &self,
+        project_id: &str,
+        user_id: i64,
+        business_id: i64,
+    ) -> Result<Option<String>, String> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT COALESCE(context, '') FROM caret_projects \
+             WHERE id = ? AND user_id = ? AND business_id = ? AND archived = FALSE",
+        )
+        .bind(project_id)
+        .bind(user_id)
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| error.to_string())
+    }
+
+    /// Notes about one business stay with chats in that business.
+    async fn saved_memories(&self, user_id: i64, business_id: i64) -> Result<Vec<String>, String> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT m.value FROM user_memory m WHERE m.user_id = ? AND m.confidence > 0.7 AND ( \
+                 m.memory_type IN ('preference','interest','lesson') OR EXISTS ( \
+                     SELECT 1 FROM chat_sessions c \
+                     WHERE c.session_id = m.source_session AND c.user_id = m.user_id \
+                       AND CAST(JSON_UNQUOTE(JSON_EXTRACT(c.metadata,'$.business_id')) AS UNSIGNED) = ?)) \
+             ORDER BY m.updated_at DESC, m.id DESC LIMIT 40",
+        )
+        .bind(user_id)
+        .bind(business_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| error.to_string())
     }
 
     async fn save_reply_feedback(
