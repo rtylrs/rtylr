@@ -52,6 +52,9 @@ vi.mock('@voxire/api', () => ({
 import { useUserStore } from '../../shared/stores/userStore';
 import Login from './Login';
 
+// happy-dom has no PageTransitionEvent.
+const pageShow = (persisted: boolean): Event => Object.assign(new Event('pageshow'), { persisted });
+
 describe('Login Feature Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -187,6 +190,26 @@ describe('Login redirect target and the MFA gate', () => {
       document.cookie = 'token=; max-age=0; path=/';
       useUserStore.setState({ isAuthenticated: false });
     }
+  });
+
+  it('signs in again only when Back restores the page from the browser cache', async () => {
+    const assigned = setLocation('');
+    mockGetMe.mockResolvedValue(OWES_MFA);
+    render(<Login />);
+    await signIn();
+    expect(assigned).toHaveLength(1);
+    const submit = screen.getByRole('button', { name: /auth.login.submit/i });
+
+    fireEvent(window, pageShow(false));
+    fireEvent.click(submit);
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+
+    fireEvent(window, pageShow(true));
+    fireEvent.click(submit);
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+    const options = mockMutate.mock.calls[1][1] as { onSuccess: () => void };
+    options.onSuccess();
+    await waitFor(() => expect(assigned).toHaveLength(2));
   });
 
   it('reads MFA state before choosing a destination, not after', async () => {
