@@ -53,7 +53,7 @@ impl onion_pos_orders::application::resume::EmployeeAccess for Manager {
     }
 }
 
-fn service(pool: &MySqlPool, mut manager: AuthUser) -> Arc<Register> {
+pub(super) fn service(pool: &MySqlPool, mut manager: AuthUser) -> Arc<Register> {
     manager.user_id = 9;
     let mut service = register(pool.clone());
     Arc::get_mut(&mut service).unwrap().gate =
@@ -83,7 +83,7 @@ async fn send(
     Ok(serde_json::from_slice(&bytes).unwrap())
 }
 
-async fn manager_roster(pool: &MySqlPool) -> sqlx::Result<()> {
+pub(super) async fn manager_roster(pool: &MySqlPool) -> sqlx::Result<()> {
     sqlx::raw_sql(
         "CREATE TEMPORARY TABLE fixture LIKE pos_users;
         ALTER TABLE fixture RENAME TO pos_users;
@@ -120,12 +120,12 @@ async fn fixtures() -> sqlx::Result<MySqlPool> {
 async fn locationless_links_require_both_business_wide_grants() -> sqlx::Result<()> {
     let pool = migrated_pool().await?;
     let owner = actor(1, true, false, None);
+    manager_roster(&pool).await?;
     let s = service(&pool, member(APPROVE, "", Some("")));
     assert_eq!(
         submit(&s, owner.clone(), DROP, 2, 12, 25).await,
         StatusCode::OK
     );
-    manager_roster(&pool).await?;
     let posting = || {
         sqlx::query_as::<_, (i64, i64, String, String, Value)>(
             "SELECT m.id,m.branch_id,CAST(m.amount AS CHAR),m.currency,o.payload
