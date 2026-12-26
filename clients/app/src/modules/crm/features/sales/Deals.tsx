@@ -121,7 +121,7 @@ const StageColumn: React.FC<{
 }> = ({ stage, deals, amount, weighted, filters, names, onOpen, onDropDeal }) => {
   const { t, i18n } = useTranslation();
   const money = useMoney();
-  const list = useStageDeals(stage.id, filters);
+  const list = useStageDeals(deals > 0 ? stage.id : undefined, filters);
   const sentinel = useNextPageOnScroll(list);
   const [over, setOver] = useState(false);
   const rows = list.data?.pages.flatMap((page) => page.deals ?? []) ?? [];
@@ -190,7 +190,7 @@ const StageColumn: React.FC<{
           {list.isFetchingNextPage ? t('crmSales.common.loading') : t('crmSales.common.loadMore')}
         </Button>
       )}
-      {list.isPending && (
+      {deals > 0 && list.isPending && (
         <span className="sales-muted" style={{ fontSize: 12 }}>
           {t('crmSales.common.loading')}
         </span>
