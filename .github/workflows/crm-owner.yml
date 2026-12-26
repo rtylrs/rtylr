@@ -25,9 +25,11 @@ jobs:
       - run: pnpm -C clients/app exec playwright install --with-deps chromium
       - run: |
           f=clients/app/src/modules/crm/features/sales/components/DealFormModal.test.tsx
+          clients/app/scripts/vitest.sh run "$f" --reporter=verbose
           sed -i '1i import {writeFileSync} from "node:fs";' "$f"
+          sed -i '/^  expect(screen.getByLabelText(.*Loading/a\  const pending=screen.getByLabelText("Owner") as HTMLSelectElement; pending.selectedOptions[0].setAttribute("selected", ""); writeFileSync("/tmp/loading.html",pending.parentElement!.outerHTML);' "$f"
           sed -i '/^  expect(screen.getByLabelText(.*Alex/a\  const owner=screen.getByLabelText("Owner") as HTMLSelectElement; owner.selectedOptions[0].setAttribute("selected", ""); writeFileSync("/tmp/owner.html",owner.parentElement!.outerHTML);' "$f"
-          clients/app/scripts/vitest.sh run "$f"
+          clients/app/scripts/vitest.sh run "$f" -t "blocks early submission"
       - working-directory: clients/app
         run: |
           node --input-type=module <<'JS'
@@ -35,14 +37,14 @@ jobs:
           import fs from 'node:fs';
           const read=p=>fs.readFileSync(p,'utf8');
           const browser=await chromium.launch();
-          for(const width of [390,1024]) {
+          for(const width of [390,1024]) for(const state of ["loading","owner"]) {
             const page=await browser.newPage({viewport:{width,height:800}});
             await page.route('**/*',r=>r.abort());
             const css=read('src/globals.css').match(/:root\[data-theme='light'\]\s*\{[^}]*\}/)[0]+read('src/modules/crm/features/sales/sales.css');
-            await page.setContent(`<html data-theme="light"><style>${css}body{font-family:Arial;padding:16px}main{max-width:340px;padding:16px}*{box-sizing:border-box}</style><body><main>${read('/tmp/owner.html')}</main></body></html>`);
+            await page.setContent(`<html data-theme="light"><style>${css}body{font-family:Arial;padding:16px}main{max-width:340px;padding:16px}*{box-sizing:border-box}</style><body><main>${read(`/tmp/${state}.html`)}</main></body></html>`);
             const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
-            if(overflow || (await page.locator('select').inputValue())!=='7') throw Error('owner or width');
-            await page.locator('main').screenshot({path:`captures/${width}.png`});
+            if(overflow || (await page.locator('select').inputValue())!==(state==='loading'?'pending':'7')) throw Error('owner or width');
+            await page.locator('main').screenshot({path:`captures/${width}-${state}.png`});
           }
           await browser.close();
           JS
