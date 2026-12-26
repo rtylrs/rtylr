@@ -428,7 +428,7 @@ const CustomerProfile: React.FC = () => {
                 {
                   id: 'lastVisit',
                   label: t('crm.customers.stats.lastVisit'),
-                  value: customer.lastVisit,
+                  value: formatInstantDate(customer.lastVisit, i18n.language),
                 },
               ].map((s) => (
                 <Card key={s.id}>
