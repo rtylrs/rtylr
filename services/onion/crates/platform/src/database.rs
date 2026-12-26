@@ -91,6 +91,10 @@ impl Database {
     }
 }
 
+/// Starts a transaction like [`begin_read_committed`] on a connection, with `begin_with`.
+pub const READ_COMMITTED: &str =
+    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION";
+
 /// Starts a transaction that locks the rows it touches but not the gaps between them.
 ///
 /// MySQL's default level also locks gaps, so two requests adding unrelated rows side by side can
@@ -100,8 +104,7 @@ impl Database {
 pub async fn begin_read_committed(
     pool: &MySqlPool,
 ) -> sqlx::Result<sqlx::Transaction<'static, sqlx::MySql>> {
-    pool.begin_with("SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION")
-        .await
+    pool.begin_with(READ_COMMITTED).await
 }
 
 #[cfg(test)]
