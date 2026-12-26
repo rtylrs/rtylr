@@ -160,7 +160,7 @@ const ProductDetail: React.FC = () => {
           <Link
             to="/erp/inventory"
             aria-label={t('erp.products.detail.backToInventory')}
-            className="h-11 w-11 shrink-0 sm:h-8 sm:w-8 rounded-lg flex items-center justify-center"
+            className="h-8 w-8 shrink-0 pointer-coarse:h-11 pointer-coarse:w-11 rounded-lg flex items-center justify-center"
             style={{
               background: 'var(--hub-hover)',
               color: 'var(--hub-text-muted)',
