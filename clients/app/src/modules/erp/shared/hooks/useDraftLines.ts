@@ -31,6 +31,8 @@ export interface DraftLines<T> {
   fillCosts: () => void;
   /** Goes around the line fields, so the first marked one can be found. */
   linesRef: RefObject<HTMLDivElement | null>;
+  /** Goes on the product search, if there is one. It takes focus when it left no product to choose. */
+  searchRef: RefObject<HTMLInputElement | null>;
   /** Goes on the save button, which takes focus once the costs are filled. */
   submitRef: RefObject<HTMLButtonElement | null>;
 }
@@ -45,12 +47,14 @@ export function useDraftLines<T extends LineState>(
   const [notice, setNotice] = useState<LinesNotice | null>(null);
   const [stops, setStops] = useState(0);
   const linesRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
 
   // After the render that marks the fields.
   useEffect(() => {
-    if (stops)
-      linesRef.current?.querySelector<HTMLElement>('[data-problem]:not([disabled])')?.focus();
+    if (!stops) return;
+    const first = linesRef.current?.querySelector<HTMLElement>('[data-problem]');
+    (first?.matches(':disabled') ? searchRef.current : first)?.focus();
   }, [stops]);
 
   const setLines: DraftLines<T>['setLines'] = (next) => {
@@ -85,6 +89,7 @@ export function useDraftLines<T extends LineState>(
       submitRef.current?.focus();
     },
     linesRef,
+    searchRef,
     submitRef,
   };
 }

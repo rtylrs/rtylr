@@ -417,6 +417,7 @@ const StockTransfers: React.FC = () => {
           Items *
         </p>
         <input
+          ref={draft.searchRef}
           value={productSearch}
           onChange={(e) => {
             setProductSearch(e.target.value);
