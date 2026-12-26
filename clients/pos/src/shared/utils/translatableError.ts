@@ -29,6 +29,8 @@ const SERVER_REFUSALS = new Map<string, string>([
   ['Discount exceeds your allowed limit', 'pinSettings.overLimit'],
   ['Your discount limit is 0', 'pinSettings.zeroLimit'],
   ['Your PIN is not set up at this location', 'pinSettings.notHere'],
+  ['PIN sign-in has expired: enter your PIN again', 'pinSettings.signInAgain'],
+  ['Invalid PIN sign-in', 'pinSettings.signInAgain'],
 ]);
 
 /**

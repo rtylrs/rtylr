@@ -10,8 +10,8 @@ import { FullScreenLoader } from '@voxire/components';
 import { ErrorBoundary } from '@voxire/ui';
 import { AnimatedRoutes } from '@voxire/components';
 import Public from './layouts/Public/public';
+import Login from './features/login/Login';
 
-const Login = React.lazy(() => import('./features/login/Login'));
 const Register = React.lazy(() => import('./features/register/Register'));
 const ResetPassword = React.lazy(() => import('./features/reset-password/ResetPassword'));
 const ResetPasswordConfirm = React.lazy(
@@ -40,9 +40,15 @@ function PublicLayout(): React.JSX.Element {
 
   return (
     <Public hasHeader={false} hasPadding={false}>
-      <AnimatedRoutes animationKey={pathname}>
+      {/* The exiting route also renders the new Outlet. Mount the sign-in form
+          just once so the exit animation cannot discard early input. */}
+      {pathname === '/' || pathname === '/login' ? (
         <Outlet />
-      </AnimatedRoutes>
+      ) : (
+        <AnimatedRoutes animationKey={pathname}>
+          <Outlet />
+        </AnimatedRoutes>
+      )}
     </Public>
   );
 }
@@ -56,21 +62,13 @@ const publicLayoutRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => publicLayoutRoute,
   path: '/',
-  component: () => (
-    <Suspense fallback={<FullScreenLoader />}>
-      <Login />
-    </Suspense>
-  ),
+  component: Login,
 });
 
 const loginRoute = createRoute({
   getParentRoute: () => publicLayoutRoute,
   path: '/login',
-  component: () => (
-    <Suspense fallback={<FullScreenLoader />}>
-      <Login />
-    </Suspense>
-  ),
+  component: Login,
 });
 
 const registerRoute = createRoute({

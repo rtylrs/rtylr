@@ -121,13 +121,13 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                     key={s.id}
                     id={`submission-${s.id}`}
                     className={cn(
-                      'flex items-start gap-6 px-6 py-5 transition hover:bg-[var(--dash-hover)]',
+                      'flex flex-col items-start gap-3 px-6 py-5 transition sm:flex-row sm:gap-6 hover:bg-[var(--dash-hover)]',
                       highlightedSubmissionId === String(s.id) &&
                         'bg-[var(--dash-hover)] ring-1 ring-inset ring-[var(--app-recruit)]'
                     )}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline gap-3">
+                    <div className="w-full min-w-0 [overflow-wrap:anywhere] sm:flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-3">
                         <div className="font-semibold">{s.candidateName}</div>
                         <div className="text-xs text-[var(--dash-text-dim)]">
                           {new Date(s.createdAt).toLocaleDateString()}
@@ -138,20 +138,22 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                         <span className="text-[var(--dash-text)]">{s.careerTitle || '-'}</span>
                       </div>
                       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--dash-text-muted)]">
-                        <a
-                          href={`mailto:${s.email}`}
-                          className="inline-flex items-center gap-1 hover:text-[var(--dash-text)]"
-                        >
-                          <Mail className="h-3 w-3" />
-                          {s.email}
-                        </a>
+                        {s.email && (
+                          <a
+                            href={`mailto:${s.email}`}
+                            className="inline-flex max-w-full items-center gap-1 hover:text-[var(--dash-text)]"
+                          >
+                            <Mail className="h-3 w-3 shrink-0" />
+                            {s.email}
+                          </a>
+                        )}
                         {s.phone && (
                           <span className="inline-flex items-center gap-1">
                             <Phone className="h-3 w-3" />
                             {s.phone}
                           </span>
                         )}
-                        {s.resumeUrl && canReadResume && (
+                        {canReadResume && s.resumeUrl ? (
                           <button
                             type="button"
                             onClick={async () => {
@@ -172,6 +174,13 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                             <FileText className="h-3 w-3" />
                             {t('recruitAdmin.submissions.resume')}
                           </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1">
+                            <FileText className="h-3 w-3" />
+                            {canReadResume
+                              ? t('recruitAdmin.submissions.noResume')
+                              : t('recruitAdmin.submissions.resumeRestricted')}
+                          </span>
                         )}
                       </div>
                       {s.coverLetter && (

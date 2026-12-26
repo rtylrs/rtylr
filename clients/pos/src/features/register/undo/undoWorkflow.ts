@@ -6,9 +6,9 @@ import {
   type CurrencySwapPayload,
 } from '../../../shared/stores/cashMovementQueueStore';
 import { choicePayload, type ReasonChoice } from '../../../shared/services/reasons/reasonChoice';
-import { queuedOriginal, undoState } from '../../../shared/stores/undoneEntries';
+import { UNDO_REFUSALS, queuedOriginal, undoState } from '../../../shared/stores/undoneEntries';
 import { isRetryableTransportError, refusalCode } from '../../../shared/utils/errorClassify';
-import { TranslatableError } from '../../../shared/utils/translatableError';
+import { TranslatableError, refusalText } from '../../../shared/utils/translatableError';
 import { submitCashMovement, type MovementTransport } from '../../cash-drop/submitCashMovement';
 
 type Queue = ReturnType<typeof useCashMovementQueueStore.getState>['queue'];
@@ -31,17 +31,11 @@ export function canUndo(movement: CashMovement, employeeId: number | null, queue
   return undoState(movement, queue) === null && queuedOriginal(target, queue)?.status !== 'failed';
 }
 
-const REFUSALS: Partial<Record<string, string>> = {
-  register_entry_not_yours: 'register.undo.errors.notYours',
-  register_closed: 'register.undo.errors.closed',
-  register_entry_needs_manager: 'register.undo.errors.needsManager',
-  register_entry_reviewed: 'register.undo.errors.reviewed',
-};
-
-/** The server's refusal in the cashier's language; anything else as it came. */
+/** The server's refusal in the cashier's language, also one this till does not know; anything else as it came. */
 function readable(error: unknown): unknown {
-  const key = REFUSALS[refusalCode(error) ?? ''];
-  return key ? new TranslatableError(error instanceof Error ? error.message : '', key) : error;
+  const known = UNDO_REFUSALS[refusalCode(error) ?? ''];
+  if (!known && (isRetryableTransportError(error) || refusalText(error, (key) => key))) return error;
+  return new TranslatableError(error instanceof Error ? error.message : '', known ?? 'register.undo.errors.failed');
 }
 
 interface UndoContext {

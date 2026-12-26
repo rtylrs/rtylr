@@ -68,12 +68,40 @@ vi.mock('../projects/useProjects', () => ({
   useProjects: () => projectsState,
 }));
 
+vi.mock('../tasks/useTasks', () => ({ useTasks: () => ({ data: [] }) }));
+vi.mock('../projects/useStatuses', () => ({ useProjectStatuses: () => ({ data: [] }) }));
 vi.mock('./useCycles', () => ({
-  useCycles: () => cyclesState.value,
+  useCycles: (id: string) => (id === 'empty' ? { data: [] } : cyclesState.value),
   useCreateCycle: () => ({ mutate: mutateSpy, isPending: false }),
 }));
 
 import Cycles from './Cycles';
+import { ActiveCycleCard } from './CycleProgress';
+
+it('finds a project with cycles but respects an explicit empty project', async () => {
+  projectsState.data.unshift({ id: 'empty', name: 'Catering' });
+  cyclesState.value = { data: [cycle()], isLoading: false };
+  render(<Cycles />);
+  expect(await screen.findByRole('combobox')).toHaveValue('p-1');
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'empty' } });
+  expect(screen.getByRole('combobox')).toHaveValue('empty');
+  expect(screen.queryByText('Sprint 1')).not.toBeInTheDocument();
+});
+
+it('hides expired active cycles and keeps the inclusive last day', () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 7, 14, 12));
+    cyclesState.value = { data: [cycle()], isLoading: false };
+    const view = render(<ActiveCycleCard projectId="p-1" />);
+    expect(screen.getByText('Sprint 1')).toBeInTheDocument();
+    vi.setSystemTime(new Date(2026, 7, 15));
+    view.rerender(<ActiveCycleCard projectId="p-1" />);
+    expect(screen.queryByText('Sprint 1')).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 function cycle(over: Partial<ApiCycle> = {}): ApiCycle {
   return {

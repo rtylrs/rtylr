@@ -88,6 +88,7 @@ hr/schema.sql	internal/modules/hr/sql/schema/hr/schema.sql
 hr/zz_hr_benefit_enrollments.sql	internal/modules/hr/sql/schema/hr/zz_hr_benefit_enrollments.sql
 hr/zz_hr_payroll_records_uniqueness.sql	internal/modules/hr/sql/schema/hr/zz_hr_payroll_records_uniqueness.sql
 hr_core/schema.sql	internal/modules/hr/sql/schema/hr_core/schema.sql
+hr_core/zz_work_week_start.sql	internal/modules/hr/sql/schema/hr_core/zz_work_week_start.sql
 hr_attendance/schema.sql	internal/modules/hr/sql/schema/hr_attendance/schema.sql
 hr_equipment/schema.sql	internal/modules/hr/sql/schema/hr_equipment/schema.sql
 hr_leave/schema.sql	internal/modules/hr/sql/schema/hr_leave/schema.sql

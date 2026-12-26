@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useRef,
   useState,
   type CSSProperties,
@@ -13,36 +12,22 @@ import {
   Monitor,
   LogOut,
   ExternalLink,
-  Check,
-  ChevronDown,
   ChevronRight,
   Pencil,
   UserRound,
 } from 'lucide-react';
 import { APP_URLS } from '@voxire/config';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@voxire/ui';
 import { Avatar } from '../shared/components/ui';
 import { useUserStore } from '../shared/stores/userStore';
 import { AvatarPicker, initialsOf } from '../shared/avatar/AvatarPicker';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import { useThemeStore } from '../shared/stores/themeStore';
-import { selectLanguage } from '../shared/services/i18next';
+import LanguagePicker from './LanguagePicker';
 import BusinessSwitcher from '../features/business-switcher/BusinessSwitcher';
 import { signOutPortal } from '../shared/services/workspaceSession';
 
 /** Account settings: avatar, name and email. The portal's profile page. */
 const PROFILE_PATH = '/settings/account';
-
-const languages = [
-  { code: 'en', label: 'English' },
-  { code: 'fr', label: 'Français' },
-  { code: 'ar', label: 'العربية' },
-] as const;
 
 /**
  * The avatar menu. In the top of the app bar it opens downwards, unless the
@@ -51,10 +36,7 @@ const languages = [
 export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean }) {
   const { user } = useUserStore();
   const { theme, setTheme } = useThemeStore();
-  const { t, i18n } = useTranslation();
-  const languageLabelId = useId();
-  const language = i18n.language.split('-')[0];
-  const selectedLanguage = languages.find(({ code }) => code === language) ?? languages[0];
+  const { t } = useTranslation();
   const ref = useRef<HTMLDetailsElement>(null);
   const close = () => {
     if (ref.current) ref.current.open = false;
@@ -204,47 +186,7 @@ export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean
             ))}
           </div>
         </fieldset>
-        <div className="portal-language">
-          <span id={languageLabelId}>{t('common.nav.language')}</span>
-          <DropdownMenu modal={false} dir={i18n.dir()}>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="portal-language-trigger"
-                aria-labelledby={`${languageLabelId} ${languageLabelId}-value`}
-              >
-                <span id={`${languageLabelId}-value`} lang={selectedLanguage.code} dir="auto">
-                  {selectedLanguage.label}
-                </span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              data-portal-profile-menu
-              aria-labelledby={languageLabelId}
-              align="end"
-              side="top"
-              sideOffset={6}
-              collisionPadding={12}
-              className="portal-language-menu z-[70] min-w-[148px]"
-            >
-              {languages.map(({ code, label }) => (
-                <DropdownMenuItem
-                  key={code}
-                  role="menuitemradio"
-                  aria-checked={language === code}
-                  className="portal-language-option"
-                  onSelect={() => selectLanguage(code)}
-                >
-                  <span lang={code} dir="auto">
-                    {label}
-                  </span>
-                  {language === code && <Check size={14} aria-hidden="true" />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <LanguagePicker />
         {user?.isConsoleAdmin && (
           <a href={APP_URLS.console}>
             <ExternalLink size={16} />
