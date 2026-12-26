@@ -121,6 +121,26 @@ describe('reviewing Register entries at the till', () => {
     expect(screen.getByText('Opening float')).toBeTruthy();
   });
 
+  it('tells a manager Team did not assign here what is missing, on the list and on a decision', async () => {
+    const text = 'Ask an owner to assign you to this location in Team.';
+    fetchPage.mockRejectedValueOnce(refusal(403, 'location_not_assigned'));
+    await open(false);
+    fetchPage.mockRejectedValueOnce(refusal(403, 'location_not_assigned'));
+    await click(screen.getByRole('tab', { name: 'To review' }));
+    expect(screen.getByRole('alert').textContent).toContain(text);
+    expect(screen.queryByRole('listitem')).toBeNull();
+    // Assigned meanwhile, and taken off again while the list is open.
+    await click(button('Try again'));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    send.mockRejectedValue(refusal(403, 'location_not_assigned'));
+    fetchPage.mockRejectedValue(refusal(403, 'location_not_assigned'));
+    await click(button('Confirm: Ice, $12.50'));
+    expect(toastMock.error).toHaveBeenCalledWith(text);
+    expect(screen.getByRole('alert').textContent).toContain(text);
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('To review');
+  });
+
   it('shows no tab when the server cannot be reached or is older', async () => {
     fetchPage.mockRejectedValue(refusal(404));
     await open(false);
