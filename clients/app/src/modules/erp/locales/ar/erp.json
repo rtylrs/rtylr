@@ -210,6 +210,7 @@
     "comingSoon": "Supplier management is coming soon.",
     "scorecards": "Scorecards",
     "requiredFields": "اسم المورد والبريد الإلكتروني والمدينة والدولة مطلوبة",
+    "invalidEmail": "أدخل عنوان بريد إلكتروني صالحًا، مثل name@example.com.",
     "created": "تم إنشاء المورد",
     "createFailed": "تعذر إنشاء المورد",
     "newSupplier": "مورد جديد",
