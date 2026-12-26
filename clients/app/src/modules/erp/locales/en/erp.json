@@ -347,7 +347,9 @@
     "noProducts": "No products available",
     "namePlaceholder": "Variant name (e.g. Large / Red)",
     "skuPlaceholder": "SKU (optional)",
-    "attributes": "Attributes"
+    "attributes": "Attributes",
+    "priceBlank": "No price entered. Enter a price, or use 0.",
+    "priceUseZero": "Use 0 as the price"
   },
   "priceLists": {
     "empty": {
@@ -644,7 +646,6 @@
       "editLines": "Edit lines",
       "editSave": "Save lines",
       "editSaved": "Lines of {{label}} saved",
-      "editIncomplete": "Each line needs a product and a quantity of at least 0.001.",
       "editTooMany": "A purchase order can have at most {{max}} lines.",
       "editNotDraft": "This order is no longer a draft, so its lines cannot change. Reload the page to see it.",
       "editGone": "This order or one of its products is no longer in this business. Reload the page and check the lines.",
@@ -691,5 +692,15 @@
     "criticalCount_one": "{{count}} critical",
     "criticalCount_other": "{{count}} critical",
     "needsReview": "needs review"
+  },
+  "lines": {
+    "product": "Choose a product.",
+    "quantity": "Enter a quantity above 0.",
+    "quantityMin": "Enter a quantity of at least 0.001.",
+    "cost": "No cost entered. Enter a cost, or use 0.",
+    "costNegative": "The cost cannot be negative.",
+    "check": "Not saved yet. Complete or remove the marked lines.",
+    "checkCost": "Not saved yet. The marked lines have no cost.",
+    "useZero": "Use 0 for blank costs"
   }
 }

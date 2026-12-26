@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LineState } from '../../shared/lib/draftLines';
 
 /**
  * Stock transfer contract — mirrors the backend `StockTransferPayload`.
@@ -39,7 +40,7 @@ export interface CreateStockTransferItemInput {
   quantity: number;
 }
 
-export interface StockTransferDraftItem {
+export interface StockTransferDraftItem extends LineState {
   productId: string;
   quantity: string;
 }

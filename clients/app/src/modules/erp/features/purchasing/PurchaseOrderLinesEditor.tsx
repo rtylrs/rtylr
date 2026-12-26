@@ -3,7 +3,14 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@voxire/voxie/erp/purchase_order/v1/client';
 import { type PurchaseOrder, useReplacePurchaseOrderItems } from './usePurchaseOrders';
-import PurchaseOrderLineFields, { EMPTY_LINE, type LineDraft } from './PurchaseOrderLineFields';
+import PurchaseOrderLineFields, {
+  EMPTY_LINE,
+  purchaseLineValues,
+  withZeroCost,
+  type LineDraft,
+} from './PurchaseOrderLineFields';
+import LinesNotice from '../../shared/components/LinesNotice';
+import { useDraftLines } from '../../shared/hooks/useDraftLines';
 import { purchaseOrderLabel } from './purchaseOrderStatusUtils';
 import { apiErrorMessage } from '../../shared/lib/apiErrorMessage';
 
@@ -12,21 +19,15 @@ const draftsOf = (order: PurchaseOrder): LineDraft[] => {
     productId: item.productId ?? '',
     quantityOrdered: String(item.quantityOrdered ?? ''),
     unitCost: String(item.unitCost ?? 0),
+    saved: true,
   }));
   return lines.length ? lines : [{ ...EMPTY_LINE }];
 };
 
-// The server's limits: quantities are stored to 3 places, and an order has at most 500 lines.
-const MIN_QUANTITY = 0.001;
+// The server's limit on the lines of one order.
 const MAX_LINES = 500;
 
-// A line needs a product and a quantity the server keeps; a blank cost is free, as on create.
-const isValid = (line: LineDraft): boolean =>
-  !!line.productId &&
-  Number(line.quantityOrdered) >= MIN_QUANTITY &&
-  (line.unitCost.trim() === '' || Number(line.unitCost) >= 0);
-
-/** Edits the lines of a draft order in place, refusing to save an incomplete line. */
+/** Edits the lines of a draft order in place, refusing to save a line that misses something. */
 const PurchaseOrderLinesEditor: React.FC<{
   order: PurchaseOrder;
   products: Array<{ id?: string; name?: string }>;
@@ -34,20 +35,21 @@ const PurchaseOrderLinesEditor: React.FC<{
 }> = ({ order, products, onClose }) => {
   const { t } = useTranslation();
   const replace = useReplacePurchaseOrderItems();
-  const [lines, setLines] = useState<LineDraft[]>(() => draftsOf(order));
-  const [invalid, setInvalid] = useState<ReadonlySet<number>>(new Set());
+  const draft = useDraftLines(() => draftsOf(order), purchaseLineValues, withZeroCost);
   const [failure, setFailure] = useState<string | null>(null);
 
   const save = (): void => {
-    const wrong = new Set(lines.flatMap((line, index) => (isValid(line) ? [] : [index])));
-    setInvalid(wrong);
-    const problem = wrong.size
-      ? t('erp.purchasing.detail.editIncomplete')
-      : lines.length > MAX_LINES
-        ? t('erp.purchasing.detail.editTooMany', { max: MAX_LINES })
-        : null;
-    setFailure(problem);
-    if (problem) return;
+    setFailure(null);
+    const lines = draft.check();
+    if (!lines) return;
+    if (lines.length === 0) {
+      setFailure(t('erp.purchasing.itemRequired'));
+      return;
+    }
+    if (lines.length > MAX_LINES) {
+      setFailure(t('erp.purchasing.detail.editTooMany', { max: MAX_LINES }));
+      return;
+    }
     replace.mutate(
       {
         id: order.id ?? '',
@@ -55,7 +57,7 @@ const PurchaseOrderLinesEditor: React.FC<{
           items: lines.map((line) => ({
             productId: line.productId,
             quantityOrdered: Number(line.quantityOrdered),
-            unitCost: line.unitCost.trim() ? Number(line.unitCost) : 0,
+            unitCost: Number(line.unitCost),
           })),
         },
       },
@@ -82,15 +84,17 @@ const PurchaseOrderLinesEditor: React.FC<{
 
   return (
     <div className="space-y-2 px-4 pb-4">
-      <PurchaseOrderLineFields
-        items={lines}
-        onChange={(next) => {
-          setLines(next);
-          setInvalid(new Set());
-        }}
-        products={products}
-        invalid={invalid}
-      />
+      <div ref={draft.linesRef} className="space-y-2">
+        <PurchaseOrderLineFields
+          items={draft.lines}
+          onChange={(next) => {
+            draft.setLines(next);
+            setFailure(null);
+          }}
+          products={products}
+        />
+      </div>
+      <LinesNotice draft={draft} />
       {failure ? (
         <p role="alert" className="text-xs" style={{ color: 'var(--erp-danger)' }}>
           {failure}
@@ -106,6 +110,7 @@ const PurchaseOrderLinesEditor: React.FC<{
           {t('erpCommon.cancel')}
         </button>
         <button
+          ref={draft.submitRef}
           type="button"
           onClick={save}
           disabled={replace.isPending}

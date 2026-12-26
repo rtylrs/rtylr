@@ -444,7 +444,7 @@ describe('Editing the lines of a draft', () => {
     await initTestI18n('en');
   });
 
-  it('replaces the lines of a draft, refusing to save an incomplete line', async () => {
+  it('replaces the lines of a draft, refusing to save a half filled line', async () => {
     mocks.effectiveAccess = canCreate();
     await openAt('/erp/purchasing/103');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit lines' }, { timeout: 5000 }));
@@ -455,16 +455,25 @@ describe('Editing the lines of a draft', () => {
     expect(product).toHaveValue('40');
     fireEvent.change(within(rows[0]).getByPlaceholderText('Qty'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
+    const added = screen.getAllByTestId('purchase-order-line-fields')[1];
+    fireEvent.change(within(added).getByRole('combobox'), { target: { value: '41' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Each line needs a product and a quantity of at least 0.001.'
+      'Not saved yet. Complete or remove the marked lines.'
+    );
+    expect(within(added).getByLabelText('Qty')).toHaveAccessibleDescription(
+      'Enter a quantity above 0.'
     );
     expect(mocks.replaceItems).not.toHaveBeenCalled();
 
-    const added = screen.getAllByTestId('purchase-order-line-fields')[1];
-    fireEvent.change(within(added).getByRole('combobox'), { target: { value: '41' } });
     fireEvent.change(within(added).getByPlaceholderText('Qty'), { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Not saved yet. The marked lines have no cost.'
+    );
+    expect(mocks.replaceItems).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use 0 for blank costs' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
 
     await waitFor(() =>
@@ -483,6 +492,32 @@ describe('Editing the lines of a draft', () => {
     );
   });
 
+  it('leaves out an added line nobody filled in, but not a saved line that was emptied', async () => {
+    mocks.effectiveAccess = canCreate();
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit lines' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
+    const saved = within(screen.getAllByTestId('purchase-order-line-fields')[0]);
+    const before = ['Product', 'Qty', 'Cost'].map(
+      (label) => saved.getByLabelText<HTMLInputElement>(label).value
+    );
+    const type = (values: string[]) =>
+      ['Product', 'Qty', 'Cost'].forEach((label, index) =>
+        fireEvent.change(saved.getByLabelText(label), { target: { value: values[index] } })
+      );
+
+    type(['', '', '']);
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    await waitFor(() => expect(saved.getByLabelText('Product')).toHaveFocus());
+    expect(saved.getByLabelText('Product')).toBeInvalid();
+    expect(mocks.replaceItems).not.toHaveBeenCalled();
+
+    type(before);
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    await waitFor(() => expect(mocks.replaceItems).toHaveBeenCalledTimes(1));
+    expect(mocks.replaceItems.mock.calls[0][0].body.items).toHaveLength(1);
+  });
+
   it('refuses a quantity stored as zero, and names a total that is too large', async () => {
     mocks.effectiveAccess = canCreate();
     mocks.replaceItems.mockImplementation(async () => {
@@ -497,9 +532,7 @@ describe('Editing the lines of a draft', () => {
     const row = screen.getAllByTestId('purchase-order-line-fields')[0];
     fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.0004' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Each line needs a product and a quantity of at least 0.001.'
-    );
+    expect(await screen.findByText('Enter a quantity of at least 0.001.')).toBeVisible();
     expect(mocks.replaceItems).not.toHaveBeenCalled();
 
     fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.001' } });
