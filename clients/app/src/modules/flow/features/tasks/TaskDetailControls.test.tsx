@@ -1,10 +1,11 @@
 import React from 'react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import flow from '../../locales/en/flow.json';
 import { chooseFlowOption, flowSelectTrigger } from '../../../../../test/flowSelect';
+import { DESKTOP_WIDTH, MOBILE_WIDTH, setViewportWidth } from '../../../../../test/viewport';
 import flowCommon from '../../locales/en/flowCommon.json';
 import type { ApiStatus, ApiTask, ApiTaskDetail } from '../../shared/services/flowApi';
 import { useFlowStore } from '../../shared/stores/flowStore';
@@ -141,6 +142,35 @@ const status = (id: string, name: string, bucket: ApiStatus['bucket'], sortOrder
   sortOrder,
   isDefault: false,
   createdAt: '',
+});
+
+describe('Where the fields are drawn', () => {
+  afterEach(() => setViewportWidth(DESKTOP_WIDTH));
+  const fieldsComeFirst = () =>
+    Boolean(
+      flowSelectTrigger(flow.taskDetail.status).compareDocumentPosition(
+        screen.getByRole('tablist')
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+
+  it('moves them without losing or saving what is being typed', () => {
+    setViewportWidth(MOBILE_WIDTH);
+    renderDetail();
+    expect(fieldsComeFirst()).toBe(true);
+    const waiting = screen.getByPlaceholderText(flow.taskDetail.waitingPlaceholder);
+    act(() => waiting.focus());
+    fireEvent.change(waiting, { target: { value: 'the landlord' } });
+
+    act(() => setViewportWidth(DESKTOP_WIDTH));
+    expect(fieldsComeFirst()).toBe(false);
+    expect(screen.getByPlaceholderText(flow.taskDetail.waitingPlaceholder)).toBe(waiting);
+    expect(waiting).toHaveValue('the landlord');
+    expect(waiting).toHaveFocus();
+    expect(update).not.toHaveBeenCalled();
+
+    act(() => waiting.blur());
+    expect(update).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Task detail persistence controls', () => {
