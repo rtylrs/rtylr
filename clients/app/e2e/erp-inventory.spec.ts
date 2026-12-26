@@ -886,6 +886,37 @@ test.describe('ERP suppliers flow', () => {
     await expect(page.getByText('Dairy Direct Ltd.')).toBeVisible({ timeout: 5_000 });
   });
 
+  test('supplier email errors keep the draft available for retry', async ({ page }) => {
+    const { captured } = await installSupplierStubs(page, []);
+    await page.goto(`${ERP_URL}/suppliers`);
+    await page.getByTestId('suppliers-add-button').click();
+    const create = page.getByRole('button', { name: /^Create$/i });
+    const email = page.getByPlaceholder('Email', { exact: true });
+    await page.getByPlaceholder('Company name').fill('Test Orchard');
+    await page.getByPlaceholder('City').fill('Austin');
+    await page.getByPlaceholder('Country').fill('US');
+    await create.click();
+    await expect(page.getByRole('alert')).toContainText('are required');
+    await email.fill('alex@personal');
+    await create.click();
+    await expect(email).toHaveAccessibleDescription(/Enter a valid email address/);
+    expect(captured.lastPost).toBeNull();
+
+    let rejectNext = true;
+    await page.route('http://localhost:9999/erp/supplier/v1/suppliers**', async (route) => {
+      if (!rejectNext || route.request().method() !== 'POST') return route.fallback();
+      rejectNext = false;
+      await route.fulfill({ status: 400, json: { message: 'Invalid supplier' } });
+    });
+    await email.fill('alex@personal.example');
+    await create.click();
+    await expect(page.getByRole('alert')).toHaveText('Failed to create supplier');
+    await expect(email).toHaveValue('alex@personal.example');
+    await create.click();
+    await expect(page.getByText('Test Orchard')).toBeVisible();
+    expect(captured.lastPost).toMatchObject({ email: 'alex@personal.example' });
+  });
+
   test('creating a supplier via the Add button makes it appear in the list', async ({ page }) => {
     const { captured } = await installSupplierStubs(page, []);
     await page.goto(`${ERP_URL}/suppliers`);
