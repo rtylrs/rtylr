@@ -9,6 +9,7 @@ import {
   type HubOrder,
 } from '../../shared/hooks/queries/useOrders';
 import { formatMoney } from '../../shared/lib/money';
+import { cn } from '../../shared/lib/utils';
 import {
   Card,
   CardContent,
@@ -123,8 +124,8 @@ const OrdersEmptyRow: React.FC<{ label: string; onRefresh: () => void }> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <TableRow>
-      <TableCell colSpan={7}>
+    <TableRow className="block sm:table-row">
+      <TableCell colSpan={7} className="block sm:table-cell">
         <EmptyState
           icon={ShoppingBag}
           title={
@@ -151,6 +152,12 @@ function formatOrderItemTotal(item: OrderItemWithTotal): string {
   return formatMoney(Number.isFinite(total) ? total : item.price * item.quantity);
 }
 
+const cardLine = 'flex items-start justify-between gap-4 px-0 py-1 sm:table-cell sm:px-5 sm:py-4';
+
+const PhoneLabel: React.FC<{ children: string }> = ({ children }) => (
+  <span className="shrink-0 text-xs text-[var(--dash-text-dim)] sm:hidden">{children}</span>
+);
+
 const OrdersTable: React.FC<{
   orders: HubOrder[];
   emptyLabel: string;
@@ -165,38 +172,62 @@ const OrdersTable: React.FC<{
 
   return (
     <>
-      <Table>
-        <TableHeader>
+      <Table className="block sm:table">
+        <TableHeader className="hidden sm:table-header-group">
           <TableRow>
-            <TableHead>Order #</TableHead>
-            <TableHead>Customer</TableHead>
-            <TableHead>Subtotal</TableHead>
-            <TableHead>Total</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Time</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead>{t('orders.columns.order')}</TableHead>
+            <TableHead>{t('orders.columns.customer')}</TableHead>
+            <TableHead>{t('orders.columns.subtotal')}</TableHead>
+            <TableHead>{t('orders.columns.total')}</TableHead>
+            <TableHead>{t('orders.columns.status')}</TableHead>
+            <TableHead>{t('orders.columns.time')}</TableHead>
+            <TableHead className="text-end">{t('orders.columns.actions')}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="block sm:table-row-group">
           {orders.length === 0 ? (
             <OrdersEmptyRow label={emptyLabel} onRefresh={onRefresh} />
           ) : (
             orders.map((order) => (
-              <TableRow key={order.id}>
-                <TableCell className="font-mono text-xs">#{order.id}</TableCell>
-                <TableCell>{order.customerName || order.customerEmail || '-'}</TableCell>
-                <TableCell>{formatMoney(order.subtotal)}</TableCell>
-                <TableCell>{formatMoney(order.total)}</TableCell>
-                <TableCell>
+              <TableRow key={order.id} className="block px-2 py-3 sm:table-row">
+                <TableCell className={cn(cardLine, 'text-xs')}>
+                  <PhoneLabel>{t('orders.columns.order')}</PhoneLabel>
+                  <span dir="ltr" className="font-mono">
+                    #{order.id}
+                  </span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.customer')}</PhoneLabel>
+                  <span className="min-w-0 break-words text-end">
+                    <span dir="auto">{order.customerName || order.customerEmail || '-'}</span>
+                  </span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.subtotal')}</PhoneLabel>
+                  <span dir="ltr">{formatMoney(order.subtotal)}</span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.total')}</PhoneLabel>
+                  <span dir="ltr">{formatMoney(order.total)}</span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.status')}</PhoneLabel>
                   <Badge variant={statusBadgeVariant[order.status] || 'outline'}>
                     {formatStatus(order.status)}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-gray-400 text-xs">
-                  {formatTime(order.createdAt)}
+                <TableCell className={cn(cardLine, 'text-gray-400 text-xs')}>
+                  <PhoneLabel>{t('orders.columns.time')}</PhoneLabel>
+                  <span dir="auto">{formatTime(order.createdAt)}</span>
                 </TableCell>
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => onSelectOrder(order)}>
+                <TableCell className={cn(cardLine, 'items-center sm:text-end')}>
+                  <PhoneLabel>{t('orders.columns.actions')}</PhoneLabel>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="border-[var(--dash-border)] sm:border-transparent"
+                    onClick={() => onSelectOrder(order)}
+                  >
                     View
                   </Button>
                 </TableCell>
