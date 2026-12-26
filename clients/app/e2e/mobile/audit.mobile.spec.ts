@@ -24,7 +24,13 @@ for (const language of MOBILE_LANGUAGES) {
     );
     // The management route checks the hydrated session before loading.
     await page.goto(PORTAL_URL);
-    await page.locator('a[href="/audit"]').first().click();
+    const audit = page.locator('a[href="/audit"]');
+    await expect(audit.first()).toBeAttached();
+    if (!(await audit.first().isVisible())) {
+      const name = language === 'ar' ? 'إظهار قائمة التنقل أو إخفاؤها' : 'Toggle navigation menu';
+      await page.getByRole('button', { name }).click();
+    }
+    await audit.filter({ visible: true }).first().click();
     await expect(page.getByText(actor)).toBeVisible();
     const critical = page.getByRole('button', { name: 'critical', exact: true });
     await critical.click();
