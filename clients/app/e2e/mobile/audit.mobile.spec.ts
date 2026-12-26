@@ -4,6 +4,30 @@ import { expectNoHorizontalOverflow } from './support/checks';
 import { stubRead } from './support/reads';
 import { MOBILE_LANGUAGES, PORTAL_URL, stubMobileSession } from './support/session';
 
+test('signed-in owner can open and reload /audit directly', async ({ page, context }) => {
+  await stubMobileSession(page, context);
+  await stubRead(page, '/hub/activity/v1/activity', () =>
+    encodeListActivityResponse({ total: 0, activities: [] })
+  );
+  await page.goto(`${PORTAL_URL}/audit`);
+  await expect(page.getByText('No audit entries')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('No audit entries')).toBeVisible();
+  await expect(page).toHaveURL(/\/audit$/);
+});
+
+test('member without access cannot read Audit', async ({ page, context }) => {
+  await stubMobileSession(page, context, { isOwner: false, permissions: [] });
+  let reads = 0;
+  await stubRead(page, '/hub/activity/v1/activity', () => {
+    reads++;
+    return encodeListActivityResponse({ total: 0, activities: [] });
+  });
+  await page.goto(`${PORTAL_URL}/audit`);
+  await expect(page.locator('.portal-access-denied')).toBeVisible();
+  expect(reads).toBe(0);
+});
+
 for (const language of MOBILE_LANGUAGES) {
   test(`audit filters and pagination fit the screen (${language})`, async ({ page, context }) => {
     await stubMobileSession(page, context, { language });
