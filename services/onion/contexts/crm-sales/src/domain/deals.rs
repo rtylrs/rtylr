@@ -55,6 +55,17 @@ pub fn normalize(f: &mut DealFields) -> Result<(), SalesError> {
     } else {
         from_string(f.value.trim()).ok_or_else(|| invalid("value must be a decimal amount"))?
     };
+    if let Some(products) = &mut f.products {
+        if products.items.len() > 100 {
+            return Err(invalid("a deal can contain at most 100 products"));
+        }
+        for item in &mut products.items {
+            item.name = item.name.trim().to_owned();
+            if item.name.is_empty() || item.name.chars().count() > 255 || item.quantity < 1 {
+                return Err(invalid("each product needs a name and a positive quantity"));
+            }
+        }
+    }
     f.title = trim(&f.title, 255);
     f.contact_name = trim(&f.contact_name, 255);
     f.company_name = trim(&f.company_name, 255);

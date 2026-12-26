@@ -419,6 +419,12 @@
     }
   },
   "dealForm": {
+    "product": "المنتج",
+    "quantity": "الكمية",
+    "addProduct": "إضافة منتج",
+    "removeProduct": "إزالة",
+    "monthlyValue": "قيمة الصفقة الشهرية",
+    "badProducts": "أدخل اسم المنتج وكمية صحيحة موجبة في كل صف.",
     "createTitle": "صفقة جديدة",
     "editTitle": "تعديل الصفقة",
     "needsTitle": "أعطِ الصفقة عنوانًا أو شركة أو جهة اتصال."

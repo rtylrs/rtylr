@@ -174,7 +174,7 @@ mod tests {
             CREATE TABLE flow_task_client_keys(task_id BIGINT,business_id BIGINT);
             CREATE TABLE crm_pipelines(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,name TEXT,position INT,default_marker TINYINT,UNIQUE(business_id,default_marker));
             CREATE TABLE crm_pipeline_stages(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,pipeline_id BIGINT,name TEXT,position INT,probability TINYINT UNSIGNED,kind ENUM('open','won','lost'));
-            CREATE TABLE crm_deals(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE,pipeline_id BIGINT,stage_id BIGINT,owner_id BIGINT,company_id BIGINT,contact_name TEXT,company_name TEXT,value DECIMAL(12,2),billing ENUM('one_time','monthly','yearly'),expected_close_date DATE,source TEXT,lost_reason TEXT,closed_at TIMESTAMP NULL,notes TEXT,stage_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+            CREATE TABLE crm_deals(products JSON,id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE,pipeline_id BIGINT,stage_id BIGINT,owner_id BIGINT,company_id BIGINT,contact_name TEXT,company_name TEXT,value DECIMAL(12,2),billing ENUM('one_time','monthly','yearly'),expected_close_date DATE,source TEXT,lost_reason TEXT,closed_at TIMESTAMP NULL,notes TEXT,stage_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
             CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,customer_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,task_id BIGINT UNIQUE);").execute(&pool).await?;
         let repo = SqlSales(pool.clone());
         let (left, right) = tokio::join!(repo.pipelines(1), repo.pipelines(1));
@@ -269,7 +269,14 @@ mod tests {
             repo.delete_deal(1, 8).await,
             Err(SalesError::DealHasContract)
         ));
+        use voxie_contracts::contracts::crm::sales::v1::types::{DealProduct, DealProducts};
         let mut sale = DealFields {
+            products: Some(Box::new(DealProducts {
+                items: vec![DealProduct {
+                    name: " Seats ".into(),
+                    quantity: 3,
+                }],
+            })),
             company_name: " Example ".into(),
             value: "12.34".into(),
             billing: "monthly".into(),
@@ -278,6 +285,21 @@ mod tests {
         crate::domain::deals::normalize(&mut sale).unwrap();
         let (_, opened, _) = repo.save_deal(1, 10, None, sale.clone()).await.unwrap();
         assert_eq!(opened.title, "Example");
+        assert_eq!(opened.products, sale.products);
+        assert_eq!(opened.products.as_ref().unwrap().items[0].name, "Seats");
+        let mut legacy = sale.clone();
+        legacy.products = None;
+        let (_, preserved, _) = repo
+            .save_deal(1, 10, Some(opened.id), legacy)
+            .await
+            .unwrap();
+        assert_eq!(preserved.products, opened.products);
+        sale.products.as_mut().unwrap().items.clear();
+        let (_, cleared, _) = repo
+            .save_deal(1, 10, Some(opened.id), sale.clone())
+            .await
+            .unwrap();
+        assert!(cleared.products.unwrap().items.is_empty());
         assert_eq!(opened.amount, "148.08");
         let board = Board {
             pipeline: Some(opened.pipeline_id),

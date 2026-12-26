@@ -383,6 +383,12 @@
     }
   },
   "dealForm": {
+    "product": "Produit",
+    "quantity": "Quantité",
+    "addProduct": "Ajouter un produit",
+    "removeProduct": "Retirer",
+    "monthlyValue": "Valeur mensuelle de l’affaire",
+    "badProducts": "Indiquez un produit et une quantité entière positive sur chaque ligne.",
     "createTitle": "Nouvelle affaire",
     "editTitle": "Modifier l'affaire",
     "needsTitle": "Donnez un titre, une entreprise ou un contact à l'affaire."
