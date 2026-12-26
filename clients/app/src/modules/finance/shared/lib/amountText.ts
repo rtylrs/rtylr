@@ -151,7 +151,10 @@ const SPACED_GROUPS = /^[1-9]\d{0,2}(\s\d{3})+([.,]\d*)?$/;
  */
 export function readQuantity(typed: string, decimal: string): number | undefined {
   if (/[-\u2012\u2013\u2014\u2212]/.test(typed)) return undefined;
-  const text = plainAmount(typed, decimal).replace(/^[^\d.,]+|[^\d.,]+$/g, '');
+  const text = plainAmount(typed, decimal)
+    // A word after the number goes with its dots, so "5 kg." is 5.
+    .replace(/\p{L}[^\d]*$/u, '')
+    .replace(/^[^\d.,]+|[^\d]+$/g, '');
   if (!/\d/.test(text) || /[^\d.,\s]/.test(text)) return undefined;
   if (/\s/.test(text) && !SPACED_GROUPS.test(text)) return undefined;
   if (REPEATED.test(text) && !COMPLETE_GROUPS.test(text)) return undefined;

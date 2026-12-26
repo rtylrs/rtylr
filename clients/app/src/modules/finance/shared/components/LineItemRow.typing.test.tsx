@@ -65,6 +65,8 @@ describe('typing over the quantity and tax of a line', () => {
     ['0,125', 0.125],
     ['0.001', 0.001],
     ['5 kg', 5],
+    ['5 kg.', 5],
+    ['12.5,', 12.5],
   ])('clearing the quantity and typing %s gives %d', async (typed, expected) => {
     const user = open();
     await user.clear(quantity());
