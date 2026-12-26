@@ -183,6 +183,60 @@ describe('AppFlagGuard', () => {
       expect(screen.getByText('hidden')).toBeTruthy();
     });
 
+    describe('when a refresh cannot read any flags', () => {
+      const targeted = [
+        FLAG_KEYS.APP_FLOW_LABEL_CREATE,
+        FLAG_KEYS.APP_FLOW_PREVIEWS,
+        FLAG_KEYS.APP_FLOW_RELEASES,
+        FLAG_KEYS.APP_FLOW_CHANGELOG,
+      ];
+      const readThenFail = async (ownerAfter: string | null): Promise<void> => {
+        let owner: string | null = '7:303';
+        const mine = vi
+          .fn()
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+              features: {
+                [FLAG_KEYS.APP_POS_REGISTER]: { enabled: true },
+                [FLAG_KEYS.APP_MENU_ORDERING]: { enabled: false },
+                ...Object.fromEntries(targeted.map((key) => [key, { enabled: true }])),
+              },
+            }),
+          })
+          .mockRejectedValue(new Error('offline'));
+        const publicFetch = vi.fn().mockRejectedValue(new Error('offline'));
+        setServerFlagSource({ fetch: mine, signedIn: () => true, owner: () => owner });
+        await hydrateServerFlags(publicFetch);
+        expect(resolveFlag(FLAG_KEYS.APP_POS_REGISTER)).toBe(true);
+        for (const key of targeted) expect(resolveFlag(key)).toBe(true);
+
+        owner = ownerAfter;
+        refreshServerFlags();
+        await hydrateServerFlags(publicFetch);
+        expect(publicFetch).toHaveBeenCalledTimes(1);
+        for (const key of targeted) expect(resolveFlag(key)).toBe(false);
+      };
+
+      test('the same session keeps its last known flags, except the targeted Flow gates', async () => {
+        await readThenFail('7:303');
+
+        expect(resolveFlag(FLAG_KEYS.APP_POS_REGISTER)).toBe(true);
+        expect(resolveFlag(FLAG_KEYS.APP_MENU_ORDERING)).toBe(false);
+      });
+
+      test.each([
+        ['another person', '8:303'],
+        ['another business', '7:404'],
+        ['an unknown session', null],
+      ])('%s never keeps the flags read before', async (_who, ownerAfter) => {
+        await readThenFail(ownerAfter);
+
+        expect(resolveFlag(FLAG_KEYS.APP_POS_REGISTER)).toBe(false);
+        expect(resolveFlag(FLAG_KEYS.APP_MENU_ORDERING)).toBe(true);
+      });
+    });
+
     test('reads only the public flags when no one is signed in', async () => {
       const mine = vi.fn() as unknown as typeof fetch;
       const publicFetch = vi.fn().mockResolvedValue(flagsBody(false)) as unknown as typeof fetch;
