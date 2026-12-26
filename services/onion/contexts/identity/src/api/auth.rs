@@ -230,6 +230,12 @@ pub async fn google_auth(
                 "Google login is temporarily unavailable",
             ))
         }
+        Err(UserError::UserAlreadyExists) => {
+            return Err(error(
+                StatusCode::CONFLICT,
+                "This Google account cannot be used to sign in",
+            ))
+        }
         Err(UserError::GoogleEmailUnverified) => {
             return Err(error(
                 StatusCode::FORBIDDEN,
