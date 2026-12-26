@@ -16,7 +16,7 @@ const SALT: i64 = 97412;
 const SYRUP: i64 = 97413;
 const TOAST: i64 = 97414;
 const B_CASHIER: i64 = 97421;
-const OTHER_DEVICE: i64 = 97391;
+pub(super) const OTHER_DEVICE: i64 = 97391;
 const ORDER: i64 = 97431;
 const BACK_ORDER: i64 = 97432;
 const B_ORDER: i64 = 97433;
@@ -42,7 +42,7 @@ async fn receive(pool: &MySqlPool, product: i64, quantity: f64, cost: &str) {
 
 /// Milk came in at two prices, salt never had one and syrup is costed in
 /// euros. Toast is made of flour, salt and syrup.
-async fn shop(register: bool) -> MySqlPool {
+pub(super) async fn shop(register: bool) -> MySqlPool {
     let pool = fixtures().await.unwrap();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "DELETE FROM businesses WHERE id IN ({A},{B});
@@ -72,7 +72,7 @@ async fn shop(register: bool) -> MySqlPool {
     pool
 }
 
-fn entry(kind: &str, product: i64, quantity: f64, key: &str) -> Value {
+pub(super) fn entry(kind: &str, product: i64, quantity: f64, key: &str) -> Value {
     let mut body = json!({
         "branch_id": TILL.to_string(), "product_id": product.to_string(), "quantity": quantity,
         "use_kind": kind, "client_key": key, "from_register": true,
@@ -87,7 +87,7 @@ fn entry(kind: &str, product: i64, quantity: f64, key: &str) -> Value {
     }
     body
 }
-fn with(mut body: Value, field: &str, value: impl Into<Value>) -> Value {
+pub(super) fn with(mut body: Value, field: &str, value: impl Into<Value>) -> Value {
     body[field] = value.into();
     body
 }
@@ -110,7 +110,7 @@ fn known(amount: &str, state: &str) -> (Option<String>, Option<String>, Option<S
 fn unknown(state: &str) -> (Option<String>, Option<String>, Option<String>) {
     (None, None, Some(state.into()))
 }
-async fn facts(pool: &MySqlPool, b: i64) -> Vec<Value> {
+pub(super) async fn facts(pool: &MySqlPool, b: i64) -> Vec<Value> {
     sqlx::query_scalar::<_, String>(
         "SELECT CAST(payload AS CHAR) FROM pos_outbox WHERE business_id=?
          AND event_type='pos_stock_use_recorded' AND subject_type='pos_stock_use' ORDER BY id",
@@ -124,7 +124,7 @@ async fn facts(pool: &MySqlPool, b: i64) -> Vec<Value> {
     .collect()
 }
 /// Action, employee, reason, note and what the line says, oldest first.
-async fn history(pool: &MySqlPool, b: i64) -> Vec<(String, i64, String, String, Value)> {
+pub(super) async fn history(pool: &MySqlPool, b: i64) -> Vec<(String, i64, String, String, Value)> {
     sqlx::query_as::<_, (String, i64, String, String, String)>(
         "SELECT action,employee_id,reason,note,CAST(after_state AS CHAR) FROM pos_audit_log
          WHERE business_id=? AND action LIKE 'stock.%' ORDER BY id",
@@ -145,7 +145,7 @@ async fn history(pool: &MySqlPool, b: i64) -> Vec<(String, i64, String, String, 
     })
     .collect()
 }
-async fn count(pool: &MySqlPool, table: &'static str) -> i64 {
+pub(super) async fn count(pool: &MySqlPool, table: &'static str) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM {table} WHERE business_id IN ({A},{B})"
     )))

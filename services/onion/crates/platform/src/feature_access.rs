@@ -721,6 +721,12 @@ mod tests {
     }
 
     #[test]
+    fn a_stock_entry_and_its_discard_pass_the_same_till_gate() {
+        let gate = |path| feature_permission_for_request(&Method::POST, path);
+        assert_eq!(gate("/pos/stock/v1/discards"), gate("/pos/stock/v1/waste"));
+    }
+
+    #[test]
     fn finance_settings_need_finance_access_to_read_and_a_grant_to_save() {
         let path = "/finance/settings/v1/settings";
         assert_eq!(feature_permission_for_request(&Method::GET, path), None);

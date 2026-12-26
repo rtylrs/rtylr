@@ -108,7 +108,7 @@ action!(
     "Stock adjusted successfully",
     "Failed to adjust stock"
 );
-fn may_waste(user: &AuthUser, location: i64) -> bool {
+pub(super) fn may_waste(user: &AuthUser, location: i64) -> bool {
     user.has_app_permission(APP_POS, "pos:employees:manage")
         || has_scoped_app_permission(
             user,
@@ -118,7 +118,7 @@ fn may_waste(user: &AuthUser, location: i64) -> bool {
             &location.to_string(),
         )
 }
-fn refused(reason: Refusal) -> Response {
+pub(super) fn refused(reason: Refusal) -> Response {
     match reason {
         Refusal::Expired => ApiError::unauthorized("PIN sign-in has expired: enter your PIN again"),
         Refusal::Invalid => ApiError::unauthorized("Invalid PIN sign-in"),
@@ -190,13 +190,15 @@ async fn waste_actor(
         Err(reason) => Err(refused(reason)),
     }
 }
-/// When a till says the entry was made.
-fn made_at(raw: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
+/// A time a till sent.
+pub(super) fn made_at(field: &str, raw: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
     let Some(raw) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
     let at = DateTime::parse_from_rfc3339(raw)
-        .map_err(|_| ApiError::bad_request("occurred_at must be an RFC 3339 time").into_response())?
+        .map_err(|_| {
+            ApiError::bad_request(format!("{field} must be an RFC 3339 time")).into_response()
+        })?
         .with_timezone(&Utc);
     Ok(Some(at))
 }
@@ -206,7 +208,7 @@ fn acceptable(at: DateTime<Utc>) -> bool {
     let now = Utc::now();
     at <= now + chrono::Duration::minutes(10) && at >= now - chrono::Duration::days(7)
 }
-fn use_kind(raw: Option<&str>) -> Option<&'static str> {
+pub(super) fn use_kind(raw: Option<&str>) -> Option<&'static str> {
     match raw.map(str::trim).unwrap_or_default() {
         "" | "waste" => Some("waste"),
         "staff_meal" => Some("staff_meal"),
@@ -272,7 +274,7 @@ pub(super) async fn waste(
     let kind =
         kind.ok_or_else(|| refuse("use_kind must be waste, staff_meal or used_in_service"))?;
     use_fits(&r, kind, reason, note).map_err(refuse)?;
-    let occurred = made_at(r.occurred_at.as_deref())?;
+    let occurred = made_at("occurred_at", r.occurred_at.as_deref())?;
     if key.is_some_and(|key| !key.bytes().all(|c| c.is_ascii_graphic())) {
         return Err(refuse("client_key must be printable ASCII without spaces"));
     }

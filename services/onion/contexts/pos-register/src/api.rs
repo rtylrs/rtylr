@@ -1,6 +1,9 @@
 use crate::{application::Register, domain::Page};
+mod discard;
 mod menu;
 mod stock;
+#[cfg(test)]
+mod discard_tests;
 #[cfg(test)]
 mod stock_use_tests;
 #[cfg(test)]
@@ -49,6 +52,10 @@ pub fn router(service: Arc<Register>) -> Router {
         .route("/pos/stock/v1/adjust", axum::routing::post(stock::adjust))
         .route("/pos/stock/v1/receive", axum::routing::post(stock::receive))
         .route("/pos/stock/v1/waste", axum::routing::post(stock::waste))
+        .route(
+            "/pos/stock/v1/discards",
+            axum::routing::post(discard::record),
+        )
         .route(
             "/pos/stock/v1/transfer",
             axum::routing::post(stock::transfer),
