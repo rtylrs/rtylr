@@ -950,8 +950,14 @@ test.describe('ERP purchase orders flow', () => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: ERP_URL }]);
   });
 
+  const allowCurrencyChoice = (page: Page): Promise<void> =>
+    page.route('**/hub/feature/v1/features**', (route) =>
+      route.fulfill({ json: { features: { 'app.erp.purchaseCurrency': { enabled: true } } } })
+    );
+
   test('creates a purchase order in an accepted foreign currency', async ({ page }) => {
     const { captured } = await installPurchaseOrderStubs(page);
+    await allowCurrencyChoice(page);
     await page.route('**/hub/currency/v1/rates**', (route) =>
       route.fulfill({
         json: {
@@ -982,6 +988,32 @@ test.describe('ERP purchase orders flow', () => {
         po_number: 'TEA-42',
         items: [{ unit_cost: 89500, quantity_ordered: 2 }],
       });
+  });
+
+  test('refuses a purchase order while the business currency cannot load', async ({ page }) => {
+    const { captured } = await installPurchaseOrderStubs(page);
+    await allowCurrencyChoice(page);
+    await page.route('**/hub/currency/v1/rates**', (route) =>
+      route.fulfill({ status: 500, json: { message: 'Failed to list exchange rates' } })
+    );
+    await page.route('**/erp/product/v1/products**', (route) =>
+      route.fulfill({ json: { products: [{ id: '41', name: 'Tea' }], has_more: false } })
+    );
+    await page.goto(`${ERP_URL}/purchasing`);
+    await page.getByRole('button', { name: 'New Order' }).click();
+    await page
+      .getByRole('combobox')
+      .filter({ has: page.getByRole('option', { name: 'Global Grains Co.' }) })
+      .selectOption({ label: 'Global Grains Co.' });
+    await page.getByPlaceholder('PO number').fill('TEA-43');
+    await page.getByRole('combobox', { name: 'Product' }).selectOption('41');
+    await expect(page.getByRole('button', { name: 'Create draft' })).toBeDisabled();
+    await expect(page.getByText('Could not load the business currency')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByLabel('Order currency')).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Create draft' })).toBeDisabled();
+    expect(captured.lastPost).toBeNull();
   });
 
   test('PO number and supplier name render from GET /erp/purchase-order/v1/purchase-orders', async ({
