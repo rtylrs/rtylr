@@ -25,18 +25,29 @@ const NO_PROJECT_GATE_ID = 'cycles-project-gate';
 
 const Cycles: React.FC = () => {
   const { t, i18n } = useTranslation();
-  // Cycles belong to a project on v2, and this screen is business-level, so it
-  // asks which project to show. Defaults to the first rather than rendering an
-  // empty board with no explanation.
   const projectsQuery = useProjects();
   const { data: projects = [] } = projectsQuery;
   const projectsLoadFailed = hasQueryFailed(projectsQuery);
   const [projectId, setProjectId] = useState('');
-  const selectedProjectId = projectId || projects[0]?.id || '';
+  const [candidate, setCandidate] = useState(0);
+  const selectedProjectId = projectId || projects[candidate]?.id || projects[0]?.id || '';
   const cyclesQuery = useCycles(selectedProjectId || undefined);
   const { data: cycles = [] } = cyclesQuery;
   const loadFailed = hasQueryFailed(cyclesQuery);
+  // Probe one project at a time until we find cycles. Never override a manual selection.
+  const choosing =
+    !projectId &&
+    !loadFailed &&
+    !cyclesQuery.isFetching &&
+    cyclesQuery.data !== undefined &&
+    Boolean(selectedProjectId);
+  const searching = choosing && cycles.length === 0 && candidate + 1 < projects.length;
+  React.useEffect(() => {
+    if (searching) setCandidate(candidate + 1);
+    else if (choosing) setProjectId(cycles.length ? selectedProjectId : (projects[0]?.id ?? ''));
+  }, [searching, candidate, choosing, cycles.length, selectedProjectId, projects]);
   const isLoading =
+    searching ||
     projectsQuery.isPending ||
     cyclesQuery.isLoading ||
     (Boolean(selectedProjectId) && cyclesQuery.isPending && !loadFailed);
@@ -78,7 +89,7 @@ const Cycles: React.FC = () => {
     <div className="flex flex-col h-full overflow-auto">
       <HelmetContainer title={`${t('flow.shell.cycles')} · Flow`} />
       <div
-        className="flex flex-col gap-3 px-6 py-4 shrink-0 sm:flex-row sm:items-center sm:justify-between sm:gap-0"
+        className="flex flex-col gap-3 px-6 py-4 shrink-0 lg:flex-row lg:items-center lg:justify-between"
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
@@ -89,23 +100,24 @@ const Cycles: React.FC = () => {
             {t('flow.cycles.subtitle')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
+        <div className="flex min-w-0 items-center gap-2">
+          <label className="flex min-w-0 flex-1 items-center gap-1.5 lg:flex-auto">
             {/* Visible, not sr-only. S-15 asks for a Project label, and a
                 selector holding a 60-character truncated project name is
                 exactly the case where the reader needs to know what the
                 truncated thing is. */}
             <span
-              className="hidden text-flow-meta sm:inline"
+              className="hidden shrink-0 text-flow-meta sm:inline"
               style={{ color: 'var(--flow-text-muted)' }}
             >
               {t('flow.cycles.project')}
             </span>
             <select
               value={selectedProjectId}
+              title={projects.find((p) => p.id === selectedProjectId)?.name}
               onChange={(e) => setProjectId(e.target.value)}
               aria-label={t('flow.cycles.project')}
-              className="min-h-[44px] w-full min-w-0 rounded-md px-2 text-flow-title sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-flow-meta"
+              className="min-h-[44px] w-full min-w-0 rounded-md px-2 text-flow-title sm:min-h-0 lg:w-auto sm:py-1.5 sm:text-flow-meta"
               style={fieldStyle}
             >
               {projects.length === 0 ? (
@@ -124,7 +136,7 @@ const Cycles: React.FC = () => {
             onClick={() => setShowCreate(true)}
             disabled={!selectedProjectId}
             aria-describedby={selectedProjectId ? undefined : NO_PROJECT_GATE_ID}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-flow-meta font-semibold disabled:opacity-40"
+            className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-sm text-flow-meta font-semibold disabled:opacity-40"
             style={{ background: 'var(--flow-action-bg)', color: 'var(--flow-on-accent)' }}
           >
             <Plus size={11} /> {t('flow.cycles.newCycle')}
@@ -311,7 +323,7 @@ const Cycles: React.FC = () => {
                 <span>{formatShortDate(active.endDate, i18n.language)}</span>
               </div>
               <div className="mt-4">
-                <CycleProgress cycle={active} />
+                <CycleProgress cycle={active} projectId={selectedProjectId} />
               </div>
             </motion.section>
           ))}
