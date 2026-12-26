@@ -20,6 +20,7 @@ import {
   Label,
 } from '../../shared/components/ui';
 import DocumentUpload from '../../shared/components/DocumentUpload';
+import { canHrPermission } from '../../shared/lib/hrPermissions';
 
 const DOCUMENT_TYPES = ['id_card', 'contract', 'certificate', 'visa', 'other'] as const;
 
@@ -55,6 +56,7 @@ const DocumentVault = ({ employeeId }: Props): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
   const { data, isLoading } = useListEmployeeDocuments(employeeId);
   const upload = useUploadDocument();
+  const canManage = canHrPermission('hr:employees:manage');
   const [showUpload, setShowUpload] = useState(false);
   const [docName, setDocName] = useState('');
   const [docType, setDocType] = useState<string>('other');
@@ -99,14 +101,16 @@ const DocumentVault = ({ employeeId }: Props): React.JSX.Element => {
         <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--hr-text)' }}>
           {t('hrDocuments.vault.title')}
         </h3>
-        <Button
-          variant="primary"
-          icon={<Upload size={13} />}
-          onClick={() => setShowUpload(true)}
-          style={{ minHeight: 30, padding: '4px 10px', fontSize: 11 }}
-        >
-          {t('hrDocuments.vault.upload')}
-        </Button>
+        {canManage && (
+          <Button
+            variant="primary"
+            icon={<Upload size={13} />}
+            onClick={() => setShowUpload(true)}
+            style={{ minHeight: 30, padding: '4px 10px', fontSize: 11 }}
+          >
+            {t('hrDocuments.vault.upload')}
+          </Button>
+        )}
       </div>
 
       {expiringDocs.length > 0 && (
@@ -143,7 +147,11 @@ const DocumentVault = ({ employeeId }: Props): React.JSX.Element => {
           icon={FileText}
           title={t('hrDocuments.vault.emptyTitle')}
           description={t('hrDocuments.vault.emptyDescription')}
-          action={{ label: t('hrDocuments.vault.upload'), onClick: () => setShowUpload(true) }}
+          action={
+            canManage
+              ? { label: t('hrDocuments.vault.upload'), onClick: () => setShowUpload(true) }
+              : undefined
+          }
         />
       ) : (
         <Card style={{ padding: 0, overflow: 'hidden' }}>

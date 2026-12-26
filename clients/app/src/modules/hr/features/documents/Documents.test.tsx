@@ -113,4 +113,13 @@ describe('Documents', () => {
     expect(mocks.add).not.toHaveBeenCalled();
     expect(mocks.error).toHaveBeenCalledWith('hrDocuments.selectEmployeeFirst');
   });
+
+  it('leaves adding and removing to HR managers', () => {
+    open(['hr:employees:view']);
+
+    expect(screen.getByText('Contract.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('choose file')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'hrCommon.delete' })).not.toBeInTheDocument();
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
 });

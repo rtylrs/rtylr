@@ -12,6 +12,7 @@ import {
   useExpiringDocuments,
 } from '../../shared/hooks/useHrExtras';
 import { useAllEmployees } from '../../shared/hooks/queries/useEmployees';
+import { canHrPermission } from '../../shared/lib/hrPermissions';
 import {
   Card,
   SectionHeader,
@@ -31,7 +32,8 @@ const Documents: React.FC = () => {
   const isMobile = useIsMobile(900);
   const { data, isLoading, refetch } = useDocuments();
   const { data: expiring = [] } = useExpiringDocuments(30);
-  const { data: employees = [] } = useAllEmployees();
+  const canManage = canHrPermission('hr:employees:manage');
+  const { data: employees = [] } = useAllEmployees({ enabled: canManage });
   const add = useAddDocument();
   const del = useDeleteDocument();
 
@@ -95,44 +97,48 @@ const Documents: React.FC = () => {
           </Card>
         )}
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
-            gap: 16,
-          }}
-        >
-          <div>
-            <Label>{t('hrDocuments.filterEmployee')}</Label>
-            <Select
-              aria-label={t('hrDocuments.filterEmployee')}
-              value={employeeId}
-              onChange={(e) => setEmployeeId(Number(e.target.value))}
+        {canManage && (
+          <>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                gap: 16,
+              }}
             >
-              <option value={0}>{t('hrDocuments.filterSelect')}</option>
-              {employees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {employee.displayName}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label>{t('hrDocuments.filterType')}</Label>
-            <Select
-              value={type}
-              onChange={(e) => setType(e.target.value as (typeof TYPES)[number])}
-            >
-              {TYPES.map((docType) => (
-                <option key={docType} value={docType}>
-                  {docType}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+              <div>
+                <Label>{t('hrDocuments.filterEmployee')}</Label>
+                <Select
+                  aria-label={t('hrDocuments.filterEmployee')}
+                  value={employeeId}
+                  onChange={(e) => setEmployeeId(Number(e.target.value))}
+                >
+                  <option value={0}>{t('hrDocuments.filterSelect')}</option>
+                  {employees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.displayName}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label>{t('hrDocuments.filterType')}</Label>
+                <Select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as (typeof TYPES)[number])}
+                >
+                  {TYPES.map((docType) => (
+                    <option key={docType} value={docType}>
+                      {docType}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
 
-        <DocumentUpload onFile={onFile} />
+            <DocumentUpload onFile={onFile} />
+          </>
+        )}
 
         {isLoading ? (
           <Skeleton height={200} />
@@ -192,19 +198,21 @@ const Documents: React.FC = () => {
                         {d.uploadedAt}
                       </td>
                       <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteId(d.id)}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--hr-error)',
-                          }}
-                          aria-label={t('hrCommon.delete')}
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteId(d.id)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              cursor: 'pointer',
+                              color: 'var(--hr-error)',
+                            }}
+                            aria-label={t('hrCommon.delete')}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
