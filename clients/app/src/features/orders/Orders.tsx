@@ -51,6 +51,9 @@ type OrderServerStatus =
 
 const PAGE_SIZE = 50;
 
+/** Long enough to outlast a double tap, short enough not to hold up a tap that is meant. */
+const STATUS_BUTTONS_REST_MS = 500;
+
 const IN_PROGRESS_STATUSES = new Set<OrderServerStatus>([
   'confirmed',
   'preparing',
@@ -296,13 +299,18 @@ const Orders: React.FC = () => {
   );
   const updateStatusMutation = useUpdateOrderStatus();
   const closeRef = useRef<HTMLButtonElement>(null);
+  /** When the status buttons last appeared or changed under the finger. */
+  const statusButtonsSince = useRef(0);
 
   const handleStatusUpdate = (newStatus: OrderServerStatus) => {
     if (!selectedOrder) return;
+    // The second half of a double tap lands on whatever has just been drawn there.
+    if (performance.now() - statusButtonsSince.current < STATUS_BUTTONS_REST_MS) return;
     updateStatusMutation.mutate(
       { id: selectedOrder.id, status: newStatus },
       {
         onSuccess: () => {
+          statusButtonsSince.current = performance.now();
           setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
         },
       }
@@ -510,6 +518,7 @@ const Orders: React.FC = () => {
         <DialogContent
           className="max-w-md"
           onOpenAutoFocus={(event) => {
+            statusButtonsSince.current = performance.now();
             // The first control cancels the order at once, so it must not take the first focus.
             if (!closeRef.current) return;
             event.preventDefault();
