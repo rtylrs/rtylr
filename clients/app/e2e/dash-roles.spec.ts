@@ -30,7 +30,18 @@ for (const [language, title, add, create, permissions] of [
         }),
       })
     );
-    await page.goto(`${PORTAL_URL}/roles`);
+    // The management route checks access before loading, so enter via the signed-in sidebar.
+    await page.goto(PORTAL_URL);
+    const phone = page.viewportSize()!.width <= 900;
+    if (phone) {
+      await page
+        .getByRole('button', {
+          name: language === 'ar' ? 'إظهار قائمة التنقل أو إخفاؤها' : 'Toggle navigation menu',
+        })
+        .click();
+    }
+    const nav = page.locator(phone ? '#portal-mobile-navigation' : '#portal-app-navigation');
+    await nav.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible();
     const table = page.getByRole('table', { name: title });
     await expect(table).toContainText('Shift lead');

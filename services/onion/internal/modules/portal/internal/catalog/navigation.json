@@ -26,7 +26,7 @@
       { "id": "dashboard", "label": "Home", "required": true },
       { "id": "team", "label": "Team" },
       { "id": "groups", "label": "Groups" },
-      { "id": "roles", "label": "Permissions" },
+      { "id": "roles", "label": "Roles" },
       { "id": "auditLog", "label": "Audit Log" },
       { "id": "extensions", "label": "Extensions" }
     ]
