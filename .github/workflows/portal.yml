@@ -140,6 +140,14 @@ jobs:
           path: clients/app/e2e/__screenshots__/crm-deal-task-*.png
           retention-days: 7
 
+      - name: Collect Roles review images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dash-roles-review
+          path: clients/app/e2e/__screenshots__/dash-roles-*.png
+          retention-days: 7
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
