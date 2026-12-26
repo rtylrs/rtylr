@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, type Variants } from 'motion/react';
 import { Plus, Mail, Phone, MapPin, BarChart3 } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
+import { validation } from '@voxire/utils';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -146,14 +147,22 @@ const Suppliers: React.FC = () => {
   const [newCity, setNewCity] = useState('');
   const [newCountry, setNewCountry] = useState('');
   const [newAddress, setNewAddress] = useState('');
+  const [createError, setCreateError] = useState<
+    'requiredFields' | 'invalidEmail' | 'createFailed' | null
+  >(null);
 
   const activeCount = allSuppliers.filter((s) => s.isActive).length;
 
   const handleCreate = async (): Promise<void> => {
     if (!newName.trim() || !newEmail.trim() || !newCity.trim() || !newCountry.trim()) {
-      toast.error(t('erp.suppliers.requiredFields'));
+      setCreateError('requiredFields');
       return;
     }
+    if (!validation.email(newEmail.trim())) {
+      setCreateError('invalidEmail');
+      return;
+    }
+    setCreateError(null);
     try {
       await createMut.mutateAsync({
         name: newName.trim(),
@@ -176,7 +185,7 @@ const Suppliers: React.FC = () => {
       setNewCountry('');
       setNewAddress('');
     } catch {
-      toast.error(t('erp.suppliers.createFailed'));
+      setCreateError('createFailed');
     }
   };
 
@@ -231,7 +240,10 @@ const Suppliers: React.FC = () => {
             <button
               type="button"
               data-testid="suppliers-add-button"
-              onClick={() => setShowCreate(true)}
+              onClick={() => {
+                setCreateError(null);
+                setShowCreate(true);
+              }}
               className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-opacity"
               style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
               onMouseEnter={(e) => {
@@ -402,7 +414,7 @@ const Suppliers: React.FC = () => {
           }}
         >
           <div
-            className="rounded-xl p-6 space-y-4 w-80"
+            className="rounded-xl p-6 space-y-4 w-80 max-h-[95dvh] overflow-y-auto"
             style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
           >
             <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
@@ -419,7 +431,18 @@ const Suppliers: React.FC = () => {
               <input
                 key={placeholderKey}
                 value={value}
-                onChange={(e) => setter(e.target.value)}
+                aria-label={t(placeholderKey)}
+                aria-invalid={setter === setNewEmail && createError === 'invalidEmail'}
+                aria-describedby={
+                  setter === setNewEmail && createError === 'invalidEmail'
+                    ? 'supplier-create-error'
+                    : undefined
+                }
+                onChange={(e) => {
+                  setter(e.target.value);
+                  if (createError !== 'invalidEmail' || setter === setNewEmail)
+                    setCreateError(null);
+                }}
                 placeholder={t(placeholderKey)}
                 className="w-full px-3 py-2 rounded-lg text-sm outline-none"
                 style={{
@@ -429,6 +452,16 @@ const Suppliers: React.FC = () => {
                 }}
               />
             ))}
+            {createError && (
+              <p
+                id="supplier-create-error"
+                role="alert"
+                className="text-sm"
+                style={{ color: 'var(--erp-danger)' }}
+              >
+                {t(`erp.suppliers.${createError}`)}
+              </p>
+            )}
             <div className="flex gap-2 justify-end">
               <button
                 type="button"
@@ -441,13 +474,7 @@ const Suppliers: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCreate}
-                disabled={
-                  createMut.isPending ||
-                  !newName.trim() ||
-                  !newEmail.trim() ||
-                  !newCity.trim() ||
-                  !newCountry.trim()
-                }
+                disabled={createMut.isPending}
                 className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
                 style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
               >

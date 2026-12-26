@@ -78,7 +78,9 @@
   "createdNotReturned": "Facture créée mais non renvoyée",
   "updatedNotReturned": "Facture mise à jour mais non renvoyée",
   "lineItem": {
-    "remove": "Supprimer la ligne"
+    "remove": "Supprimer la ligne",
+    "removeNumber": "Supprimer la ligne {{number}}",
+    "tax": "TVA %"
   },
   "send": {
     "notice": "Cette facture sera envoyée au destinataire configuré."

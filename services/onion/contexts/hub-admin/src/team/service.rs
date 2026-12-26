@@ -4,6 +4,7 @@ use std::sync::Arc;
 use chrono::Duration;
 use onion_platform::authorization::{resolve, AssignmentSource, EffectiveAccess};
 use onion_platform::backplane::Backplane;
+use onion_platform::email::same_address;
 use onion_platform::tenant::TenantResolver;
 
 use crate::authorization::{
@@ -448,15 +449,21 @@ impl TeamService {
         (inviter_name, business_name)
     }
 
+    /// Sends the link to the address of the account it is for.
     pub async fn enqueue_invite_email(
         &self,
         (inviter_name, business_name): &(String, String),
-        to_email: &str,
+        user_id: i64,
         invite_link: &str,
     ) -> Result<(), String> {
+        let (to_email, _, _) = self
+            .repo
+            .get_user_by_id(user_id)
+            .await?
+            .ok_or("invited user was not found")?;
         email::enqueue_invitation(
             &self.repo.pool,
-            to_email,
+            to_email.trim(),
             inviter_name,
             business_name,
             invite_link,
@@ -917,6 +924,12 @@ impl TeamService {
             .get_user_by_email(&normalized_email)
             .await
             .map_err(TeamError::Other)?;
+        if existing
+            .as_ref()
+            .is_some_and(|row| !same_address(&row.1, &normalized_email))
+        {
+            return Err(TeamError::AddressRefused);
+        }
         let existing_id = existing.as_ref().map(|row| row.0).unwrap_or(0);
         // The invite below replaces all the access a person has in this business.
         if existing_id != 0
