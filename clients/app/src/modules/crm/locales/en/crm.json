@@ -538,7 +538,10 @@
     "and": "AND",
     "addRule": "Add rule",
     "allRules": "Rules (all must match)",
-    "createSegment": "Create segment"
+    "createSegment": "Create segment",
+    "required": "Required",
+    "nameMissing": "Enter a segment name.",
+    "descriptionMissing": "Enter a description."
   },
   "loyaltyTiers": {
     "pageTitle": "Loyalty tiers",
