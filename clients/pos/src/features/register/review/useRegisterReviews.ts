@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isForbidden, useEmployeeSessionStore } from '../../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../../shared/stores/offlineQueueStore';
 import { useTerminalContextStore } from '../../../shared/stores/terminalContextStore';
+import { refusalCode } from '../../../shared/utils/errorClassify';
 import {
   fetchReviewPage,
+  NOT_ASSIGNED,
   sendReview,
   type ReviewDecision,
   type ReviewEntry,
@@ -11,7 +13,7 @@ import {
 } from './reviewApi';
 
 export interface RegisterReviews {
-  /** Whether the server lets this employee review here. False until it has said so. */
+  /** Whether this employee sees the list, or why they get none. False until the server has said so. */
   allowed: boolean;
   online: boolean;
   entries: ReviewEntry[];
@@ -70,7 +72,14 @@ export function useRegisterReviews(): RegisterReviews {
         setNextCursor(page.nextCursor);
       } catch (failure) {
         if (current !== generation.current) return;
-        if (isForbidden(failure)) setAllowed(false);
+        if (isForbidden(failure)) {
+          // Someone who may approve cash is told what is missing. For everyone
+          // else there is nothing to see.
+          setAllowed(refusalCode(failure) === NOT_ASSIGNED);
+          setEntries([]);
+          setWaiting(0);
+          setNextCursor(null);
+        }
         setError(failure);
       } finally {
         if (current === generation.current) setLoading(false);

@@ -9,6 +9,9 @@ const client = createOneKitClient(RegisterReviewServiceClient, 'pos');
 /** A manager waits at the screen for the answer, so the till gives up sooner than a queue does. */
 export const REVIEW_LIMIT_MS = 20_000;
 
+/** May approve cash, but Team does not assign them to this location. */
+export const NOT_ASSIGNED = 'location_not_assigned';
+
 /** An entry a manager has not decided on yet, as the review list shows it. */
 export interface ReviewEntry {
   id: string;
