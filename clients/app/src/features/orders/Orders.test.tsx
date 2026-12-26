@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -45,10 +45,11 @@ const ordersData = vi.hoisted(() => ({
 }));
 
 const updateStatusMutate = vi.hoisted(() => vi.fn());
+const updateStatus = vi.hoisted(() => ({ isPending: false }));
 
 vi.mock('../../shared/hooks/queries/useOrders', () => ({
   useOrders: () => ordersData,
-  useUpdateOrderStatus: () => ({ mutate: updateStatusMutate, isPending: false }),
+  useUpdateOrderStatus: () => ({ mutate: updateStatusMutate, ...updateStatus }),
 }));
 
 import Orders from './Orders';
@@ -272,6 +273,7 @@ describe('Orders status buttons', () => {
   afterEach(() => {
     vi.useRealTimers();
     updateStatusMutate.mockReset();
+    updateStatus.isPending = false;
   });
 
   it.each(['Confirm order', 'Cancel Order'])(
@@ -329,6 +331,48 @@ describe('Orders status buttons', () => {
     press('Confirm order');
 
     expect(updateStatusMutate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a late answer about one order off the order that is open now', () => {
+    updateStatusMutate.mockReset();
+    setOrders([order('14'), order('15')]);
+    render(<Orders />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[0]);
+    wait(600);
+    press('Confirm order');
+    const [, { onSuccess }] = updateStatusMutate.mock.calls[0];
+    press('Close');
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[1]);
+    wait(600);
+
+    act(() => onSuccess());
+
+    const dialog = within(screen.getByRole('dialog', { name: 'Order #15' }));
+    expect(dialog.getByText('Pending')).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'Start preparing' })).not.toBeInTheDocument();
+    // Nothing changed under the finger, so the tap counts at once.
+    press('Confirm order');
+    expect(updateStatusMutate).toHaveBeenCalledTimes(2);
+    expect(updateStatusMutate.mock.calls[1][0]).toEqual({ id: '15', status: 'confirmed' });
+  });
+
+  it('can be used again at once after a change failed', () => {
+    updateStatusMutate.mockReset();
+    setOrders([order('14')]);
+    const { rerender } = render(<Orders />);
+    press('View');
+    wait(600);
+    press('Confirm order');
+    updateStatus.isPending = true;
+    rerender(<Orders />);
+    expect(screen.getByRole('button', { name: 'Confirm order' })).toBeDisabled();
+
+    updateStatus.isPending = false;
+    rerender(<Orders />);
+    press('Confirm order');
+
+    expect(updateStatusMutate).toHaveBeenCalledTimes(2);
+    expect(updateStatusMutate.mock.calls[1][0]).toEqual({ id: '14', status: 'confirmed' });
   });
 });
 
