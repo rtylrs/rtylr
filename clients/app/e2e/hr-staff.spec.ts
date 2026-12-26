@@ -368,7 +368,7 @@ test.describe('HR staff detail', () => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: HR_URL }]);
   });
 
-  test('staff detail loads assignments without legacy requests', async ({ page }, info) => {
+  test('staff detail loads assignments without legacy requests', async ({ page }) => {
     const fakeStaff: StubStaff[] = [
       {
         id: 10,
@@ -395,10 +395,6 @@ test.describe('HR staff detail', () => {
     await expect(page.getByText('Kitchen safety', { exact: true })).toBeVisible();
     await expect(page.getByText('Dental coverage', { exact: true })).toBeVisible();
     expect(legacy).toEqual([]);
-    await page.screenshot({
-      path: `test-results/hr-profile/${info.project.name}.png`,
-      fullPage: true,
-    });
   });
 
   test('staff detail page renders the employee role and department', async ({ page }) => {
