@@ -134,7 +134,7 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                         'bg-[var(--dash-hover)] ring-1 ring-inset ring-[var(--app-recruit)]'
                     )}
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="w-full min-w-0 [overflow-wrap:anywhere] sm:flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-3">
                         <button
                           type="button"
@@ -161,9 +161,9 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                         {s.email && (
                           <a
                             href={`mailto:${s.email}`}
-                            className="inline-flex items-center gap-1 hover:text-[var(--dash-text)]"
+                            className="inline-flex max-w-full items-center gap-1 hover:text-[var(--dash-text)]"
                           >
-                            <Mail className="h-3 w-3" />
+                            <Mail className="h-3 w-3 shrink-0" />
                             {s.email}
                           </a>
                         )}
