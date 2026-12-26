@@ -27,10 +27,81 @@ impl Notices {
         Ok(account.has_app_access(APP_CRM))
     }
     async fn deliver(&self, user: i64, event: Event) -> Result<(), String> {
-        if self.can_open(event.business, user).await? {
-            self.inbox.notify(&event, vec![user]).await?;
+        let personal: Result<(), String> = async {
+            if user != event.actor && self.can_open(event.business, user).await? {
+                self.inbox.notify(&event, vec![user]).await?;
+            }
+            Ok(())
         }
-        Ok(())
+        .await;
+        let team = self.team(user, std::slice::from_ref(&event)).await;
+        personal.and(team)
+    }
+    async fn team(&self, owner: i64, events: &[Event]) -> Result<(), String> {
+        let Some(first) = events.first() else {
+            return Ok(());
+        };
+        let (kind, title) = match first.event.as_str() {
+            "crm.lead.assigned" => ("crm.lead.team_assigned", "Team lead assigned"),
+            "crm.deal.assigned" => ("crm.deal.team_assigned", "Team deal assigned"),
+            "crm.deal.stage_changed" => ("crm.deal.team_stage_changed", "Team deal moved"),
+            _ => return Ok(()),
+        };
+        let mut candidates = self
+            .inbox
+            .audience(first.business)
+            .await
+            .map_err(|e| e.to_string())?;
+        candidates.retain(|id| *id != owner && *id != first.actor);
+        let managers = self
+            .identity
+            .allowed_users(first.business, &candidates, |u| {
+                u.has_app_access(APP_CRM)
+                    && u.has_business_wide_app_permission(APP_CRM, "crm:customers:view")
+                    && u.has_business_wide_app_permission(APP_CRM, "crm:customers:edit")
+            })
+            .await?;
+        let copies: Vec<_> = events
+            .iter()
+            .map(|e| Event {
+                event: kind.into(),
+                title: title.into(),
+                needs_action: false,
+                ..e.clone()
+            })
+            .collect();
+        if copies.len() == 1 {
+            self.inbox.notify(&copies[0], managers).await?;
+            return Ok(());
+        }
+        let mut result = Ok(());
+        for user in managers {
+            if let Err(e) = self.inbox.notify_each(&copies, user).await {
+                result = Err(e);
+            }
+        }
+        result
+    }
+    async fn personal_batch(
+        &self,
+        business: i64,
+        user: i64,
+        events: Vec<Event>,
+    ) -> Result<(), String> {
+        if events.first().is_some_and(|e| e.actor == user) || !self.can_open(business, user).await?
+        {
+            return Ok(());
+        }
+        if self.inbox.notify_each(&events, user).await.is_ok() {
+            return Ok(());
+        }
+        let mut result = Ok(());
+        for event in events {
+            if let Err(e) = self.inbox.notify(&event, vec![user]).await {
+                result = Err(e);
+            }
+        }
+        result
     }
 }
 /// A lead given to a rep, or a deal when `pipeline` is set.
@@ -129,24 +200,12 @@ impl onion_crm_sales::application::Notices for Notices {
         user: i64,
         leads: Vec<(i64, String)>,
     ) -> Result<(), String> {
-        if !self.can_open(business, user).await? {
-            return Ok(());
-        }
         let events: Vec<Event> = leads
             .into_iter()
             .map(|(id, title)| assignment(business, actor, id, title, None))
             .collect();
-        if self.inbox.notify_each(&events, user).await.is_ok() {
-            return Ok(());
-        }
-        // One lead that cannot be announced must not stop the rest.
-        let mut result = Ok(());
-        for event in events {
-            if let Err(e) = self.inbox.notify(&event, vec![user]).await {
-                result = Err(e);
-            }
-        }
-        result
+        let team = self.team(user, &events).await;
+        self.personal_batch(business, user, events).await.and(team)
     }
     async fn assigned(
         &self,

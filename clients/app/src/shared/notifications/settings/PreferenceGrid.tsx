@@ -1,7 +1,11 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
-import { hasEffectiveAppAccess, type TenantAppId } from '@voxire/permissions';
+import {
+  canEffectiveAccessBusinessWide,
+  hasEffectiveAppAccess,
+  type TenantAppId,
+} from '@voxire/permissions';
 import { useUserStore } from '../../stores/userStore';
 import {
   usePushConfig,
@@ -67,6 +71,14 @@ export const PreferenceGrid: React.FC<PreferenceGridProps> = ({
   const access = useUserStore((state) => state.user?.effectiveAccess);
   // Only apps the person can open; before access is known, every app.
   const canUse = (app: string) => !access || hasEffectiveAppAccess(access, app as TenantAppId);
+  const teamCRM =
+    access?.apps.find((a) => a.appId === 'crm')?.permissionScopes !== undefined ||
+    access?.isOwner ||
+    access?.isAdmin;
+  const canManageCRM =
+    teamCRM &&
+    canEffectiveAccessBusinessWide(access, 'crm:customers:view') &&
+    canEffectiveAccessBusinessWide(access, 'crm:customers:edit');
   const register = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const shown = NOTIFICATION_APPS.filter(
     ({ app, alsoFor, flag }) =>
@@ -99,6 +111,8 @@ export const PreferenceGrid: React.FC<PreferenceGridProps> = ({
             </th>
           </tr>
           {group.events.map((eventType) => {
+            if (eventType.startsWith('crm.') && eventType.includes('.team_') && !canManageCRM)
+              return null;
             const label = t(`notifications.settings.events.${eventKey(eventType)}.label`);
             return (
               <tr key={eventType}>

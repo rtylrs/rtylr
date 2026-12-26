@@ -52,6 +52,7 @@
     "reassigned": "إسناد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
     "due_changed": "تغيير موعد <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
     "due_cleared": "إزالة موعد <subject>{{subject}}</subject> من <actor>{{actor}}</actor>",
+    "team_assigned": "أسند <actor>{{actor}}</actor> <subject>{{subject}}</subject> إلى أحد أعضاء الفريق",
     "lead_assigned": "عميل محتمل مسند إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
     "deal_assigned": "صفقة مسندة إليك من <actor>{{actor}}</actor>: <subject>{{subject}}</subject>",
     "stage_changed": "نقل <subject>{{subject}}</subject> إلى <status>{{status}}</status> من <actor>{{actor}}</actor>",
@@ -162,6 +163,18 @@
       "finance_invoice_payment_received": {
         "label": "تسجيل دفعة",
         "description": "تسجيل دفعة على فاتورة"
+      },
+      "crm_lead_team_assigned": {
+        "label": "توزيع العملاء المحتملين على الفريق",
+        "description": "يُسند عميل محتمل إلى زميل"
+      },
+      "crm_deal_team_assigned": {
+        "label": "توزيع الصفقات على الفريق",
+        "description": "تُسند صفقة إلى زميل"
+      },
+      "crm_deal_team_stage_changed": {
+        "label": "تغييرات مراحل صفقات الفريق",
+        "description": "تتغير مرحلة صفقة زميل أو تُربح أو تُخسر"
       },
       "crm_lead_assigned": {
         "label": "عميل محتمل مسند إليّ",

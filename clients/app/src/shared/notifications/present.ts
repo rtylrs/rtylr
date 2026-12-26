@@ -2,6 +2,7 @@ import type { Notification } from '../schemas/notifications';
 
 /** What a notification is about, as far as its sentence and icon go. */
 export type NotificationKind =
+  | 'team_assigned'
   | 'assigned'
   | 'mentioned'
   | 'keyword'
@@ -25,6 +26,7 @@ export type NotificationKind =
   | 'other';
 
 export const KINDS: readonly NotificationKind[] = [
+  'team_assigned',
   'assigned',
   'mentioned',
   'keyword',
@@ -49,6 +51,7 @@ export const KINDS: readonly NotificationKind[] = [
 
 /** The kind from the event type's last segment, e.g. flow.task.assigned. */
 export function kindOf(notification: Pick<Notification, 'eventType'>): NotificationKind {
+  if (notification.eventType === 'crm.deal.team_stage_changed') return 'stage_changed';
   const last = notification.eventType.split('.').pop() ?? '';
   return (KINDS as readonly string[]).includes(last) ? (last as NotificationKind) : 'other';
 }
