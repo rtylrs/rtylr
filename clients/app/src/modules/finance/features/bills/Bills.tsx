@@ -18,6 +18,7 @@ import { useErpReceivedPurchaseOrders } from '../../shared/hooks/queries/useErpR
 import { useErpSuppliers } from '../../shared/hooks/queries/useErpSuppliers';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { useUserStore } from '../../../../shared/stores/userStore';
+import { useBusinessTimezone } from '../../../../shared/hooks/queries/useBusinesses';
 import { useSettings } from '../../shared/lib/settings';
 import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import {
@@ -190,10 +191,29 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
   );
 };
 
+function paymentToday(timeZone: string | undefined): string {
+  const now = new Date();
+  try {
+    if (timeZone && !/^[+-]/.test(timeZone)) {
+      return new Intl.DateTimeFormat('sv-SE', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(now);
+    }
+  } catch {
+    // Finance uses UTC when the stored timezone is invalid.
+  }
+  return now.toISOString().slice(0, 10);
+}
+
 const Bills: React.FC = () => {
   const { t } = useTranslation('financeCommon');
   const effectiveAccess = useUserStore((s) => s.user?.effectiveAccess);
   const canManageBills = canFinancePermission('finance:bills:manage', effectiveAccess);
+  const { data: timezone, isLoading: loadingTimezone } = useBusinessTimezone(canManageBills);
+  const paymentMax = paymentToday(timezone);
   const canViewErpPurchasing = canEffectiveAccess(effectiveAccess, 'erp:purchasing:view');
   const { data = [], isLoading, isError, refetch } = useBills();
   // ERP->FIN-03: received purchase orders are a payables commitment Finance
@@ -260,7 +280,8 @@ const Bills: React.FC = () => {
   };
 
   const payAll = async (): Promise<void> => {
-    if (!canManageBills || recording || !paymentMethod || !paidOn || paidOn > todayIso()) return;
+    if (!canManageBills || recording || !paymentMethod || !paidOn || paidOn > paymentToday(timezone))
+      return;
     setRecording(true);
     const ids = Array.from(selected);
     const results = await Promise.all(
@@ -327,9 +348,10 @@ const Bills: React.FC = () => {
                 <button
                   type="button"
                   style={primaryBtn}
+                  disabled={loadingTimezone}
                   onClick={() => {
                     setPaymentMethod('');
-                    setPaidOn(todayIso());
+                    setPaidOn(paymentToday(timezone));
                     setShowPayment(true);
                   }}
                 >
@@ -372,7 +394,7 @@ const Bills: React.FC = () => {
               <button
                 type="button"
                 style={primaryBtn}
-                disabled={recording || !paymentMethod || !paidOn || paidOn > todayIso()}
+                disabled={recording || !paymentMethod || !paidOn || paidOn > paymentMax}
                 onClick={() => void payAll()}
               >
                 {recording ? t('financeCommon.saving') : t('financeBills.recordPayment')}
@@ -405,7 +427,7 @@ const Bills: React.FC = () => {
               <input
                 type="date"
                 style={inputStyle}
-                max={todayIso()}
+                max={paymentMax}
                 value={paidOn}
                 disabled={recording}
                 onChange={(event) => setPaidOn(event.target.value)}

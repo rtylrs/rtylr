@@ -293,6 +293,7 @@ test.describe('Finance - Expenses list', () => {
 // ── Bills list ────────────────────────────────────────────────────────────
 
 test.describe('Finance - Bills list', () => {
+  test.use({ timezoneId: 'UTC' });
   test.beforeEach(async ({ context, page }) => {
     await context.addCookies([{ name: 'token', value: 'e2e-stub-token', url: FINANCE_URL }]);
     await seedAuth(page);
@@ -352,6 +353,11 @@ test.describe('Finance - Bills list', () => {
   });
 
   test('records how and when the selected bill was paid', async ({ page }) => {
+    // Beirut has just crossed midnight while the browser is still on May 11.
+    await page.clock.setFixedTime(new Date('2025-05-11T21:00:00Z'));
+    await page.route(`${API_URL}/hub/business/v1/businesses/1`, (route) =>
+      route.fulfill({ json: { business: { id: '1', timezone: 'Asia/Beirut' } } })
+    );
     let payment: unknown;
     await page.route(`${API_URL}/finance/bill/v1/bills**`, async (route) => {
       if (route.request().method() === 'GET') {
@@ -382,7 +388,12 @@ test.describe('Finance - Bills list', () => {
     const confirm = dialog.getByRole('button', { name: 'Record payment' });
     await expect(confirm).toBeDisabled();
     await dialog.getByRole('combobox').selectOption('cash');
-    await dialog.getByLabel('Payment date').fill('2025-05-12');
+    const date = dialog.getByLabel('Payment date');
+    await expect(date).toHaveValue('2025-05-12');
+    await expect(date).toHaveAttribute('max', '2025-05-12');
+    await date.fill('2025-05-13');
+    await expect(confirm).toBeDisabled();
+    await date.fill('2025-05-12');
     expect(payment).toBeUndefined();
     await confirm.click();
     await expect
