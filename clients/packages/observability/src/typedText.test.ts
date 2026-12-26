@@ -8,6 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { cleanTypedText } from "./typedText";
 
 // The real Sentry with the network stubbed: what a report carries when the
 // page works with text somebody typed.
@@ -141,6 +142,23 @@ describe("an error that quotes typed text", () => {
     const sdk = await start();
     sdk.captureException(thrown);
     expectNoTypedText((await readSent(sdk)).text);
+  });
+});
+
+describe("a callback that throws", () => {
+  it("does not send what it was called with", () => {
+    // What Sentry adds for a listener or a timer. The test page never runs it.
+    const report = cleanTypedText({
+      exception: { values: [{ type: "Error", value: TYPED }] },
+      extra: {
+        appId: "crm",
+        arguments: [
+          { type: "click", target: `button[aria-label="Delete ${TYPED}"]` },
+        ],
+      },
+    });
+    expectNoTypedText(JSON.stringify(report));
+    expect(report.extra?.appId).toBe("crm");
   });
 });
 

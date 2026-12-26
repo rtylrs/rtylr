@@ -142,8 +142,11 @@ export function cleanTypedText<T extends Event>(event: T): T {
         }),
       },
     }),
-    // Sentry's copy of a thrown object that is not an error.
-    ...(extra && { extra: { ...extra, __serialized__: undefined } }),
+    // Sentry's copies of a thrown object that is not an error, and of what a
+    // listener or a timer was called with: an element comes with its label.
+    ...(extra && {
+      extra: { ...extra, __serialized__: undefined, arguments: undefined },
+    }),
     ...(exception && {
       message: undefined,
       exception: {
