@@ -58,8 +58,24 @@ export function useReceipts() {
   // Merge local + remote once per input change instead of an O(n×m) rebuild
   // on every render of every consumer.
   const all = useMemo(() => {
-    const localIds = new Set(local.map((l) => l.id));
-    return [...local, ...remote.filter((r) => !localIds.has(r.id))];
+    const summaries = new Map(remote.map((receipt) => [receipt.id, receipt]));
+    const seen = new Set<string>();
+    const history: Receipt[] = [];
+    for (const receipt of local) {
+      // Older counter checkouts kept the confirmed ID only on the ticket.
+      const id = receipt.counterTicketOrderId || receipt.id;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const summary = summaries.get(id);
+      // Keep the terminal's item notes and individual tenders. A refund happens after
+      // the sale was kept, so only the server knows of it.
+      history.push(
+        summary
+          ? { ...receipt, id, orderId: summary.orderId, paymentStatus: summary.paymentStatus ?? receipt.paymentStatus }
+          : receipt
+      );
+    }
+    return [...history, ...remote.filter((r) => !seen.has(r.id))];
   }, [local, remote]);
   return { receipts: all, loading, error, reload: load, email, add: addLocal };
 }
