@@ -1,0 +1,35 @@
+name: RUN-14 synthetic POS verification
+on:
+  push:
+    branches: [verify/run14-movements]
+    paths-ignore: ['docs/pr-screenshots/**']
+permissions:
+  contents: read
+jobs:
+  pos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VITEST_MAX_WORKERS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/pos exec vitest run src/features/day-summary src/features/close-session
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: |
+          pnpm -C clients/pos exec vite --host 127.0.0.1 &
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:5178/run14.html
+          node clients/app/run14.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run14
+          path: run14-*.png
+      - run: pnpm -C clients/pos typecheck
