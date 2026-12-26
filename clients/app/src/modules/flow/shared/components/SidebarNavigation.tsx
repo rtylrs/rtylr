@@ -524,6 +524,7 @@ const SidebarGroup: React.FC<{
         >
           {visibleProjects.map((project) => {
             const active = projectId === project.id;
+            const open = (project.taskCount ?? 0) - (project.completedCount ?? 0);
             return (
               <Link
                 key={project.id}
@@ -541,16 +542,17 @@ const SidebarGroup: React.FC<{
                   style={{ color: project.color }}
                 />
                 <span className="relative min-w-0 flex-1 truncate font-medium">{project.name}</span>
-                {(project.taskCount ?? 0) - (project.completedCount ?? 0) > 0 && (
+                {open > 0 && (
                   <span
                     // Hidden at zero, and tabular so the column does not shift
                     // as digits change. A finished project showed a bare "0",
                     // which reads as a count worth noting rather than as
                     // nothing left to do (#1097, D-058 and G-T5).
-                    className="relative text-flow-meta tabular-nums"
+                    className="relative shrink-0 text-flow-meta tabular-nums"
                     style={{ color: 'var(--flow-text-dim)' }}
+                    title={t('flow.allProjects.taskCount', { count: project.taskCount })}
                   >
-                    {(project.taskCount ?? 0) - (project.completedCount ?? 0)}
+                    {t('flow.allProjects.openCount', { count: open })}
                   </span>
                 )}
               </Link>

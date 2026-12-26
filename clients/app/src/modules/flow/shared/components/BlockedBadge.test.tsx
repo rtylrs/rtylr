@@ -37,6 +37,7 @@ vi.mock('../../features/tasks/useTaskRelations', () => ({
 }));
 
 import { TaskRow } from './TaskRow';
+import BlockedBadge from './BlockedBadge';
 import { TaskCard } from './TaskCard';
 
 const baseTask = {
@@ -57,7 +58,7 @@ const baseTask = {
   labelIds: [],
 } as unknown as Task;
 
-const blocker = (id: string, title: string, statusBucket: 'active' | 'done') => ({
+const blocker = (id: string, title: string, statusBucket: 'active' | 'done' | 'cancelled') => ({
   relationId: `r${id}`,
   taskId: id,
   identifier: `T-${id}`,
@@ -82,6 +83,23 @@ describe('BlockedBadge', () => {
         tasks: [blocker('7', 'Design sign-off', 'active'), blocker('8', 'Old blocker', 'done')],
       },
     ];
+  });
+
+  it('derives the detail count from inward open relations and clears it when resolved', () => {
+    relations.groups.push({
+      type: 'blocks',
+      direction: 'outward',
+      relation: 'blocks',
+      tasks: [blocker('11', 'Downstream', 'active')],
+    });
+    const view = render(<BlockedBadge taskId="1" />);
+    expect(screen.getByLabelText('flow.blockedBadge.label:1')).toBeVisible();
+    relations.groups[0]!.tasks = [
+      blocker('7', 'Cancelled', 'cancelled'),
+      blocker('8', 'Done', 'done'),
+    ];
+    view.rerender(<BlockedBadge taskId="1" />);
+    expect(screen.queryByTestId('blocked-badge')).not.toBeInTheDocument();
   });
 
   it('is absent while nothing open blocks the task', () => {
