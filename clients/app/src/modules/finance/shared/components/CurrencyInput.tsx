@@ -18,6 +18,9 @@ interface CurrencyInputProps {
   style?: React.CSSProperties;
 }
 
+/** Room for the symbol: a sign fits in 28px, a code such as KWD needs more per letter. */
+const symbolRoom = (symbol: string): number => (symbol.length === 1 ? 28 : 18 + symbol.length * 11);
+
 const CurrencyInput: React.FC<CurrencyInputProps> = ({
   id,
   labelledBy,
@@ -76,7 +79,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         disabled={disabled}
         style={{
           ...inputStyle,
-          paddingInlineStart: 28,
+          paddingInlineStart: symbolRoom(symbol),
           fontVariantNumeric: 'tabular-nums',
           ...style,
         }}
