@@ -4,6 +4,17 @@
     "emptyDescription": "Les événements liés à la sécurité apparaîtront ici.",
     "filteredShowing": "Affichage de {{shown}} sur {{total}} sur cette page",
     "loadFailedTitle": "Impossible de charger le journal d’audit",
-    "loadFailedDescription": "Un problème est survenu lors du chargement. Réessayez."
+    "loadFailedDescription": "Un problème est survenu lors du chargement. Réessayez.",
+    "search": "Rechercher par auteur, action ou cible…",
+    "all": "Tout",
+    "info": "Info",
+    "warning": "Avertissement",
+    "critical": "Critique",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "noEntries": "Aucune entrée",
+    "range": "Affichage de {{start}} à {{end}} sur {{total}}",
+    "page": "Page {{page}} sur {{pages}}",
+    "exported": "Page {{page}} exportée · Entrées : {{shown}}"
   }
 }
