@@ -4,12 +4,14 @@ import path from 'path';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import { guideContent } from '../packages/guide/vite.ts';
+import { startupScreen } from './startup';
 
 export default defineConfig(() => ({
   root: __dirname,
   cacheDir: './node_modules/.vite',
   base: '/',
   plugins: [
+    startupScreen(),
     guideContent(),
     react(),
     svgr({
