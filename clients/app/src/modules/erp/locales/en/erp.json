@@ -179,8 +179,6 @@
     "costPrice": "Cost Price",
     "salePrice": "Sale Price",
     "margin": "Margin",
-    "noStockHistory": "No stock history data yet.",
-    "noSalesHistory": "No sales history data yet.",
     "barcode": "BARCODE",
     "leadTime": "Lead Time",
     "reorderPoint": "Reorder Point",
