@@ -134,7 +134,9 @@ jobs:
         if: always()
         with:
           name: rennili-waits
-          path: clients/app/e2e/__screenshots__/waits-*.png
+          path: |
+            clients/app/e2e/__screenshots__/waits-*.png
+            clients/app/test-results/**/error-context.md
 
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
