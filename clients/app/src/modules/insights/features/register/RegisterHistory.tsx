@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { createOneKitClient } from '@voxire/api';
+import {
+  canEffectiveAccess,
+  canEffectiveAccessBusinessWide,
+  canEffectiveAccessInScope,
+} from '@voxire/permissions';
 import { AuditServiceClient } from '@voxire/voxie/pos/audit/v1/client';
 import type { AuditLog } from '@voxire/voxie/pos/audit/v1/types';
 import { useUserStore } from '../../../../shared/stores/userStore';
@@ -23,17 +28,21 @@ export default function RegisterHistory(props: Props) {
   const user = useUserStore((state) => state.user);
   const access = user?.effectiveAccess;
   if (!access || !user?.businessId || !user.id) return null;
-  const pos = access.apps.find((app) => app.appId === 'pos' && app.licensed && app.hasAccess);
-  const scopes = pos?.permissionScopes?.[permission];
-  const manager = access.isOwner || access.isAdmin;
-  if (!manager && (!pos?.permissions.includes(permission) || !scopes)) return null;
-  const allowed = manager || !scopes?.length ||
-    scopes.some((scope) => scope.scopeType === 'pos_location' && scope.scopeId === props.locationId);
+  if (String(user.businessId) !== access.businessId) return null;
+  if (!access.apps.some((app) => app.appId === 'pos' && app.licensed && app.hasAccess)) return null;
+  if (!canEffectiveAccess(access, permission, 'pos')) return null;
+  const allowed = props.locationId
+    ? canEffectiveAccessInScope(access, permission, {
+        scopeType: 'pos_location',
+        scopeId: props.locationId,
+      }, 'pos')
+    : canEffectiveAccessBusinessWide(access, permission, 'pos');
   const identity = `${user.businessId}:${user.id}:${access.authorizationVersion}`;
   return (
     <HistoryPanel
       key={`${identity}:${allowed}:${props.locationId}:${props.from}:${props.to}:${props.timezone}`}
       {...props}
+      businessId={access.businessId}
       identity={identity}
       allowed={allowed}
     />
@@ -41,8 +50,8 @@ export default function RegisterHistory(props: Props) {
 }
 
 function HistoryPanel({
-  from, to, timezone, locationId, locations, identity, allowed,
-}: Props & { identity: string; allowed: boolean }) {
+  from, to, timezone, locationId, locations, identity, allowed, businessId,
+}: Props & { identity: string; allowed: boolean; businessId: string }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -54,6 +63,7 @@ function HistoryPanel({
   }, []);
 
   async function read(cursor: string) {
+    if (!allowed) throw new Error('History unavailable');
     const page = await audit.listAudit({
       ...historyRange(from, to, timezone),
       locationId: locationId || undefined,
@@ -61,6 +71,12 @@ function HistoryPanel({
       limit: 100,
     });
     if (page.scope !== (locationId ? 'location' : 'business')) throw new Error('History scope');
+    for (const row of page.logs ?? []) {
+      if (row.businessId !== businessId) throw new Error('Unexpected business');
+      // The audit service includes business-wide till settings at every location.
+      const shared = row.branchId === '0' && row.action === 'device.settings_changed';
+      if (locationId && row.branchId !== locationId && !shared) throw new Error('Unexpected location');
+    }
     return page;
   }
   const query = useInfiniteQuery({
@@ -74,7 +90,9 @@ function HistoryPanel({
   });
   const entries = query.data?.pages.flatMap((page) => page.logs ?? []) ?? [];
   const location = (entry: AuditLog) =>
-    locations.find((item) => item.id === entry.branchId)?.name || `#${entry.branchId}`;
+    entry.branchId === '0'
+      ? t('insights.register.filters.allLocations')
+      : locations.find((item) => item.id === entry.branchId)?.name || `#${entry.branchId}`;
   const employee = (entry: AuditLog) => entry.employeeName || `#${entry.employeeId}`;
 
   async function exportAll() {
@@ -89,7 +107,9 @@ function HistoryPanel({
         if (seen.has(cursor)) throw new Error('Repeated history cursor');
         seen.add(cursor);
         const page = await read(cursor);
-        if (!active.current) return;
+        const current = useUserStore.getState().user;
+        if (!active.current || !current || identity !==
+          `${current.businessId}:${current.id}:${current.effectiveAccess?.authorizationVersion}`) return;
         for (const entry of page.logs ?? []) {
           rows.push([entry.id, entry.createdAt, entry.branchId, location(entry), entry.terminalId,
             entry.employeeId, employee(entry), entry.action, entry.entityType, entry.entityId,

@@ -62,5 +62,16 @@ for (const language of MOBILE_LANGUAGES) {
     await history.evaluate((node) => node.scrollIntoView({ block: 'center' }));
     await captureMobile(page, 'register-history');
     await expectNoHorizontalOverflow(page);
+
+    await page.locator('select').filter({ has: page.locator('option[value="2"]', { hasText: 'South' }) })
+      .selectOption('2');
+    await expect(page.getByText('register.open')).toHaveCount(0);
+    await history.click();
+    await expect(page.getByText('register.open')).toHaveCount(1);
+    const filtered = page.waitForEvent('download');
+    await page.getByRole('button', { name: /CSV/ }).click();
+    const selected = await readFile(await (await filtered).path(), 'utf8');
+    expect(selected).toContain('South');
+    expect(selected).not.toContain('North');
   });
 }
