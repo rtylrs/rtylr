@@ -448,7 +448,11 @@ const Team: React.FC = (): React.JSX.Element => {
                         <div className="max-md:col-start-2 max-md:col-end-4 max-md:row-start-3 md:col-span-4 flex items-center gap-1.5 flex-wrap">
                           {apps.length === 0 ? (
                             <span className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
-                              {t('team.list.noLicenses')}
+                              {t(
+                                m.status === 'pending' && m.memberType === 'admin'
+                                  ? 'team.memberDetail.invitationPendingTitle'
+                                  : 'team.list.noLicenses'
+                              )}
                             </span>
                           ) : (
                             apps.map((appId: string) => {
