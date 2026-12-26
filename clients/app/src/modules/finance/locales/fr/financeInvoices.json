@@ -82,6 +82,7 @@
     "remove": "Supprimer la ligne",
     "removeNumber": "Supprimer la ligne {{number}}",
     "descriptionMissing": "Ajoutez une description",
+    "quantityMissing": "Saisissez une quantité supérieure à 0",
     "priceMissing": "Saisissez un prix supérieur à 0",
     "tax": "TVA %"
   },
