@@ -377,7 +377,9 @@ export const Breadcrumbs: React.FC<{ items: Array<{ label: string; to?: string }
             {item.label}
           </Link>
         ) : (
-          <span style={{ color: 'var(--hub-text)' }}>{item.label}</span>
+          <span dir="auto" style={{ color: 'var(--hub-text)' }}>
+            {item.label}
+          </span>
         )}
         {i < items.length - 1 && <span style={{ color: 'var(--hub-text-muted)' }}>/</span>}
       </React.Fragment>
