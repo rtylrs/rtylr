@@ -437,7 +437,7 @@ const ProjectList: React.FC = () => {
           }
         />
 
-        <div className="flex-1 overflow-auto">
+        <div className="flow-slide-cue flex-1 overflow-auto">
           <ListGridContext.Provider value={grid}>
             <div
               role="treegrid"
