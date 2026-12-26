@@ -444,7 +444,10 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
                 )}
                 <span className="flex-1 min-w-0">
                   <span
-                    className="block text-flow-meta font-medium truncate"
+                    // As wide as the name, so it starts at the icon and is cut
+                    // at its own end in either script.
+                    dir="auto"
+                    className="block w-fit max-w-full truncate text-flow-meta font-medium"
                     style={{ color: 'var(--flow-text)' }}
                   >
                     {a.name}
@@ -468,7 +471,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
                   type="button"
                   onClick={(event) => ask(a, event.currentTarget)}
                   aria-label={t('flow.taskDetail.removeAttachmentLabel')}
-                  className="h-5 w-5 rounded-sm opacity-0 group-hover:opacity-100 flex items-center justify-center hover:bg-[var(--flow-active)]"
+                  className="flow-reveal-on-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-sm hover:bg-[var(--flow-active)] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
                   style={{ color: 'var(--flow-text-dim)' }}
                 >
                   <X size={12} />
