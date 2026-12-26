@@ -139,17 +139,20 @@ const Warehouses: React.FC = () => {
                 style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
               >
                 <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <div
-                      className="h-10 w-10 rounded-lg flex items-center justify-center"
+                      className="h-10 w-10 shrink-0 rounded-lg flex items-center justify-center"
                       style={{
                         background: 'color-mix(in srgb, var(--erp-accent) 10%, transparent)',
                       }}
                     >
                       <WarehouseIcon size={16} style={{ color: ACCENT }} />
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <p
+                        className="min-w-0 break-words text-sm font-semibold"
+                        style={{ color: 'var(--hub-text)' }}
+                      >
                         {w.name}
                       </p>
                       {w.isDefault && (
@@ -180,7 +183,7 @@ const Warehouses: React.FC = () => {
                     type="button"
                     aria-label={t('erp.warehouses.delete')}
                     onClick={() => setConfirmDeleteId(w.id ?? null)}
-                    className="h-7 w-7 rounded-lg flex items-center justify-center"
+                    className="h-7 w-7 shrink-0 rounded-lg flex items-center justify-center"
                     style={{ color: 'var(--erp-danger)' }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLElement).style.background =

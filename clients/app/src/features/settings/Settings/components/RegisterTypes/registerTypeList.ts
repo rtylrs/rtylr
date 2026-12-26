@@ -1,5 +1,5 @@
 /** Where a type sits on the till's Register picker. */
-export type TillGroup = 'out' | 'in' | 'drawer';
+export type TillGroup = 'out' | 'in' | 'drawer' | 'stock';
 
 export interface TillType {
   /** The picker id the API stores. */
@@ -20,9 +20,12 @@ export const TILL_TYPES: readonly TillType[] = [
   { id: 'drop', group: 'drawer' },
   { id: 'top_up', group: 'drawer' },
   { id: 'swap', group: 'drawer' },
+  { id: 'waste', group: 'stock' },
+  { id: 'staff_meal', group: 'stock' },
+  { id: 'used_in_service', group: 'stock' },
 ];
 
-export const TILL_GROUPS: readonly TillGroup[] = ['out', 'in', 'drawer'];
+export const TILL_GROUPS: readonly TillGroup[] = ['out', 'in', 'drawer', 'stock'];
 
 const tillIds = new Set(TILL_TYPES.map((type) => type.id));
 
