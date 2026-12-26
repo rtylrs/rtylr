@@ -527,8 +527,10 @@ const MenuLayoutCore: React.FC<MenuLayoutCoreProps> = ({
     </>
   );
 
+  const language = activeLocale?.toLowerCase().split(/[-_]/)[0] ?? "en";
   const effectiveBusiness = useMemo<BusinessInfo>(() => {
     const about = config.content?.about;
+    const localized = about?.translations?.[language];
     const mergedSocials = {
       instagram: about?.socials?.instagram?.trim() || business.socials?.instagram,
       facebook: about?.socials?.facebook?.trim() || business.socials?.facebook,
@@ -536,9 +538,9 @@ const MenuLayoutCore: React.FC<MenuLayoutCoreProps> = ({
     };
     return {
       ...business,
-      story: about?.story?.trim() || business.story,
-      hours: about?.hours?.trim() || business.hours,
-      address: about?.address?.trim() || business.address,
+      story: localized?.story?.trim() || about?.story?.trim() || business.story,
+      hours: localized?.hours?.trim() || about?.hours?.trim() || business.hours,
+      address: localized?.address?.trim() || about?.address?.trim() || business.address,
       phone: about?.phone?.trim() || business.phone,
       email: about?.email?.trim() || business.email,
       website: about?.website?.trim() || business.website,
@@ -547,7 +549,7 @@ const MenuLayoutCore: React.FC<MenuLayoutCoreProps> = ({
           ? mergedSocials
           : undefined,
     };
-  }, [business, config.content?.about]);
+  }, [business, config.content?.about, language]);
 
   const effectivePhotos = useMemo<string[]>(() => {
     const configured = (config.content?.gallery ?? []).filter((url) => url.trim().length > 0);
@@ -593,6 +595,7 @@ const MenuLayoutCore: React.FC<MenuLayoutCoreProps> = ({
       )}
 
       <MenuHeader
+        language={language}
         business={effectiveBusiness}
         headerConfig={config.header}
         navConfig={config.nav}
@@ -723,7 +726,7 @@ const MenuLayoutCore: React.FC<MenuLayoutCoreProps> = ({
             </>
           )}
 
-          {renderedPage === "about" && <AboutPage business={effectiveBusiness} />}
+          {renderedPage === "about" && <AboutPage business={effectiveBusiness} language={language} />}
           {renderedPage === "gallery" && (
             <GalleryPage photos={effectivePhotos} businessName={effectiveBusiness.name} />
           )}
