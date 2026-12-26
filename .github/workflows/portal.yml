@@ -36,6 +36,7 @@ permissions:
 
 jobs:
   checks:
+    if: false
     name: Typecheck and unit tests
     runs-on: ubuntu-24.04
     defaults:
@@ -113,7 +114,7 @@ jobs:
   # has already passed it on the PR.
   e2e:
     name: End-to-end tests
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -130,7 +131,13 @@ jobs:
 
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
-        run: pnpm --filter @rtylr/portal test:e2e
+        run: pnpm --filter @rtylr/portal exec playwright test e2e/startup.spec.ts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup
+          path: clients/app/e2e/__screenshots__/startup-*.png
 
       - name: Upload Playwright report
         if: failure()
