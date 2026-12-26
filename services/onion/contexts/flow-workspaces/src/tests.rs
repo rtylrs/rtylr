@@ -1196,7 +1196,7 @@ async fn labels_enforce_task_roles_and_allow_retaining_deleted_labels() -> sqlx:
     let foreign = s.create_label(22, 0, "Other".into(), "blue".into()).await?;
     assert_eq!(s.labels(21, Some(w), &Page::new(1, 10)).await?.1, 1);
     assert_eq!(s.labels(21, None, &Page::new(1, 10)).await?.1, 2);
-    assert!(!s.mutate_label(21, 27, foreign.id, None).await?);
+    assert!(!s.mutate_label(21, None, foreign.id, None).await?);
     sqlx::raw_sql("INSERT INTO flow_projects(id,workspace_id,owner_id,business_id,name,created_by) VALUES(101,0,27,21,'Example',27);
         INSERT INTO flow_project_members(project_id,user_id,role) VALUES (101,28,'viewer'),(101,29,'member');
         INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,title,reporter_id,assignee_id) VALUES(102,101,0,27,21,'Task',27,29)").execute(&s.0).await?;
@@ -1216,7 +1216,7 @@ async fn labels_enforce_task_roles_and_allow_retaining_deleted_labels() -> sqlx:
         s.set_labels(21, 29, 102, false, &[shared.id]).await?,
         Updated(Some(29))
     );
-    assert!(s.mutate_label(21, 27, shared.id, None).await?);
+    assert!(s.mutate_label(21, None, shared.id, None).await?);
     let ids = [shared.id, legacy.id];
     assert_eq!(
         s.set_labels(21, 27, 102, false, &ids).await?,

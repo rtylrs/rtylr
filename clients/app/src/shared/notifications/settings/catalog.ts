@@ -45,6 +45,9 @@ export const NOTIFICATION_APPS: {
       'crm.lead.captured',
       'crm.deal.assigned',
       'crm.deal.stage_changed',
+      'crm.lead.team_assigned',
+      'crm.deal.team_assigned',
+      'crm.deal.team_stage_changed',
     ],
   },
   {

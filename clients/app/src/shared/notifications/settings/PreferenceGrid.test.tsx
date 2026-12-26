@@ -73,6 +73,37 @@ describe('Recruit notification preferences and row rendering', () => {
     };
   });
 
+  it('offers separate team alerts only with business-wide CRM access', async () => {
+    await initTestI18nFrom(LOCALES_DIR, 'en');
+    const onChange = vi.fn();
+    const eventType = 'crm.lead.team_assigned';
+    const grid = () => (
+      <PreferenceGrid
+        apps={['crm']}
+        preferences={[{ ...recruitPrefs[0], eventType, channel: 'in_app', enabled: false }]}
+        onChange={onChange}
+      />
+    );
+    const crm: EffectiveAccess['apps'][number] = {
+      appId: 'crm',
+      sources: ['explicit'],
+      licensed: true,
+      hasAccess: true,
+      permissions: ['crm:customers:view', 'crm:customers:edit'],
+      permissionScopes: { 'crm:customers:view': [] },
+    };
+    userState.effectiveAccess!.apps = [crm];
+    const view = render(grid());
+    expect(screen.queryByText('Team lead assignments')).toBeNull();
+    userState.effectiveAccess!.apps = [
+      { ...crm, permissionScopes: { ...crm.permissionScopes, 'crm:customers:edit': [] } },
+    ];
+    view.rerender(grid());
+    expect(screen.getByText('Team deal stage changes')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('switch', { name: /Team lead assignments/ })[0]);
+    expect(onChange).toHaveBeenCalledWith({ eventType, channel: 'in_app', enabled: true });
+  });
+
   it.each([
     ['en', 'Recruit', 'New application', 'New application for Barista: Maya Haddad'],
     [
