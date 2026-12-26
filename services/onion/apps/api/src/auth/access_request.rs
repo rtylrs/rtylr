@@ -205,6 +205,82 @@ impl Fixture {
         )
     }
 
+    async fn grant(
+        &self,
+        business: &Business,
+        request: i64,
+        name: &str,
+        app: &str,
+    ) -> (StatusCode, Value) {
+        self.call(
+            business,
+            "owner",
+            Method::POST,
+            &format!("{REQUESTS}/{request}/approve"),
+            json!({ "user_id": business.people[name].to_string(), "app": app }),
+        )
+        .await
+    }
+
+    async fn remove(&self, business: &Business, name: &str) {
+        let member = format!("/hub/team/members/v1/members/{}", business.people[name]);
+        let (status, body) = self
+            .call(business, "owner", Method::DELETE, &member, Value::Null)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// The person's latest request here and what became of it.
+    async fn request(&self, business: &Business, name: &str) -> (i64, String) {
+        sqlx::query_as(
+            "SELECT id, status FROM access_requests WHERE business_id = ? AND user_id = ? \
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(business.id)
+        .bind(business.people[name])
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// Membership status and version, and the apps the person holds.
+    async fn membership(&self, business: &Business, name: &str) -> (String, i64, Vec<String>) {
+        let (status, version) = sqlx::query_as(
+            "SELECT status, CAST(authorization_version AS SIGNED) \
+             FROM authorization_business_members WHERE business_id = ? AND user_id = ?",
+        )
+        .bind(business.id)
+        .bind(business.people[name])
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        let apps = sqlx::query_scalar(
+            "SELECT app_id FROM authorization_license_assignments \
+             WHERE business_id = ? AND user_id = ? AND status = 'active' ORDER BY app_id",
+        )
+        .bind(business.id)
+        .bind(business.people[name])
+        .fetch_all(&self.pool)
+        .await
+        .unwrap();
+        (status, version, apps)
+    }
+
+    /// Granting leaves the person as they were and takes the request off the list.
+    async fn assert_refused(&self, business: &Business, name: &str, app: &str) {
+        let before = self.membership(business, name).await;
+        let (request, _) = self.request(business, name).await;
+        let (status, body) = self.grant(business, request, name, app).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{name} {body}");
+        assert_eq!(body["code"], "member_inactive", "{name} {body}");
+        assert_eq!(self.membership(business, name).await, before, "{name}");
+        assert_eq!(
+            self.request(business, name).await,
+            (request, "rejected".to_string()),
+            "{name}"
+        );
+    }
+
     /// Who has asked for what, and who was told about it.
     async fn recorded(&self, business: &Business) -> (Vec<(i64, String)>, Vec<i64>) {
         let requests = sqlx::query_as(
@@ -373,4 +449,103 @@ async fn people_outside_the_business_cannot_ask() {
         .unwrap();
     assert_eq!(fixture.send(signed_out).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(fixture.recorded(&business).await, (vec![], vec![]));
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn granting_an_app_does_not_bring_a_removed_person_back() {
+    let fixture = Fixture::new().await;
+    let business = fixture.business().await;
+    let other = fixture.business().await;
+    for (business, name) in [
+        (&business, "plain"),
+        (&business, "admin"),
+        (&business, "sales"),
+        (&other, "plain"),
+    ] {
+        assert_eq!(fixture.ask(business, name, "hr").await, StatusCode::OK);
+    }
+    // An admin holds every app of the plan, so this request is for one they already have.
+    for name in ["plain", "admin"] {
+        fixture.remove(&business, name).await;
+        assert_eq!(fixture.membership(&business, name).await.0, "revoked");
+        fixture.assert_refused(&business, name, "hr").await;
+    }
+
+    // Someone invited who has not accepted is not made a member by it either.
+    sqlx::query(
+        "UPDATE authorization_business_members SET status = 'pending' \
+         WHERE business_id = ? AND user_id = ?",
+    )
+    .bind(business.id)
+    .bind(business.people["plain"])
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    fixture.assert_refused(&business, "plain", "hr").await;
+
+    let (_, listed) = fixture
+        .call(&business, "owner", Method::GET, REQUESTS, Value::Null)
+        .await;
+    let listed = listed["requests"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(fixture.request(&other, "plain").await.1, "pending");
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_active_member_is_granted_the_app() {
+    let fixture = Fixture::new().await;
+    let business = fixture.business().await;
+
+    assert_eq!(fixture.ask(&business, "sales", "hr").await, StatusCode::OK);
+    let (request, _) = fixture.request(&business, "sales").await;
+    let (status, body) = fixture.grant(&business, request, "sales", "hr").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let granted = fixture.membership(&business, "sales").await;
+    assert_eq!(
+        (granted.0.as_str(), &granted.2[..]),
+        ("active", &["crm".to_string(), "hr".to_string()][..])
+    );
+    assert_eq!(fixture.request(&business, "sales").await.1, "approved");
+
+    // Asking for an app they already have changes nothing but the request.
+    assert_eq!(fixture.ask(&business, "sales", "crm").await, StatusCode::OK);
+    let (request, _) = fixture.request(&business, "sales").await;
+    let (status, body) = fixture.grant(&business, request, "sales", "crm").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(fixture.membership(&business, "sales").await, granted);
+    assert_eq!(fixture.request(&business, "sales").await.1, "approved");
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn someone_removed_while_the_app_is_granted_stays_removed() {
+    let fixture = Fixture::new().await;
+    let business = fixture.business().await;
+    assert_eq!(fixture.ask(&business, "plain", "hr").await, StatusCode::OK);
+    let (request, _) = fixture.request(&business, "plain").await;
+
+    // The removal is written but not finished when the grant arrives.
+    let mut removal = fixture.pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE authorization_business_members SET status = 'revoked' \
+         WHERE business_id = ? AND user_id = ?",
+    )
+    .bind(business.id)
+    .bind(business.people["plain"])
+    .execute(&mut *removal)
+    .await
+    .unwrap();
+    let finish = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        removal.commit().await.unwrap();
+    };
+    let ((status, body), ()) =
+        tokio::join!(fixture.grant(&business, request, "plain", "hr"), finish);
+
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let (status, _, apps) = fixture.membership(&business, "plain").await;
+    assert_eq!((status.as_str(), apps), ("revoked", vec![]));
+    assert_eq!(fixture.request(&business, "plain").await.1, "rejected");
 }
