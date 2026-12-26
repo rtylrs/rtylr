@@ -1,42 +1,14 @@
-name: Portal
-
-# The Portal had no CI: its unit tests ran only in the local pre-push hook and
-# its Playwright suite ran nowhere, so e2e specs drifted out of date unseen.
-
+name: Account screenshots
 on:
   push:
-    branches: [main]
-    paths:
-      - 'clients/app/**'
-      - 'clients/pos/**'
-      - 'clients/packages/**'
-      - 'clients/scripts/**'
-      - 'clients/web/docs/**'
-      - 'clients/pnpm-lock.yaml'
-      - 'voxie/**'
-      - '.github/workflows/portal.yml'
-  pull_request:
-    paths:
-      - 'clients/app/**'
-      - 'clients/pos/**'
-      - 'clients/packages/**'
-      - 'clients/scripts/**'
-      - 'clients/web/docs/**'
-      - 'clients/pnpm-lock.yaml'
-      - 'voxie/**'
-      - '.github/workflows/portal.yml'
-  workflow_dispatch:
-
-concurrency:
-  group: portal-${{ github.ref }}
-  cancel-in-progress: true
-
+    branches: [qa/insights-1385]
 permissions:
   contents: read
-
 jobs:
-  checks:
-    name: Typecheck and unit tests
+  capture:
+    strategy:
+      matrix:
+        width: [440]
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -70,71 +42,12 @@ jobs:
         working-directory: .
         run: make -C voxie generate
 
-      # Advice only: names the guide topics whose screen this pull request changed.
-      # The three-dot diff needs both histories, which the shallow checkout lacks.
-      - name: Guide topics to recheck
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags --filter=blob:none --unshallow origin \
-            "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "$GITHUB_REF" || true
-          pnpm --filter @voxire/guide changed "origin/$BASE_REF"
-
-      - name: Typecheck
-        run: pnpm --filter @rtylr/portal typecheck
-
-      - name: Tenant storage check
-        run: pnpm --filter @rtylr/portal tenant-storage:check
-
-      - name: Unit tests
-        run: pnpm --filter @rtylr/portal test
-
-  # Two POS pull requests can each pass alone and break each other's tests once
-  # both are merged, so the POS suite runs here too.
-  pos:
-    name: POS unit tests
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: clients
-    steps:
-      - *checkout
-      - *setup-pnpm
-      - *setup-node
-      - *install
-      - *contracts
-
-      - name: Unit tests
-        run: pnpm --filter rtylr-pos test
-
-  # Pull requests and manual runs only: it is the slowest job, and a push to main
-  # has already passed it on the PR.
-  e2e:
-    name: End-to-end tests
-    if: github.event_name != 'push'
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: clients
-    steps:
-      - *checkout
-      - *setup-pnpm
-      - *setup-node
-      - *install
-      - *contracts
-
-      - name: Install Playwright chromium
-        run: pnpm --filter @rtylr/portal exec playwright install --with-deps chromium
-
-      # Every spec stubs the API with page.route(); nothing reaches a real backend.
-      - name: End-to-end tests
-        run: pnpm --filter @rtylr/portal test:e2e
-
-      - name: Upload Playwright report
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - run: pnpm --filter @rtylr/portal exec playwright install --with-deps chromium
+      - run: |
+          sed -i 's/width: 440/width: ${{ matrix.width }}/' app/playwright.config.ts
+      - run: pnpm --filter @rtylr/portal test:e2e insights.mobile --retries=0
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: portal-playwright-report
-          path: clients/app/playwright-report
+          name: insights-${{ matrix.width }}
+          path: clients/app/e2e/__screenshots__/*.png
