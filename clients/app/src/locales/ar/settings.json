@@ -397,7 +397,7 @@
     "email": "البريد الإلكتروني",
     "securityTitle": "الأمان",
     "securityDescription": "إدارة جلسات حسابك",
-    "invalidateTitle": "إبطال جميع الجلسات؟",
+    "invalidateTitle": "إنهاء جميع الجلسات؟",
     "historyTitle": "سجل تسجيل الدخول",
     "colDevice": "الجهاز",
     "colMethod": "الطريقة",
@@ -407,7 +407,7 @@
     "unknownDevice": "جهاز غير معروف",
     "profileSaved": "تم حفظ الملف الشخصي",
     "profileSaveFailed": "فشل حفظ الملف الشخصي",
-    "invalidateFailed": "فشل إبطال الجلسات",
+    "invalidateFailed": "تعذّر إنهاء الجلسات",
     "browserOnPlatform": "{{browser}} على {{platform}}",
     "deviceKind": {
       "mobile": "هاتف",
