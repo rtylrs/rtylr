@@ -175,10 +175,6 @@ test.describe('Insights', () => {
           )
           .toBe(true);
       }
-      await page.screenshot({
-        path: `test-results/chart-colors/${path.slice(1) || 'dashboard'}-${width}.png`,
-        fullPage: true,
-      });
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth

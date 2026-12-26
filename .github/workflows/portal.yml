@@ -132,14 +132,6 @@ jobs:
       - name: End-to-end tests
         run: pnpm --filter @rtylr/portal test:e2e
 
-      - name: Collect Insights chart screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: chart-colors
-          path: clients/app/test-results/chart-colors/
-          retention-days: 7
-
       - name: Collect deal task review screenshots
         if: always()
         uses: actions/upload-artifact@v4
