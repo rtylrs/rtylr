@@ -40,6 +40,8 @@ import GateNotice from '../../shared/components/GateNotice';
 import AddProjectMemberDialog from './components/AddProjectMemberDialog';
 import { displayDescription } from '../../shared/lib/stringUtils';
 import { useCanAdministerProject, useCurrentUserId } from '../../shared/lib/currentUser';
+import { canFlowPermission } from '../../shared/lib/roleUtils';
+import { useUserStore } from '../../../../shared/stores/userStore';
 import ProjectVisibilityField from './components/ProjectVisibilityField';
 import ProjectDeveloperModeField from './components/ProjectDeveloperModeField';
 import ProjectPointsScaleField from './components/ProjectPointsScaleField';
@@ -103,8 +105,11 @@ const ProjectSettings: React.FC = () => {
   const canManageProject = useCanAdministerProject(projectId);
   const currentUserId = useCurrentUserId();
   const isDeveloperProject = useIsDeveloperProject(projectId);
-  // Labels are business-wide; the tab ships behind app.flow.labelCreate (T-338).
+  // Labels are business-wide, so changing them takes the Work team permission,
+  // not this project's admin role. The tab ships behind app.flow.labelCreate (T-338).
   const labelsTabOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE);
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canManageLabels = canFlowPermission('flow:team:manage', access);
 
   const transferRef = useRef<HTMLSelectElement>(null);
   const [confirmTransfer, setConfirmTransfer] = useState(false);
@@ -305,7 +310,7 @@ const ProjectSettings: React.FC = () => {
             <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
               {t('flow.projectSettings.labelsShared')}
             </p>
-            <LabelsSection canManage={canManageProject} />
+            <LabelsSection canManage={canManageLabels} />
           </>
         )}
 
