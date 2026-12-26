@@ -293,6 +293,7 @@ test.describe('Finance - Expenses list', () => {
 // ── Bills list ────────────────────────────────────────────────────────────
 
 test.describe('Finance - Bills list', () => {
+  test.use({ timezoneId: 'UTC' });
   test.beforeEach(async ({ context, page }) => {
     await context.addCookies([{ name: 'token', value: 'e2e-stub-token', url: FINANCE_URL }]);
     await seedAuth(page);
@@ -349,6 +350,59 @@ test.describe('Finance - Bills list', () => {
 
     await expect(page.getByText('Acme Suppliers')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('BILL-3001').first()).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('records how and when the selected bill was paid', async ({ page }) => {
+    // Beirut has just crossed midnight while the browser is still on May 11.
+    await page.clock.setFixedTime(new Date('2025-05-11T21:00:00Z'));
+    await page.route(`${API_URL}/hub/business/v1/businesses/1`, (route) =>
+      route.fulfill({ json: { business: { id: '1', timezone: 'Asia/Beirut' } } })
+    );
+    let payment: unknown;
+    await page.route(`${API_URL}/finance/bill/v1/bills**`, async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({
+          json: {
+            bills: [
+              {
+                id: '3001',
+                supplier_name: 'Acme Suppliers',
+                amount: 45,
+                currency: 'USD',
+                status: 'pending',
+                due_date: '2025-05-20',
+                description: 'Office supplies',
+              },
+            ],
+          },
+        });
+        return;
+      }
+      payment = route.request().postDataJSON();
+      await route.fulfill({ json: { message: 'Recorded' } });
+    });
+    await page.goto(`${FINANCE_URL}/bills`);
+    await page.getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: /Pay selected/ }).click();
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: 'Record payment' });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('combobox').selectOption('cash');
+    const date = dialog.getByLabel('Payment date');
+    await expect(date).toHaveValue('2025-05-12');
+    await expect(date).toHaveAttribute('max', '2025-05-12');
+    await date.fill('2025-05-13');
+    await expect(confirm).toBeDisabled();
+    await date.fill('2025-05-12');
+    expect(payment).toBeUndefined();
+    await confirm.click();
+    await expect
+      .poll(() => payment)
+      .toMatchObject({
+        status: 'paid',
+        payment_method: 'cash',
+        paid_on: '2025-05-12',
+      });
   });
 
   test('shows empty state when no bills exist', async ({ page }) => {
