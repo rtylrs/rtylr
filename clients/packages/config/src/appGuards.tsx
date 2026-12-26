@@ -23,6 +23,15 @@ import { resolveApiBase } from './serviceUrls';
 const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
 let serverFlags: Record<string, boolean> | null = null;
+// Whose flags serverFlags holds. Null when they were read with no one signed in.
+let serverFlagsOwner: string | null = null;
+// A public rollout cannot establish eligibility for a signed-in Flow user.
+const closedFlowFlags = {
+  [FLAG_KEYS.APP_FLOW_LABEL_CREATE]: false,
+  [FLAG_KEYS.APP_FLOW_PREVIEWS]: false,
+  [FLAG_KEYS.APP_FLOW_RELEASES]: false,
+  [FLAG_KEYS.APP_FLOW_CHANGELOG]: false,
+};
 let serverFlagsPromise: Promise<void> | null = null;
 const serverFlagListeners = new Set<() => void>();
 
@@ -35,6 +44,11 @@ export interface ServerFlagSource {
   fetch: typeof fetch;
   /** Whether a user is signed in. */
   signedIn: () => boolean;
+  /**
+   * The person and business signed in, or null if unknown. The last known flags
+   * outlive a failed read only while this stays the same.
+   */
+  owner?: () => string | null;
 }
 
 let serverFlagSource: ServerFlagSource | null = null;
@@ -114,16 +128,25 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
   const base = resolveApiBase();
   const source = serverFlagSource;
   const generation = ++serverFlagsGeneration;
-  const readMine = (): Promise<Record<string, boolean> | null> =>
-    source && source.signedIn()
-      ? readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, { attributes: {} }).catch(() => null)
-      : Promise.resolve(null);
+  const owner = source?.signedIn() ? (source.owner?.() ?? null) : null;
+  const readPublic = () =>
+    readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} });
+  const resolveSession = async () => {
+    if (!source?.signedIn()) return readPublic();
+    const mine = await readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, {
+      attributes: {},
+    }).catch(() => null);
+    if (mine !== null) return mine;
+    const fallback = await readPublic().catch(() => null);
+    const lastKnown = owner !== null && owner === serverFlagsOwner ? serverFlags : null;
+    return { ...(fallback ?? lastKnown), ...closedFlowFlags };
+  };
 
-  serverFlagsPromise = readMine()
-    .then((mine) => mine ?? readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} }))
+  serverFlagsPromise = resolveSession()
     .then((resolved) => {
       if (resolved === null || generation !== serverFlagsGeneration) return;
       serverFlags = resolved;
+      serverFlagsOwner = owner;
       notifyServerFlagListeners();
     })
     .catch(() => {
@@ -134,6 +157,7 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
 
 export function resetServerFlagsForTest(): void {
   serverFlags = null;
+  serverFlagsOwner = null;
   serverFlagsPromise = null;
   serverFlagSource = null;
   serverFlagsGeneration = 0;

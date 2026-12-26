@@ -15,6 +15,7 @@ import {
   notifyBusinessMismatch,
   peekPinnedBusinessId,
   readTokenBusinessId,
+  readTokenUserId,
   tokensHaveDifferentBusiness,
   tokensHaveDifferentPerson,
 } from './businessContext';
@@ -714,4 +715,12 @@ export const api: AxiosInstance = createApiClient('dash');
 
 // Feature flags are read as the signed-in user, so a flag turned on for their
 // business or for them applies in the app as it does in the API.
-setServerFlagSource({ fetch: sessionFetch, signedIn: () => safelyGetToken() !== null });
+setServerFlagSource({
+  fetch: sessionFetch,
+  signedIn: () => safelyGetToken() !== null,
+  owner: () => {
+    const token = safelyGetToken();
+    const userId = readTokenUserId(token);
+    return userId && `${userId}:${readTokenBusinessId(token) ?? ''}`;
+  },
+});

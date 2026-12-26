@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hydrateServerFlags, resolveFlag, FLAG_KEYS } from '@voxire/config';
+import { hydrateServerFlags, refreshServerFlags, resolveFlag, FLAG_KEYS } from '@voxire/config';
 import { BUSINESS_ID_HEADER, createOneKitFetch, resetBusinessContextForTests } from './client';
 
 function makeJwt(payload: Record<string, unknown>): string {
@@ -39,7 +39,7 @@ describe('feature flags read as the signed-in user', () => {
       business: '303',
     });
     expect(calls[1].url).toMatch(/\/hub\/feature\/v1\/features$/);
-    expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+    expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
     expect(document.cookie).toContain(`token=${token}`);
     expect(window.location.href).toBe(href);
   });
@@ -79,5 +79,37 @@ describe('feature flags read as the signed-in user', () => {
     // No read is started here: the renewal itself reads the flags again.
     await vi.waitFor(() => expect(resolveFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE)).toBe(true));
     expect(flagReads[flagReads.length - 1]).toEqual({ url: expect.stringMatching(/\/features\/me$/), auth: `Bearer ${renewed}` });
+  });
+
+  it('keeps the last known flags through failed reads only for the same person and business', async () => {
+    const signIn = (user_id: number, business_id: number, exp: number): void => {
+      document.cookie = `token=${makeJwt({ user_id, business_id, exp })}; path=/`;
+    };
+    let online = true;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      if (!online) throw new Error('offline');
+      return new Response(JSON.stringify({ features: { [FLAG_KEYS.APP_POS_REGISTER]: { enabled: true } } }));
+    });
+    const readAgain = async (): Promise<boolean> => {
+      refreshServerFlags();
+      await hydrateServerFlags();
+      return resolveFlag(FLAG_KEYS.APP_POS_REGISTER);
+    };
+    await hydrateServerFlags();
+
+    signIn(7, 303, 1);
+    expect(await readAgain()).toBe(true);
+    online = false;
+    signIn(7, 303, 2);
+    expect(await readAgain()).toBe(true);
+    signIn(7, 404, 3);
+    expect(await readAgain()).toBe(false);
+
+    online = true;
+    signIn(7, 303, 4);
+    expect(await readAgain()).toBe(true);
+    online = false;
+    signIn(8, 303, 5);
+    expect(await readAgain()).toBe(false);
   });
 });
