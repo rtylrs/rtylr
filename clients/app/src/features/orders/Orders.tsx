@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import { ShoppingBag, Clock, CheckCircle2, Loader2, Info } from 'lucide-react';
@@ -303,6 +303,9 @@ const Orders: React.FC = () => {
   const tabsRef = useRef<HTMLDivElement>(null);
   /** When the status buttons last appeared or changed under the finger. */
   const statusButtonsSince = useRef(0);
+  useLayoutEffect(() => {
+    statusButtonsSince.current = performance.now();
+  }, [selectedOrder?.id, selectedOrder?.status]);
 
   const handleStatusUpdate = (newStatus: OrderServerStatus) => {
     if (!selectedOrder) return;
@@ -312,8 +315,10 @@ const Orders: React.FC = () => {
       { id: selectedOrder.id, status: newStatus },
       {
         onSuccess: () => {
-          statusButtonsSince.current = performance.now();
-          setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
+          // Another order may be open by the time the answer comes.
+          setSelectedOrder((prev) =>
+            prev?.id === selectedOrder.id ? { ...prev, status: newStatus } : prev
+          );
         },
       }
     );
@@ -526,7 +531,6 @@ const Orders: React.FC = () => {
         <DialogContent
           className="max-w-md"
           onOpenAutoFocus={(event) => {
-            statusButtonsSince.current = performance.now();
             // The first control cancels the order at once, so it must not take the first focus.
             if (!closeRef.current) return;
             event.preventDefault();
