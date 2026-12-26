@@ -23,6 +23,13 @@ import { resolveApiBase } from './serviceUrls';
 const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
 let serverFlags: Record<string, boolean> | null = null;
+// A public rollout cannot establish eligibility for a signed-in Flow user.
+const closedFlowFlags = {
+  [FLAG_KEYS.APP_FLOW_LABEL_CREATE]: false,
+  [FLAG_KEYS.APP_FLOW_PREVIEWS]: false,
+  [FLAG_KEYS.APP_FLOW_RELEASES]: false,
+  [FLAG_KEYS.APP_FLOW_CHANGELOG]: false,
+};
 let serverFlagsPromise: Promise<void> | null = null;
 const serverFlagListeners = new Set<() => void>();
 
@@ -114,13 +121,19 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
   const base = resolveApiBase();
   const source = serverFlagSource;
   const generation = ++serverFlagsGeneration;
-  const readMine = (): Promise<Record<string, boolean> | null> =>
-    source && source.signedIn()
-      ? readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, { attributes: {} }).catch(() => null)
-      : Promise.resolve(null);
+  const readPublic = () =>
+    readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} });
+  const resolveSession = async () => {
+    if (!source?.signedIn()) return readPublic();
+    const mine = await readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, {
+      attributes: {},
+    }).catch(() => null);
+    if (mine !== null) return mine;
+    const fallback = await readPublic().catch(() => null);
+    return { ...fallback, ...closedFlowFlags };
+  };
 
-  serverFlagsPromise = readMine()
-    .then((mine) => mine ?? readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} }))
+  serverFlagsPromise = resolveSession()
     .then((resolved) => {
       if (resolved === null || generation !== serverFlagsGeneration) return;
       serverFlags = resolved;

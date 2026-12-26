@@ -143,14 +143,44 @@ describe('AppFlagGuard', () => {
       expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
     });
 
-    test('falls back to the public flags when the user\'s read fails', async () => {
+    test('public flags cannot enable targeted Flow gates after a failed user read', async () => {
       const mine = vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch;
-      const publicFetch = vi.fn().mockResolvedValue(flagsBody(true)) as unknown as typeof fetch;
+      const targeted = [
+        FLAG_KEYS.APP_FLOW_LABEL_CREATE,
+        FLAG_KEYS.APP_FLOW_PREVIEWS,
+        FLAG_KEYS.APP_FLOW_RELEASES,
+        FLAG_KEYS.APP_FLOW_CHANGELOG,
+      ];
+      const publicFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          features: Object.fromEntries(targeted.map((key) => [key, { enabled: true }])),
+        }),
+      });
       setServerFlagSource({ fetch: mine, signedIn: () => true });
 
       await hydrateServerFlags(publicFetch);
 
-      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true);
+      for (const key of targeted) expect(resolveFlag(key)).toBe(false);
+    });
+
+    test('a targeted release appears and closes again if both refresh reads fail', async () => {
+      const mine = vi.fn().mockResolvedValueOnce(flagsBody(true)).mockRejectedValue(new Error('offline'));
+      const publicFetch = vi.fn().mockRejectedValue(new Error('offline'));
+      setServerFlagSource({ fetch: mine, signedIn: () => true });
+      render(
+        <AppFlagGuard flag={FLAG_KEYS.APP_FLOW_RELEASES} fallback={<span>hidden</span>}>
+          <span>Releases</span>
+        </AppFlagGuard>
+      );
+      expect(screen.getByText('hidden')).toBeTruthy();
+      await act(() => hydrateServerFlags(publicFetch));
+      expect(screen.getByText('Releases')).toBeTruthy();
+      await act(async () => {
+        refreshServerFlags();
+        await hydrateServerFlags(publicFetch);
+      });
+      expect(screen.getByText('hidden')).toBeTruthy();
     });
 
     test('reads only the public flags when no one is signed in', async () => {
@@ -215,7 +245,10 @@ describe('AppFlagGuard', () => {
       const publicFetch = vi
         .fn()
         .mockResolvedValueOnce(flagsBody(false))
-        .mockResolvedValueOnce(flagsBody(true)) as unknown as typeof fetch;
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ features: { [FLAG_KEYS.APP_MENU_ORDERING]: { enabled: true } } }),
+        }) as unknown as typeof fetch;
       const globalFetch = vi.spyOn(globalThis, 'fetch');
       setServerFlagSource({ fetch: mine, signedIn: () => true });
       await hydrateServerFlags(publicFetch);
@@ -223,8 +256,10 @@ describe('AppFlagGuard', () => {
 
       refreshServerFlags();
 
-      await vi.waitFor(() => expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(true));
-      expect(publicFetch).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => expect(publicFetch).toHaveBeenCalledTimes(2));
+      await hydrateServerFlags(publicFetch);
+      expect(resolveFlag(FLAG_KEYS.APP_MENU_ORDERING)).toBe(true);
+      expect(resolveFlag(FLAG_KEYS.APP_FLOW_RELEASES)).toBe(false);
       expect(globalFetch).not.toHaveBeenCalled();
       globalFetch.mockRestore();
     });
