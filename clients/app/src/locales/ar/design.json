@@ -82,6 +82,13 @@
     "promoBannerBodyPlaceholder": "تفاصيل قصيرة (اختياري)",
     "addBanner": "إضافة لافتة",
     "deleteBanner": "حذف اللافتة {{title}}",
+    "askDeleteBanner": {
+      "title": "حذف هذه اللافتة؟",
+      "description": "ستُزال من قائمتك، ولا يمكن التراجع عن ذلك.",
+      "keep": "الإبقاء على اللافتة",
+      "confirm": "حذف اللافتة"
+    },
+    "bannerPlace": "اللافتة {{place}} من {{total}}",
     "crmCapture": "جمع بيانات العملاء (CRM)",
     "crmCaptureHint": "اسمح للضيوف بترك بياناتهم اختيارياً لحفظها مباشرة في نظام CRM.",
     "posOpsHint": "تتم إدارة طلبات خدمة الطاولات وإخفاء الأصناف أو تعديل أسعار الفروع مباشرة من تطبيق نقطة البيع (POS).",
@@ -135,7 +142,8 @@
     "reviewUpdated": "تم تحديث التقييم",
     "reviewUpdateFailed": "فشل تحديث التقييم",
     "reviewDeleted": "تم حذف التقييم",
-    "reviewDeleteFailed": "فشل حذف التقييم"
+    "reviewDeleteFailed": "فشل حذف التقييم",
+    "bannerDeleteFailed": "فشل حذف اللافتة"
   },
   "pagesEditor": {
     "subtitle": "فعّل وخصّص صفحات من نحن والمعرض والعروض وتقييمات الضيوف.",
