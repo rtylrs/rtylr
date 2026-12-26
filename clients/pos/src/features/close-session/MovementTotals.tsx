@@ -20,7 +20,7 @@ export default function MovementTotals({ rows, device }: { rows?: MovementTotal[
         {rows.map(({ currency, kind, paymentMethod, amount }) => {
           const label = kind === 'supplier_payment' ? t('register.types.supplierPayment')
             : kind === 'top_up' ? t('register.types.topUp')
-            : t(`history.values.type.${kind}`, { defaultValue: kind.replaceAll('_', ' ') });
+            : t(`history.values.type.${kind}`, { defaultValue: kind.replace(/_/g, ' ') });
           return (
             <div key={`${currency}:${kind}:${paymentMethod}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
               <dt className="min-w-0 break-words text-pos-muted">
