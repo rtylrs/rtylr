@@ -1,0 +1,55 @@
+name: Linked read fixtures
+on:
+  push:
+    branches: [ci/linked-service-reads]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: |
+          f=clients/app/src/shared/createReadScreens.test.tsx
+          clients/app/scripts/vitest.sh run "$f"
+          sed -i '1i import { writeFileSync } from "node:fs";' "$f"
+          sed -i '/expect(screen.queryByText(.Unlisted/a\    writeFileSync("/tmp/list.html",document.body.innerHTML);' "$f"
+          sed -i '/expect(await screen.findByRole(.heading/a\    writeFileSync("/tmp/detail.html",document.body.innerHTML);' "$f"
+          clients/app/scripts/vitest.sh run "$f" -t "opens the selected"
+      - working-directory: clients/app
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          ./scripts/ensure-guide.sh
+          echo '<link rel="stylesheet" href="/src/globals.css"><main style="padding:16px"></main>' > reads.html
+          pnpm exec vite --port 5197 --strictPort &
+          curl --retry 15 --retry-connrefused -fsS http://localhost:5197/reads.html
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import fs from 'node:fs';
+          const browser = await chromium.launch();
+          const page = await browser.newPage({viewport:{width:390,height:480}});
+          await page.route('**/*',r=>new URL(r.request().url()).hostname==='localhost'?r.continue():r.abort());
+          await page.goto('http://localhost:5197/reads.html');
+          for(const kind of ['list','detail']){
+            await page.locator('main').evaluate((el,s)=>el.innerHTML=s,fs.readFileSync(`/tmp/${kind}.html`,'utf8'));
+            await page.locator('button').first().waitFor();
+            await page.locator('main').screenshot({path:`captures/${kind}.png`});
+          }
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reads
+          path: clients/app/captures
