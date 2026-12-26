@@ -82,6 +82,7 @@
     "remove": "Remove line",
     "removeNumber": "Remove line {{number}}",
     "descriptionMissing": "Add a description",
+    "quantityMissing": "Enter a quantity above 0",
     "priceMissing": "Enter a price above 0",
     "tax": "Tax %"
   },
