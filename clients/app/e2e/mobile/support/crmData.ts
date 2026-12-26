@@ -63,7 +63,8 @@ const TEXT = {
       ['Alexandra-Victoria', 'Konstantinopoulou Al-Mashhadani'],
       ['Rana', 'Haddad'],
       ['Omar', 'Khalil'],
-      ['Nadia', 'Saab'],
+      // Two scripts in one name, for the order they are drawn in.
+      ['Nadia نادية', 'Saab'],
       ['Ziad', 'Mansour'],
     ],
     address: 'Port Road, Building 14, Karantina',
@@ -168,7 +169,8 @@ const TEXT = {
       ['عبد الرحمن نور الدين', 'الشهابي المقدسي الطرابلسي'],
       ['رنا', 'حداد'],
       ['عمر', 'خليل'],
-      ['نادية', 'صعب'],
+      // Two scripts in one name, for the order they are drawn in.
+      ['نادية Nadia', 'صعب'],
       ['زياد', 'منصور'],
     ],
     address: 'طريق المرفأ، مبنى 14، الكرنتينا',
@@ -956,7 +958,7 @@ export function crmLeads(
       industry: industries[0],
       size: '1-10',
       source: sources[1],
-      assignedTo: '27',
+      assignedTo: '14',
       value: '320.00',
       createdAt: seconds(-3),
     },
