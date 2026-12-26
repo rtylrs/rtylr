@@ -194,7 +194,7 @@ impl AttendanceRepository for SqlxAttendanceRepository {
         let query = format!(
             "SELECT {RECORD_COLUMNS} FROM hr_attendance_records \
              WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL \
-             ORDER BY clock_in_at DESC LIMIT 1"
+             ORDER BY clock_in_at DESC, id DESC LIMIT 1"
         );
         let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
@@ -366,7 +366,9 @@ impl AttendanceRepository for SqlxAttendanceRepository {
                 format!(
                     "SELECT {RECORD_COLUMNS} FROM hr_attendance_records \
                      WHERE business_id = ? AND employee_id = ? AND date >= ? AND date <= ? \
-                     ORDER BY date DESC, clock_in_at DESC LIMIT ? OFFSET ?"
+                     ORDER BY (clock_out_at IS NULL) DESC, \
+                              CASE WHEN clock_out_at IS NOT NULL THEN date END DESC, \
+                              clock_in_at DESC, id DESC LIMIT ? OFFSET ?"
                 ),
             )
         };
