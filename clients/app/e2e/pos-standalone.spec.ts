@@ -207,6 +207,15 @@ test('a remote receipt retains the order, delivery and item notes when detail fa
   for (const text of ['Ring twice', '12 Hamra Street', 'No onion']) {
     await expect(page.locator('#receipt-target').getByText(text)).toBeVisible();
   }
+  for (const width of [1280, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('#receipt-target').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `receipt-shots/receipt-${width}.png` });
+    expect
+      .soft(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
+  }
 });
 
 test('direct POS settings load the saved configuration before saving', async ({

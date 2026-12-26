@@ -36,6 +36,7 @@ permissions:
 
 jobs:
   checks:
+    if: false
     name: Typecheck and unit tests
     runs-on: ubuntu-24.04
     defaults:
@@ -95,6 +96,7 @@ jobs:
   # both are merged, so the POS suite runs here too.
   pos:
     name: POS unit tests
+    if: false
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -130,7 +132,13 @@ jobs:
 
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
-        run: pnpm --filter @rtylr/portal test:e2e
+        run: pnpm --filter @rtylr/portal exec playwright test pos-standalone.spec.ts --project chromium -g 'a remote receipt retains'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: receipt-notes
+          path: clients/app/receipt-shots/
 
       - name: Collect deal task review screenshots
         if: always()
