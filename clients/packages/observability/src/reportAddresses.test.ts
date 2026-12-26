@@ -152,6 +152,9 @@ describe("error reports", () => {
     Sentry.captureException(
       new Error(`Failed to fetch https://auth.rtylr.com/invite/${KEY}`),
     );
+    Sentry.captureMessage(
+      `Failed to fetch https://auth.rtylr.com/invite/${KEY}`,
+    );
     Sentry.captureEvent({
       type: "transaction",
       transaction: `/invite/${KEY}`,
