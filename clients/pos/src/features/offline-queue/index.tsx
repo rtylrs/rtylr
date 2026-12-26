@@ -14,8 +14,9 @@ import {
   useCashMovementQueueStore,
   type QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
+import { withoutDismissed } from '../../shared/stores/undoneEntries';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
-import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
+import { activeCloseScope, closeIdentity, ownsCashEntry, ownsRefusedUndo, trustedSessionId } from '../close-session/closeIdentity';
 import { readSessionCount } from '../close-session/sessionCount';
 import { readableCurrency } from '../open-session/drawerAccess';
 import { useCloseIdentity } from '../close-session/useCloseIdentity';
@@ -23,6 +24,7 @@ import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import FailedCashEntries from './FailedCashEntries';
+import QueuedStockUses from './QueuedStockUses';
 import LegacyCashReviewPanel from './LegacyCashReviewPanel';
 import NotStoredMark from './NotStoredMark';
 import { oldestFirst } from './queueOrder';
@@ -85,6 +87,7 @@ const OfflineQueueScreen: React.FC = () => {
     queue,
     sessionCloseQueue,
     cashMovementQueue,
+    stockUseQueue,
     totalQueued,
     online,
     retry,
@@ -113,11 +116,12 @@ const OfflineQueueScreen: React.FC = () => {
 
   const held = cashMovementQueue.filter(entry => !canSendTwice(entry));
   const operator = useQueueCashAccess(origin, online, cashMovementQueue.length > held.length);
-  const visible = operator ? cashMovementQueue.filter(entry => canSendTwice(entry) && ownsCashEntry(operator, entry)) : [];
+  const visible = operator ? cashMovementQueue.filter(entry => canSendTwice(entry) &&
+    (ownsCashEntry(operator, entry) || ownsRefusedUndo(operator, entry))) : [];
   const hidden = cashMovementQueue.length - held.length - visible.length;
   const unchangedQueues = () => {
     if (origin !== closeIdentity()) return false;
-    const latest = useCashMovementQueueStore.getState().latest();
+    const latest = withoutDismissed(useCashMovementQueueStore.getState().latest());
     // The store can receive a different tab's rows before the screen re-renders.
     return JSON.stringify(latest) === JSON.stringify(cashMovementQueue) &&
       JSON.stringify(useOfflineQueueStore.getState().latest()) === JSON.stringify(queue);
@@ -130,6 +134,7 @@ const OfflineQueueScreen: React.FC = () => {
   const canSyncAll =
     queue.length > 0 ||
     waitingEntries.length > 0 ||
+    stockUseQueue.some((q) => q.status !== 'failed') ||
     sessionCloseQueue.some((q) => q.status !== 'failed' && canSendClose(q));
 
   const [confirmingClear, setConfirmingClear] = useState<{
@@ -224,6 +229,7 @@ const OfflineQueueScreen: React.FC = () => {
         )}
         <LegacyCashReviewPanel key={origin} entries={held} online={online} />
         <FailedCashEntries entries={failedEntries} />
+        <QueuedStockUses entries={stockUseQueue} />
         {totalQueued === 0 ? (
           <EmptyState
             icon={WifiOff}

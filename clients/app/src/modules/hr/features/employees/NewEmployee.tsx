@@ -12,8 +12,61 @@ import {
   useListEmployees,
 } from '../../shared/hooks/queries/useEmployees';
 import { useDepartments } from '../departments/useDepartments';
+import { canEffectiveAccess } from '@voxire/permissions';
+import { useTeam } from '../../../../shared/hooks/queries/useTeam';
+import { useUserStore } from '../../../../shared/stores/userStore';
+import { useAttendanceLocations } from '../../shared/hooks/queries/useAttendance';
+import CreateDepartmentForm from '../departments/CreateDepartmentForm';
 import CreateLocationForm from './CreateLocationForm';
 import { todayIso } from '../../shared/lib/dateUtils';
+
+function TeamMemberField({ linked, style }: { linked: Set<string>; style: React.CSSProperties }) {
+  const { t } = useTranslation('hrCommon');
+  const [page, setPage] = useState(1);
+  const team = useTeam({ page });
+
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium" htmlFor="userId">
+        {t('hrEmployees.form.teamMember')}
+      </label>
+      <select
+        key={page}
+        id="userId"
+        style={style}
+        disabled={team.isPending || team.isError}
+        defaultValue="0"
+        name="userId"
+      >
+        <option value="0">
+          {team.isPending ? t('hrCommon.loading') : t('hrEmployees.form.unlinked')}
+        </option>
+        {team.data?.members
+          .filter((m) => m.isActive && Number.isSafeInteger(Number(m.id)) && Number(m.id) > 0)
+          .map((m) => (
+            <option key={m.id} value={m.id} disabled={linked.has(String(m.id))}>
+              {m.fullName ? `${m.fullName} (${m.email})` : m.email}
+            </option>
+          ))}
+      </select>
+      {team.isError && (
+        <button type="button" onClick={() => team.refetch()}>
+          {t('hrCommon.loadError')} {t('hrCommon.retry')}
+        </button>
+      )}
+      {page > 1 && (
+        <button type="button" onClick={() => setPage(page - 1)}>
+          {t('hrCommon.back')}
+        </button>
+      )}
+      {team.data?.hasMore && (
+        <button type="button" onClick={() => setPage(page + 1)}>
+          {t('hrCommon.next')}
+        </button>
+      )}
+    </div>
+  );
+}
 
 interface NewEmployeeProps {
   onCancel?: () => void;
@@ -25,9 +78,15 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
   const navigate = useNavigate();
   const createEmployee = useCreateEmployee();
   const { data: existingEmployees } = useListEmployees({ limit: 1000, offset: 0 });
-  const { data: departments } = useDepartments();
+  const departments = useDepartments();
+  const locations = useAttendanceLocations();
+  const canReadTeam = useUserStore((state) =>
+    canEffectiveAccess(state.user?.effectiveAccess, 'hub:team:view')
+  );
+  const [departmentOpen, setDepartmentOpen] = useState(false);
   const [createLocationOpen, setCreateLocationOpen] = useState(false);
-  const [createdLocationName, setCreatedLocationName] = useState('');
+  const [createdLocation, setCreatedLocation] = useState<{ id: number; name: string }>();
+  const linked = new Set(existingEmployees?.employees.map((e) => String(e.userId)));
 
   const [form, setForm] = useState<EmployeeFormData>({
     userId: 0,
@@ -45,9 +104,12 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const handleSubmit = (e: React.FormEvent): void => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
-    const result = employeeSchema.safeParse(form);
+    const result = employeeSchema.safeParse({
+      ...form,
+      userId: canReadTeam ? Number(new FormData(e.currentTarget).get('userId')) : 0,
+    });
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of result.error.issues) {
@@ -60,9 +122,7 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
       return;
     }
     setErrors({});
-    const userIdExists =
-      result.data.userId > 0 &&
-      existingEmployees?.employees?.some((e) => e.userId === String(result.data.userId));
+    const userIdExists = result.data.userId > 0 && linked.has(String(result.data.userId));
     if (userIdExists) {
       toast.error(t('hrEmployees.form.duplicateUserId'));
       return;
@@ -154,7 +214,7 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
             {field(t('hrEmployees.form.lastName'), 'lastName')}
             {field(t('hrEmployees.form.email'), 'email')}
             {field(t('hrEmployees.form.jobTitle'), 'jobTitle')}
-            {field(t('hrEmployees.form.userId'), 'userId', 'number')}
+            {canReadTeam && <TeamMemberField style={inputStyle} linked={linked} />}
 
             <div>
               <label
@@ -166,17 +226,35 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
               </label>
               <select
                 id="departmentId"
+                disabled={departments.isPending || departments.isError}
                 value={form.departmentId}
                 onChange={(e) => setForm((f) => ({ ...f, departmentId: Number(e.target.value) }))}
                 style={inputStyle}
               >
-                <option value={0}>{t('hrEmployees.form.selectDepartment')}</option>
-                {(departments ?? []).map((dept) => (
+                <option value={0}>
+                  {departments.isPending
+                    ? t('hrCommon.loading')
+                    : t('hrEmployees.form.selectDepartment')}
+                </option>
+                {(departments.data ?? []).map((dept) => (
                   <option key={dept.id} value={dept.id}>
                     {dept.name}
                   </option>
                 ))}
               </select>
+              {departments.isError ? (
+                <button type="button" onClick={() => departments.refetch()}>
+                  {t('hrCommon.loadError')} {t('hrCommon.retry')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="mt-1 text-sm underline"
+                  onClick={() => setDepartmentOpen(true)}
+                >
+                  {t('hrDepartments.addNew')}
+                </button>
+              )}
               {errors.departmentId && (
                 <p className="mt-1 text-xs text-red-500">{errors.departmentId}</p>
               )}
@@ -191,16 +269,27 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
                 {t('hrEmployees.form.locationId')}
               </label>
               <div className="flex items-center gap-2">
-                <input
+                <select
                   id="locationId"
-                  type="number"
                   value={form.locationId}
-                  onChange={(e) => {
-                    setCreatedLocationName('');
-                    setForm((f) => ({ ...f, locationId: Number(e.target.value) }));
-                  }}
                   style={inputStyle}
-                />
+                  onChange={(e) => setForm((f) => ({ ...f, locationId: Number(e.target.value) }))}
+                >
+                  <option value={0}>
+                    {locations.isPending
+                      ? t('hrCommon.loading')
+                      : t('hrEmployees.form.selectLocation')}
+                  </option>
+                  {locations.data?.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.name}
+                    </option>
+                  ))}
+                  {createdLocation &&
+                    !locations.data?.some((l) => Number(l.id) === createdLocation.id) && (
+                      <option value={createdLocation.id}>{createdLocation.name}</option>
+                    )}
+                </select>
                 <button
                   type="button"
                   onClick={() => setCreateLocationOpen(true)}
@@ -214,10 +303,10 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
                   {t('hrEmployees.form.createLocation.trigger')}
                 </button>
               </div>
-              {createdLocationName && (
-                <p className="mt-1 text-xs" style={{ color: 'var(--hr-text-muted)' }}>
-                  {t('hrEmployees.form.createLocation.created', { name: createdLocationName })}
-                </p>
+              {locations.isError && (
+                <button type="button" onClick={() => locations.refetch()}>
+                  {t('hrCommon.loadError')} {t('hrCommon.retry')}
+                </button>
               )}
               {errors.locationId && (
                 <p className="mt-1 text-xs text-red-500">{errors.locationId}</p>
@@ -328,12 +417,14 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
         </form>
       </div>
 
+      <CreateDepartmentForm open={departmentOpen} onClose={() => setDepartmentOpen(false)} />
       <CreateLocationForm
         open={createLocationOpen}
         onClose={() => setCreateLocationOpen(false)}
         onCreated={(location) => {
           setForm((f) => ({ ...f, locationId: location.id }));
-          setCreatedLocationName(location.name);
+          setCreatedLocation(location);
+          void locations.refetch();
         }}
       />
     </>

@@ -42,7 +42,7 @@ import { useTillCurrencyStore } from '../../../shared/stores/tillCurrencyStore';
 import { openTradeDrawer, resetTradeDrawer } from '../../cash-drop/tradeFixture';
 import { retryCashMovement, syncPendingCashMovements } from '../../cash-drop/cashMovementQueueSync';
 import { sendAll } from '../../offline-queue/sendQueues';
-import { countWaiting } from '../../offline-queue/sessionQueue';
+import { countUnsent, countWaiting } from '../../offline-queue/sessionQueue';
 import { switchLanguage } from '../../../test/i18n';
 
 const drawer = () => useCashDrawerStore.getState();
@@ -161,7 +161,7 @@ describe('undoing a Register entry', () => {
   it.each([
     ['register_closed', 'The register has closed. Ask a manager to correct this entry.'],
     ['register_entry_needs_manager', 'This entry cannot be undone at the till. Ask a manager to correct it.'],
-    ['something_new', 'Refused in English'],
+    ['something_new', 'Could not undo this entry.'],
   ])('keeps counting the entry when the server refuses with %s', async (code, message) => {
     syncMovement.mockRejectedValueOnce(refusal(code));
     drawer().paidOut(20, 'Ice', undefined, entry());
@@ -201,6 +201,103 @@ describe('undoing a Register entry', () => {
     expect(screen.getByText('Undone')).toBeTruthy();
     expect(drawer().expectedCash()).toBe(100);
   });
+});
+
+describe('dismissing an undo that waited offline', () => {
+  const dismiss = (id: string) => useCashMovementQueueStore.getState().dismissUndo(id);
+  /** Undone offline, then sent once the connection is back, to this answer. */
+  async function answered(answer: () => Promise<void>) {
+    render(<RegisterScreen />);
+    syncMovement.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await undo();
+    await act(async () => {
+      await syncPendingCashMovements(vi.fn(answer));
+    });
+    return queue()[0].id;
+  }
+
+  it('counts the entry again once the server refused it for good', async () => {
+    drawer().paidOut(20, 'Ice', undefined, entry());
+    const id = await answered(async () => Promise.reject(refusal('register_entry_reviewed')));
+    expect(countUnsent(10)).toBe(1);
+    act(() => dismiss(id));
+    expect(countUnsent(10)).toBe(0);
+    expect(drawer().expectedCash()).toBe(80);
+    expect(screen.queryByText('Undone')).toBeNull();
+    expect(screen.queryByText('Undo not accepted')).toBeNull();
+    // It can be tried again, and that undo is the one that counts.
+    await undo();
+    expect(screen.getByText('Undone')).toBeTruthy();
+    expect(drawer().expectedCash()).toBe(100);
+  });
+
+  it('counts both sides of a swap again', async () => {
+    drawer().currencySwap({ amount: 10 }, { amount: 9, currency: 'EUR' }, undefined, {
+      swapKey: 'swap-0001',
+      employeeId: 7,
+    });
+    const id = await answered(async () => Promise.reject(refusal('register_closed')));
+    act(() => dismiss(id));
+    expect(drawer().expectedCash()).toBe(90);
+    expect(undoButtons()).toHaveLength(1);
+  });
+
+  it('leaves one the server may have, or could still take', async () => {
+    drawer().paidOut(20, 'Ice', undefined, entry());
+    const id = await answered(async () => Promise.reject(new TypeError('Failed to fetch')));
+    const { markFailed, retry } = useCashMovementQueueStore.getState();
+    const kept = () => {
+      act(() => dismiss(id));
+      expect(countUnsent(10)).toBe(1);
+      expect(queue()[0].dismissed).toBeUndefined();
+    };
+    kept();
+    // Given up on after half an hour without an answer.
+    act(() => markFailed(id, 'Failed to fetch'));
+    kept();
+    act(() => markFailed(id, 'Refused in English', 'something_new'));
+    kept();
+    // Refused before, and being sent again.
+    act(() => markFailed(id, 'Refused in English', 'register_closed'));
+    act(() => retry(id));
+    kept();
+    act(() => markFailed(id, 'Failed to fetch'));
+    kept();
+  });
+
+  it('forgets it once another register has an entry of its own', async () => {
+    drawer().paidOut(20, 'Ice', undefined, entry());
+    const id = await answered(async () => Promise.reject(refusal('register_closed')));
+    act(() => dismiss(id));
+    const next = (session_id: number) =>
+      useCashMovementQueueStore.getState().enqueue({
+        action: 'paid_out',
+        payload: { branch_id: 4, session_id, employee_id: 7, amount: 5, client_entry_id: `entry-${session_id}` },
+      });
+    act(() => void next(10));
+    expect(queue().map((row) => row.action)).toEqual(['void', 'paid_out']);
+    act(() => void next(11));
+    expect(queue().map((row) => row.action)).toEqual(['paid_out', 'paid_out']);
+  });
+});
+
+it.each([
+  ['ar', 'something_new', 'تعذّر التراجع عن هذه العملية.'],
+  ['fr', 'something_new', 'Impossible d’annuler cette opération.'],
+  ['ar', 'register_closed', 'أُغلق الصندوق. اطلب من مدير تصحيح هذه العملية.'],
+] as const)('words a refusal in the language of the till: %s, %s', async (language, code, text) => {
+  drawer().paidOut(20, 'Ice', undefined, entry());
+  render(<RegisterScreen />);
+  syncMovement.mockRejectedValueOnce(refusal(code));
+  fireEvent.click(undoButtons()[0]);
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(dialog.getByRole('radio', { name: 'Wrong amount' }));
+  await act(() => switchLanguage(language));
+  await act(async () => {
+    fireEvent.click(dialog.getAllByRole('button').slice(-1)[0]);
+  });
+  expect(toastMock.error).toHaveBeenCalledWith(text);
+  expect(drawer().expectedCash()).toBe(80);
 });
 
 describe('an undo whose first answer is in doubt', () => {

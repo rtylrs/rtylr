@@ -291,6 +291,29 @@ pub(super) async fn ensure_register_account(
     Ok(id)
 }
 
+pub(super) async fn ensure_expense_account(
+    pool: &MySqlPool,
+    business_id: i64,
+    code: &str,
+    name: &str,
+    currency: &str,
+) -> Result<i64, String> {
+    let mut conn = pool.acquire().await.map_err(|error| error.to_string())?;
+    conn.close_on_drop();
+    ensure_account(
+        &mut conn,
+        business_id,
+        business_id,
+        code,
+        name,
+        "expense",
+        currency,
+    )
+    .await
+    .map(|(id, _)| id)
+    .map_err(|error| error.to_string())
+}
+
 /// Cash 1000, Bank 1010, Sales 4000 and Operating expenses 6000, in this order.
 pub(super) async fn ensure_ledger_accounts(
     pool: &MySqlPool,
