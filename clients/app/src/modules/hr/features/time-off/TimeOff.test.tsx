@@ -54,6 +54,10 @@ vi.mock('../../shared/hooks/queries/useEmployees', () => ({
   useListEmployees: () => ({ data: { employees: [] }, isLoading: false }),
 }));
 
+vi.mock('../staff/useStaff', () => ({
+  useStaff: () => ({ data: [] }),
+}));
+
 vi.mock('../../shared/hooks/useHrExtras', () => ({
   useMyEmployeeId: mocks.useMyEmployeeId,
 }));

@@ -53,6 +53,15 @@ vi.mock('../../shared/hooks/queries/useEmployees', () => ({
   useListEmployees: mocks.useListEmployees,
 }));
 
+vi.mock('../staff/useStaff', () => ({
+  useStaff: () => ({
+    data: [
+      { id: 1, name: 'Fadi Karam', email: 'Fadi@example.test' },
+      { id: 2, name: 'Nadine Saab', email: 'nadine@example.test' },
+    ],
+  }),
+}));
+
 vi.mock('../../shared/hooks/useHrExtras', () => ({
   useMyEmployeeId: mocks.useMyEmployeeId,
 }));
@@ -112,8 +121,9 @@ describe('Leave page and unified navigation', () => {
     mocks.useListEmployees.mockReturnValue({
       data: {
         employees: [
-          { id: '41', firstName: 'Fadi', lastName: 'Karam', displayName: 'Fadi Karam' },
-          { id: '99', firstName: 'Nadine', lastName: 'Saab', displayName: 'Nadine Saab' },
+          { id: '41', email: 'fadi@example.test' },
+          { id: '99', email: 'nadine@example.test' },
+          { id: '1', email: 'former@example.test', displayName: 'Former employee' },
         ],
       },
       isLoading: false,
@@ -282,6 +292,8 @@ describe('Leave page and unified navigation', () => {
 
     // Switch to Team Leave tab
     fireEvent.click(screen.getByText(hrLeave.tabs.teamLeave));
+    expect(screen.queryByRole('option', { name: 'Former employee' })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Fadi Karam' })).toHaveValue('41');
 
     expect(screen.getByText(hrLeave.team.balancesTitle)).toBeVisible();
     expect(screen.getByText(hrLeave.team.requestsTitle)).toBeVisible();
