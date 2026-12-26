@@ -270,20 +270,19 @@ const CustomerProfile: React.FC = () => {
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col items-start gap-[18px] md:flex-row md:items-center"
           style={{
             background: 'var(--hub-card)',
             border: '1px solid var(--hub-border)',
             borderRadius: '14px',
             padding: '22px',
             marginBottom: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '18px',
           }}
         >
           <CustomerAvatar initials={customer.initials} points={customer.loyaltyPoints} size={72} />
-          <div style={{ flex: 1 }}>
+          <div className="w-full min-w-0 md:w-auto md:flex-1">
             <h2
+              className="wrap-anywhere"
               style={{
                 fontSize: '22px',
                 fontWeight: 700,
@@ -291,7 +290,7 @@ const CustomerProfile: React.FC = () => {
                 margin: '0 0 4px',
               }}
             >
-              {customer.name}
+              <span dir="auto">{customer.name}</span>
             </h2>
             <div
               style={{
@@ -304,17 +303,21 @@ const CustomerProfile: React.FC = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Mail size={12} />
-                {customer.email}
+                <Mail size={12} className="shrink-0" />
+                <bdi dir="ltr" className="min-w-0 wrap-anywhere">
+                  {customer.email}
+                </bdi>
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Phone size={12} />
-                {customer.phone}
+                <Phone size={12} className="shrink-0" />
+                <bdi dir="ltr">{customer.phone}</bdi>
               </span>
               {customer.address && (
                 <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <MapPin size={12} />
-                  {customer.address}
+                  <MapPin size={12} className="shrink-0" />
+                  <span dir="auto" className="min-w-0 wrap-anywhere">
+                    {customer.address}
+                  </span>
                 </span>
               )}
               {customer.dateOfBirth && (
@@ -332,7 +335,7 @@ const CustomerProfile: React.FC = () => {
                 </span>
               )}
             </div>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+            <div className="mt-2.5 flex flex-wrap gap-2">
               <TierBadge tier={tier} size="md" />
               <PointsBadge points={customer.loyaltyPoints} trend="up" />
               {supportEngagement && supportEngagement.totalTickets > 0 && (
@@ -367,7 +370,7 @@ const CustomerProfile: React.FC = () => {
               )}
             </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div className="flex flex-wrap gap-2 md:flex-col md:flex-nowrap md:gap-1.5">
             {canEditCustomer && (
               <Button variant="outline" onClick={() => setEditOpen(true)}>
                 <Pencil size={13} />
@@ -405,11 +408,11 @@ const CustomerProfile: React.FC = () => {
           </div>
         </motion.div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '20px' }}>
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
           {/* Left column */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Stats */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(4,1fr)]">
               {[
                 {
                   id: 'totalSpent',
@@ -430,8 +433,8 @@ const CustomerProfile: React.FC = () => {
               ].map((s) => (
                 <Card key={s.id}>
                   <div
+                    className="text-[12px] md:text-[10px]"
                     style={{
-                      fontSize: '10px',
                       color: 'var(--hub-text-dim)',
                       textTransform: 'uppercase',
                       letterSpacing: '0.05em',
@@ -512,6 +515,7 @@ const CustomerProfile: React.FC = () => {
                     onChange={(e) => setNewTag(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleAddTag()}
                     placeholder={t('crm.customers.addTagPlaceholder')}
+                    className="min-w-0"
                     style={{
                       flex: 1,
                       height: '32px',
