@@ -699,9 +699,9 @@ impl CoreRepository for SqlxCoreRepository {
              authorization_version = authorization_version + 1, updated_at = NOW() \
              WHERE business_id = ? AND user_id = ? AND status <> 'revoked'",
             "UPDATE authorization_license_assignments SET status = 'revoked', revoked_at = NOW() \
-             WHERE business_id = ? AND user_id = ? AND status = 'active'",
+             WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active')",
             "UPDATE authorization_role_assignments SET status = 'revoked', revoked_at = NOW() \
-             WHERE business_id = ? AND user_id = ? AND status = 'active'",
+             WHERE business_id = ? AND user_id = ? AND status IN ('pending', 'active')",
         ] {
             match sqlx::query(query)
                 .bind(business_id)
