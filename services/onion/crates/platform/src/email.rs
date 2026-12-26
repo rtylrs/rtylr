@@ -8,6 +8,13 @@ pub fn escape(s: &str) -> String {
         .replace('"', "&#34;")
         .replace('\'', "&#39;")
 }
+
+/// Whether two addresses are equal, ignoring capitals and outer spaces.
+pub fn same_address(left: &str, right: &str) -> bool {
+    let left = left.trim().to_lowercase();
+    !left.is_empty() && left == right.trim().to_lowercase()
+}
+
 use tokio::sync::Mutex;
 use tokio::time::{sleep_until, Instant};
 
@@ -240,4 +247,16 @@ struct ProviderResponse {
 pub enum ContactError {
     Credentials,
     Rejected(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::same_address;
+
+    #[test]
+    fn addresses_are_equal_ignoring_capitals_and_outer_spaces() {
+        assert!(same_address("Sam@Example.test", " sam@example.test "));
+        assert!(!same_address("sam@example.test", "kim@example.test"));
+        assert!(!same_address("", " "));
+    }
 }

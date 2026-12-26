@@ -108,8 +108,10 @@ jobs:
           fi
           MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot -e 'CREATE DATABASE readregression'
           env -i PATH="$PATH" DATABASE_URL="$ONION_TEST_DATABASE_URL" bash scripts/migrate.sh
+          cargo test --locked -p onion-hr-setup --lib week_start_tests
+          cargo test --locked -p onion-pager --test activation -- --ignored
           cargo test --locked -p onion-hr-core -p onion-hr-attendance -p onion-hr-leave -p onion-hr-reports -p onion-hr-shifts -p onion-flow-notifications --lib -- --include-ignored
-          cargo test --locked -p onion-hr-overtime -p onion-hr-time-off -p onion-hr-time --lib _tests -- --ignored --test-threads=1
+          cargo test --locked -p onion-hr-overtime -p onion-hr-staff -p onion-hr-time-off -p onion-hr-time --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-notifications --lib infrastructure::page::tests -- --ignored
           cargo test --locked -p onion-identity --lib infrastructure::name_tests -- --ignored
           cargo test --locked -p onion-hr-dashboard -p onion-hr-payroll --lib _tests -- --ignored --test-threads=1
@@ -184,11 +186,11 @@ jobs:
           done
           test "$fresh" = "$(categories readregression)"
           test "$fresh" = "$(categories category_upgrade)"
-          cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
+          cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers -p onion-erp-warehouses --lib api::list_tests -- --ignored
           cargo test --locked -p onion-erp-suppliers --lib named::tests -- --ignored
           cargo test --locked -p onion-erp-categories --lib api::write_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
-          cargo test --locked -p onion-identity --lib -- --ignored access_tests refund_grant_tests
+          EMAIL_VERIFICATION_SECRET=fixture cargo test --locked -p onion-identity --lib -- --ignored access_tests refund_grant_tests
           cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads --test movements -- --ignored
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-erp-products --test inventory_value -- --ignored
@@ -202,7 +204,9 @@ jobs:
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
-          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::history register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests register::api::void_tests
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::history register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests
+          # On their own: they watch who waits for which lock.
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::api::void_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
           cargo test --locked -p onion-store-orders --test stock -- --ignored

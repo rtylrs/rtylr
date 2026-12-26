@@ -47,6 +47,15 @@
     "sentFailed": "Facture {{number}} enregistrée comme brouillon, mais elle n'a pas pu être marquée comme envoyée",
     "saveFailed": "Impossible d'enregistrer la facture"
   },
+  "wizard": {
+    "steps": {
+      "client": "Client",
+      "items": "Lignes",
+      "taxAndNotes": "Taxe et notes",
+      "preview": "Aperçu"
+    },
+    "previewHint": "Vérifiez l'aperçu de la facture. Cliquez sur <draft/> ou <send/> pour finaliser."
+  },
   "preview": {
     "heading": "FACTURE",
     "billTo": "Facturer à",
@@ -69,7 +78,9 @@
   "createdNotReturned": "Facture créée mais non renvoyée",
   "updatedNotReturned": "Facture mise à jour mais non renvoyée",
   "lineItem": {
-    "remove": "Supprimer la ligne"
+    "remove": "Supprimer la ligne",
+    "removeNumber": "Supprimer la ligne {{number}}",
+    "tax": "TVA %"
   },
   "send": {
     "notice": "Cette facture sera envoyée au destinataire configuré."

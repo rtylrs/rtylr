@@ -1,4 +1,4 @@
-import { unwrap } from '@voxire/api';
+import { getOneKitErrorMessage, unwrap } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ListTimeEntriesRequest,
@@ -42,8 +42,8 @@ export const useCreateTimeEntry = () => {
       queryClient.invalidateQueries({ queryKey: ['hr', 'timesheets'] });
       toast.success(t('hrTimeLogging.created'));
     },
-    onError: () => {
-      toast.error(t('hrErrors.generic'));
+    onError: (error) => {
+      toast.error(getOneKitErrorMessage(error, t('hrTimeLogging.saveFailed')));
     },
   });
 };

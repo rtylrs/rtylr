@@ -40,8 +40,8 @@ const NewExpense: React.FC = () => {
 
   const handleSave = (): void => {
     if (!settingsReady) return;
-    if (!description.trim() || categoryId === undefined) {
-      toast.error(t('financeExpenses.descriptionAndCategoryRequired'));
+    if (!description.trim()) {
+      toast.error(t('financeExpenses.register.descriptionRequired'));
       return;
     }
     const amountInMajorUnits = minorToMajor(amount, currency);
@@ -107,7 +107,13 @@ const NewExpense: React.FC = () => {
               placeholder={t('financeExpenses.descriptionPlaceholder')}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
+              gap: 12,
+            }}
+          >
             <div>
               <label style={labelStyle}>{t('financeExpenses.amount')}</label>
               <div style={{ marginTop: 6 }}>
@@ -136,7 +142,7 @@ const NewExpense: React.FC = () => {
               }
               style={{ ...inputStyle, marginTop: 6 }}
             >
-              <option value="">{t('financeExpenses.selectCategory')}</option>
+              <option value="">{t('financeExpenses.uncategorized')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

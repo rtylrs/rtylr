@@ -20,6 +20,9 @@ use voxie_contracts::contracts::erp::warehouse::v1::types::{
 use crate::application::WarehouseService;
 use crate::domain::WarehouseInput;
 
+#[cfg(test)]
+mod list_tests;
+
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 const MANAGE_WAREHOUSES: &str = "erp:warehouses:manage";

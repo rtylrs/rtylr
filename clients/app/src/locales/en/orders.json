@@ -1,5 +1,14 @@
 {
   "emptyTitleAll": "No orders yet",
   "emptyTitleFiltered": "No {{status}} orders",
-  "emptyDescription": "Orders will appear here once placed by customers."
+  "emptyDescription": "Orders will appear here once placed by customers.",
+  "columns": {
+    "order": "Order #",
+    "customer": "Customer",
+    "subtotal": "Subtotal",
+    "total": "Total",
+    "status": "Status",
+    "time": "Time",
+    "actions": "Actions"
+  }
 }

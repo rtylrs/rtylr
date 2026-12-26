@@ -2,6 +2,36 @@ use crate::{application::BillsService, infrastructure::SqlxBillRepository};
 use std::sync::Arc;
 
 struct Tenant;
+
+#[tokio::test]
+#[ignore = "isolated Finance and ERP schemas"]
+async fn supplier_bills_link_only_within_the_business() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/expenses").await?;
+    let supplier = sqlx::query(
+        "INSERT INTO erp_suppliers(owner_id,business_id,name) VALUES(731,731,'Paper House')",
+    )
+    .execute(&pool)
+    .await?
+    .last_insert_id() as i64;
+    let service = BillsService::new(Arc::new(SqlxBillRepository::new(pool)), Arc::new(Tenant));
+    let input = crate::domain::BillInput {
+        supplier_id: supplier,
+        supplier_name: "Paper House".into(),
+        amount_cents: 7500,
+        due_date: "2026-05-01".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        service.create(732, &input).await,
+        Err(crate::domain::BillError::ReferenceNotFound)
+    );
+    let id = service.create(731, &input).await.unwrap();
+    let bill = service.get_bill(731, id).await.unwrap();
+    assert_eq!(bill.supplier_id, supplier);
+    assert_eq!(bill.supplier_name, "Paper House");
+    Ok(())
+}
+
 #[async_trait::async_trait]
 impl onion_platform::tenant::TenantResolver for Tenant {
     async fn resolve_business_id(&self, business_id: i64, _: i64) -> Result<i64, String> {

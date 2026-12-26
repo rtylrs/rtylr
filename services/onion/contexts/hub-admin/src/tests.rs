@@ -1979,3 +1979,72 @@ async fn invitations_saved_at_the_same_moment_do_not_deadlock() {
         );
     }
 }
+
+/// Invites this address as the owner and gives the status of the answer.
+async fn send_invite(team: &Team, path: &str, email: &str) -> u16 {
+    use axum::body::Body;
+    use axum::http::Request;
+    use onion_platform::auth::AuthUser;
+    use tower::ServiceExt;
+
+    let owner = AuthUser {
+        user_id: team.owner,
+        business_id: team.business,
+        effective_access: Some(EffectiveAccess {
+            is_owner: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let request = serde_json::json!({
+        "email": email,
+        "emails": [email],
+        "full_name": "Fixture",
+        "member_type": "member",
+        "licensed_app_ids": [],
+        "permission_profile_assignments": [],
+        "group_ids": [],
+    });
+    crate::team::router(std::sync::Arc::new(team.service()))
+        .layer(axum::Extension(owner))
+        .oneshot(
+            Request::post(format!("/hub/team/invitations/v1/invitations{path}"))
+                .header("content-type", "application/json")
+                .body(Body::from(request.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+}
+
+/// Where mail to this address went, as it was written.
+async fn mail(team: &Team, address: &str) -> Vec<String> {
+    sqlx::query_scalar("SELECT to_email FROM email_jobs WHERE to_email = ? ORDER BY id")
+        .bind(address)
+        .fetch_all(&team.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn an_invitation_goes_to_the_stored_address_of_the_account() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("waiting", "member", "pending")]).await;
+    for person in ["outsider", "waiting"] {
+        let stored = team.email(person).await;
+        for path in ["", "/bulk"] {
+            let status = send_invite(&team, path, &stored.to_uppercase()).await;
+            assert_eq!(status, 200, "{person}");
+        }
+        let resend = format!("/{}/resend", team.people[person]);
+        assert_eq!(send_invite(&team, &resend, "").await, 200, "{person}");
+        assert_eq!(
+            mail(&team, &stored).await,
+            vec![stored.clone(); 3],
+            "{person}"
+        );
+    }
+}

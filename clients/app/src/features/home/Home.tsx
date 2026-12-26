@@ -1,4 +1,7 @@
 import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { accessClient } from '../../shared/lib/clients';
+import { Button } from '../../shared/components/ui';
 import { RENNILI_URL, resolveAppUrl } from '@voxire/config';
 import { useTranslation } from 'react-i18next';
 import { Search, Users, Folder, ChevronRight, ExternalLink, Settings } from 'lucide-react';
@@ -24,6 +27,56 @@ const shortcuts = [
   { path: '/settings/account', key: 'account', description: 'accountDescription', icon: Settings },
 ] as const;
 
+function RequestAppAccess() {
+  const { t } = useTranslation();
+  const [app, setApp] = useState('');
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [sent, setSent] = useState<string[]>([]);
+
+  async function request() {
+    if (!app || pending || sent.includes(app)) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      await accessClient.requestAccess({ app, roleIds: [], scopes: [] });
+      setSent((previous) => [...previous, app]);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="portal-home-no-apps">{t('common.portal.requestHelp')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label={t('common.portal.chooseApp')}
+          className="min-w-0 max-w-full rounded-md border bg-transparent px-3 py-2 text-sm"
+          value={app}
+          disabled={pending}
+          onChange={(event) => {
+            setApp(event.target.value);
+            setFailed(false);
+          }}
+        >
+          <option value="">{t('common.portal.chooseApp')}</option>
+          {WORKSPACE_APP_IDS.map((id) => (
+            <option key={id} value={id}>{t(APP_NAMES[id].short)}</option>
+          ))}
+        </select>
+        <Button disabled={!app || pending || sent.includes(app)} onClick={() => void request()}>
+          {t('common.requestAccess')}
+        </Button>
+      </div>
+      {sent.includes(app) && <p role="status">{t('common.portal.requestSent')}</p>}
+      {failed && <p role="alert">{t('common.portal.requestFailed')}</p>}
+    </div>
+  );
+}
+
 export default function Home() {
   const { t } = useTranslation();
   const { user } = useUserStore();
@@ -33,6 +86,8 @@ export default function Home() {
   );
   const canOpenRennili = canAccessPortalPath(user, '/pager');
   const hasVisibleApps = visibleApps.length > 0 || canOpenRennili;
+  const canRequest = visibleApps.length === 0 && user?.effectiveAccess &&
+    !user.effectiveAccess.isOwner && !user.effectiveAccess.isAdmin;
   const renniliName = t('appNames.short.rennili');
   return (
     <div className="portal-home">
@@ -68,7 +123,10 @@ export default function Home() {
         <div className="portal-home-section-heading">
           <h2>{t('common.nav.apps')}</h2>
         </div>
-        {hasVisibleApps ? (
+        {canRequest && (
+          <RequestAppAccess key={`${user.businessId}:${user.id}`} />
+        )}
+        {hasVisibleApps && (
           <div className="portal-home-app-grid">
             {visibleApps.map((id) => {
               const Icon = APP_ICONS[id];
@@ -120,7 +178,8 @@ export default function Home() {
               </a>
             ) : null}
           </div>
-        ) : (
+        )}
+        {!hasVisibleApps && !canRequest && (
           <p className="portal-home-no-apps">{t('common.portal.noApps')}</p>
         )}
       </section>

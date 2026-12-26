@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const productClient = vi.hoisted(() => ({ listProducts: vi.fn() }));
-const purchaseOrderClient = vi.hoisted(() => ({ listPurchaseOrders: vi.fn() }));
+const purchaseOrderClient = vi.hoisted(() => ({
+  listPurchaseOrders: vi.fn(),
+  getPurchaseOrder: vi.fn(),
+}));
 
 vi.mock('@voxire/api', () => ({
   createOneKitClient: (Client: { name?: string }) =>
@@ -9,7 +12,7 @@ vi.mock('@voxire/api', () => ({
 }));
 
 import { fetchAllProducts } from './useProducts';
-import { fetchAllPurchaseOrders } from '../purchasing/usePurchaseOrders';
+import { fetchAllPurchaseOrders, fetchPurchaseOrderExport } from '../purchasing/usePurchaseOrders';
 
 describe('ERP export pagination', () => {
   beforeEach(() => {
@@ -39,6 +42,35 @@ describe('ERP export pagination', () => {
       limit: 100,
       offset: 100,
     });
+  });
+
+  it('exports detail line counts, order numbers and destinations in filtered page order', async () => {
+    purchaseOrderClient.listPurchaseOrders
+      .mockResolvedValueOnce({ purchaseOrders: [{ id: '1' }], hasMore: true })
+      .mockResolvedValueOnce({ purchaseOrders: [{ id: '2' }], hasMore: false });
+    purchaseOrderClient.getPurchaseOrder
+      .mockResolvedValueOnce({
+        purchaseOrder: { id: '1', poNumber: 'DEC-42', items: [{ quantity: 8 }, { quantity: 5 }] },
+        destinationLocationName: 'Warehouse, East',
+      })
+      .mockResolvedValueOnce({ purchaseOrder: { id: '2', items: [] } });
+
+    const rows = await fetchPurchaseOrderExport('draft', () => 'Supplier', 'Unavailable');
+    expect(purchaseOrderClient.listPurchaseOrders).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'draft', page: 2 })
+    );
+    expect(rows).toMatchObject([
+      { id: '1', poNumber: 'DEC-42', items: 2, deliveryLocation: 'Warehouse, East' },
+      { id: '2', poNumber: 'PO-2', items: 0, deliveryLocation: '' },
+    ]);
+  });
+
+  it('stops the export when an order is missing', async () => {
+    purchaseOrderClient.listPurchaseOrders.mockResolvedValueOnce({ purchaseOrders: [{ id: '1' }] });
+    purchaseOrderClient.getPurchaseOrder.mockResolvedValueOnce({});
+    await expect(fetchPurchaseOrderExport('', String, 'Unavailable')).rejects.toThrow(
+      'Unavailable'
+    );
   });
 
   it('fetches every purchase-order page', async () => {

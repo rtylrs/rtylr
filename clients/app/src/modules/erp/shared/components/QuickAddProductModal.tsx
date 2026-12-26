@@ -2,7 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X, PackagePlus, Plus, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { uploadAsset } from '@voxire/api';
-import { cdnImageUrl } from '@voxire/config';
+import { COUNTRIES, cdnImageUrl } from '@voxire/config';
 import { useTranslation } from 'react-i18next';
 import {
   useCreateProduct,
@@ -54,7 +54,13 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   onClose,
   editing,
 }): React.JSX.Element | null => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const countries = useMemo(() => {
+    const names = new Intl.DisplayNames(i18n.language, { type: 'region' });
+    return COUNTRIES.map(({ value, label }) => ({ value, label: names.of(value) ?? label })).sort(
+      (a, b) => a.label.localeCompare(b.label, i18n.language)
+    );
+  }, [i18n.language]);
   const isEdit = !!editing;
 
   const [name, setName] = useState('');
@@ -410,7 +416,12 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               <PackagePlus size={14} style={{ color: 'var(--erp-accent)' }} />
               {t('erp.products.new')}
             </h3>
-            <button type="button" onClick={requestClose} aria-label={t('erpCommon.close')}>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label={t('erpCommon.close')}
+              className="flex items-center justify-center"
+            >
               <X size={14} style={{ color: 'var(--hub-text-muted)' }} />
             </button>
           </div>
@@ -537,26 +548,34 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
 
             <SectionLabel>{t('erp.products.sections.pricing')}</SectionLabel>
             <div className="grid grid-cols-2 gap-3">
-              <input
-                aria-label={t('erp.products.fields.costPrice')}
-                value={costPrice}
-                onChange={(e) => setCostPrice(e.target.value)}
-                placeholder={t('erp.products.fields.costPrice')}
-                type="number"
-                step="0.01"
-                className={inputClass}
-                style={inputStyle}
-              />
-              <input
-                aria-label={t('erp.products.fields.salePrice')}
-                value={salePrice}
-                onChange={(e) => setSalePrice(e.target.value)}
-                placeholder={t('erp.products.fields.salePrice')}
-                type="number"
-                step="0.01"
-                className={inputClass}
-                style={inputStyle}
-              />
+              <label
+                className="min-w-0 flex flex-col gap-1.5 text-xs font-medium"
+                style={{ color: 'var(--hub-text-muted)' }}
+              >
+                {t('erp.products.fields.costPrice')}
+                <input
+                  value={costPrice}
+                  onChange={(e) => setCostPrice(e.target.value)}
+                  type="number"
+                  step="0.01"
+                  className={inputClass}
+                  style={inputStyle}
+                />
+              </label>
+              <label
+                className="min-w-0 flex flex-col gap-1.5 text-xs font-medium"
+                style={{ color: 'var(--hub-text-muted)' }}
+              >
+                {t('erp.products.fields.salePrice')}
+                <input
+                  value={salePrice}
+                  onChange={(e) => setSalePrice(e.target.value)}
+                  type="number"
+                  step="0.01"
+                  className={inputClass}
+                  style={inputStyle}
+                />
+              </label>
             </div>
             {margin !== null && (
               <div className="text-xs" style={{ color: 'var(--hub-text-muted)' }}>
@@ -749,16 +768,29 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
                 style={inputStyle}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                aria-label={t('erp.products.fields.countryOfOrigin')}
-                value={countryOfOrigin}
-                onChange={(e) => setCountryOfOrigin(e.target.value.toUpperCase().slice(0, 2))}
-                placeholder={t('erp.products.fields.countryOfOrigin')}
-                maxLength={2}
-                className={`${inputClass} uppercase`}
-                style={inputStyle}
-              />
+            <div className="grid grid-cols-2 gap-3 items-end">
+              <label
+                className="min-w-0 flex flex-col gap-1.5 text-xs font-medium"
+                style={{ color: 'var(--hub-text-muted)' }}
+              >
+                {t('erp.products.fields.countryOfOrigin')}
+                <select
+                  value={countryOfOrigin}
+                  onChange={(e) => setCountryOfOrigin(e.target.value)}
+                  className={inputClass}
+                  style={inputStyle}
+                >
+                  <option value="">—</option>
+                  {countryOfOrigin && !countries.some(({ value }) => value === countryOfOrigin) && (
+                    <option value={countryOfOrigin}>{countryOfOrigin}</option>
+                  )}
+                  {countries.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label} ({value})
+                    </option>
+                  ))}
+                </select>
+              </label>
               <input
                 aria-label={t('erp.products.fields.hsCode')}
                 value={hsCode}
@@ -814,7 +846,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
                   type="button"
                   onClick={() => removeAttribute(i)}
                   aria-label={t('erpCommon.remove')}
-                  className="shrink-0 rounded-lg p-1.5"
+                  className="flex shrink-0 items-center justify-center rounded-lg p-1.5"
                   style={{ background: 'var(--hub-hover)' }}
                 >
                   <X size={13} style={{ color: 'var(--hub-text-muted)' }} />

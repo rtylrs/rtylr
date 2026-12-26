@@ -34,7 +34,6 @@ import { useProject } from '../../features/projects-v2/useAllProjects';
 import { apiProjectToProject } from '../lib/projectMapper';
 import { canFlowPermission } from '../lib/roleUtils';
 import { useFlowStore, Task } from '../stores/flowStore';
-import { priorityLabelKey } from '../lib/priorityLabels';
 import { useUserStore } from '../stores/userStore';
 import { Button } from '../../../../shared/components/ui/button';
 import ProjectSelect from './ProjectSelect';
@@ -615,16 +614,15 @@ export const QuickCreate: React.FC = () => {
                     key={p}
                     type="button"
                     onClick={() => setPriority(p)}
-                    className="h-8 w-8 rounded-md flex items-center justify-center transition-colors"
+                    className="min-h-8 px-2 rounded-md flex items-center justify-center transition-colors"
                     style={{
                       background: priority === p ? 'var(--flow-hover)' : 'transparent',
                       border:
                         priority === p ? '1px solid var(--flow-border)' : '1px solid transparent',
                     }}
-                    title={t(p === 'no_priority' ? 'flowPriority.noPriority' : `flowPriority.${p}`)}
-                    aria-label={t(priorityLabelKey(p))}
+                    aria-pressed={priority === p}
                   >
-                    <PriorityIcon priority={p} />
+                    <PriorityIcon priority={p} showLabel />
                   </button>
                 ))}
               </div>
