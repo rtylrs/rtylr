@@ -87,6 +87,7 @@ vi.mock('../../shared/lib/currentUser', () => ({
 vi.mock('./components/TimePanel', () => ({ default: () => null }));
 
 import TaskDetail from './TaskDetail';
+vi.mock('./useTaskRelations', () => ({ useTaskRelations: () => ({ data: [] }) }));
 const i18n = createInstance();
 void i18n.init({
   lng: 'en',

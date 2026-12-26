@@ -107,6 +107,7 @@ import { useIsDeveloperProject, useProjectPointsScale } from '../projects-v2/use
 import { branchNameFor } from '../../shared/lib/taskTemplates';
 import LinksSection from './components/LinksSection';
 import RelationsSection from './components/RelationsSection';
+import BlockedBadge from '../../shared/components/BlockedBadge';
 import TaskCustomFields from './components/TaskCustomFields';
 import TaskHierarchyFields from './components/TaskHierarchyFields';
 import EpicProgressSection from './components/EpicProgressSection';
@@ -623,6 +624,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
           className="min-h-0 flex-1 overflow-y-auto lg:min-h-0"
         >
           <div className="flow-task-detail-body max-w-3xl mx-auto px-4 py-6 sm:px-8 sm:py-8">
+            <BlockedBadge taskId={String(task.id)} />
             {/* Title */}
             <TaskTextField
               aria-label={t('flow.taskDetail.taskTitle')}
