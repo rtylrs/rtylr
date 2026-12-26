@@ -60,7 +60,7 @@ const MenuPromosPage: React.FC = () => {
           )}
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Promo Banners */}
           <section
             className="rounded-xl border p-5 space-y-4"
@@ -78,9 +78,18 @@ const MenuPromosPage: React.FC = () => {
                   style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium truncate">{banner.title}</div>
+                    <div
+                      dir="auto"
+                      className="text-sm font-medium break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
+                    >
+                      {banner.title}
+                    </div>
                     {banner.body && (
-                      <div className="text-xs truncate" style={{ color: 'var(--dash-text-muted)' }}>
+                      <div
+                        dir="auto"
+                        className="text-xs break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
+                        style={{ color: 'var(--dash-text-muted)' }}
+                      >
                         {banner.body}
                       </div>
                     )}
@@ -88,7 +97,8 @@ const MenuPromosPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-7 w-7 p-0 text-red-500 shrink-0"
+                    className="h-11 w-11 p-0 text-red-500 shrink-0 sm:h-7 sm:w-7"
+                    aria-label={t('design.studio.deleteBanner', { title: banner.title })}
                     disabled={deleteBanner.isPending}
                     onClick={() => deleteBanner.mutate(String(banner.id))}
                   >
@@ -149,9 +159,17 @@ const MenuPromosPage: React.FC = () => {
                   style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium truncate">{card.title}</div>
-                    <div className="text-xs" style={{ color: 'var(--dash-text-muted)' }}>
-                      {card.stampsRequired} → {card.rewardLabel}
+                    <div
+                      dir="auto"
+                      className="text-sm font-medium break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
+                    >
+                      {card.title}
+                    </div>
+                    <div
+                      className="break-words text-xs"
+                      style={{ color: 'var(--dash-text-muted)' }}
+                    >
+                      {card.stampsRequired} → <span dir="auto">{card.rewardLabel}</span>
                     </div>
                   </div>
                   <Badge variant={card.isActive ? 'success' : 'secondary'}>
