@@ -93,7 +93,7 @@ export { cn } from "./lib/cn";
 export { withScreenOverrides, type ServiceScreens } from "./lib/screenOverrides";
 
 export * from "./app-icons";
-export { bindServiceOperation } from "./lib/serviceOperation";
+export { bindServiceOperation, type OperationHints } from "./lib/serviceOperation";
 
 export {
   AppearanceProvider,
