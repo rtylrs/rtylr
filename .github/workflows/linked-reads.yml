@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: clients/package.json
@@ -26,10 +26,19 @@ jobs:
           f=clients/app/src/shared/createReadScreens.test.tsx
           screen=clients/app/src/shared/createReadScreens.tsx
           git show 44e89d823333b5403fdb1b5a5cfdc6b0f393657b:$screen > "$screen"
-          if clients/app/scripts/vitest.sh run "$f" -t 'never caches' > /tmp/baseline.log 2>&1; then
+          if clients/app/scripts/vitest.sh run "$f" -t 'never caches' --reporter=json --outputFile=/tmp/baseline.json; then
             echo 'Expected pre-fix cache regression to fail'
             exit 1
           fi
-          grep -F 'getQueryCache().getAll()' /tmp/baseline.log
           git restore "$screen"
           clients/app/scripts/vitest.sh run "$f" --reporter=verbose
+          node <<'JS'
+          const report = require('/tmp/baseline.json');
+          const failed = report.testResults.flatMap(t => t.assertionResults).filter(t => t.status === 'failed');
+          const message = failed[0]?.failureMessages.join('\n') ?? '';
+          console.log(message.slice(0, 1200));
+          if (failed.length !== 1 || !failed[0].title.includes('never caches') ||
+              !/length (?:of )?0/i.test(message) || !/createReadScreens\.test\.tsx:66:/.test(message)) {
+            throw Error('Expected the baseline to fail specifically at the empty cache assertion');
+          }
+          JS
