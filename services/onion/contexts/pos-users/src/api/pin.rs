@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::{history::Till, Operator};
 use chrono::{DateTime, Utc};
-use onion_platform::{authorization::APP_POS, posoperator::SignIns};
+use onion_platform::authorization::APP_POS;
 
 async fn target(
     s: &Roster,
@@ -142,8 +142,13 @@ pub(super) async fn register(
     may_use_a_till(&u)?;
     let refused = "Failed to change the register";
     let business = target(&s, &u, None, None).await?.business;
+    let operator_token = gate
+        .at_register(token, business, u.user_id, req.terminal_id)
+        .await
+        .ok_or_else(|| failure(Failure::SignIn, refused))?;
     let sign_in = gate
-        .current(token, business, u.user_id)
+        .sign_in(token, business, u.user_id)
+        .ok()
         .ok_or_else(|| failure(Failure::SignIn, refused))?;
     let key = Operator {
         business,
@@ -158,10 +163,6 @@ pub(super) async fn register(
     s.known_register(key, till)
         .await
         .map_err(|e| failure(e, refused))?;
-    let operator_token = till
-        .terminal
-        .and_then(|id| gate.at_register(token, business, u.user_id, id))
-        .ok_or_else(|| failure(Failure::SignIn, refused))?;
     Ok(json_response(
         StatusCode::OK,
         &PinRegisterResponse { operator_token },

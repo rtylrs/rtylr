@@ -147,9 +147,8 @@ async fn get_pos_settings(
 }
 
 /// The PIN employee when the till sends their sign-in, else the account.
-fn author(access: &dyn RegisterAccess, user: &AuthUser, request: &Request) -> Author {
-    let token = token_from(request.extensions());
-    let (who, sign_in) = access.who(&token, user.business_id, user.user_id);
+async fn author(access: &dyn RegisterAccess, user: &AuthUser, token: String) -> Author {
+    let (who, sign_in) = access.who(&token, user.business_id, user.user_id).await;
     Author {
         who,
         terminal: sign_in.and_then(|s| s.terminal),
@@ -166,7 +165,8 @@ async fn update_pos_settings(
         Ok(id) => id,
         Err(response) => return response,
     };
-    let author = author(access.as_ref(), &auth_user, &request);
+    let token = token_from(request.extensions());
+    let author = author(access.as_ref(), &auth_user, token).await;
     let bytes = match read_body_bytes(request).await {
         Ok(bytes) => bytes,
         Err(response) => return response,

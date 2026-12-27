@@ -17,13 +17,15 @@ impl onion_platform::tenant::TenantResolver for SameBusiness {
 
 /// Maya signed in at location 4, register 40.
 struct Till;
+#[async_trait::async_trait]
 impl SignIns for Till {
-    fn current(&self, token: &str, business: i64, _: i64) -> Option<SignIn> {
+    async fn current(&self, token: &str, business: i64, _: i64) -> Option<SignIn> {
         (business == 1 && token == "maya").then_some(SignIn {
             location: 4,
             terminal: Some(40),
             user: 20,
             roster: 31,
+            session_id: None,
             issued_at: 0,
             expires_at: 0,
         })

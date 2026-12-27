@@ -121,7 +121,7 @@ async fn verify_pin(
         _ => None,
     };
     if let Some(outcome) = outcome {
-        let asked = sign_ins.who(&token, business_id, auth_user.user_id);
+        let asked = sign_ins.who(&token, business_id, auth_user.user_id).await;
         service.record_override(business_id, asked, outcome).await;
     }
     let result = match verified {
