@@ -13,6 +13,8 @@ use axum::Router;
 use serde_json::{json, Map, Value};
 use tower::ServiceExt;
 
+pub(crate) mod cash;
+
 const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_READ_BYTES: usize = 4 << 20;
 const MAX_MODEL_OUTPUT_BYTES: usize = 24_000;
@@ -71,6 +73,7 @@ const DATE_FROM: Param = text("date_from", "First day, YYYY-MM-DD.");
 const DATE_TO: Param = text("date_to", "Last day, YYYY-MM-DD.");
 
 pub const READ_TOOLS: &[ReadTool] = &[
+    cash::TOOL,
     ReadTool {
         name: "insights.get_revenue_series",
         description: "Total revenue and revenue per day for a date range.",
@@ -279,6 +282,9 @@ impl ReadTool {
     /// Builds the request path from declared parameters only, so the model can
     /// never add a query of its own.
     pub fn uri(&self, input: &Map<String, Value>) -> Result<String, String> {
+        if self.name == cash::TOOL.name {
+            return cash::uri(input);
+        }
         let mut query = Vec::new();
         for param in self.params {
             let value = match input.get(param.name) {

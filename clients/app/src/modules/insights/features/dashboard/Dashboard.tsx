@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Bar } from 'react-chartjs-2';
+import { useChartColors } from '../../shared/hooks/useChartColors';
 import type { ChartOptions } from 'chart.js';
 import { EmptyState } from '@voxire/ui';
 import { refreshEmptyStateAction } from '../../shared/lib/refreshAction';
@@ -125,6 +126,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
   const { data: sales } = useSalesSummary();
   const { data: hours } = useHoursSummary();
   const { data: agingData } = useInvoiceAging();
+  const { colors, chartScope } = useChartColors();
   const currency = (settings?.defaultCurrency as Currency) || 'USD';
 
   if (isError) {
@@ -137,9 +139,9 @@ const Dashboard: React.FC = (): React.JSX.Element => {
     datasets: [
       {
         data: revenueSparkPoints.map((p) => p.amountMinorUnits / 100),
-        backgroundColor: 'var(--accent-muted)',
-        hoverBackgroundColor: 'var(--accent-muted)',
-        borderColor: 'var(--accent)',
+        backgroundColor: colors.muted,
+        hoverBackgroundColor: colors.accent,
+        borderColor: colors.accent,
         borderWidth: 1,
         borderRadius: 3,
       },
@@ -313,7 +315,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <HelmetContainer title={t('insights.dashboard.metaTitle')} />
-      <div>
+      <div ref={chartScope}>
         <CaretAskBar />
       </div>
 

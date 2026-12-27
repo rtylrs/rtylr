@@ -786,6 +786,8 @@ test.describe('ERP inventory flow', () => {
     await expect(page.getByRole('heading', { name: 'Arabica Coffee' })).toBeVisible({
       timeout: 10_000,
     });
+    // A product snapshot cannot tell us whether it has ever sold or moved.
+    await expect(page.getByText(/No (stock|sales) history data yet/)).toHaveCount(0);
 
     // Open edit modal, rename the product, save.
     await page

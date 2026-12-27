@@ -146,4 +146,30 @@ async fn clocking_out_ends_the_breaks_of_that_session_only() {
     let finished = service.clock_out(81, 1, next.id).await.unwrap();
     assert_eq!(finished.id, next.id);
     assert!(finished.clock_out_at.is_some());
+
+    // The Portal finds the shift blocking clock-in on the first history page.
+    let old = sqlx::query(
+        "INSERT INTO hr_attendance_records (owner_id,business_id,employee_id,date,clock_in_at)
+         VALUES (81,81,1,CURRENT_DATE - INTERVAL 5 DAY,NOW() - INTERVAL 5 DAY)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    assert_eq!(
+        service.clock_in(81, clock_in(1)).await.unwrap_err(),
+        AttendanceError::AlreadyClockedIn
+    );
+    let page = |offset| crate::domain::ListAttendanceParams {
+        employee_id: 1,
+        date_from: MINIMUM_ATTENDANCE_DATE.parse().unwrap(),
+        date_to: MAXIMUM_ATTENDANCE_DATE.parse().unwrap(),
+        limit: 1,
+        offset,
+    };
+    let (first, total) = service.get_my_attendance(81, 1, page(0)).await.unwrap();
+    assert_eq!(total, 3);
+    assert_eq!(first[0].id, old);
+    let (second, _) = service.get_my_attendance(81, 1, page(1)).await.unwrap();
+    assert_eq!(second[0].id, next.id);
 }
