@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Button, type bindServiceOperation, type ServiceScreens } from '@voxire/ui';
+import { Button, type OperationHints, type ServiceScreens } from '@voxire/ui';
 
-type Read<Input, Output> = Pick<ReturnType<typeof bindServiceOperation>, 'key' | 'hints'> & {
+type Read<Input, Output> = {
+  readonly key: string;
+  readonly hints: OperationHints | undefined;
   execute: (request: Input) => Promise<Output>;
 };
 

@@ -1,5 +1,5 @@
 /** Operation-level hints emitted by the TypeSpec UI metadata generator. */
-type OperationHints = {
+export type OperationHints = {
   readonly label: string;
   readonly titleField: string | null;
   readonly columns: readonly string[];
