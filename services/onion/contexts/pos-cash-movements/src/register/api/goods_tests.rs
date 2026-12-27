@@ -588,9 +588,14 @@ async fn register_goods_confirm_a_purchase_order_partly_then_fully() -> sqlx::Re
         grain,
         "sent",
         None,
-        &[(flour, "5", "2.00"), (sugar, "2.5", "3.00")],
+        &[(flour, "5", "179000.00"), (sugar, "2.5", "268500.00")],
     )
     .await?;
+    sqlx::query("UPDATE erp_purchase_orders SET currency='LBP',exchange_rate=89500 WHERE business_id=? AND id=?")
+        .bind(biz_n)
+        .bind(po)
+        .execute(&pool)
+        .await?;
     let pick = |items: Value| json!({"supplier_id": grain.to_string(), "supplier_name": "Grain Mill", "purchase_order_id": po.to_string(), "items": items});
     let owner = || actor(biz_n, true, false, None);
 
@@ -614,7 +619,9 @@ async fn register_goods_confirm_a_purchase_order_partly_then_fully() -> sqlx::Re
         ("3.000".into(), "partial".into())
     );
     assert_eq!(stock(&pool, biz_n, north, flour).await, "3.000");
-    // The order line's cost is the stock's cost.
+    // The LBP line supplies a base cost of 2 USD; the actual expense stays in USD.
+    assert_eq!(first["entry"]["currency"], "USD");
+    assert_eq!(first["entry"]["amount"].as_f64(), Some(20.));
     let cost: String = sqlx::query_scalar(
         "SELECT CAST(unit_cost AS CHAR) FROM inventory_cost_layers WHERE business_id=? AND product_id=? AND reference_type='pos_register_entry'",
     )

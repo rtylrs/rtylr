@@ -33,6 +33,9 @@ model PurchaseOrder {
 
   po_number: string;
 
+  /** Currency of all line prices and totals. Older orders use the business currency. */
+  currency?: string;
+
   /** Current lifecycle state. */
   status: string;
 
@@ -103,6 +106,9 @@ model CreatePurchaseOrderRequest {
 
   @Onkt.required
   po_number: string;
+
+  /** Accepted business currency. Omission preserves legacy base-currency orders. */
+  currency?: string;
 
   @minValue(0)
   tax_amount: float64;

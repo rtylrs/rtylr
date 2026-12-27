@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS `erp_purchase_orders` (
   `business_id` bigint NOT NULL DEFAULT '0',
   `supplier_id` bigint NOT NULL,
   `po_number` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `currency` char(3) DEFAULT NULL,
+  `exchange_rate` decimal(24,10) NOT NULL DEFAULT 1,
   `status` enum('draft','sent','approved','partial','received','cancelled') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'draft',
   `subtotal` decimal(10,2) DEFAULT '0.00',
   `tax_amount` decimal(10,2) DEFAULT '0.00',

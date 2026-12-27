@@ -32,6 +32,7 @@ describe('useErpReceivedPurchaseOrders', () => {
   it('keeps status-filtered purchase orders even though quantityReceived is only an item field', async () => {
     mockClient.listPurchaseOrders.mockResolvedValue({
       purchaseOrders: [
+        { id: 'po-2', poNumber: 'PO-002', total: 200000.1, currency: 'LBP', status: 'received' },
         {
           id: 'po-1',
           poNumber: 'PO-001',
@@ -53,6 +54,7 @@ describe('useErpReceivedPurchaseOrders', () => {
       pageSize: 100,
     });
     expect(result.current.data).toEqual([
+      { id: 'po-2', poNumber: 'PO-002', total: 200000.1, currency: 'LBP' },
       { id: 'po-1', supplierId: undefined, poNumber: 'PO-001', total: 480 },
     ]);
   });

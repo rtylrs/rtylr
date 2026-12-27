@@ -363,7 +363,7 @@ const Bills: React.FC = () => {
               >
                 <span>{po.poNumber || po.id}</span>
                 <span style={{ fontWeight: 600 }}>
-                  <MoneyDisplay amount={po.total} />
+                  <MoneyDisplay amount={po.total} currency={po.currency} />
                 </span>
               </div>
             ))}

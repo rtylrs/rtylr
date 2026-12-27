@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 pub enum Error {
     Missing,
     Reference,
+    CurrencyDisabled,
     Received,
     Approved,
     SelfApproval,

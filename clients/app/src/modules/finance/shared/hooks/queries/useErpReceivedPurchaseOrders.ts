@@ -11,6 +11,7 @@ const receivedPoSchema = z.object({
   supplierId: z.string().optional(),
   poNumber: z.string().optional(),
   total: z.number().optional(),
+  currency: z.string().nullish(),
 });
 
 export interface ReceivedPurchaseOrder {
@@ -18,6 +19,7 @@ export interface ReceivedPurchaseOrder {
   supplierId?: string;
   poNumber?: string;
   total: number;
+  currency?: string;
 }
 
 export const ERP_RECEIVED_POS_QUERY_KEY = ['erp', 'purchase-orders', 'received'] as const;
@@ -52,6 +54,7 @@ export function useErpReceivedPurchaseOrders(options?: { enabled?: boolean }) {
             supplierId: po.supplierId,
             poNumber: po.poNumber,
             total: po.total ?? 0,
+            currency: po.currency || undefined,
           }));
         return pos;
       } catch {

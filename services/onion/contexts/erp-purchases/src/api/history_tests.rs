@@ -153,6 +153,7 @@ async fn order_history_shows_who_moved_the_order_within_the_business() {
     let order = |number: &str| CreatePurchaseOrderRequest {
         supplier_id: Some(7),
         po_number: number.into(),
+        currency: None,
         tax_amount: 0.,
         expected_delivery: "2027-01-05".into(),
         notes: String::new(),

@@ -69,6 +69,10 @@ fn failure(e: Error, msg: &str, approve: bool) -> Response {
     use onion_erp_stock_transfers::infrastructure::adjustment::Error as Stock;
     let (code, detail) = match e {
         Error::Missing => (StatusCode::NOT_FOUND, "Purchase order not found"),
+        Error::CurrencyDisabled => (
+            StatusCode::FORBIDDEN,
+            "Foreign currency purchase orders are not enabled",
+        ),
         Error::Reference => (
             StatusCode::NOT_FOUND,
             "purchase order reference not found in business",
