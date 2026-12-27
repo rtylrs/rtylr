@@ -1,0 +1,35 @@
+name: Linked read fixtures
+on:
+  push:
+    branches: [ci/linked-reads-privacy]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: |
+          f=clients/app/src/shared/createReadScreens.test.tsx
+          screen=clients/app/src/shared/createReadScreens.tsx
+          git show 44e89d823333b5403fdb1b5a5cfdc6b0f393657b:$screen > "$screen"
+          if clients/app/scripts/vitest.sh run "$f" -t 'never caches' > /tmp/baseline.log 2>&1; then
+            echo 'Expected pre-fix cache regression to fail'
+            exit 1
+          fi
+          grep -F 'getQueryCache().getAll()' /tmp/baseline.log
+          git restore "$screen"
+          clients/app/scripts/vitest.sh run "$f" --reporter=verbose
