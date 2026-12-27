@@ -75,7 +75,11 @@ export function useReceipts() {
           : receipt
       );
     }
-    return [...history, ...remote.filter((r) => !seen.has(r.id))];
+    // Only unmatched server receipts need detail. Reconciled sales keep the till's tenders.
+    return [
+      ...history,
+      ...remote.filter((r) => !seen.has(r.id)).map((r) => ({ ...r, remote: true })),
+    ];
   }, [local, remote]);
   return { receipts: all, loading, error, reload: load, email, add: addLocal };
 }
