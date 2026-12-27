@@ -299,6 +299,13 @@ fn pro_plan() -> Plan {
     }
 }
 
+pub(crate) fn checkout_service() -> Arc<SubscriptionService> {
+    let mut state = plans_state();
+    state.active_seats = 12;
+    state.plans[1].whop_product_id = "prod_demo".into();
+    Arc::new(SubscriptionService::new(Arc::new(MockRepo::new(state))))
+}
+
 fn plans_state() -> MockState {
     let plans = vec![free_plan(), pro_plan()];
     MockState {
@@ -338,7 +345,7 @@ fn open_period(
     }
 }
 
-fn owner(business_id: i64) -> AuthUser {
+pub(crate) fn owner(business_id: i64) -> AuthUser {
     AuthUser {
         user_id: 1,
         business_id,
@@ -350,7 +357,7 @@ fn owner(business_id: i64) -> AuthUser {
     }
 }
 
-fn billing_viewer(business_id: i64) -> AuthUser {
+pub(crate) fn billing_viewer(business_id: i64) -> AuthUser {
     AuthUser {
         user_id: 3,
         business_id,
@@ -1466,7 +1473,7 @@ async fn subscription_repository_and_billing_flow() -> sqlx::Result<()> {
         .iter()
         .find(|month| month.month == previous_month)
         .unwrap();
-    assert_eq!(history_month.status, "paid");
+    assert_eq!(history_month.status, "estimate");
     assert_eq!(history_month.total_cents, 3200);
     assert_eq!(history_month.line_items.len(), 2);
     let addon_item = history_month

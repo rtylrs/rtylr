@@ -153,3 +153,14 @@ CREATE TABLE IF NOT EXISTS whop_seat_sync (
   credit_seconds bigint NOT NULL DEFAULT 0,
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_pending_checkouts (
+  business_id bigint PRIMARY KEY,
+  token varchar(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  plan_id bigint NOT NULL,
+  seats int NOT NULL,
+  yearly boolean NOT NULL,
+  amount_cents bigint NOT NULL,
+  purchase_url varchar(2048),
+  created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

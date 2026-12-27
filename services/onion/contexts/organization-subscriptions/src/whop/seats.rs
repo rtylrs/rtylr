@@ -1,45 +1,10 @@
 use super::{endpoint, setting, split_seats, timestamp, SubscriptionService};
+use super::{Error, Whop};
 use crate::domain::FREE_INCLUDED_SEAT_LIMIT;
 use chrono::{Duration, NaiveDateTime, Utc};
 use reqwest::{Client, Method};
 use serde_json::{json, Value};
 use sqlx::{MySqlPool, Row};
-
-struct Whop {
-    client: Client,
-    url: String,
-    account: String,
-    key: String,
-}
-
-type Error = Box<dyn std::error::Error + Send + Sync>;
-
-impl Whop {
-    async fn request(
-        &self,
-        method: Method,
-        path: &str,
-        key: &str,
-        body: Value,
-    ) -> Result<Value, Error> {
-        let mut req = self
-            .client
-            .request(method, format!("{}/{path}", self.url))
-            .bearer_auth(&self.key)
-            .header("Api-Version-Date", "2026-12-23");
-        if !key.is_empty() {
-            req = req.header("Idempotency-Key", key);
-        }
-        if !body.is_null() {
-            req = req.json(&body);
-        }
-        let response = req.send().await?.error_for_status()?;
-        if response.status() == reqwest::StatusCode::ACCEPTED {
-            return Ok(Value::Null);
-        }
-        Ok(response.json().await?)
-    }
-}
 
 fn cents(m: &Value) -> Option<i64> {
     let price = &m["renewal_price"];

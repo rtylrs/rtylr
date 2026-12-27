@@ -5,6 +5,20 @@
   "checkout": "Continue to Whop · {{plan}}",
   "checkoutError": "Checkout is unavailable. Please contact your billing administrator.",
   "whopPayment": "Manage your payment method in Whop.",
-  "whopManaged": "Managed by Whop",
-  "pastDue": "Past due"
+  "pastDue": "Past due",
+  "reload": "Reload billing",
+  "loading": "Loading billing…",
+  "ends": "Access ends {{date}}",
+  "manage": "Manage payment method",
+  "confirmUndo": "Keep this subscription and resume renewals on {{date}}?",
+  "confirmCancel": "Cancel renewal? You’ll keep access until {{date}}.",
+  "undo": "Keep subscription",
+  "cancel": "Cancel renewal",
+  "confirmRetry": "Charge {{amount}} to the original payment method now?",
+  "retry": "Retry payment · {{amount}}",
+  "processing": "Payment submitted. Waiting for confirmation.",
+  "changeError": "Could not confirm this change. Check your billing status before trying again.",
+  "usageHistory": "Usage history",
+  "usageNote": "Monthly estimates. Check Whop for payments and receipts.",
+  "estimate": "Estimate"
 }

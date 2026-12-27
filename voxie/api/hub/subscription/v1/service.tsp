@@ -24,6 +24,10 @@ interface SubscriptionService {
   getBillingHistory(...GetBillingHistoryRequest): GetBillingHistoryResponse;
 
   @post
+  @route("/membership")
+  membershipAction(...MembershipActionRequest): MembershipActionResponse;
+
+  @post
   @route("/checkout")
   createCheckout(...CreateCheckoutRequest): CreateCheckoutResponse;
 

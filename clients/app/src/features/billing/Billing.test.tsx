@@ -39,7 +39,22 @@ type HistoryMonth = { month: string; status: string; totalCents: number; lineIte
 
 const subscriptionState = vi.hoisted(() => ({
   checkout: { mutate: vi.fn(), isPending: false, isError: false },
-  sub: { data: undefined as { status: string } | undefined, isLoading: false },
+  sub: {
+    data: undefined as { status: string; whopMembershipId?: string } | undefined,
+    isLoading: false,
+  },
+  membership: {
+    details: {
+      data: {
+        status: 'active',
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: '2027-01-01T00:00:00Z',
+        retryPaymentId: 'pay_test',
+        retryAmount: 'USD 13.98',
+      },
+    },
+    change: { mutate: vi.fn() },
+  },
   billing: {
     data: undefined as Billing | undefined,
     isLoading: false,
@@ -55,6 +70,7 @@ const subscriptionState = vi.hoisted(() => ({
 
 vi.mock('../../shared/hooks/queries/useSubscription', () => ({
   useWhopCheckout: () => subscriptionState.checkout,
+  useWhopMembership: () => subscriptionState.membership,
   useMySubscription: () => subscriptionState.sub,
   useBillingDetail: () => subscriptionState.billing,
   useListPlans: () => subscriptionState.plans,
@@ -105,6 +121,28 @@ it('requests a yearly Whop checkout without sending client prices or a business 
   expect(screen.getByText(/119\.76\/yr/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'billing.checkout' }));
   expect(subscriptionState.checkout.mutate).toHaveBeenCalledWith({ planSlug: 'pro', yearly: true });
+});
+
+it.each([
+  ['active', false, 'billing.cancel', 'cancel'],
+  ['active', true, 'billing.undo', 'undo'],
+  ['past_due', false, 'billing.retry', 'retry'],
+] as const)('requires confirmation for %s / %s / %s', (status, scheduled, label, action) => {
+  subscriptionState.sub.data = { status, whopMembershipId: 'mem_demo' };
+  const { details, change } = subscriptionState.membership;
+  details.data.status = status;
+  details.data.cancelAtPeriodEnd = scheduled;
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+  try {
+    render(<Billing />);
+    const button = screen.getByRole('button', { name: label });
+    fireEvent.click(button);
+    expect(change.mutate).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(change.mutate).toHaveBeenCalledWith(action);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe('Billing: current-charges empty state', () => {

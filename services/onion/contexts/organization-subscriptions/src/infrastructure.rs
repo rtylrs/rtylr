@@ -614,7 +614,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
                     month: billing_month,
                     total_cents: 0,
                     line_items: Vec::new(),
-                    status: "paid".to_string(),
+                    status: "estimate".to_string(),
                 });
             }
             let start = period_start.and_hms_opt(0, 0, 0).unwrap_or_default();

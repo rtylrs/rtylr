@@ -274,6 +274,13 @@ impl SubscriptionEnforcementState {
         self.cache.invalidate(business_id);
     }
 
+    pub async fn invalidate_billing(&self, business_id: i64) {
+        self.invalidate(business_id);
+        if let Some(backplane) = &self.backplane {
+            backplane.invalidate(&[subscription_access_cache_key(business_id)]).await;
+        }
+    }
+
     async fn cached_access(&self, business_id: i64) -> Result<Option<SubscriptionAccess>, String> {
         if let Some(access) = self.cache.get(business_id) {
             return Ok(Some(access));

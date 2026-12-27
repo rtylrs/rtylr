@@ -1,5 +1,5 @@
 import { isAllowedCheckoutUrl } from '../../utils/checkoutUrl';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { subscriptionClient } from '../../lib/clients';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ export interface BillingHistoryMonth {
   month: string;
   totalCents: number;
   lineItems: BillingLineItem[];
-  status: 'paid' | 'draft';
+  status: 'paid' | 'draft' | 'estimate';
 }
 
 type ApiScalar = string | number | boolean | null | undefined;
@@ -429,3 +429,36 @@ export const useWhopCheckout = () =>
     },
     retry: false,
   });
+
+export function useWhopMembership(membershipId: string) {
+  const client = useQueryClient();
+  const details = useQuery({
+    queryKey: ['subscription', 'whop', membershipId],
+    enabled: Boolean(membershipId),
+    queryFn: async () => {
+      const result = await subscriptionClient.membershipAction({ membershipId, action: 'details' });
+      const cached = client.getQueryData<MySubscriptionResponse>(['subscription']);
+      if (cached?.subscription?.status !== result.status) {
+        await client.invalidateQueries({ queryKey: ['subscription'], exact: true });
+        await client.invalidateQueries({ queryKey: ['subscription', 'billing'] });
+      }
+      return result;
+    },
+    retry: false,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: (query) => (query.state.data?.status === 'past_due' ? 30000 : false),
+  });
+  const change = useMutation({
+    mutationFn: (action: 'cancel' | 'undo' | 'retry') =>
+      subscriptionClient.membershipAction({
+        membershipId,
+        action,
+        ...(action === 'retry'
+          ? { paymentId: details.data?.retryPaymentId, retryAmount: details.data?.retryAmount }
+          : {}),
+      }),
+    retry: false,
+    onSettled: () => client.invalidateQueries({ queryKey: ['subscription'] }),
+  });
+  return { details, change };
+}

@@ -144,3 +144,19 @@ model CreateCheckoutRequest {
 model CreateCheckoutResponse {
   url: string;
 }
+
+model MembershipActionRequest {
+  action: string;
+  membership_id: string;
+  payment_id?: string;
+  retry_amount?: string;
+}
+
+model MembershipActionResponse {
+  manage_url: string;
+  cancel_at_period_end: boolean;
+  current_period_end: string;
+  retry_payment_id: string;
+  retry_amount: string;
+  status: string;
+}

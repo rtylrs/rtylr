@@ -20,7 +20,48 @@ use sqlx::{MySqlPool, Row};
 use std::sync::Arc;
 use voxie_contracts::contracts::hub::subscription::v1::types as wire;
 
+use onion_platform::subscription::SubscriptionEnforcementState;
+use reqwest::{Client, Method};
+#[cfg(test)]
+mod flow_test;
+mod membership;
 mod seats;
+struct Whop {
+    client: Client,
+    url: String,
+    account: String,
+    key: String,
+}
+
+type Error = Box<dyn std::error::Error + Send + Sync>;
+
+impl Whop {
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        key: &str,
+        body: Value,
+    ) -> Result<Value, Error> {
+        let mut req = self
+            .client
+            .request(method, format!("{}/{path}", self.url))
+            .bearer_auth(&self.key)
+            .header("Api-Version-Date", "2026-12-23");
+        if !key.is_empty() {
+            req = req.header("Idempotency-Key", key);
+        }
+        if !body.is_null() {
+            req = req.json(&body);
+        }
+        let response = req.send().await?.error_for_status()?;
+        if response.status() == reqwest::StatusCode::ACCEPTED {
+            return Ok(Value::Null);
+        }
+        Ok(response.json().await?)
+    }
+}
+
 pub use seats::sync_seats;
 
 fn endpoint() -> Result<&'static str, Code> {
@@ -31,12 +72,46 @@ fn endpoint() -> Result<&'static str, Code> {
     }
 }
 
-type Billing = (Arc<SubscriptionService>, MySqlPool);
-pub fn router(service: Arc<SubscriptionService>, pool: MySqlPool) -> Router {
+#[derive(Clone)]
+struct Billing {
+    access: Arc<SubscriptionEnforcementState>,
+    service: Arc<SubscriptionService>,
+    pool: MySqlPool,
+    provider: Option<Arc<Whop>>,
+    secret: Option<String>,
+}
+impl Whop {
+    fn configured() -> Option<Self> {
+        Some(Self {
+            client: Client::builder()
+                .timeout(std::time::Duration::from_secs(15))
+                .build()
+                .ok()?,
+            url: endpoint().ok()?.into(),
+            account: setting("WHOP_ACCOUNT_ID").ok()?,
+            key: setting("WHOP_API_KEY").ok()?,
+        })
+    }
+}
+pub fn router(
+    access: Arc<SubscriptionEnforcementState>,
+    service: Arc<SubscriptionService>,
+    pool: MySqlPool,
+) -> Router {
+    routes(Billing {
+        access,
+        service,
+        pool,
+        provider: Whop::configured().map(Arc::new),
+        secret: setting("WHOP_WEBHOOK_SECRET").ok(),
+    })
+}
+fn routes(state: Billing) -> Router {
     Router::new()
+        .route("/hub/subscription/v1/membership", post(membership::action))
         .route("/hub/subscription/v1/checkout", post(checkout))
         .route("/hub/subscription/v1/whop/webhook", post(webhook))
-        .with_state((service, pool))
+        .with_state(state)
 }
 
 fn setting(key: &str) -> Result<String, Code> {
@@ -68,14 +143,19 @@ async fn checkout(
 }
 
 async fn create(
-    (service, pool): Billing,
+    Billing {
+        access: _,
+        service,
+        pool,
+        provider,
+        secret,
+    }: Billing,
     business: i64,
     input: wire::CreateCheckoutRequest,
 ) -> Result<String, Code> {
-    let api = endpoint()?;
-    let account = setting("WHOP_ACCOUNT_ID")?;
-    let key = setting("WHOP_API_KEY")?;
-    setting("WHOP_WEBHOOK_SECRET")?;
+    let api = provider.ok_or(Code::SERVICE_UNAVAILABLE)?;
+    let account = &api.account;
+    secret.ok_or(Code::SERVICE_UNAVAILABLE)?;
     let sub = service
         .get_my_subscription(business)
         .await
@@ -111,9 +191,32 @@ async fn create(
         .checked_mul(billable)
         .filter(|v| *v > 0)
         .ok_or(Code::BAD_REQUEST)?;
-    let token = uuid::Uuid::new_v4().to_string();
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
+    sqlx::query("INSERT INTO whop_pending_checkouts(business_id,token,plan_id,seats,yearly,amount_cents) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE business_id=business_id")
+        .bind(business).bind(uuid::Uuid::new_v4().to_string()).bind(plan.id).bind(seats).bind(input.yearly).bind(total)
+        .execute(&mut *tx).await.map_err(|_|Code::INTERNAL_SERVER_ERROR)?;
+    let pending=sqlx::query_as::<_,(String,Option<String>)>("SELECT token,purchase_url FROM whop_pending_checkouts WHERE business_id=? AND plan_id=? AND seats=? AND yearly=? AND amount_cents=? FOR UPDATE")
+        .bind(business).bind(plan.id).bind(seats).bind(input.yearly).bind(total).fetch_optional(&mut *tx).await.map_err(|_|Code::INTERNAL_SERVER_ERROR)?.ok_or(Code::CONFLICT)?;
+    let (token, cached) = pending;
+    if let Some(url) = cached {
+        return Ok(url);
+    }
+    let linked = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT whop_membership_id FROM subscriptions WHERE business_id=? FOR UPDATE",
+    )
+    .bind(business)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|_| Code::INTERNAL_SERVER_ERROR)?
+    .flatten();
+    if linked.is_some_and(|s| !s.is_empty()) {
+        return Err(Code::CONFLICT);
+    }
     let price = total as f64 / 100.0;
-    let payload = json!({
+    let mut payload = json!({
         "account_id": account,
         "metadata": {"checkout_token":token},
         "variant": {
@@ -123,28 +226,31 @@ async fn create(
             "visibility":"hidden", "stock":1, "unlimited_stock":false
         }
     });
-    let result = reqwest::Client::new()
-        .post(format!("{api}/checkout_configurations"))
-        .timeout(std::time::Duration::from_secs(15))
-        .bearer_auth(key)
-        .header("Api-Version-Date", "2026-12-23")
-        .json(&payload)
-        .send()
+    if api.url == "https://api.whop.com/api/v1" {
+        payload["redirect_url"] = json!("https://portal.rtylr.com/settings/billing");
+    }
+    let body = api
+        .request(Method::POST, "checkout_configurations", &token, payload)
         .await
-        .and_then(|r| r.error_for_status())
         .map_err(|_| Code::BAD_GATEWAY)?;
-    let body: Value = result.json().await.map_err(|_| Code::BAD_GATEWAY)?;
     let url = body["purchase_url"].as_str().ok_or(Code::BAD_GATEWAY)?;
     let variant = body["variant"]["id"].as_str().ok_or(Code::BAD_GATEWAY)?;
     sqlx::query("INSERT INTO whop_checkouts(token,business_id,plan_id,seats,monthly_cents,annual_cents,variant_id) VALUES(?,?,?,?,?,?,?)")
-        .bind(token)
+        .bind(&token)
         .bind(business)
         .bind(plan.id)
         .bind(seats)
         .bind(plan.price_per_seat_cents)
         .bind(plan.annual_price_per_seat_cents)
         .bind(variant)
-        .execute(&pool).await.map_err(|_|Code::INTERNAL_SERVER_ERROR)?;
+        .execute(&mut *tx).await.map_err(|_|Code::INTERNAL_SERVER_ERROR)?;
+    sqlx::query("UPDATE whop_pending_checkouts SET purchase_url=? WHERE token=?")
+        .bind(url)
+        .bind(token)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
+    tx.commit().await.map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
     Ok(url.into())
 }
 
@@ -167,12 +273,18 @@ fn verified(secret: &str, h: &HeaderMap, body: &[u8], now: i64) -> bool {
 }
 
 async fn webhook(
-    State((_, pool)): State<Billing>,
+    State(Billing {
+        access,
+        pool,
+        provider,
+        secret,
+        ..
+    }): State<Billing>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Code, Code> {
     if !verified(
-        &setting("WHOP_WEBHOOK_SECRET")?,
+        secret.as_deref().ok_or(Code::SERVICE_UNAVAILABLE)?,
         &headers,
         &body,
         Utc::now().timestamp(),
@@ -180,13 +292,16 @@ async fn webhook(
         return Err(Code::UNAUTHORIZED);
     }
     let event: Value = serde_json::from_slice(&body).map_err(|_| Code::BAD_REQUEST)?;
-    if event["account_id"] != setting("WHOP_ACCOUNT_ID")? {
+    if event["account_id"] != provider.ok_or(Code::SERVICE_UNAVAILABLE)?.account {
         return Err(Code::FORBIDDEN);
     }
     if event["type"] == "membership.updated" {
-        apply(&pool, &event["data"])
+        if let Some(business) = apply(&pool, &event["data"])
             .await
-            .map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
+            .map_err(|_| Code::INTERNAL_SERVER_ERROR)?
+        {
+            access.invalidate_billing(business).await;
+        }
     }
     Ok(Code::NO_CONTENT)
 }
@@ -199,10 +314,8 @@ fn timestamp(value: &Value) -> Option<chrono::NaiveDateTime> {
     )
 }
 
-async fn apply(pool: &MySqlPool, m: &Value) -> sqlx::Result<()> {
-    let Some(token) = m["metadata"]["checkout_token"].as_str() else {
-        return Ok(());
-    };
+async fn apply(pool: &MySqlPool, m: &Value) -> sqlx::Result<Option<i64>> {
+    let token = m["metadata"]["checkout_token"].as_str().unwrap_or_default();
     let (Some(id), Some(variant), Some(updated)) = (
         m["id"].as_str(),
         m["variant_id"].as_str(),
@@ -215,15 +328,16 @@ async fn apply(pool: &MySqlPool, m: &Value) -> sqlx::Result<()> {
         Some("past_due" | "unresolved") => "past_due",
         Some("canceled") => "cancelled",
         Some("expired") => "expired",
-        _ => return Ok(()),
+        _ => return Ok(None),
     };
     let mut tx = pool.begin().await?;
-    let Some(row) = sqlx::query("SELECT business_id,plan_id,seats,monthly_cents,annual_cents FROM whop_checkouts WHERE token=? AND ((membership_id IS NULL AND variant_id=?) OR membership_id=?) AND (last_update IS NULL OR last_update<?) FOR UPDATE")
+    let Some(row) = sqlx::query("SELECT token,business_id,plan_id,seats,monthly_cents,annual_cents FROM whop_checkouts WHERE ((token=? AND membership_id IS NULL AND variant_id=?) OR membership_id=?) AND (last_update IS NULL OR last_update<?) FOR UPDATE")
         .bind(token)
         .bind(variant)
         .bind(id)
         .bind(updated)
-        .fetch_optional(&mut *tx).await? else { return Ok(()); };
+        .fetch_optional(&mut *tx).await? else { return Ok(None); };
+    let token: &str = row.try_get("token")?;
     let business: i64 = row.try_get("business_id")?;
     let terminal = matches!(status, "cancelled" | "expired");
     let bound = sqlx::query_scalar::<_, Option<String>>(
@@ -258,13 +372,21 @@ async fn apply(pool: &MySqlPool, m: &Value) -> sqlx::Result<()> {
         .bind(m["user_id"].as_str())
         .execute(&mut *tx).await?;
     }
+    if terminal || status == "active" {
+        sqlx::query("DELETE FROM whop_pending_checkouts WHERE token=? AND business_id=?")
+            .bind(token)
+            .bind(business)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query("UPDATE whop_checkouts SET membership_id=?,last_update=? WHERE token=?")
         .bind(id)
         .bind(updated)
         .bind(token)
         .execute(&mut *tx)
         .await?;
-    tx.commit().await
+    tx.commit().await?;
+    Ok(Some(business))
 }
 
 #[test]
@@ -296,7 +418,7 @@ async fn membership_lifecycle() -> sqlx::Result<()> {
         .max_connections(1)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").expect("fixture URL"))
         .await?;
-    for table in ["subscriptions", "whop_checkouts"] {
+    for table in ["subscriptions", "whop_checkouts", "whop_pending_checkouts"] {
         let sql = format!("CREATE TEMPORARY TABLE fixture_{table} LIKE {table}");
         sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .execute(&pool)
