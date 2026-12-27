@@ -294,8 +294,17 @@ pub struct CountCurrencies {
     pub other_currencies: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovementTotal {
+    pub currency: String,
+    pub kind: String,
+    pub payment_method: String,
+    pub amount: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionCash {
+    pub movement_totals: Vec<MovementTotal>,
     pub currency: String,
     pub opening_float: i64,
     pub cash_sales: i64,

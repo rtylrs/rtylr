@@ -102,6 +102,9 @@ async fn session_timestamps_survive_cash_close_and_retry() {
     ));
     let cash = service.cash(1, &user, 10).await.unwrap();
     assert_eq!(cash.currency, "EUR");
+    assert_eq!(cash.movement_totals.len(), 1);
+    assert_eq!(cash.movement_totals[0].amount, "1.235");
+    assert_eq!(cash.movement_totals[0].currency, "KWD");
     assert_eq!(cash.expected_cents(), 1234);
     assert!(matches!(
         service
@@ -118,6 +121,14 @@ async fn session_timestamps_survive_cash_close_and_retry() {
     let closed = service.close(&user, input.clone()).await.unwrap();
     let saved = service.get(1, 10).await.unwrap();
     assert!(saved.closed_at.is_some());
+    let after_close = service.cash(1, &user, 10).await.unwrap();
+    assert_eq!(after_close.expected_cents(), 1234);
+    assert_eq!(after_close.currency, "EUR");
+    let payload = JsonSessionCash::from(session_cash_payload(after_close));
+    assert!(serde_json::to_value(payload)
+        .unwrap()
+        .get("movement_totals")
+        .is_none());
     let retry = service
         .close(
             &user,
@@ -1593,6 +1604,8 @@ async fn count_currencies_include_movements_and_sales_past_the_first_page() {
         .unwrap();
     assert_eq!((cash.paid_ins, cash.cash_sales), (100, 200));
     assert_eq!(cash.other_currencies.len(), 51);
+    assert_eq!(cash.movement_totals.len(), 52);
+    assert!(cash.movement_totals.iter().any(|row| row.currency == "GTQ"));
     assert_eq!(
         cash.other_currencies.last().unwrap().expected(),
         CurrencyAmount(3235)
@@ -2468,6 +2481,8 @@ mod open_scope;
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn an_undone_entry_leaves_every_cash_figure_as_if_it_was_never_made() {
+    // Intentionally leave the drop approved: its linked reversal alone must
+    // exclude it, even if the original's review status was never updated.
     let pool = session_pool().await;
     sqlx::raw_sql(
         "INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','USD');
@@ -2509,4 +2524,77 @@ async fn an_undone_entry_leaves_every_cash_figure_as_if_it_was_never_made() {
         .other_currencies
         .iter()
         .all(|other| other.expected() == CurrencyAmount(0)));
+    assert_eq!(cash.movement_totals.len(), 1);
+    assert_eq!(cash.movement_totals[0].kind, "cash_in");
+    assert_eq!(cash.movement_totals[0].amount, "2.000");
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn movement_totals_keep_kinds_methods_and_currencies_separate() {
+    use crate::application::SessionRepository;
+
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','USD');
+         INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,opening_cash)
+            VALUES (10,7,1,7,4,10);
+         INSERT INTO pos_cash_movements
+            (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,from_place_id,to_place,to_place_id,supplier_id,payment_method)
+         VALUES (1,4,10,7,'expense',1.10,'USD','drawer',10,'outside',NULL,NULL,'cash'),
+                (1,4,10,7,'expense',0.20,'USD','drawer',10,'outside',NULL,NULL,'cash'),
+                (1,4,10,7,'expense',2.125,'KWD','drawer',10,'outside',NULL,NULL,'cash'),
+                (1,4,10,7,'expense',5,'USD','drawer',10,'outside',NULL,8,'cash'),
+                (1,4,10,7,'cash_in',4,'USD','safe',4,'drawer',10,NULL,'cash'),
+                (1,4,10,7,'customer_payment',7,'USD','outside',NULL,'outside',NULL,NULL,'card'),
+                (1,4,10,7,'customer_payment',3,'USD','outside',NULL,'drawer',10,NULL,'cash'),
+                (1,4,11,7,'drop',99,'USD','drawer',11,'safe',4,NULL,'cash'),
+                (1,5,10,7,'expense',99,'USD','outside',NULL,'outside',NULL,NULL,'cash');",
+    ).execute(&pool).await.unwrap();
+    let repository = Arc::new(SqlxSessionRepository::new(pool.clone()));
+    let service = SessionsService::new(repository.clone(), Arc::new(Tenant));
+    let cash = service
+        .cash(1, &drawer_user(&[4], Some(&[4])), 10)
+        .await
+        .unwrap();
+    assert_eq!(cash.expected_cents(), 1070);
+    let wire = serde_json::to_value(JsonSessionCash::from(session_cash_payload(cash))).unwrap();
+    let totals = wire["movement_totals"].as_array().unwrap();
+    assert_eq!(totals.len(), 6);
+    for (code, kind, method, amount) in [
+        ("USD", "expense", "cash", "1.300"),
+        ("KWD", "expense", "cash", "2.125"),
+        ("USD", "supplier_payment", "cash", "5.000"),
+        ("USD", "top_up", "cash", "4.000"),
+        ("USD", "customer_payment", "cash", "3.000"),
+        ("USD", "customer_payment", "card", "7.000"),
+    ] {
+        assert!(totals.iter().any(|r| r["currency"] == code
+            && r["kind"] == kind
+            && r["payment_method"] == method
+            && r["amount"] == amount));
+    }
+
+    let session = service.get(1, 10).await.unwrap();
+    let blind = repository.count_cash(&session).await.unwrap();
+    assert!(blind.movement_totals.is_empty());
+
+    // Break only the optional projection on this connection's temporary table.
+    sqlx::query("ALTER TABLE pos_cash_movements RENAME COLUMN supplier_id TO hidden_supplier_id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let fallback = service
+        .cash(1, &drawer_user(&[4], Some(&[4])), 10)
+        .await
+        .unwrap();
+    assert_eq!(fallback.expected_cents(), 1070);
+    assert_eq!(fallback.other_currencies[0].expected(), CurrencyAmount(-2125));
+    assert!(fallback.movement_totals.is_empty());
+    let currencies = service
+        .count_currencies(1, &drawer_user(&[4], None), 10)
+        .await
+        .unwrap();
+    assert_eq!(currencies.base_currency, "USD");
+    assert_eq!(currencies.other_currencies, vec!["KWD"]);
 }
