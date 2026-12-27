@@ -19,8 +19,11 @@ impl onion_platform::tenant::TenantResolver for SameBusiness {
 struct Till;
 #[async_trait::async_trait]
 impl SignIns for Till {
-    async fn current(&self, token: &str, business: i64, _: i64) -> Option<SignIn> {
-        (business == 1 && token == "maya").then_some(SignIn {
+    async fn current(&self, token: &str, business: i64, _: i64) -> sqlx::Result<Option<SignIn>> {
+        if token == "history-down" {
+            return Err(sqlx::Error::PoolClosed);
+        }
+        Ok((business == 1 && token == "maya").then_some(SignIn {
             location: 4,
             terminal: Some(40),
             user: 20,
@@ -28,7 +31,7 @@ impl SignIns for Till {
             session_id: None,
             issued_at: 0,
             expires_at: 0,
-        })
+        }))
     }
 }
 
@@ -106,6 +109,7 @@ async fn an_override_names_the_manager_who_allowed_it_and_never_a_stranger() -> 
         }
     };
     assert_eq!(verify(1, "maya", "728364").await, 200);
+    assert_eq!(verify(1, "history-down", "615243").await, 500);
     assert_eq!(verify(1, "", "615243").await, 200);
     assert_eq!(verify(1, "maya", "915273").await, 401);
     assert_eq!(verify(1, "maya", "915273").await, 401);

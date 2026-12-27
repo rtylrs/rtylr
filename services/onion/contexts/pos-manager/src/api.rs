@@ -113,6 +113,15 @@ async fn verify_pin(
         Ok(id) => id,
         Err(response) => return response,
     };
+    let asked = match sign_ins.who(&token, business_id, auth_user.user_id).await {
+        Ok(asked) => asked,
+        Err(_) => {
+            return onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to check PIN sign-in",
+            )
+        }
+    };
     let verified = service.verify_pin(business_id, req.pin.trim()).await;
     let outcome = match &verified {
         Ok(result) if result.valid => Some(Override::Allowed(result.staff_id)),
@@ -121,7 +130,6 @@ async fn verify_pin(
         _ => None,
     };
     if let Some(outcome) = outcome {
-        let asked = sign_ins.who(&token, business_id, auth_user.user_id).await;
         service.record_override(business_id, asked, outcome).await;
     }
     let result = match verified {

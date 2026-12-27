@@ -216,7 +216,7 @@ impl onion_platform::posoperator::SignIns for RegisterSettingsAccess {
         token: &str,
         business: i64,
         device: i64,
-    ) -> Option<onion_platform::posoperator::SignIn> {
+    ) -> sqlx::Result<Option<onion_platform::posoperator::SignIn>> {
         self.gate.current(token, business, device).await
     }
 }

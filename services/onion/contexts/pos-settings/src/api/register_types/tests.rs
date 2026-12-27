@@ -29,8 +29,11 @@ impl ReviewerDirectory for People {
 struct Till;
 #[async_trait::async_trait]
 impl SignIns for Till {
-    async fn current(&self, token: &str, business: i64, _: i64) -> Option<SignIn> {
-        (business == 1 && token == "cashier").then_some(SignIn {
+    async fn current(&self, token: &str, business: i64, _: i64) -> sqlx::Result<Option<SignIn>> {
+        if token == "history-down" {
+            return Err(sqlx::Error::PoolClosed);
+        }
+        Ok((business == 1 && token == "cashier").then_some(SignIn {
             location: 3,
             terminal: Some(40),
             user: 20,
@@ -38,7 +41,7 @@ impl SignIns for Till {
             session_id: None,
             issued_at: 0,
             expires_at: 0,
-        })
+        }))
     }
 }
 #[async_trait::async_trait]
@@ -373,6 +376,7 @@ async fn a_changed_setting_is_named_with_who_changed_it_and_never_its_value() {
         call(&service, &owner, path, &[], Some(ids), 200).await;
     }
     let tips = r#"{"features":{"tables":false,"kitchen_display":false,"modifiers":true,"combos":true,"tips":true,"gift_cards":true,"customers":true,"inventory":true,"cash_drawer":true}}"#;
+    call(&service, &admin, legacy, &["history-down"], Some(tips), 500).await;
     call(&service, &admin, legacy, &["cashier"], Some(tips), 200).await;
     let types = r#"{"enabled_types":["drop"]}"#;
     call(&service, &admin, TYPES, &[], Some(types), 200).await;

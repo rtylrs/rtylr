@@ -58,23 +58,33 @@ impl SignIn {
 #[async_trait::async_trait]
 pub trait SignIns: Send + Sync {
     /// The sign-in when it is still valid for this business and device account.
-    async fn current(&self, token: &str, business: i64, device: i64) -> Option<SignIn>;
+    async fn current(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> sqlx::Result<Option<SignIn>>;
 
     /// Who a request is by: the PIN employee when it carries their sign-in, else
     /// the signed-in account.
-    async fn who(&self, token: &str, business: i64, device: i64) -> (Who, Option<SignIn>) {
+    async fn who(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> sqlx::Result<(Who, Option<SignIn>)> {
         let account = Who::account(device);
         let sign_in = if token.is_empty() {
             None
         } else {
-            self.current(token, business, device).await
+            self.current(token, business, device).await?
         };
         let who = sign_in.map_or(account, |s| Who {
             employee: s.user,
             roster: Some(s.roster),
             ..account
         });
-        (who, sign_in)
+        Ok((who, sign_in))
     }
 }
 

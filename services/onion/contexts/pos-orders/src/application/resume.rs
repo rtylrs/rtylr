@@ -152,18 +152,18 @@ mod tests {
             ),
             (9, Some(4), 8, 10)
         );
-        assert_eq!(gate.current(&token, 7, 11).await, Some(sign_in));
+        assert_eq!(gate.current(&token, 7, 11).await.unwrap(), Some(sign_in));
         assert!(gate.verify(&token, 7, 11, 9).is_ok());
-        let moved = gate.at_register(&token, 7, 11, 5).await.unwrap();
+        let moved = gate.at_register(&token, 7, 11, 5).await.unwrap().unwrap();
         assert_eq!(
-            gate.current(&moved, 7, 11).await,
+            gate.current(&moved, 7, 11).await.unwrap(),
             Some(SignIn {
                 terminal: Some(5),
                 ..sign_in
             })
         );
-        assert_eq!(gate.at_register(&token, 6, 11, 5).await, None);
-        assert_eq!(gate.at_register(&token, 7, 12, 5).await, None);
+        assert_eq!(gate.at_register(&token, 6, 11, 5).await.unwrap(), None);
+        assert_eq!(gate.at_register(&token, 7, 12, 5).await.unwrap(), None);
         let (older, _) = gate.issue(7, 9, 8, 10, 11).unwrap();
         assert_eq!(gate.sign_in(&older, 7, 11).ok().unwrap().terminal, None);
         for (business, device) in [(6, 11), (7, 12)] {
@@ -171,7 +171,7 @@ mod tests {
                 gate.sign_in(&token, business, device),
                 Err(Refusal::Invalid)
             ));
-            assert_eq!(gate.current(&token, business, device).await, None);
+            assert_eq!(gate.current(&token, business, device).await.unwrap(), None);
         }
         assert!(Gate::new("another", Arc::new(Unused))
             .sign_in(&token, 7, 11)
@@ -187,9 +187,9 @@ mod tests {
             .unwrap()
         };
         let ended = sign(now - 6 * 86400);
-        assert_eq!(gate.at_register(&ended, 7, 11, 5).await, None);
+        assert_eq!(gate.at_register(&ended, 7, 11, 5).await.unwrap(), None);
         assert!(gate.sign_in(&ended, 7, 11).is_ok());
-        assert_eq!(gate.current(&ended, 7, 11).await, None);
+        assert_eq!(gate.current(&ended, 7, 11).await.unwrap(), None);
         assert!(matches!(
             gate.sign_in(&sign(now - 8 * 86400), 7, 11),
             Err(Refusal::Expired)
@@ -216,20 +216,11 @@ impl Gate {
         self.history = Some(pool);
         self
     }
-    async fn require_active(
-        &self,
-        sign_in: SignIn,
-        business: i64,
-        device: i64,
-    ) -> Result<(), Refusal> {
-        if let Some(pool) = &self.history {
-            match sign_in.signed_out(pool, business, device).await {
-                Ok(false) => {}
-                Ok(true) => return Err(Refusal::Invalid),
-                Err(_) => return Err(Refusal::Unchecked),
-            }
+    async fn signed_out(&self, sign_in: SignIn, business: i64, device: i64) -> sqlx::Result<bool> {
+        match &self.history {
+            Some(pool) => sign_in.signed_out(pool, business, device).await,
+            None => Ok(false),
         }
-        Ok(())
     }
     /// The employee's current access in the business, as the gate judges a PIN token.
     pub async fn employee(&self, business: i64, user: i64) -> Option<AuthUser> {
@@ -304,13 +295,16 @@ impl Gate {
         business: i64,
         device: i64,
         terminal: i64,
-    ) -> Option<String> {
-        self.current(token, business, device).await?;
-        let claims = self.read(token).ok()?;
-        self.sign(Claims {
-            tid: Some(terminal),
-            ..claims
-        })
+    ) -> sqlx::Result<Option<String>> {
+        if self.current(token, business, device).await?.is_none() {
+            return Ok(None);
+        }
+        Ok(self.read(token).ok().and_then(|claims| {
+            self.sign(Claims {
+                tid: Some(terminal),
+                ..claims
+            })
+        }))
     }
     #[cfg(test)]
     fn verify(
@@ -409,13 +403,21 @@ impl Gate {
 }
 #[async_trait::async_trait]
 impl SignIns for Gate {
-    async fn current(&self, token: &str, business: i64, device: i64) -> Option<SignIn> {
-        let sign_in = self.sign_in(token, business, device).ok()?;
-        if sign_in.expires_at <= chrono::Utc::now().timestamp() {
-            return None;
+    async fn current(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> sqlx::Result<Option<SignIn>> {
+        let Ok(sign_in) = self.sign_in(token, business, device) else {
+            return Ok(None);
+        };
+        if sign_in.expires_at <= chrono::Utc::now().timestamp()
+            || self.signed_out(sign_in, business, device).await?
+        {
+            return Ok(None);
         }
-        self.require_active(sign_in, business, device).await.ok()?;
-        Some(sign_in)
+        Ok(Some(sign_in))
     }
 }
 pub struct Change<'a, T = Edit> {
@@ -461,9 +463,14 @@ impl<T> Change<'_, T> {
             location,
             occurred,
         )?;
-        self.gate
-            .require_active(Gate::sign_in_from(&c), self.business, self.user.user_id)
-            .await?;
+        if self
+            .gate
+            .signed_out(Gate::sign_in_from(&c), self.business, self.user.user_id)
+            .await
+            .map_err(|_| Refusal::Unchecked)?
+        {
+            return Err(Refusal::Invalid);
+        }
         if !device_at(self.user, location) {
             return Err(Refusal::Device);
         }

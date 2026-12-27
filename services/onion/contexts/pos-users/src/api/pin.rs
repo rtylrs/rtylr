@@ -145,6 +145,7 @@ pub(super) async fn register(
     let operator_token = gate
         .at_register(token, business, u.user_id, req.terminal_id)
         .await
+        .map_err(|_| failure(Failure::Storage, refused))?
         .ok_or_else(|| failure(Failure::SignIn, refused))?;
     let sign_in = gate
         .sign_in(token, business, u.user_id)
