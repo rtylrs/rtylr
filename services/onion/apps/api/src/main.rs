@@ -209,14 +209,15 @@ impl onion_pos_settings::api::RegisterAccess for RegisterSettingsAccess {
     }
 }
 
+#[async_trait::async_trait]
 impl onion_platform::posoperator::SignIns for RegisterSettingsAccess {
-    fn current(
+    async fn current(
         &self,
         token: &str,
         business: i64,
         device: i64,
-    ) -> Option<onion_platform::posoperator::SignIn> {
-        self.gate.current(token, business, device)
+    ) -> sqlx::Result<Option<onion_platform::posoperator::SignIn>> {
+        self.gate.current(token, business, device).await
     }
 }
 
@@ -1041,10 +1042,13 @@ async fn run_server() -> Result<(), String> {
             identity_adapter.clone(),
         ),
     ));
-    let gate = Arc::new(onion_pos_orders::application::resume::Gate::new(
-        &config.jwt_secret,
-        identity_adapter.clone(),
-    ));
+    let gate = Arc::new(
+        onion_pos_orders::application::resume::Gate::new(
+            &config.jwt_secret,
+            identity_adapter.clone(),
+        )
+        .with_history(state.database.pool().clone()),
+    );
     let pos_manager_router = onion_pos_manager::api::router(
         Arc::new(onion_pos_manager::application::ManagerService::new(
             Arc::new(
