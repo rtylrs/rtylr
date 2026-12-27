@@ -1,7 +1,7 @@
 use super::{endpoint, setting, split_seats, timestamp, SubscriptionService};
 use super::{Error, Whop};
 use crate::domain::FREE_INCLUDED_SEAT_LIMIT;
-use chrono::{Duration, NaiveDateTime, Utc};
+use chrono::{Duration, NaiveDateTime, Timelike, Utc};
 use reqwest::{Client, Method};
 use serde_json::{json, Value};
 use sqlx::{MySqlPool, Row};
@@ -232,7 +232,10 @@ async fn adjust(
     };
     let current = cents(&m).ok_or("unknown renewal amount")?;
     let now = Utc::now().naive_utc();
-    let end = timestamp(&m["current_period_end"]).ok_or("missing period end")?;
+    // MySQL DATETIME(6) preserves microseconds. Normalize before storing and comparing.
+    let end = timestamp(&m["current_period_end"])
+        .and_then(|t| t.with_nanosecond(t.nanosecond() / 1000 * 1000))
+        .ok_or("missing period end")?;
     let key = format!("rtylr-{id}-{revision}");
     let mut applied = target;
     if let Some((count, period, payment)) = order {
@@ -503,7 +506,10 @@ async fn seat_lifecycle() -> Result<(), Error> {
         m["id"] = json!("mem_year");
         m["billing_period_days"] = json!(365);
         m["renewal_price"]["amount"] = json!("119.76");
-        m["current_period_end"] = json!((Utc::now() + Duration::hours(4380)).to_rfc3339());
+        m["current_period_end"] = json!((Utc::now() + Duration::hours(4380))
+            .with_nanosecond(123_456_789)
+            .unwrap()
+            .to_rfc3339());
     }
     adjust(&pool, &api, &annual, 13).await?;
     let (token, amount) =
