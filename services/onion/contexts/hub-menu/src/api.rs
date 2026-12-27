@@ -583,11 +583,21 @@ async fn update_menu(
     ))
 }
 
+async fn require_banner_access(
+    service: &HubMenuService,
+    user: &AuthUser,
+) -> Result<i64, Response> {
+    if user.has_app_permission(APP_MENU, "menu:media:edit") {
+        return resolve_business(service, user).await;
+    }
+    require_menu_permission(service, user, "menu:branding:edit").await
+}
+
 async fn list_menu_banners(
     State(service): State<Arc<HubMenuService>>,
     Extension(user): Extension<AuthUser>,
 ) -> Result<Response, Response> {
-    let business_id = require_menu_permission(&service, &user, "menu:branding:edit").await?;
+    let business_id = require_banner_access(&service, &user).await?;
     let banners = service
         .list_banners(business_id)
         .await
@@ -611,7 +621,7 @@ async fn create_menu_banner(
         violations.push("title is required".to_string());
     }
     check(violations)?;
-    let business_id = require_menu_permission(&service, &user, "menu:branding:edit").await?;
+    let business_id = require_banner_access(&service, &user).await?;
     let starts_at = parse_optional_time(&req.starts_at, "starts_at")?;
     let ends_at = parse_optional_time(&req.ends_at, "ends_at")?;
     let input = BannerInput {
@@ -652,7 +662,7 @@ async fn update_menu_banner(
         violations.push("title is required".to_string());
     }
     check(violations)?;
-    let business_id = require_menu_permission(&service, &user, "menu:branding:edit").await?;
+    let business_id = require_banner_access(&service, &user).await?;
     let starts_at = parse_optional_time(&req.starts_at, "starts_at")?;
     let ends_at = parse_optional_time(&req.ends_at, "ends_at")?;
     let input = BannerInput {
@@ -688,7 +698,7 @@ async fn delete_menu_banner(
     } else {
         Vec::new()
     })?;
-    let business_id = require_menu_permission(&service, &user, "menu:branding:edit").await?;
+    let business_id = require_banner_access(&service, &user).await?;
     service
         .delete_banner(business_id, id)
         .await
@@ -927,9 +937,12 @@ async fn upsert_branch_menu_item(
         }
     }
     check(violations)?;
-    let business_id =
+    let business_id = if user.has_app_permission(APP_MENU, "menu:items:edit") {
+        resolve_business(&service, &user).await?
+    } else {
         require_menu_or_pos_permission(&service, &user, "menu:menus:edit", "pos:orders:create")
-            .await?;
+            .await?
+    };
     let item = BranchMenuItem {
         location_id: req.location_id.unwrap_or(0),
         menu_item_id: req.menu_item_id,
