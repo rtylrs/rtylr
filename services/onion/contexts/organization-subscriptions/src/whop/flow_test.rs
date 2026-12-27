@@ -69,7 +69,11 @@ async fn checkout_to_repayment_and_resubscription() -> Result<(), Error> {
             }
             let mut m=latest.lock().unwrap();
             Json(match uri.path(){
-                "/checkout_configurations"=>json!({"variant":{"id":format!("plan_{}",log.lock().unwrap().len())},"purchase_url":"https://sandbox.whop.com/checkout/test"}),
+                "/checkout_configurations"=>{
+                    let mut variant=payload["variant"].clone();
+                    variant["id"]=json!(format!("plan_{}",log.lock().unwrap().len()));
+                    json!({"variant":variant,"purchase_url":"https://sandbox.whop.com/checkout/test"})
+                },
                 "/memberships/mem_demo"=>{
                     if method==Method::PATCH{
                         m["cancel_at_period_end"]=payload["cancel_at_period_end"].clone();
@@ -139,7 +143,8 @@ async fn checkout_to_repayment_and_resubscription() -> Result<(), Error> {
     let token = {
         let calls = writes.lock().unwrap();
         assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].1["variant"]["initial_price"], 13.98);
+        assert_eq!(calls[0].1["variant"]["initial_price"], 0);
+        assert_eq!(calls[0].1["variant"]["renewal_price"], 13.98);
         calls[0].1["metadata"]["checkout_token"].clone()
     };
     let mut m = json!({"id":"mem_demo","account":{"id":"biz_demo"},"variant_id":"plan_1","metadata":{"checkout_token":token},
@@ -227,6 +232,7 @@ async fn checkout_to_repayment_and_resubscription() -> Result<(), Error> {
     {
         let calls = writes.lock().unwrap();
         assert_eq!(calls.len(), 5);
+        assert_eq!(calls[4].1["variant"]["initial_price"], 0);
         assert_eq!(calls[4].1["variant"]["renewal_price"], 119.76);
         m["metadata"] = calls[4].1["metadata"].clone();
     }

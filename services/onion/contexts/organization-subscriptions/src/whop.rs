@@ -216,13 +216,14 @@ async fn create(
         return Err(Code::CONFLICT);
     }
     let price = total as f64 / 100.0;
+    // Whop adds initial_price to the first recurring charge.
     let mut payload = json!({
         "account_id": account,
         "metadata": {"checkout_token":token},
         "variant": {
             "account_id":account, "product_id":plan.whop_product_id, "currency":"usd",
             "billing_type":"renewal", "billing_period":if input.yearly {365} else {30},
-            "initial_price":price, "renewal_price":price, "force_create_new_plan":true,
+            "initial_price":0, "renewal_price":price, "force_create_new_plan":true,
             "visibility":"hidden", "stock":1, "unlimited_stock":false
         }
     });
@@ -233,6 +234,15 @@ async fn create(
         .request(Method::POST, "checkout_configurations", &token, payload)
         .await
         .map_err(|_| Code::BAD_GATEWAY)?;
+    let quote = &body["variant"];
+    if quote["initial_price"].as_f64() != Some(0.0)
+        || quote["renewal_price"].as_f64() != Some(price)
+        || quote["currency"] != "usd"
+        || quote["billing_type"] != "renewal"
+        || quote["billing_period"] != if input.yearly { 365 } else { 30 }
+    {
+        return Err(Code::BAD_GATEWAY);
+    }
     let url = body["purchase_url"].as_str().ok_or(Code::BAD_GATEWAY)?;
     let variant = body["variant"]["id"].as_str().ok_or(Code::BAD_GATEWAY)?;
     sqlx::query("INSERT INTO whop_checkouts(token,business_id,plan_id,seats,monthly_cents,annual_cents,variant_id) VALUES(?,?,?,?,?,?,?)")
