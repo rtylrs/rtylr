@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, type OperationHints, type ServiceScreens } from '@voxire/ui';
 
 type Read<Input, Output> = {
@@ -17,6 +17,7 @@ type Labels = {
 };
 
 type Props<Input> = {
+  /** Keep request and scope references stable until the read should refresh. */
   request: Input;
   /** Include the current tenant, user and authorization version. */
   scope: readonly (string | number)[];
@@ -31,12 +32,37 @@ function value(row: object, field: string | null) {
     : '';
 }
 
-function useRead<Input, Output>(operation: Read<Input, Output>, props: Props<Input>) {
-  return useQuery({
-    queryKey: ['service-read', props.scope, operation.key, props.request],
-    queryFn: () => operation.execute(props.request),
-    retry: false,
-  });
+type ReadState<Output> =
+  | { status: 'pending' }
+  | { status: 'error' }
+  | { status: 'success'; data: Output };
+
+function useRead<Input, Output>(
+  operation: Read<Input, Output>,
+  { request, scope }: Props<Input>
+): ReadState<Output> {
+  // A new identity hides old data during render, before effect cleanup runs.
+  const read = useMemo(() => () => operation.execute(request), [operation, request, scope]);
+  const [result, setResult] = useState<{ read: typeof read; state: ReadState<Output> }>();
+
+  useEffect(() => {
+    let active = true;
+    setResult(undefined);
+    async function load() {
+      try {
+        const data = await read();
+        if (active) setResult({ read, state: { status: 'success', data } });
+      } catch {
+        if (active) setResult({ read, state: { status: 'error' } });
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [read]);
+
+  return result?.read === read ? result.state : { status: 'pending' };
 }
 
 /** Register once, inside the host's allowed operation set. Routing stays with the host. */
@@ -61,8 +87,8 @@ export function createReadScreens<ListInput, ListOutput, GetInput, GetOutput, Ro
     list: function List(props) {
       const query = useRead(list, props);
       const { labels } = props;
-      if (query.isError) return <p role="alert">{labels.failed}</p>;
-      if (query.isPending) return <p role="status">{labels.loading}</p>;
+      if (query.status === 'error') return <p role="alert">{labels.failed}</p>;
+      if (query.status === 'pending') return <p role="status">{labels.loading}</p>;
       const rows = selectors.rows(query.data);
       if (!rows?.length) return <p role="status">{labels.empty}</p>;
       return (
@@ -103,13 +129,13 @@ export function createReadScreens<ListInput, ListOutput, GetInput, GetOutput, Ro
     detail: function Detail(props) {
       const query = useRead(get, props);
       const { labels } = props;
-      const row = query.isSuccess ? selectors.detail(query.data) : undefined;
+      const row = query.status === 'success' ? selectors.detail(query.data) : undefined;
       return (
         <section className="space-y-3 [overflow-wrap:anywhere]">
           <Button type="button" variant="outline" onClick={props.back}>{labels.back}</Button>
-          {query.isError ? (
+          {query.status === 'error' ? (
             <p role="alert">{labels.failed}</p>
-          ) : query.isPending ? (
+          ) : query.status === 'pending' ? (
             <p role="status">{labels.loading}</p>
           ) : !row ? (
             <p role="status">{labels.empty}</p>
