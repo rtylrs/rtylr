@@ -1,4 +1,5 @@
 import { PageHeader } from '../../shared/components/dash/PageHeader';
+import { isAllowedCheckoutUrl } from '../../shared/utils/checkoutUrl';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
@@ -626,6 +627,11 @@ const MembershipControls = ({ id }: { id: string }) => {
   return (
     <div className="flex flex-col gap-2 min-w-0">
       {scheduled && <p className="text-sm">{t('billing.ends', { date: ends })}</p>}
+      {!scheduled && data.status === 'active' && isAllowedCheckoutUrl(data.seatCheckoutUrl) && (
+        <a href={data.seatCheckoutUrl} className={button} target="_blank" rel="noopener noreferrer">
+          {t('billing.paySeats', { amount: data.seatAmount })}
+        </a>
+      )}
       <div className="flex flex-wrap gap-2 items-center">
         {manage && (
           <a href={manage} className={button} target="_blank" rel="noopener noreferrer">

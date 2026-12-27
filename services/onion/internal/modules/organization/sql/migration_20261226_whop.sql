@@ -71,3 +71,21 @@ CREATE TABLE IF NOT EXISTS whop_pending_checkouts (
   purchase_url varchar(2048),
   created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_annual_access (
+  token varchar(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  covered json NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_seat_orders (
+  token varchar(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  membership_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  revision bigint NOT NULL,
+  target int NOT NULL,
+  amount_cents bigint NOT NULL,
+  period_end datetime(6) NOT NULL,
+  variant_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  purchase_url varchar(2048) NOT NULL,
+  payment_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin UNIQUE,
+  UNIQUE KEY seat_revision (membership_id,revision)
+) ENGINE=InnoDB;

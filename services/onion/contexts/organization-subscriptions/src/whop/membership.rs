@@ -152,7 +152,21 @@ async fn manage(
         state.access.invalidate_billing(changed).await;
     }
     let (retry_payment_id, retry_amount) = retry.unwrap_or_default();
+    let mut seat_checkout_url = String::new();
+    let mut seat_amount = String::new();
+    if m["status"] == "active" && m["cancel_at_period_end"] == false {
+        if let Some((url,amount,target))=sqlx::query_as::<_,(String,i64,i32)>("SELECT o.purchase_url,o.amount_cents,o.target FROM whop_seat_orders o JOIN whop_seat_sync s USING(membership_id,revision) WHERE o.membership_id=? AND o.payment_id IS NULL AND o.period_end=? AND o.period_end>UTC_TIMESTAMP(6)")
+            .bind(id).bind(super::timestamp(&m["current_period_end"])).fetch_optional(&state.pool).await.map_err(|_|Code::INTERNAL_SERVER_ERROR)?{
+            let seats=state.service.current_active_seat_count(business).await.map_err(|_|Code::SERVICE_UNAVAILABLE)?;
+            if seats==i64::from(target)+crate::domain::FREE_INCLUDED_SEAT_LIMIT {
+                seat_checkout_url=url;
+                seat_amount=format!("${}.{:02} USD",amount/100,amount%100);
+            }
+        }
+    }
     Ok(wire::MembershipActionResponse {
+        seat_checkout_url,
+        seat_amount,
         manage_url: m["manage_url"].as_str().unwrap_or_default().into(),
         cancel_at_period_end: m["cancel_at_period_end"] == true,
         current_period_end: m["current_period_end"].as_str().unwrap_or_default().into(),

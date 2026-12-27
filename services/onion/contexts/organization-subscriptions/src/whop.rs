@@ -254,6 +254,11 @@ async fn create(
         .bind(plan.annual_price_per_seat_cents)
         .bind(variant)
         .execute(&mut *tx).await.map_err(|_|Code::INTERNAL_SERVER_ERROR)?;
+    if input.yearly {
+        seats::cover(&mut tx, business, &token, seats)
+            .await
+            .map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
+    }
     sqlx::query("UPDATE whop_pending_checkouts SET purchase_url=? WHERE token=?")
         .bind(url)
         .bind(token)
@@ -304,6 +309,11 @@ async fn webhook(
     let event: Value = serde_json::from_slice(&body).map_err(|_| Code::BAD_REQUEST)?;
     if event["account_id"] != provider.ok_or(Code::SERVICE_UNAVAILABLE)?.account {
         return Err(Code::FORBIDDEN);
+    }
+    if event["type"] == "payment.succeeded" {
+        seats::paid(&pool, &event["data"])
+            .await
+            .map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
     }
     if event["type"] == "membership.updated" {
         if let Some(business) = apply(&pool, &event["data"])

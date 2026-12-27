@@ -51,6 +51,8 @@ const subscriptionState = vi.hoisted(() => ({
         currentPeriodEnd: '2027-01-01T00:00:00Z',
         retryPaymentId: 'pay_test',
         retryAmount: 'USD 13.98',
+        seatCheckoutUrl: 'https://sandbox.whop.com/checkout/ch_test/',
+        seatAmount: '$29.94 USD',
       },
     },
     change: { mutate: vi.fn() },
@@ -135,6 +137,9 @@ it.each([
   vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
   try {
     render(<Billing />);
+    expect(!!screen.queryByRole('link', { name: 'billing.paySeats' })).toBe(
+      status === 'active' && !scheduled
+    );
     const button = screen.getByRole('button', { name: label });
     fireEvent.click(button);
     expect(change.mutate).not.toHaveBeenCalled();

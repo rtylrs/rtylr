@@ -1,4 +1,5 @@
 {
+  "paySeats": "Payer {{amount}} pour activer les places annuelles supplémentaires",
   "emptyNoUsageTitle": "Aucune utilisation facturable enregistrée ce mois-ci.",
   "emptyNoInvoicesTitle": "Aucune facture pour l'instant",
   "emptyNoInvoicesDescription": "Votre première facture apparaîtra à la fin d'un cycle de facturation.",

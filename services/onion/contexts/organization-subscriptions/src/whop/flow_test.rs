@@ -44,7 +44,14 @@ async fn checkout_to_repayment_and_resubscription() -> Result<(), Error> {
         .max_connections(1)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL")?)
         .await?;
-    for table in ["subscriptions", "whop_checkouts", "whop_pending_checkouts"] {
+    for table in [
+        "subscriptions",
+        "whop_checkouts",
+        "whop_pending_checkouts",
+        "whop_annual_access",
+        "whop_seat_orders",
+        "whop_seat_sync",
+    ] {
         for statement in [
             format!("CREATE TEMPORARY TABLE fixture_{table} LIKE {table}"),
             format!("ALTER TABLE fixture_{table} RENAME TO {table}"),
@@ -90,6 +97,10 @@ async fn checkout_to_repayment_and_resubscription() -> Result<(), Error> {
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", socket.local_addr()?);
     let server = tokio::spawn(async move { axum::serve(socket, provider).await.unwrap() });
+    sqlx::query("CREATE TEMPORARY TABLE users(id bigint,is_banned boolean)")
+        .execute(&pool)
+        .await?;
+    sqlx::query("CREATE TEMPORARY TABLE authorization_business_members(id bigint,business_id bigint,user_id bigint,status varchar(20))").execute(&pool).await?;
     sqlx::query("CREATE TEMPORARY TABLE businesses(id bigint, owner_id bigint, is_active boolean)")
         .execute(&pool)
         .await?;
@@ -242,6 +253,23 @@ async fn checkout_to_repayment_and_resubscription() -> Result<(), Error> {
     assert_eq!(deliver(&app, &m, b"ws_fixture").await, Code::NO_CONTENT);
     assert_eq!(status().await?.as_deref(), Some("active"));
     assert_eq!(protected().await, Code::OK);
+    for expected in [Code::PAYMENT_REQUIRED, Code::OK] {
+        let mut member = owner(42);
+        member.user_id = 13;
+        member.effective_access = None;
+        let res = app
+            .clone()
+            .oneshot(
+                Request::post("/protected")
+                    .extension(member)
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(res.status(), expected);
+        sqlx::query("UPDATE whop_annual_access SET covered='[13]'")
+            .execute(&pool)
+            .await?;
+    }
     server.abort();
     Ok(())
 }

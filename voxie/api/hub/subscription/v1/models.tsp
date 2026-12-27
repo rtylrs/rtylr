@@ -153,6 +153,8 @@ model MembershipActionRequest {
 }
 
 model MembershipActionResponse {
+  seat_checkout_url: string;
+  seat_amount: string;
   manage_url: string;
   cancel_at_period_end: boolean;
   current_period_end: string;

@@ -75,6 +75,9 @@ impl SubscriptionAccess {
 /// Missing subscriptions return Ok(None).
 #[async_trait::async_trait]
 pub trait SubscriptionAccessReader: Send + Sync {
+    async fn seat_allowed(&self, _business: i64, _user: i64) -> Result<bool, String> {
+        Ok(true)
+    }
     async fn subscription_access(
         &self,
         business_id: i64,
@@ -101,6 +104,10 @@ impl SqlSubscriptionAccessReader {
 
 #[async_trait::async_trait]
 impl SubscriptionAccessReader for SqlSubscriptionAccessReader {
+    async fn seat_allowed(&self, business: i64, user: i64) -> Result<bool, String> {
+        sqlx::query_scalar::<_,i64>("SELECT CAST(JSON_CONTAINS(a.covered, CAST(? AS JSON)) AS SIGNED) FROM subscriptions s JOIN whop_checkouts c ON c.membership_id=BINARY s.whop_membership_id AND c.business_id=s.business_id JOIN whop_annual_access a ON a.token=c.token WHERE s.business_id=?")
+        .bind(user).bind(business).fetch_optional(&self.pool).await.map(|v|v!=Some(0)).map_err(|e|e.to_string())
+    }
     async fn subscription_access(
         &self,
         business_id: i64,
@@ -277,7 +284,9 @@ impl SubscriptionEnforcementState {
     pub async fn invalidate_billing(&self, business_id: i64) {
         self.invalidate(business_id);
         if let Some(backplane) = &self.backplane {
-            backplane.invalidate(&[subscription_access_cache_key(business_id)]).await;
+            backplane
+                .invalidate(&[subscription_access_cache_key(business_id)])
+                .await;
         }
     }
 
@@ -378,6 +387,27 @@ pub async fn subscription_enforcement_middleware(
             StatusCode::PAYMENT_REQUIRED,
             "An active subscription is required",
         );
+    }
+    if !access.granted && owner.ok().flatten() != Some(auth_user.user_id) {
+        match state
+            .access_reader
+            .seat_allowed(business_id, auth_user.user_id)
+            .await
+        {
+            Ok(true) => {}
+            Ok(false) => {
+                return subscription_error(
+                    StatusCode::PAYMENT_REQUIRED,
+                    "Annual seat payment pending",
+                )
+            }
+            Err(_) => {
+                return subscription_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Seat status unavailable",
+                )
+            }
+        }
     }
     next.run(request).await
 }
