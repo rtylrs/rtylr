@@ -63,6 +63,43 @@ describe('useReceipts', () => {
     expect(result.current.receipts).toHaveLength(2);
   });
 
+  it('keeps one itemized cash receipt per confirmed order and preserves unrelated offline sales', async () => {
+    const local = { ...sampleReceipts[0], id: 'receipt-local-a', orderId: 'local-a' };
+    mockReceiptsStore.receipts = [
+      { ...local, counterTicketOrderId: '42' },
+      { ...local, id: '43', orderId: 'ORD-43' },
+      { ...local, id: 'receipt-local-b', orderId: 'local-b' },
+    ];
+    receiptClient.listReceipts.mockResolvedValue({
+      receipts: ['42', '43', '44'].map((id) => ({
+        id, orderNumber: `ORD-${id}`, total: local.total, paymentMethod: 'cash',
+      })),
+    });
+    const { result } = renderHook(() => useReceipts());
+    await waitFor(() => expect(result.current.receipts).toHaveLength(4));
+    expect(result.current.receipts.map((r) => r.orderId)).toEqual([
+      'ORD-42', 'ORD-43', 'local-b', 'ORD-44',
+    ]);
+    expect(result.current.receipts[0]).toMatchObject({ id: '42', items: local.items });
+  });
+
+  it('takes the payment status of a receipt this till kept from the server', async () => {
+    const kept = { ...sampleReceipts[0], paymentStatus: 'paid' };
+    mockReceiptsStore.receipts = [
+      { ...kept, id: '42' },
+      { ...kept, id: '43' },
+    ];
+    receiptClient.listReceipts.mockResolvedValue({
+      receipts: [
+        { id: '42', orderNumber: 'ORD-42', total: kept.total, paymentMethod: 'cash', paymentStatus: 'refunded' },
+        { id: '43', orderNumber: 'ORD-43', total: kept.total, paymentMethod: 'cash' },
+      ],
+    });
+    const { result } = renderHook(() => useReceipts());
+    await waitFor(() => expect(result.current.receipts[0].orderId).toBe('ORD-42'));
+    expect(result.current.receipts.map((r) => r.paymentStatus)).toEqual(['refunded', 'paid']);
+  });
+
   it('handles error state', async () => {
     receiptClient.listReceipts.mockRejectedValue(new Error('Failed'));
 

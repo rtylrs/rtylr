@@ -25,6 +25,7 @@ import {
 } from './stockTransferSchema';
 import { useWarehouses } from '../warehouses/useWarehouses';
 import { useProducts } from '../products/useProducts';
+import { useProductChoices } from '../../shared/hooks/useProductChoices';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import { formatDate } from '../../shared/lib/format';
@@ -132,6 +133,7 @@ const StockTransfers: React.FC = () => {
     search: productSearch,
   });
   const products = productResult?.products ?? [];
+  const productChoices = useProductChoices(products);
   const productsHaveMore = productResult?.hasMore ?? false;
   const productsTotal = productResult?.total;
   const createMut = useCreateStockTransfer();
@@ -428,13 +430,18 @@ const StockTransfers: React.FC = () => {
           <div key={idx} className="flex flex-wrap gap-1 items-center sm:flex-nowrap">
             <select
               value={item.productId}
-              onChange={(e) =>
+              onChange={(e) => {
+                productChoices.remember(e.target.value);
                 setNewItems((prev) =>
                   prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
-                )
-              }
+                );
+              }}
               aria-label={`Product for transfer item ${idx + 1}`}
-              disabled={productsLoading || productsError || products.length === 0}
+              disabled={
+                productsLoading ||
+                productsError ||
+                productChoices.optionsFor(item.productId).length === 0
+              }
               className="min-w-0 basis-full flex-1 sm:basis-auto"
               style={lineInputStyle}
             >
@@ -447,7 +454,7 @@ const StockTransfers: React.FC = () => {
                       ? t('erp.stockTransfers.noProducts')
                       : t('erp.stockTransfers.selectProduct')}
               </option>
-              {products.map((product) => (
+              {productChoices.optionsFor(item.productId).map((product) => (
                 <option key={product.id} value={product.id} dir="auto">
                   {product.name ?? `Product #${product.id}`}
                   {product.sku ? ` (${product.sku})` : ''}
