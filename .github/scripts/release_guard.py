@@ -31,8 +31,14 @@ def check_ecs(tag, targets, definitions, rollback):
         raise ValueError("Missing ECS promotion state")
     for definition in definitions:
         images = {item["name"]: item["image"] for item in definition["containerDefinitions"]}
+        if not images:
+            raise ValueError("Empty ECS task definition")
         for target in targets:
             name = target["container"]
+            # Rendering already requires the target in the new family revision.
+            # A newly added container has no prior image in older revisions.
+            if name not in images:
+                continue
             image = images[name]
             repository, _, current = image.rpartition(":")
             if not repository.endswith("/" + target["image_repository"]):

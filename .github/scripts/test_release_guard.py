@@ -16,6 +16,12 @@ class ReleaseOrder(unittest.TestCase):
             ]}
 
         old = task("12.4.0", "12.4.0")
+        before_worker = {"containerDefinitions": old["containerDefinitions"][:1]}
+        check_ecs("rtylr-v12.4.2", targets, [before_worker], False)
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            check_ecs("rtylr-v12.4.0", targets, [before_worker, task("12.4.0", "12.4.2")], False)
+        with self.assertRaises(ValueError):
+            check_ecs("rtylr-v12.4.0", targets, [{"containerDefinitions": []}], False)
         for newer in (task("12.4.2", "12.4.0"), task("12.4.0", "12.4.2")):
             for states in ([old, newer], [newer, old]):
                 with self.assertRaisesRegex(ValueError, "Stale"):
