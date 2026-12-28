@@ -3,4 +3,4 @@ title: Identité de l’expéditeur
 summary: Distinguez le nom affiché, l’adresse d’envoi et celle de réponse.
 ---
 
-Choisissez un nom reconnaissable et indiquez l’adresse d’envoi. Dans le champ de réponse, saisissez l’adresse de la boîte où vous souhaitez recevoir les messages en retour. L’adresse d’envoi est obligatoire. Vérifiez qu’elle correspond au compte prévu pour votre serveur.
+Indiquez un nom d’expéditeur reconnaissable et renseignez l’adresse d’envoi obligatoire. Les campagnes CRM utilisent votre nom d’expéditeur avec une adresse fixe. Modifier l’adresse d’envoi ici ne change donc pas celle que voient les destinataires de ces campagnes. Indiquez où vous souhaitez recevoir les réponses dans le champ réservé à cet effet.
