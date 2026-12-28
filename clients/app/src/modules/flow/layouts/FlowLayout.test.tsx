@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEffectiveAccess } from '../../../../test/effectiveAccess';
 import { initTestI18n } from '../shared/testing/i18n';
@@ -169,7 +169,7 @@ describe('Flow module layout', () => {
     fireEvent.change(inputs[0], { target: { value: '  Launch  ' } });
     fireEvent.change(inputs[1], { target: { value: 'Release planning' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Launch',
