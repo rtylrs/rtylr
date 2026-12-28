@@ -1,4 +1,3 @@
-import { GuideMarker } from '@voxire/guide';
 import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import React, { useRef, useState } from 'react';
@@ -235,6 +234,10 @@ const Businesses: React.FC = () => {
     }
   };
 
+  const manageTitle = (
+    <CardTitle className="text-base font-semibold">{t('businesses.manageCardTitle')}</CardTitle>
+  );
+
   return (
     <>
       <HelmetContainer title={`${t('businesses.manageTitle')} · rtylr`} />
@@ -271,12 +274,13 @@ const Businesses: React.FC = () => {
               className="border-b px-6 py-5"
               style={{ borderColor: 'var(--dash-border)' }}
             >
-              <CardTitle className="text-base font-semibold">
-                {t('businesses.manageCardTitle')}
-                {businesses.some((business) => business.id !== currentBusinessId) && (
-                  <GuideMarker topic="hub.businesses.switch" />
-                )}
-              </CardTitle>
+              {businesses.some((business) => business.id !== currentBusinessId) ? (
+                <GuideBeside guide="hub.businesses.switch" className="gap-4 pe-3.5">
+                  {manageTitle}
+                </GuideBeside>
+              ) : (
+                manageTitle
+              )}
               <CardDescription>{t('businesses.manageCardDescription')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 p-4 sm:p-6">

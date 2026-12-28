@@ -1,4 +1,4 @@
-import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Search } from 'lucide-react';
@@ -18,6 +18,7 @@ const labelOf = (permission: CatalogPermission) =>
 /** The permission picker shared by the create and edit dialogs, with search. */
 export function PermissionChecklist({ permissions, selected, onChange }: PermissionChecklistProps) {
   const { t } = useTranslation();
+  const labelId = React.useId();
   const [query, setQuery] = useState('');
   const needle = query.trim().toLocaleLowerCase();
   const visible = needle
@@ -27,11 +28,16 @@ export function PermissionChecklist({ permissions, selected, onChange }: Permiss
     : permissions;
 
   return (
-    <fieldset className="min-w-0 space-y-2">
-      <legend className="text-xs font-medium" style={{ color: 'var(--dash-text-dim)' }}>
-        {t('common.roleManagement.permissions')}
-        <GuideMarker topic="hub.permissions.checklist" />
-      </legend>
+    <fieldset aria-labelledby={labelId} className="min-w-0 space-y-2">
+      <GuideBeside guide="hub.permissions.checklist" className="gap-4 pe-3.5 pb-2">
+        <span
+          id={labelId}
+          className="text-xs font-medium"
+          style={{ color: 'var(--dash-text-dim)' }}
+        >
+          {t('common.roleManagement.permissions')}
+        </span>
+      </GuideBeside>
       <div
         className="flex items-center gap-2 rounded-lg px-3"
         style={{ background: 'var(--dash-hover)', color: 'var(--dash-text-dim)' }}
