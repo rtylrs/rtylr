@@ -16,4 +16,4 @@ sources:
   - services/onion/internal/modules/organization/sql/schema/shared/zz_authorization.sql
 ---
 
-Choose profiles for each app and check which permissions the member already gets through groups. If you grant HR access without choosing an HR profile, the member gets the built-in Employee profile when it is active and available.
+Choose profiles for each app and check which permissions the member already gets through groups. If you select HR directly for this member without choosing an HR profile, the member gets the built-in Employee profile when it is active and available.
