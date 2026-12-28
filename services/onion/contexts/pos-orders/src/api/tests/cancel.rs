@@ -122,25 +122,24 @@ impl Shop {
     fn owner(&self) -> AuthUser {
         member(self.business, "owner")
     }
-    /// Waits until this many requests queue for the row locked by `blocker`.
-    async fn queued(&self, blocker: i64, expected: i64) {
+    /// Waits until this many requests of this shop queue for a locked row. The lock tables
+    /// of performance_schema leave out some waits, the transactions of InnoDB do not.
+    async fn queued(&self, expected: i64) {
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
                 let waiting: i64 = sqlx::query_scalar(
-                    "SELECT COUNT(DISTINCT w.REQUESTING_THREAD_ID)
-                     FROM performance_schema.data_lock_waits w
-                     JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID
-                     JOIN performance_schema.threads t ON t.THREAD_ID=l.THREAD_ID
-                     WHERE t.PROCESSLIST_ID=?",
+                    "SELECT COUNT(*) FROM information_schema.innodb_trx
+                    WHERE trx_state='LOCK WAIT' AND LOCATE(?,trx_query)>0",
                 )
-                .bind(blocker)
+                .bind(format!("business_id={}", self.business))
                 .fetch_one(&self.pool)
                 .await
                 .unwrap();
                 if waiting >= expected {
                     return;
                 }
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                // InnoDB refreshes this table only when nobody read it for 100 ms.
+                tokio::time::sleep(Duration::from_millis(250)).await;
             }
         })
         .await
@@ -148,8 +147,7 @@ impl Shop {
     }
 }
 
-const LOCK: &str =
-    "SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE";
+const LOCK: &str = "SELECT id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE";
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
@@ -256,21 +254,21 @@ async fn the_rule_holds_for_every_role_and_leaves_other_changes_alone() -> sqlx:
 }
 
 #[tokio::test]
-#[ignore = "requires migrated MySQL and performance_schema lock visibility"]
+#[ignore = "requires migrated MySQL and the PROCESS privilege"]
 async fn a_cancel_that_waited_for_a_payment_is_refused() -> sqlx::Result<()> {
     let shop = Arc::new(Shop::open().await?);
     let order = shop.order("ready", Some("unpaid")).await?;
     let mut payment = shop.pool.begin().await?;
-    let blocker: i64 = sqlx::query_scalar(LOCK)
+    sqlx::query(LOCK)
         .bind(shop.business)
         .bind(order)
-        .fetch_one(&mut *payment)
+        .execute(&mut *payment)
         .await?;
     let cancel = tokio::spawn({
         let shop = shop.clone();
         async move { shop.set(shop.owner(), order, "cancelled").await }
     });
-    shop.queued(blocker, 1).await;
+    shop.queued(1).await;
     sqlx::query("UPDATE pos_orders SET status='paid',payment_status='paid' WHERE id=?")
         .bind(order)
         .execute(&mut *payment)
@@ -285,16 +283,16 @@ async fn a_cancel_that_waited_for_a_payment_is_refused() -> sqlx::Result<()> {
 }
 
 #[tokio::test]
-#[ignore = "requires migrated MySQL and performance_schema lock visibility"]
+#[ignore = "requires migrated MySQL and the PROCESS privilege"]
 async fn a_payment_racing_a_cancel_leaves_only_one_of_them() -> sqlx::Result<()> {
     let shop = Arc::new(Shop::open().await?);
     for cancel_first in [false, true, false, true] {
         let order = shop.order("ready", Some("unpaid")).await?;
         let mut hold = shop.pool.begin().await?;
-        let blocker: i64 = sqlx::query_scalar(LOCK)
+        sqlx::query(LOCK)
             .bind(shop.business)
             .bind(order)
-            .fetch_one(&mut *hold)
+            .execute(&mut *hold)
             .await?;
         let pay = {
             let shop = shop.clone();
@@ -310,14 +308,14 @@ async fn a_payment_racing_a_cancel_leaves_only_one_of_them() -> sqlx::Result<()>
         };
         let (pay, cancel) = if cancel_first {
             let cancel = tokio::spawn(cancel);
-            shop.queued(blocker, 1).await;
+            shop.queued(1).await;
             (tokio::spawn(pay), cancel)
         } else {
             let pay = tokio::spawn(pay);
-            shop.queued(blocker, 1).await;
+            shop.queued(1).await;
             (pay, tokio::spawn(cancel))
         };
-        shop.queued(blocker, 2).await;
+        shop.queued(2).await;
         hold.commit().await?;
         let (paid, cancelled) = (pay.await.unwrap(), cancel.await.unwrap());
         let (status, payment) = shop.stored(order).await?;
