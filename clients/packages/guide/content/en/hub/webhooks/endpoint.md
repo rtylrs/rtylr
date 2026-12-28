@@ -1,6 +1,6 @@
 ---
 title: Endpoint URL
-summary: Enter the public address that will receive the event.
+summary: Use the receiving service’s direct HTTPS address.
 sources:
   - clients/app/src/features/developer/Webhooks.tsx
   - clients/app/src/shared/lib/webhookUrl.ts
@@ -11,4 +11,4 @@ sources:
   - services/onion/contexts/webhooks/src/sender.rs
 ---
 
-Use the complete HTTP or HTTPS address provided by the receiving service, including its path. The host must be public. Leave usernames and passwords out of the URL. Check the destination carefully because the service at that address will receive event details.
+Enter the full public HTTPS address, including the path. HTTP sends order details without encryption. The webhook does not follow redirects, so enter the final address. Check the destination and leave usernames and passwords out of the URL.
