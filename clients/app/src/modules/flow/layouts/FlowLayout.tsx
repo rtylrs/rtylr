@@ -1,3 +1,4 @@
+import { GuideHelpButton } from '../../../shell/GuideHelpButton';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -259,6 +260,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
             )}
           </div>
           <HeaderIdentity user={user} />
+          <GuideHelpButton className="ms-auto -me-2" />
           {headerActions}
         </header>
         <TrialBanner />

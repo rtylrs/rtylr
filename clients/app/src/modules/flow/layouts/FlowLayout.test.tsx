@@ -1,5 +1,7 @@
+import { GuideProvider, GuideMarker } from '@voxire/guide';
+import { GuideRevealRegion } from '../../../shell/PortalGuide';
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEffectiveAccess } from '../../../../test/effectiveAccess';
 import { initTestI18n } from '../shared/testing/i18n';
@@ -179,4 +181,31 @@ describe('Flow module layout', () => {
       expect.any(Object)
     );
   });
+});
+
+it('offers Help only on pages with markers', () => {
+  const page = (marked: boolean) => (
+    <GuideProvider
+      value={{
+        enabled: true,
+        language: 'en',
+        dismissed: new Set(['hub.account']),
+        dismiss: () => {},
+        restore: () => {},
+        revealAll: false,
+      }}
+    >
+      <GuideRevealRegion page="test">
+        <FlowLayout>
+          <div />
+        </FlowLayout>
+        {marked && <GuideMarker topic="hub.account" />}
+      </GuideRevealRegion>
+    </GuideProvider>
+  );
+  const view = render(page(false));
+  const help = () => screen.queryByRole('button', { name: /Show help markers|guide.help.show/ });
+  expect(help()).toBeNull();
+  view.rerender(page(true));
+  expect(help()).toBeInTheDocument();
 });
