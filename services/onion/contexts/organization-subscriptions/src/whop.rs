@@ -375,6 +375,7 @@ async fn apply(pool: &MySqlPool, m: &Value) -> sqlx::Result<Option<i64>> {
         let end = timestamp(&m["current_period_end"]);
         sqlx::query("INSERT INTO subscriptions(business_id,plan_id,seat_count,price_per_seat_cents,annual_price_per_seat_cents,status,current_period_ends_at,next_billing_date,whop_membership_id,whop_user_id)
             VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE
+            seat_count=IF(COALESCE(whop_membership_id,'')='',VALUES(seat_count),seat_count),
             plan_id=VALUES(plan_id), price_per_seat_cents=VALUES(price_per_seat_cents),
             annual_price_per_seat_cents=VALUES(annual_price_per_seat_cents),
             status=VALUES(status), trial_ends_at=NULL, current_period_ends_at=VALUES(current_period_ends_at),
@@ -460,8 +461,21 @@ async fn membership_lifecycle() -> sqlx::Result<()> {
     let query =
         "SELECT CAST(status AS CHAR),whop_membership_id FROM subscriptions WHERE business_id=42";
     assert!(sqlx::query(query).fetch_optional(&pool).await?.is_none());
+    sqlx::query(
+        "INSERT INTO subscriptions(business_id,plan_id,seat_count,status) VALUES(42,1,1,'expired')",
+    )
+    .execute(&pool)
+    .await?;
     data["variant_id"] = json!("plan_test");
     apply(&pool, &data).await?;
+    let seats = "SELECT seat_count FROM subscriptions WHERE business_id=42";
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>(seats).fetch_one(&pool).await?,
+        13
+    );
+    sqlx::query("UPDATE subscriptions SET seat_count=14 WHERE business_id=42")
+        .execute(&pool)
+        .await?;
     let active = data.clone();
     for (day, status, expected) in [
         (1, "active", "active"),
@@ -473,6 +487,10 @@ async fn membership_lifecycle() -> sqlx::Result<()> {
         apply(&pool, &data).await?;
         apply(&pool, &active).await?;
         let row: (String, Option<String>) = sqlx::query_as(query).fetch_one(&pool).await?;
+        assert_eq!(
+            sqlx::query_scalar::<_, i32>(seats).fetch_one(&pool).await?,
+            14
+        );
         assert_eq!(row.0, expected);
         assert_eq!(row.1.as_deref(), (day != 3).then_some("mem_test"));
     }
