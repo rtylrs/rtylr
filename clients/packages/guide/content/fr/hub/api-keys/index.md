@@ -1,6 +1,6 @@
 ---
 title: Clés API
-summary: Gérez les clés des logiciels qui se connectent à cette entreprise.
+summary: Gérez les clés d’accès aux médias.
 ---
 
-Donnez à chaque connexion un nom qui permet de reconnaître le logiciel concerné. Vérifiez les autorisations avant de créer la clé. Lorsqu’une connexion devient inutile, contrôlez soigneusement le nom et le préfixe de la clé avant de la révoquer.
+L’autorisation d’envoi donne aussi accès aux médias privés de cette entreprise. Seule l’autorisation **Upload (CDN)** fonctionne actuellement avec ces clés. Donnez un nom reconnaissable à la connexion et vérifiez les autorisations avant de créer la clé. Vérifiez son nom et son préfixe avant de la révoquer.

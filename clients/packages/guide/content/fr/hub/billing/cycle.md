@@ -1,6 +1,6 @@
 ---
 title: Comparer les périodes
-summary: Affichez les prix mensuels ou annuels dans le comparatif.
+summary: Comparez les tarifs mensuels et annuels des suites.
 ---
 
-Comparez les formules pour le nombre de places affiché. Le calcul utilise le plafond de places incluses de votre abonnement actuel. Le choix de période est désactivé pendant l’essai. Changer l’affichage ne modifie pas votre abonnement.
+Les offres pour une seule application affichent toujours le tarif mensuel. Le sélecteur concerne uniquement la comparaison des suites. Il est désactivé pendant la période d’essai. Changer l’affichage ne modifie pas votre abonnement.

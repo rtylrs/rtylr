@@ -1,6 +1,6 @@
 ---
 title: Autorisations de la clé
-summary: Limitez les opérations à celles dont le logiciel a besoin.
+summary: Vérifiez les accès accordés à la clé.
 ---
 
-L’option **Upload (CDN)** est cochée par défaut. Décochez-le si nécessaire, en gardant au moins une autorisation. La lecture et l’écriture se choisissent séparément. Vérifiez l’application et les opérations sélectionnées avant de créer une clé destinée uniquement à la consultation.
+Seule l’autorisation **Upload (CDN)** fonctionne actuellement. Une clé avec cette autorisation permet d’envoyer des fichiers et de consulter les médias privés de l’entreprise. L’option **Upload (CDN)** est cochée par défaut. Décochez-la si la connexion ne doit pas envoyer de fichiers. Le formulaire exige au moins une autorisation. Les options de lecture et d’écriture ne donnent pas encore accès aux données des applications. Vérifiez toutes les autorisations avant de créer la clé.
