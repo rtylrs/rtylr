@@ -649,7 +649,7 @@ const Orders: React.FC = () => {
               )}
 
               {isOpen && refundFirst && (
-                <p className="break-words text-sm text-[var(--dash-text-muted)]">
+                <p className="mx-6 break-words text-sm text-[var(--dash-text-muted)]">
                   {t('orders.cancel.refundFirst')}
                 </p>
               )}
