@@ -16,6 +16,7 @@ sources:
   - services/onion/contexts/pos-access/src/application.rs
   - services/onion/contexts/pos-access/src/infrastructure.rs
   - clients/app/src/features/team/MemberDetail.tsx
+  - services/onion/crates/platform/src/auth.rs
 ---
 
-Locations selected here are not saved while the invitation is pending. Once the member is active, open their details in Team and save their POS locations. Without an assignment, a member who can operate a till can use it at any active location in this business.
+Locations selected here are not saved while the invitation is pending. Once the member is active, open their details in Team and save their POS locations. Without an assignment, a member who can operate a till can use it at any active location in this business. If you cannot save locations, ask someone who can edit members, manage licenses and manage POS staff across the business.

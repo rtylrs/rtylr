@@ -11,6 +11,7 @@ sources:
   - services/onion/contexts/hub-admin/src/team/repo.rs
   - services/onion/contexts/hub-admin/src/authorization.rs
   - clients/app/src/shared/hooks/queries/useTeam.ts
+  - services/onion/crates/platform/src/authorization.rs
 ---
 
-For regular members, badges reflect permission profiles assigned directly or through groups. A license without a profile can leave the app off the list. Open the member’s details to see which apps they can access. If one is missing, check both the license and the profile.
+For regular members, badges show licensed apps with a permission profile assigned directly or through a group. A license without a profile can leave the app off the list. Open the member’s details to see which apps they can access. If one is missing, check both the license and the profile.
