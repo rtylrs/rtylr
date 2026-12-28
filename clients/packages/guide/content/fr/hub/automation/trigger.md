@@ -3,4 +3,4 @@ title: Déclencheur
 summary: Le déclencheur détermine quand une automatisation active peut démarrer.
 ---
 
-Le déclencheur de nouvelle commande réagit à la création d’une commande. Une nouvelle automatisation reste en pause après l’enregistrement. Vérifiez ses actions avant de la lancer depuis la liste. Lorsque vous modifiez une automatisation active, elle le reste après l’enregistrement.
+Si vous sélectionnez « Commande créée », les commandes créées en caisse peuvent déclencher cette automatisation. Les commandes passées depuis le menu public ne la déclenchent pas. Une nouvelle automatisation reste en pause après l’enregistrement. Vérifiez ses actions avant de sélectionner « Reprendre » dans la liste. Lorsque vous modifiez une automatisation active, elle le reste après l’enregistrement.
