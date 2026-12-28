@@ -2,6 +2,7 @@ import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { initTestI18n } from '../../shared/testing/i18n';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 import InvoiceDetail from './InvoiceDetail';
@@ -49,6 +50,7 @@ const invoice = (id: string, status: string, items: unknown[]) => ({
   id,
   invoiceNumber: `INV-${id}`,
   clientName: `Client ${id}`,
+  clientEmail: `client${id}@example.test`,
   status,
   issueDate: '2026-08-01',
   dueDate: '2026-08-31',
@@ -58,8 +60,16 @@ const invoice = (id: string, status: string, items: unknown[]) => ({
   items,
 });
 
-const open = async (status: string, items: unknown[], button = 'Send') => {
-  client.getInvoice.mockResolvedValue({ invoice: invoice('7', status, items), payments: [] });
+const open = async (
+  status: string,
+  items: unknown[],
+  button = 'Send',
+  clientEmail: string | undefined = 'client7@example.test'
+) => {
+  client.getInvoice.mockResolvedValue({
+    invoice: { ...invoice('7', status, items), clientEmail },
+    payments: [],
+  });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <InvoiceDetail />
@@ -110,6 +120,49 @@ describe('sending from the page of an invoice', () => {
     expect(dialog.queryByRole('list')).not.toBeInTheDocument();
     fireEvent.click(dialog.getByRole('button', { name: 'Send Invoice' }));
     await waitFor(() => expect(client.sendInvoice).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Invoice sent to client7@example.test')
+    );
+  });
+
+  it.each([
+    ['a draft', 'draft', 'Send', ''],
+    ['a draft with an email of spaces', 'draft', 'Send', '   '],
+    ['an overdue invoice', 'overdue', 'Send again', ''],
+  ])('asks before %s without an email is marked as sent', async (_case, status, button, email) => {
+    const dialog = await open(status, [line('Design', 40)], button, email);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('No email address');
+    expect(dialog.getByText(/nothing will be emailed/)).toBeInTheDocument();
+    expect(dialog.queryByText(/will be sent to the recipient/)).not.toBeInTheDocument();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+    const mark = dialog.getByRole('button', { name: 'Mark as sent' });
+    fireEvent.click(mark);
+    fireEvent.click(mark);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(client.sendInvoice).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([
+      ['Invoice marked as sent. Nothing was emailed.'],
+    ]);
+  });
+
+  it('asks about the lines and the email in one question', async () => {
+    const dialog = await open('draft', INCOMPLETE, 'Send', '');
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Mark as sent anyway?');
+    expect(dialog.getAllByRole('listitem')).toHaveLength(3);
+    expect(dialog.getByText(/nothing will be emailed/)).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(client.sendInvoice).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ar', 'إرسال', 'لا يوجد عنوان بريد إلكتروني', 'وضع علامة «مرسلة»'],
+    ['fr', 'Envoyer', 'Aucune adresse e-mail', 'Marquer comme envoyée'],
+  ])('asks about the email in %s', async (language, button, title, mark) => {
+    await initTestI18n(language);
+    const dialog = await open('draft', [line('Design', 40)], button, '');
+    expect(dialog.getByRole('heading')).toHaveTextContent(title);
+    expect(dialog.getByRole('button', { name: mark })).toBeInTheDocument();
   });
 
   it.each([
