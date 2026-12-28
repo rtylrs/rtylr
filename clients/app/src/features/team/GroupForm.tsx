@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../../shared/components/ui';
@@ -135,15 +136,21 @@ export function GroupAppAccess({
   return (
     <>
       <div
-        className="portal-list-heading grid grid-cols-12 min-w-[620px] gap-4 items-center px-6 py-3"
+        className="portal-list-heading grid grid-cols-2 gap-3 items-center px-3 md:grid-cols-12 md:gap-4 md:px-6 py-3"
         style={{
           color: 'var(--dash-text-dim)',
           borderBottom: '1px solid var(--dash-border)',
         }}
       >
-        <div className="col-span-4">{t('team.groupDetail.columnApp')}</div>
-        <div className="col-span-2 text-center">{t('team.groupDetail.columnLicense')}</div>
-        <div className="col-span-6">{t('team.groupDetail.columnPermissionProfile')}</div>
+        <div className="min-w-0 md:col-span-4">{t('team.groupDetail.columnApp')}</div>
+        <div className="text-center md:col-span-2">
+          {t('team.groupDetail.columnLicense')}
+          <GuideMarker topic="hub.group.license" className="ms-2" />
+        </div>
+        <div className="col-span-2 min-w-0 md:col-span-6">
+          {t('team.groupDetail.columnPermissionProfile')}
+          <GuideMarker topic="hub.group.profiles" className="ms-2" />
+        </div>
       </div>
 
       {appIds.map((appId) => {
@@ -155,15 +162,15 @@ export function GroupAppAccess({
         return (
           <div
             key={appId}
-            className="grid grid-cols-12 min-w-[620px] gap-4 items-center px-6 py-4 transition-colors hover:bg-[var(--dash-hover)]"
+            className="grid grid-cols-2 gap-3 items-center px-3 md:grid-cols-12 md:gap-4 md:px-6 py-4 transition-colors hover:bg-[var(--dash-hover)]"
             style={{ borderBottom: '1px solid var(--dash-border)' }}
           >
-            <div className="col-span-4">
+            <div className="min-w-0 md:col-span-4">
               <span className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
                 {t(appName.short)}
               </span>
             </div>
-            <div className="col-span-2 flex justify-center">
+            <div className="flex justify-center md:col-span-2">
               <input
                 type="checkbox"
                 aria-label={t('team.groupDetail.licenseAppAriaLabel', {
@@ -174,7 +181,7 @@ export function GroupAppAccess({
                 style={{ accentColor }}
               />
             </div>
-            <div className="col-span-6">
+            <div className="col-span-2 min-w-0 md:col-span-6">
               <PermissionProfilePicker
                 label={t('team.groupDetail.permissionProfileForApp', {
                   app: t(appName.short),

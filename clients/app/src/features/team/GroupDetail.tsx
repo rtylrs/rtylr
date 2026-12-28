@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useEffect, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate, useParams } from '@tanstack/react-router';
@@ -163,12 +164,14 @@ const GroupDetail = (): React.JSX.Element => {
               <ArrowLeft size={16} />
             </button>
             <div>
-              <h1
-                className="text-[26px] font-semibold tracking-tight"
-                style={{ color: 'var(--dash-text)' }}
-              >
-                {name}
-              </h1>
+              <GuideBeside guide="hub.group">
+                <h1
+                  className="text-[26px] font-semibold tracking-tight"
+                  style={{ color: 'var(--dash-text)' }}
+                >
+                  {name}
+                </h1>
+              </GuideBeside>
               <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
                 {t(
                   (group?.memberCount ?? 0) === 1
@@ -269,18 +272,20 @@ const GroupDetail = (): React.JSX.Element => {
                   { count: group?.members?.length ?? 0 }
                 )}
               </p>
-              <button
-                type="button"
-                onClick={openAddMembers}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
-                style={{
-                  background: 'var(--accent-muted)',
-                  color: 'var(--accent-on-muted)',
-                  border: '1px solid var(--accent-border)',
-                }}
-              >
-                <Plus size={12} /> {t('team.groupDetail.addMembersButton')}
-              </button>
+              <GuideBeside guide="hub.group.members" className="gap-4 pe-3.5">
+                <button
+                  type="button"
+                  onClick={openAddMembers}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                  style={{
+                    background: 'var(--accent-muted)',
+                    color: 'var(--accent-on-muted)',
+                    border: '1px solid var(--accent-border)',
+                  }}
+                >
+                  <Plus size={12} /> {t('team.groupDetail.addMembersButton')}
+                </button>
+              </GuideBeside>
             </div>
 
             {groupMembers.length >= GROUP_MEMBER_DISPLAY_LIMIT && (

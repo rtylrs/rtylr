@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
@@ -73,13 +74,16 @@ const Audit: React.FC = () => {
       <HelmetContainer title={`${t('common.nav.auditLog')} · rtylr`} />
       <div className="portal-management-page space-y-5 max-w-5xl">
         <PageHeader
+          guide="hub.audit"
           title={t('common.nav.auditLog')}
           description={t('common.management.auditDescription')}
           actions={
-            <Button variant="outline" onClick={exportCsv}>
-              <Download />
-              {t('common.management.exportCsvPage', { page })}
-            </Button>
+            <GuideBeside guide="hub.audit.export" className="gap-4 pe-3.5">
+              <Button variant="outline" onClick={exportCsv}>
+                <Download />
+                {t('common.management.exportCsvPage', { page })}
+              </Button>
+            </GuideBeside>
           }
         />
 

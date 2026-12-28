@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Search } from 'lucide-react';
@@ -29,6 +30,7 @@ export function PermissionChecklist({ permissions, selected, onChange }: Permiss
     <fieldset className="min-w-0 space-y-2">
       <legend className="text-xs font-medium" style={{ color: 'var(--dash-text-dim)' }}>
         {t('common.roleManagement.permissions')}
+        <GuideMarker topic="hub.permissions.checklist" />
       </legend>
       <div
         className="flex items-center gap-2 rounded-lg px-3"
