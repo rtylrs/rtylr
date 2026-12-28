@@ -101,7 +101,7 @@ export default function Home() {
     <div className="portal-home">
       <div className="portal-home-intro">
         <p>{user?.businessName}</p>
-        <GuideBeside guide="hub.home">
+        <GuideBeside guide="hub.home" className="justify-center">
           <h1>
             {t('common.portal.welcome', {
               name: user?.fullName?.split(' ')[0] || t('common.portal.home'),
