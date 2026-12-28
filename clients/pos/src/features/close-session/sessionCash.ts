@@ -1,5 +1,6 @@
 import { rememberCashAccess } from "../open-session/drawerAccess";
 import type { SessionCash } from "@voxire/voxie/pos/session/v1/types";
+import type { MovementTotal } from "../../shared/types/pos";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { createOneKitClient } from "@voxire/api";
@@ -16,6 +17,7 @@ const sessionClient = createOneKitClient(SessionServiceClient, "pos");
  * always agree, and neither counts another register's sales.
  */
 export interface SessionCashFigures {
+  movementTotals?: MovementTotal[];
   /** The session's own currency: the location's, otherwise the business base. */
   currency?: string;
   openingFloat: number;
@@ -94,7 +96,14 @@ async function readCash(resolve: () => Promise<number>, origin: string): Promise
 
 function cashFigures(cash: SessionCash): SessionCashFigures {
   const currency = cash?.currency?.trim().toUpperCase();
+  const movementTotals = (cash.movementTotals ?? []).flatMap((row) => {
+    const { currency, kind, paymentMethod, amount } = row;
+    if (!currency || !kind || kind === "void" || !paymentMethod || !amount ||
+        !/^\d+(\.\d{1,3})?$/.test(amount)) return [];
+    return [{ currency, kind, paymentMethod, amount }];
+  });
   return {
+    ...(movementTotals.length ? { movementTotals } : {}),
     ...(currency ? { currency } : {}),
     openingFloat: amount(cash?.openingFloat),
     cashSales: amount(cash?.cashSales),

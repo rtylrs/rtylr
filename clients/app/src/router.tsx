@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-router';
 import { ErrorBoundary } from '@voxire/ui';
 import { Spinner } from '@voxire/components';
+import { FullScreenLoader } from './shared/components/FullScreenLoader';
 import { BusinessRoute } from './shared/utils/BusinessRoute';
 import NoMatch from './features/extras/NoMatch';
 import { createFlowRoutes } from './modules/flow/routes';
@@ -24,6 +25,8 @@ import { createInsightsRoutes } from './modules/insights/routes';
 import { notificationsSearchSchema } from './features/notifications/views';
 import { createSettingsRoutes } from './features/settings/settingsRoutes';
 import { openInSettingsModal } from './features/settings/settingsModalStore';
+import { useUserStore } from './shared/stores/userStore';
+import { canManageDash } from './shared/utils/canManageDash';
 import { requireDashManagement } from './shared/utils/requireDashManagement';
 
 const Orders = React.lazy(() => import('./features/orders/Orders'));
@@ -302,8 +305,11 @@ const rolesRoute = createRoute({
 const auditRoute = createRoute({
   getParentRoute: () => businessRoute,
   path: '/audit',
-  beforeLoad: requireDashManagement,
-  component: () => wrap(<Audit />),
+  // BusinessRoute hydrates the user and checks hub:audit:view before rendering its outlet.
+  component: function AuditRoute() {
+    const user = useUserStore((state) => state.user);
+    return canManageDash(user) ? wrap(<Audit />) : <Navigate to="/" replace />;
+  },
 });
 
 const notificationsRoute = createRoute({
@@ -465,6 +471,9 @@ const activeRouteTree = isTenantMenuHost()
   : buildPortalRouteTree();
 
 export const router = createRouter({
+  defaultPendingComponent: FullScreenLoader,
+  defaultPendingMs: 0,
+  defaultPendingMinMs: 0,
   routeTree: activeRouteTree,
   defaultNotFoundComponent: NoMatch,
 });

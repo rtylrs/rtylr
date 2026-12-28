@@ -152,7 +152,7 @@ const MoveToColumnMenu = ({
         aria-controls={open ? menuId : undefined}
         aria-label={t('flow.board.moveTask', { title: taskTitle })}
         title={t('flow.board.moveTask', { title: taskTitle })}
-        className="relative flex h-6 w-6 items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] disabled:opacity-40 after:absolute after:-inset-2 after:content-['']"
+        className="relative flex h-6 w-6 items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] disabled:opacity-40 after:absolute after:-inset-2 after:content-[''] pointer-coarse:h-[44px] pointer-coarse:w-[44px] pointer-coarse:after:inset-0"
         style={{ color: 'var(--flow-text-dim)' }}
       >
         <CornerUpRight size={12} aria-hidden />

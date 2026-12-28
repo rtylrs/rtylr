@@ -4,7 +4,7 @@ use crate::infrastructure::{
     SqlxCurrencyRepository,
 };
 use axum::body::{to_bytes, Body};
-use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, Scope};
 use onion_platform::tenant::TenantResolver;
 use serde_json::{json, Value};
 use sqlx::mysql::MySqlPoolOptions;
@@ -34,6 +34,21 @@ fn caller(business_id: i64, user_id: i64, permission: Option<&str>) -> AuthUser 
         }),
         ..Default::default()
     }
+}
+
+/// A member with one POS permission, for the given locations or for all.
+fn pos_caller(business_id: i64, user_id: i64, permission: &str, scopes: Vec<Scope>) -> AuthUser {
+    let mut user = caller(business_id, user_id, None);
+    let access = user.effective_access.as_mut().unwrap();
+    access.apps.push(EffectiveAppAccess {
+        app_id: POS_APP.into(),
+        has_access: true,
+        licensed: true,
+        permissions: vec![permission.into()],
+        permission_scopes: [(permission.into(), scopes)].into(),
+        ..Default::default()
+    });
+    user
 }
 
 fn service(pool: sqlx::MySqlPool) -> Arc<CurrencyService> {
@@ -69,20 +84,7 @@ async fn requires_dash_access_and_rejects_bad_input_before_storage() {
         .unwrap();
     pool.close().await;
     let service = service(pool);
-    let mut approver = caller(1, 12, None);
-    approver
-        .effective_access
-        .as_mut()
-        .unwrap()
-        .apps
-        .push(EffectiveAppAccess {
-            app_id: POS_APP.into(),
-            has_access: true,
-            licensed: true,
-            permissions: vec![RATE_OVERRIDE_PERMISSION.into()],
-            permission_scopes: [(RATE_OVERRIDE_PERMISSION.into(), vec![])].into(),
-            ..Default::default()
-        });
+    let approver = pos_caller(1, 12, RATE_OVERRIDE_PERMISSION, vec![]);
     let valid = json!({"register_rate_gap_percent":"2"});
     for denied in [
         approver,
@@ -128,6 +130,59 @@ async fn requires_dash_access_and_rejects_bad_input_before_storage() {
         put(&service, &manager, valid).await.status(),
         StatusCode::INTERNAL_SERVER_ERROR
     );
+}
+
+/// The storage is closed, so an allowed caller gets a server error and a
+/// refused one never reaches it.
+#[tokio::test]
+async fn cash_approval_does_not_change_the_exchange_rate() {
+    let pool = MySqlPoolOptions::new()
+        .connect_lazy("mysql://localhost/unused")
+        .unwrap();
+    pool.close().await;
+    let service = service(pool);
+    let here = Scope {
+        scope_type: "pos_location".into(),
+        id: "1".into(),
+    };
+    let (allowed, refused) = (StatusCode::INTERNAL_SERVER_ERROR, StatusCode::FORBIDDEN);
+    for (who, user, expected) in [
+        ("owner", caller(1, 11, None), allowed),
+        ("admin", caller(2, 21, None), allowed),
+        ("settings", caller(1, 15, Some(MANAGE_PERMISSION)), allowed),
+        (
+            "rates",
+            pos_caller(1, 12, "pos:rates:manage", vec![]),
+            allowed,
+        ),
+        (
+            "rates at one location",
+            pos_caller(1, 12, "pos:rates:manage", vec![here]),
+            refused,
+        ),
+        (
+            "cash",
+            pos_caller(1, 13, "pos:cash:approve", vec![]),
+            refused,
+        ),
+        (
+            "rates in another business",
+            pos_caller(2, 12, "pos:rates:manage", vec![]),
+            refused,
+        ),
+    ] {
+        let path = || Path("LBP".to_owned());
+        let body = Request::new(Body::from(json!({"rate":"90000"}).to_string()));
+        let set = set_exchange_rate(
+            State(service.clone()),
+            Extension(user.clone()),
+            path(),
+            body,
+        );
+        assert_eq!(set.await.status(), expected, "{who} sets");
+        let clear = clear_exchange_rate(State(service.clone()), Extension(user), path());
+        assert_eq!(clear.await.status(), expected, "{who} clears");
+    }
 }
 
 #[tokio::test]

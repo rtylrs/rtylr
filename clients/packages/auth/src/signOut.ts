@@ -2,7 +2,7 @@ import {
   broadcastWorkspaceSessionChange,
   clearBusinessStorageOnSignOut,
 } from '@voxire/api';
-import { resolveAuthUrl } from '@voxire/config';
+import { clearServerFlags, resolveAuthUrl } from '@voxire/config';
 import { holdSession } from './browserSession';
 import { useUserStore } from './store';
 import type { AppId } from './types';
@@ -17,6 +17,7 @@ import type { AppId } from './types';
  */
 export function signOut(appId: AppId): void {
   holdSession().revoke();
+  clearServerFlags();
   clearBusinessStorageOnSignOut();
   broadcastWorkspaceSessionChange('signed_out');
   useUserStore.getState().logout();

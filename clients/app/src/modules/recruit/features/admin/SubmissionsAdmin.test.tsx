@@ -65,6 +65,37 @@ beforeEach(() => {
   });
 });
 
+it('opens the full application from the card or name without toggling on status clicks', () => {
+  useAdminSubmissionsMock.mockReturnValue({
+    data: {
+      submissions: [
+        {
+          id: 9,
+          careerId: 1,
+          candidateName: 'Maya Haddad',
+          careerTitle: 'Barista',
+          status: 'new',
+          createdAt: '2026-12-14T10:00:00Z',
+          coverLetter: 'Hello,\nI have three years of experience.',
+          answersJson: '{"1":"Weekends"}',
+        },
+      ],
+    },
+  });
+  render(<SubmissionsAdmin />);
+  const name = screen.getByRole('button', { name: 'Maya Haddad' });
+  expect(name).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(screen.getByText('Barista'));
+  expect(screen.getByRole('region', { name: 'Maya Haddad' })).toHaveTextContent('Weekends');
+  expect(screen.getByText('Cover Letter')).toBeVisible();
+  fireEvent.click(screen.getByRole('combobox'));
+  expect(name).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(name);
+  expect(screen.queryByText('Weekends')).not.toBeInTheDocument();
+  fireEvent.click(name);
+  expect(screen.getByText('Weekends')).toBeVisible();
+});
+
 describe('SubmissionsAdmin empty state', () => {
   it('shows the true-empty message and a refresh CTA when no filter is active', () => {
     render(<SubmissionsAdmin />);
