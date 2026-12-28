@@ -10,5 +10,12 @@
     "status": "Status",
     "time": "Time",
     "actions": "Actions"
+  },
+  "cancel": {
+    "title": "Cancel order <number/>?",
+    "description": "The order will be cancelled. You cannot undo this.",
+    "keep": "Keep order",
+    "confirm": "Cancel order",
+    "movedOn": "The status of this order has changed, so it was not cancelled. Check the new status first."
   }
 }

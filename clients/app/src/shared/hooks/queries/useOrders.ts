@@ -3,7 +3,7 @@ import i18next from 'i18next';
 import { unwrap } from '@voxire/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { rest } from '../../lib/clients';
+import { orderClient, rest } from '../../lib/clients';
 import { dashOrderSchema, type HubOrder } from '../../schemas/orders';
 
 export type { HubOrder } from '../../schemas/orders';
@@ -87,6 +87,38 @@ export const useUpdateOrderStatus = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dash-orders'] });
       toast.success(i18next.t('common.toasts.orderStatusUpdated'));
+    },
+    onError: () => {
+      toast.error(i18next.t('common.toasts.failedUpdateOrderStatus'));
+    },
+  });
+};
+
+interface CancelOrderParams {
+  id: string;
+  /** The status on screen when the person chose to cancel. */
+  seenStatus: string;
+}
+
+/**
+ * Cancels an order only while it is still as the person saw it. The server
+ * writes any status over any other, so an order paid meanwhile would lose that.
+ * Resolves with the status the order has now.
+ */
+export const useCancelOrder = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, seenStatus }: CancelOrderParams): Promise<{ status: string }> => {
+      const { order } = await orderClient.getOrderDetail({ orderId: id });
+      if (!order?.status) throw new Error('The order came without a status');
+      if (order.status !== seenStatus) return { status: order.status };
+      await unwrap(rest.put(`/pos/orders/v1/orders/${id}/status`, { status: 'cancelled' }));
+      return { status: 'cancelled' };
+    },
+    onSuccess: ({ status }) => {
+      void queryClient.invalidateQueries({ queryKey: ['dash-orders'] });
+      if (status === 'cancelled') toast.success(i18next.t('common.toasts.orderStatusUpdated'));
+      else toast.error(i18next.t('orders.cancel.movedOn'));
     },
     onError: () => {
       toast.error(i18next.t('common.toasts.failedUpdateOrderStatus'));
