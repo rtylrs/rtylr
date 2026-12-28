@@ -28,7 +28,7 @@ function fixture(send: typeof fetch, cache = new QueryClient()) {
       rows: (response) => response.products,
       detail: (response) => response.product,
       identify: (row) => String(row.id),
-      request: (row) => ({ id: String(row.id) }),
+      request: (row): GetProductRequest => ({ id: String(row.id) }),
     }
   );
   const { list: List, detail: Detail } = withScreenOverrides(screens, {});
@@ -53,12 +53,19 @@ describe('linked service reads', () => {
     const cache = new QueryClient();
     const cacheEvent = vi.fn();
     const unsubscribe = cache.getQueryCache().subscribe(cacheEvent);
-    const send = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ products: [
-        { id: '21', name: 'Coffee' },
-        { id: '42', name: 'Tea', description: 'Unlisted description' },
-      ] }))
-      .mockResolvedValueOnce(Response.json({ product: { id: '42', name: 'Green tea', stock_quantity: 8 } }))
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          products: [
+            { id: '21', name: 'Coffee' },
+            { id: '42', name: 'Tea', description: 'Unlisted description' },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ product: { id: '42', name: 'Green tea', stock_quantity: 8 } })
+      )
       .mockResolvedValueOnce(Response.json({ products: [{ id: '21', name: 'Fresh coffee' }] }));
     const Catalog = fixture(send, cache);
     const view = render(<Catalog scope={['north', 'user', '1']} search="private search" />);
@@ -80,7 +87,8 @@ describe('linked service reads', () => {
   });
 
   it('keeps navigation available after a denied read and separates access scopes', async () => {
-    const send = vi.fn<typeof fetch>()
+    const send = vi
+      .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ products: [{ id: '42', name: 'Tea' }] }))
       .mockResolvedValueOnce(Response.json({ message: 'Denied' }, { status: 403 }))
       .mockResolvedValueOnce(Response.json({ products: [{ id: '42', name: 'Tea' }] }))
@@ -100,9 +108,14 @@ describe('linked service reads', () => {
   it('ignores late responses after search and scope changes', async () => {
     let finishSearch!: (response: Response) => void;
     let finishScope!: (response: Response) => void;
-    const oldSearch = new Promise<Response>((resolve) => { finishSearch = resolve; });
-    const oldScope = new Promise<Response>((resolve) => { finishScope = resolve; });
-    const send = vi.fn<typeof fetch>()
+    const oldSearch = new Promise<Response>((resolve) => {
+      finishSearch = resolve;
+    });
+    const oldScope = new Promise<Response>((resolve) => {
+      finishScope = resolve;
+    });
+    const send = vi
+      .fn<typeof fetch>()
       .mockReturnValueOnce(oldSearch)
       .mockReturnValueOnce(oldScope)
       .mockResolvedValueOnce(Response.json({ products: [{ id: '3', name: 'Current' }] }));
