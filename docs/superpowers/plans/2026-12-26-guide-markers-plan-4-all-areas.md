@@ -14,9 +14,9 @@
 
 This section is for an agent that has not seen the earlier work.
 
-**State on 2026-12-26.** The guide is live on one screen, Settings then Account, with 21 topics. That covers the marker, the pop-up, "Got it", the Help button, the settings switch, the saved preferences, and the help pages on docs.rtylr.com in three languages. This plan has been written and nothing in it is built. Building started on 2026-12-28 in the session that wrote the plan. Check the board before you take any part of it.
+**State on 2026-12-26.** The guide is live on one screen, Settings then Account, with 21 topics. That covers the marker, the pop-up, "Got it", the Help button, the settings switch, the saved preferences, and the help pages on docs.rtylr.com in three languages. This plan has been written and nothing in it is built. On 2026-12-28 Abed gave the build to Codex through the board. Start at Task 1: no code exists yet. If your tool does not have the skills named at the top, follow the steps as written: one builder per task, then a separate reviewer who did not write it.
 
-**Where to work.** Repository `rtylrs/rtylr`. On Abed's computer the worktree `/Users/abedamouneh/Development/rtylr-guide-markers`, branch `feat/guide-all-areas`, holds this plan. The branch is local and has not been pushed. Merge the latest `origin/main` into it first. Do not work in `/Users/abedamouneh/Development/rtylr`: other sessions use it. After any merge from main run `pnpm -C clients install --frozen-lockfile` and `make -C voxie generate`.
+**Where to work.** Repository `rtylrs/rtylr`. On Abed's computer the worktree `/Users/abedamouneh/Development/rtylr-guide-markers`, branch `feat/guide-all-areas`, holds this plan. The branch is local and has not been pushed. It was brought up to `origin/main` on 2026-12-28 with packages installed and contracts generated. If main has moved, merge it in first. Do not work in `/Users/abedamouneh/Development/rtylr`: other sessions use it. After any merge from main run `pnpm -C clients install --frozen-lockfile` and `make -C voxie generate`.
 
 **Read, in this order:** `AGENTS.md`, the spec named above, this plan, then these files.
 
