@@ -37,7 +37,7 @@ Sources `team/InviteUser.tsx` and `team/PermissionProfilePicker.tsx`.
 - `hub.invite.licenses` (1, 2) beside app selection for members.
 - `hub.invite.locations` (2, 4) beside POS locations for members. Review how location assignment can fail separately from invitation.
 - `hub.invite.profiles` (1, 2, 5) beside the profiles heading when apps are selected. Include the no-profile case.
-- `hub.invite.seat-cost` (1, 2, 4) inside the single invitation preview when paid seats reach the limit. Describe the displayed estimate only.
+- `hub.invite.seat-cost` (1, 2, 4) inside the single invitation preview when seatCount >= includedSeatLimit and pricePerSeatCents > 0. Describe the displayed estimate only.
 - `hub.invite.group` (2) beside the optional group. Distinguish this from individual app choices.
 - `hub.invite.bulk` (2, 4) by the bulk address list. Explain parsing, common choices, sending and checking individual outcomes.
 - Omit the mode tabs, progress steps, name, email, username, password and visibility button, app rows, no-location recovery button, review values, result rows, Back and Next. The page and method explain final submission. Reuse the same access topics in bulk mode.
