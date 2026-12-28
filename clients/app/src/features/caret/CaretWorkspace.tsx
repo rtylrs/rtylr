@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -268,7 +269,9 @@ export default function CaretWorkspace() {
                   title={t('common.caret.buddy.title')}
                   className="caret-buddy-hero"
                 />
-                <h1>{t('common.caret.buddy.welcome')}</h1>
+                <GuideBeside guide="hub.caret">
+                  <h1>{t('common.caret.buddy.welcome')}</h1>
+                </GuideBeside>
                 <p>{t('common.caret.buddy.welcomeHint')}</p>
                 <div className="caret-buddy-starters">
                   {(
@@ -288,7 +291,9 @@ export default function CaretWorkspace() {
           ) : (
             <div className="caret-workspace-welcome">
               <CaretIcon size={38} />
-              <h1>{t('common.caret.welcome')}</h1>
+              <GuideBeside guide="hub.caret">
+                <h1>{t('common.caret.welcome')}</h1>
+              </GuideBeside>
               <p>{t('common.caret.welcomeHint')}</p>
             </div>
           ),

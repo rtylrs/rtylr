@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { LifeBuoy, Search, ExternalLink } from 'lucide-react';
@@ -87,9 +88,11 @@ const HelpCenter: React.FC = () => {
             <LifeBuoy size={16} style={{ color: '#64C5B9' }} />
           </div>
           <div>
-            <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
-              Help center
-            </h1>
+            <GuideBeside guide="hub.help">
+              <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
+                Help center
+              </h1>
+            </GuideBeside>
             <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
               Guides and answers to common questions.
             </p>
