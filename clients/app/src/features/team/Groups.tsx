@@ -37,6 +37,7 @@ const Groups = (): React.JSX.Element => {
       <NewGroupDialog open={creating} onOpenChange={setCreating} />
       <div className="portal-management-page space-y-6">
         <PageHeader
+          guide="hub.groups"
           title={t('team.groups.title')}
           description={t('team.groups.subtitle')}
           actions={
@@ -214,6 +215,7 @@ const Groups = (): React.JSX.Element => {
         </div>
 
         <ConfirmDialog
+          guide="hub.groups.delete"
           open={!!confirmDelete}
           onOpenChange={(o) => !o && setConfirmDelete(null)}
           title={t('team.groups.deleteTitle', { name: confirmDelete?.name ?? '' })}
