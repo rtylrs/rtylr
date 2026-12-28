@@ -61,23 +61,27 @@ Your team sees your avatar as a small round picture in rtylr. It helps them spot
 - Arabic and French button names in the text must be copied from `clients/app/src/locales/{fr,ar}`, not translated again.
 - The help text must describe what a person sees, so check the locale files too: the module `flow` is shown as "Work" and `erp` as "Operations".
 
-**What needs Abed**
+**No approvals to wait for**
 
-- Approval of each area's sample (step 9). On 2026-12-26 Abed said that this approval also covers pushing and merging that area once every check is green. Confirm it still holds when you start.
-- Tasks 1 and 2 have no sample. Ask before pushing them.
-- Turning the flag on for Two Shots Coffee, and later for everyone. Ask each time.
-- Ask through the question tool, one clear question with a recommended answer.
+On 2026-12-28 Abed asked for everything to be finished without stopping: build, push, merge, switch on for all users, then plan 3. That covers this plan and plan 3, nothing else. These take the place of Abed's approval, so none may be skipped:
+
+- Every explanation is checked against the code by an agent that did not write it. An explanation that cannot be proven is removed, not guessed.
+- Every check on a pull request is green before it is merged. Never use an admin override or skip a check.
+- The switch goes on for Two Shots Coffee first. It goes on for everyone only after every area passed there.
+- If anything is wrong after that, switch it off first, then fix it.
+
+Stop and ask only for these: a sign-in or permission you do not have, a change that would delete or alter real business data, a check that cannot be made green, or something the plan does not cover that is hard to undo. Leave a comment on the board task, carry on with whatever does not depend on it, and never work around a missing permission.
 
 **Tracking.** Every RTYLR task is tracked on the Overbuilt board, project `01a29778-6cc9-7605-a4de-15bed39a1a51`: find or create the task, claim it, comment the result and complete it. This work is GUIDE-6. GUIDE-5 is the Help Center search, which waits for it. Every pull request needs screenshots (390px, desktop, Arabic) and Auto-fix switched on, never auto-merge.
 
-**Splitting the work.** Tasks 1 and 2 come first and are done by one agent. After that and once the first sample is approved, areas can go to different agents, at most two at a time, each in its own worktree and branch, because their files do not overlap. Three shared files will conflict and are easy to merge: `clients/web/docs/lib/strings.ts`, `PageHeader.tsx` and `label.tsx`.
+**Splitting the work.** Tasks 1 and 2 come first and are done by one agent. After that, areas can go to different agents, at most two at a time, each in its own worktree and branch, because their files do not overlap. Three shared files will conflict and are easy to merge: `clients/web/docs/lib/strings.ts`, `PageHeader.tsx` and `label.tsx`.
 
 ## Decided by Abed on 2026-12-26
 
 1. **Markers before search.** Plan 3 (Help Center search) pauses after its first task and resumes after this plan.
 2. **Coverage: what needs explaining.** This replaces "every field and every button" for the first release. The rest can follow later.
 3. **All areas, released together.** Nothing new shows until all of them are ready.
-4. **A sample per area** goes to Abed, with screenshots. A second agent checks every topic.
+4. **A sample per area** goes on the board task with screenshots, for Abed to read at any time. Since 2026-12-28 nobody waits for an answer. A second agent checks every topic.
 
 ## Not in this plan
 
@@ -129,7 +133,7 @@ Screens behind a flag that is off in production (`app.flow.previewRoutes`, `app.
 - Every topic exists in `en`, `fr` and `ar`, and lists its `sources`.
 - Works at 390px, in light and dark, and mirrored in Arabic. No marker inside another control. Theme tokens only.
 - Never test against production data. Local apps default to the production API, so set `API_URL` to a stub or a local server.
-- Commits: one per file or logical unit, content one per language, short imperative subject, no prefixes, no attribution lines. Push and merge as described under "What needs Abed".
+- Commits: one per file or logical unit, content one per language, short imperative subject, no prefixes, no attribution lines. Push and merge as described under "No approvals to wait for".
 
 ## Review Focus
 
@@ -219,21 +223,21 @@ Each area follows the same steps. The brief for an area names its row in the tab
 - [ ] **Step 6: Place the markers,** each inside the same permission condition as its control
 - [ ] **Step 7: Verify:** the guide build has no warnings for this module; typecheck, eslint on changed files, and the area's own Vitest folder pass. Then add the area's pages to `PUBLISHED_PAGES` temporarily, run `docs:build`, and undo it: otherwise a docs problem stays hidden until release day.
 - [ ] **Step 8: Browser check** against stubs, with `**/hub/feature/v1/features/me` overridden to answer `app.guide.allAreas` enabled (`stubMobileSession` answers no flags): each screen at 390px and desktop, English and Arabic. No overlap, no sideways scrolling, pop-up inside the screen.
-- [ ] **Step 9: Sample for Abed:** five topics in three languages, chosen for risk and not for looks, and screenshots of the two busiest screens. Changes Abed asks for apply to the whole area and to the rule for later areas.
-- [ ] **Step 10: Pull request.** Hidden in production. Merge as described under "What needs Abed".
+- [ ] **Step 9: Sample on the board:** five topics in three languages, chosen for risk and not for looks, and screenshots of the two busiest screens. Do not wait. If Abed answers later, the changes apply to the whole area and to the rule for later areas.
+- [ ] **Step 10: Pull request.** Hidden in production. Merge once every check is green, then confirm on the live site that nothing changed.
 
-Steps 1 to 5 of one area may run while steps 6 to 8 of the one before it run, since they touch different files. At most two areas at once, on this computer or across agents. Start the second area only after Abed has approved the first sample, because Abed's changes can alter the rule for all of them.
+Steps 1 to 5 of one area may run while steps 6 to 8 of the one before it run, since they touch different files. At most two areas at once, on this computer or across agents. Finish the first area completely before starting the second, because what its two checks turn up can alter the way the others are written.
 
 ### Task R1: Re-check before release
 
 - [ ] **Step 1:** For every topic, find what changed since the commit in its area's inventory file: `pnpm -C clients --filter @voxire/guide changed <commit>` lists the topics. Re-check the facts of each topic whose sources changed, in all three languages.
-- [ ] **Step 2:** Turn the flag on for Two Shots Coffee only, with Abed's go. Keep the flag's own rollout at 0, or it releases to everyone. Add a rule with the condition `business_id` equals that business (look the id up, do not guess) and rule rollout 100. Check that no other rule or target exists. Only then set the flag's `enabled` to true, since rules do nothing before that. Walk every area live in Chrome in one language per area, rotating English, French and Arabic, and with one account that is not an owner. "Read more" links of new areas lead nowhere until R2 publishes the pages, so check those there.
+- [ ] **Step 2:** Turn the flag on for Two Shots Coffee only. Keep the flag's own rollout at 0, or it releases to everyone. Add a rule with the condition `business_id` equals that business (look the id up, do not guess) and rule rollout 100. Check that no other rule or target exists. Only then set the flag's `enabled` to true, since rules do nothing before that. Walk every area live in Chrome in one language per area, rotating English, French and Arabic, and with one account that is not an owner. "Read more" links of new areas lead nowhere until R2 publishes the pages, so check those there.
 - [ ] **Step 3:** Measure what a page loads. Text is loaded per module on first use. If a module's text for one language is over 60 KB compressed, split it by page before release.
 
 ### Task R2: Release
 
 - [ ] **Step 1:** Add every page to `PUBLISHED_PAGES`, run `docs:build` yourself (the docs check on GitHub runs only when `clients/web/docs` changes), and merge. Confirm every docs address answers 200 in three languages.
-- [ ] **Step 2:** With Abed's go, set the flag's rollout to 100. Check live, on rennili.rtylr.com too. If something is wrong, set `enabled` to false; open tabs follow after a reload.
-- [ ] **Step 3:** A week later, remove the flag and both lists, so no dead switch stays behind.
+- [ ] **Step 2:** When every area passed in Two Shots Coffee, set the flag's rollout to 100. Check live, on rennili.rtylr.com too. If something is wrong, set `enabled` to false; open tabs follow after a reload.
+- [ ] **Step 3:** Complete GUIDE-6, and create a board task due a week later to remove the flag and both lists, so no dead switch stays behind.
 
 Then plan 3 (Help Center search) resumes at its Task 2. If it ships before this release, its topic list must leave out pages that are not released.
