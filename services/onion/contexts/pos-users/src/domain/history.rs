@@ -79,10 +79,7 @@ fn session(action: &'static str, business: i64, account: i64, s: SignIn, state: 
         entity_type: ROSTER,
         entity: Some(s.roster),
         state,
-        key: format!(
-            "{action}:{}:{}:{account}:{}",
-            s.location, s.user, s.issued_at
-        ),
+        key: s.history_key(action, account),
     }
 }
 
@@ -125,6 +122,7 @@ mod tests {
             terminal: Some(6),
             user: 20,
             roster: 31,
+            session_id: None,
             issued_at: issued,
             expires_at: issued + 43200,
         };

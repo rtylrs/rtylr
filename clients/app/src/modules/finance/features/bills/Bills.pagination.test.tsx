@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { useBillsMock } = vi.hoisted(() => ({ useBillsMock: vi.fn() }));
 
+vi.mock('../../../../shared/hooks/queries/useBusinesses', () => ({
+  useBusinessTimezone: () => ({ data: 'UTC', isLoading: false }),
+}));
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 vi.mock('motion/react', () => ({
   motion: { div: ({ children }: { children?: React.ReactNode }) => <div>{children}</div> },

@@ -392,7 +392,10 @@ const Payment: React.FC = () => {
         const receipt = buildReceiptFromOrder({
           order: { ...order, number: posOrderNumber, notes }, method, printedAt: new Date().toISOString(),
         });
-        addReceipt({ ...receipt, counterTicketOrderId });
+        // Receipt History uses the server order ID for detail and email requests.
+        addReceipt(checkout.status === "online"
+          ? { ...receipt, id: String(checkout.orderId), orderId: posOrderNumber || String(checkout.orderId), counterTicketOrderId }
+          : receipt);
         check();
         resetAfterCheckout({ newOrder, clearCart });
         return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };

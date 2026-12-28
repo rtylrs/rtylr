@@ -1373,8 +1373,21 @@ model DeletePipelineResponse {
   deleted: boolean;
 }
 
+/** DealProduct describes what is included in a deal's negotiated value. */
+model DealProduct {
+  name: string;
+  quantity: int32;
+}
+
+/** DealProducts with an empty list clears the products. Omission preserves them. */
+model DealProducts {
+  items: DealProduct[];
+}
+
 /** Deal is one opportunity in a pipeline. */
 model Deal {
+  products?: DealProducts;
+
   /** id is the deal id. */
   @encode(string)
   id: int64;
@@ -1458,6 +1471,8 @@ model Deal {
 
 /** DealFields are a deal's editable fields. */
 model DealFields {
+  products?: DealProducts;
+
   /** title names the deal; the company or contact when empty. */
   title: string;
 

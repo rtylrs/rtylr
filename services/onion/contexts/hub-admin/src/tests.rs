@@ -446,6 +446,31 @@ async fn groups_list_their_own_access_and_only_take_active_members() {
 
 #[tokio::test]
 #[ignore = "requires MySQL"]
+async fn menu_roles_can_select_one_resource_without_full_menu_editing() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let team = team(&[]).await;
+    let roles = PermissionRepository::new(team.pool.clone());
+    for resource in ["items", "categories", "media"] {
+        let key = format!("menu:{resource}:edit");
+        let saved = roles
+            .create_normalized(
+                team.business,
+                team.owner,
+                CreateRoleInput {
+                    name: format!("Edit {resource}"),
+                    app_id: "menu".into(),
+                    permissions: vec![key.clone()],
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(saved.permissions.unwrap(), [key]);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires MySQL"]
 async fn role_permissions_must_belong_to_the_role_app() {
     let _turn = ONE_AT_A_TIME.lock().await;
     let team = team(&[]).await;

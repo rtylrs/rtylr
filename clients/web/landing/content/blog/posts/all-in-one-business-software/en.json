@@ -30,7 +30,7 @@
         "tone": "good"
       },
       {
-        "label": "Revenue posted",
+        "label": "In today's figures",
         "value": "14:02",
         "tone": "good"
       },
@@ -159,7 +159,7 @@
     },
     {
       "type": "p",
-      "text": "Run a one-week audit before you talk to any vendor. It's the most useful hour you'll spend on this."
+      "text": "Run a one-week audit before you talk to any vendor. It's the most useful time you'll spend on this."
     },
     {
       "type": "ul",
@@ -180,7 +180,7 @@
     },
     {
       "type": "p",
-      "text": "rtylr is built as one business operating system for small and mid-sized businesses, with POS, inventory and ERP, HR and payroll, CRM, Finance, and Flow for ops all writing to the same database. So the Saturday-night sale that started this article takes its items out of stock and shows up in that day's figures, all from one ring-up. Cash sales carry on if the internet drops, while card payments need a connection. Tips are not passed to payroll yet, so that one is still entered by hand. It's strongest for restaurants, cafes, bars, retail, grocery, and services, the operations where those seams cost the most. If your audit came back boring, keep what you have. If it came back as a page of re-keying, that's the gap rtylr was built to close. See how it runs at rtylr.com."
+      "text": "rtylr is built as one business operating system for small and mid-sized businesses, with POS, inventory and ERP, HR and payroll, CRM, Finance, and Flow for ops all writing to the same database. So the Saturday-night sale that started this article takes its items out of stock and shows up in that day's figures, all from one ring-up. Cash sales carry on if the internet drops, while card payments need a connection. Tips are not passed to payroll yet, so that one is still entered by hand. Till sales are reported in Insights and do not post to the Finance ledger yet. It's strongest for restaurants, cafes, bars, retail, grocery, and services, the operations where those seams cost the most. If your audit came back boring, keep what you have. If it came back as a page of re-keying, that's the gap rtylr was built to close. See how it runs at rtylr.com."
     }
   ]
 }
