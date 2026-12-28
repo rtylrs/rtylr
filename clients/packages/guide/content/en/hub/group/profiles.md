@@ -12,6 +12,7 @@ sources:
   - services/onion/contexts/hub-admin/src/team/repo.rs
   - services/onion/contexts/hub-admin/src/authorization.rs
   - clients/app/src/shared/hooks/queries/useTeam.ts
+  - services/onion/internal/modules/organization/sql/schema/shared/zz_authorization.sql
 ---
 
-For a licensed app, choose from the active profiles shown for that app. These choices apply to the group, so check whether every member needs the permissions. Leave the selection empty if you do not want the group to assign a profile for this app.
+Choose active profiles that suit every member of the group. If the group has an HR license and you choose no HR profile, saving adds the built-in Employee profile when it is active and available.

@@ -13,6 +13,7 @@ sources:
   - services/onion/contexts/hub-admin/src/team/repo.rs
   - services/onion/contexts/hub-admin/src/authorization.rs
   - clients/app/src/shared/hooks/queries/useTeam.ts
+  - services/onion/internal/modules/organization/sql/schema/shared/zz_authorization.sql
 ---
 
-Select one or more profiles for each app that needs individual permissions. Leaving the profile list empty sends no individual profile for that app. The member may still receive permissions through a group. Review those group assignments before deciding whether to add another profile.
+Choose profiles for each app and check which permissions the member already gets through groups. If you grant HR access without choosing an HR profile, the member gets the built-in Employee profile when it is active and available.
