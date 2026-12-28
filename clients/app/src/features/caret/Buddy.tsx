@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -69,7 +70,9 @@ function SupportAlerts({ settings, scope }: { settings: BuddySettings; scope: st
     >
       <div className="buddy-enable">
         <div>
-          <strong>{t('common.caret.buddy.alerts')}</strong>
+          <GuideBeside guide="hub.caret.alerts">
+            <strong>{t('common.caret.buddy.alerts')}</strong>
+          </GuideBeside>
           <p>{t('common.caret.buddy.alertsHint')}</p>
         </div>
         <label className="buddy-switch">
@@ -169,7 +172,9 @@ export default function BuddyRoutines({
   return (
     <aside className="buddy-drawer" aria-label={t('common.caret.buddy.routines')}>
       <header className="buddy-drawer-header">
-        <h2>{t('common.caret.buddy.routines')}</h2>
+        <GuideBeside guide="hub.caret.routines">
+          <h2>{t('common.caret.buddy.routines')}</h2>
+        </GuideBeside>
         <button
           ref={closeRef}
           type="button"
