@@ -56,3 +56,10 @@ describe('dash label guide marker', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
+
+it('preserves plain label markup when a topic is unavailable', () => {
+  const view = render(createElement(Label, {}, 'Name'));
+  const plain = view.container.innerHTML;
+  view.rerender(createElement(Label, { guide: 'hub.account' }, 'Name'));
+  expect(view.container.innerHTML).toBe(plain);
+});

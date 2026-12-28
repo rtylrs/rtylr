@@ -1,5 +1,6 @@
 /// <reference types='vitest' />
 import { defineConfig } from 'vite';
+import { guideContent } from '../../../packages/guide/vite.ts';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 
@@ -11,6 +12,7 @@ export default defineConfig(() => ({
   base: '/',
   plugins: [
     react(),
+    guideContent(),
     svgr({
       svgrOptions: {
         ref: true,

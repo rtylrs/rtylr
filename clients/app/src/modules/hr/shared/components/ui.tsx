@@ -1,3 +1,5 @@
+import type { GuideTopicId } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 /**
  * Shared UI primitives used across HR screens.
  * Keeps visual consistency with the existing Tailwind + CSS variable design.
@@ -238,26 +240,26 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = (
 );
 
 /* ── Label ── */
-export const Label: React.FC<React.LabelHTMLAttributes<HTMLLabelElement>> = ({
-  children,
-  style,
-  ...rest
-}) => (
-  <label
-    style={{
-      display: 'block',
-      fontSize: 11,
-      fontWeight: 600,
-      color: 'var(--hr-text-muted)',
-      textTransform: 'uppercase',
-      letterSpacing: '0.05em',
-      marginBottom: 8,
-      ...style,
-    }}
-    {...rest}
-  >
-    {children}
-  </label>
+export const Label: React.FC<
+  React.LabelHTMLAttributes<HTMLLabelElement> & { guide?: GuideTopicId }
+> = ({ guide, children, style, ...rest }) => (
+  <GuideBeside guide={guide} className="mb-3.5">
+    <label
+      style={{
+        display: 'block',
+        fontSize: 11,
+        fontWeight: 600,
+        color: 'var(--hr-text-muted)',
+        textTransform: 'uppercase',
+        letterSpacing: '0.05em',
+        marginBottom: 8,
+        ...style,
+      }}
+      {...rest}
+    >
+      {children}
+    </label>
+  </GuideBeside>
 );
 
 /* ── Pill / Badge ── */

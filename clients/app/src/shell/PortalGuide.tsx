@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type JSX, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import { GuideProvider, GuideRegion, useGuide, type GuideContextValue } from '@voxire/guide';
 import { useTranslation } from 'react-i18next';
 import { isSettingsPath } from '../features/settings/settingsModalStore';
@@ -64,6 +65,7 @@ export function PortalGuide({ children }: { children: ReactNode }): JSX.Element 
   const [page, setPage] = useState(pathname);
   if (page !== pathname && !isSettingsPath(pathname)) setPage(pathname);
 
+  const showUnreleased = useFeatureFlag(FLAG_KEYS.APP_GUIDE_ALL_AREAS);
   const enabled = preferences?.enabled ?? false;
   const dismissedIds = preferences?.dismissed;
   const dismissed = useMemo(() => new Set(dismissedIds), [dismissedIds]);
@@ -71,13 +73,14 @@ export function PortalGuide({ children }: { children: ReactNode }): JSX.Element 
   const value = useMemo<GuideContextValue>(
     () => ({
       enabled,
+      showUnreleased,
       dismissed,
       revealAll: false,
       language,
       dismiss: (id) => mutate({ dismiss: [id] }),
       restore: (id) => mutate({ restore: [id] }),
     }),
-    [enabled, dismissed, language, mutate]
+    [enabled, showUnreleased, dismissed, language, mutate]
   );
 
   return (

@@ -10,6 +10,8 @@ import {
   type CatalogueTopic,
 } from '../src/catalogue/catalogue.ts';
 
+import { PUBLISHED_PAGES } from '../src/catalogue/released.ts';
+
 const packageDir = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = join(packageDir, '../../..');
 export const contentDir = join(packageDir, 'content');
@@ -67,7 +69,8 @@ function write(topics: CatalogueTopic[]): void {
   }
 
   // Read by the docs site. Outside the language folders, so the portal does not load it.
-  json.set('docs.json', `${JSON.stringify(docsPages(topics))}\n`);
+  const published = docsPages(topics).filter((page) => PUBLISHED_PAGES.includes(page.id));
+  json.set('docs.json', `${JSON.stringify(published)}\n`);
 
   for (const name of listFiles(generatedDir, '.json')) {
     if (!json.has(name)) rmSync(join(generatedDir, name));
