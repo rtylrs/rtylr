@@ -1566,12 +1566,13 @@ async fn run_server() -> Result<(), String> {
         .fallback(go_not_found)
         .method_not_allowed_fallback(go_method_not_allowed)
         .layer(axum::extract::DefaultBodyLimit::disable());
-    let router = bare
+    let authenticated = bare
         .clone()
         // Applied innermost first; runtime order outer -> inner is:
         // recover, security headers, CORS, compression, body limit, global
-        // rate limit, auth-route rate limit, timeout, metrics, auth, device,
-        // subscription enforcement, idempotency, POS operator header.
+        // rate limit, auth-route rate limit, timeout, metrics, Partials key,
+        // auth, device, subscription enforcement, idempotency, POS operator
+        // header.
         .layer(from_fn(onion_platform::posoperator::header_middleware))
         .layer(from_fn_with_state(
             idempotency_state,
@@ -1582,7 +1583,17 @@ async fn run_server() -> Result<(), String> {
             onion_platform::subscription::subscription_enforcement_middleware,
         ))
         .layer(from_fn(onion_platform::device::device_middleware))
-        .layer(from_fn_with_state(identity_service, auth::auth_middleware))
+        .layer(from_fn_with_state(identity_service, auth::auth_middleware));
+    // A request with the Partials key skips auth and everything inside it,
+    // and still passes every layer outside it.
+    let authenticated = match partials::PartialsBypass::from_env(bare) {
+        Some(bypass) => authenticated.layer(from_fn_with_state(
+            Arc::new(bypass),
+            partials::bypass_middleware,
+        )),
+        None => authenticated,
+    };
+    let router = authenticated
         .layer(from_fn(onion_platform::metrics::metrics_middleware))
         .layer(from_fn(onion_platform::http::request_timeout_middleware))
         .layer(from_fn_with_state(
@@ -1600,15 +1611,6 @@ async fn run_server() -> Result<(), String> {
         .layer(from_fn(recover_middleware));
     // Caret reads through this router, so its reads pass every check above.
     caret_gateway.connect(router.clone());
-    // Outside the whole chain, and added after Caret connects so Caret's reads
-    // can never take it.
-    let router = match partials::PartialsBypass::from_env(bare) {
-        Some(bypass) => router.layer(from_fn_with_state(
-            Arc::new(bypass),
-            partials::bypass_middleware,
-        )),
-        None => router,
-    };
 
     let port = config::listen_port("9999");
     let address: SocketAddr = format!("0.0.0.0:{port}")

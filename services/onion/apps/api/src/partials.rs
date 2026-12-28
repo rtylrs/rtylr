@@ -21,10 +21,12 @@ pub const PARTIALS_ACTOR_USER_ID_ENV: &str = "PARTIALS_ACTOR_USER_ID";
 
 const PARTIALS_ACTOR_TOKEN: &str = "partials-api-key";
 
-/// Sends requests that present the Partials key straight to the bare router,
-/// skipping every global middleware (rate limit, auth, subscription,
-/// idempotency), and attaches a console admin identity so console endpoints
-/// can authorize. Any other request goes through the normal chain.
+/// Sends requests that present the Partials key straight to the bare router
+/// with a console admin identity attached, so console endpoints can authorize.
+/// It sits just outside auth: a key request skips auth and the layers inside
+/// it (device, subscription, idempotency, POS operator), which all assume a
+/// signed-in user, and keeps the layers outside it (rate limits, timeout, body
+/// limit, metrics). Any other request goes through the normal chain.
 pub struct PartialsBypass {
     key: String,
     actor_user_id: i64,
