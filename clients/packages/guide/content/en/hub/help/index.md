@@ -5,4 +5,4 @@ sources:
   - clients/app/src/features/extras/HelpCenter.tsx
 ---
 
-Enter a short phrase that describes what you want to do. The search checks the titles, categories and short descriptions of the articles listed here. If nothing matches, try one word from the page you were using or clear the search to see the full list.
+Search in English. The search checks the titles, categories and short descriptions of the articles listed here. Try a single word such as “team” or clear the search to see the full list.
