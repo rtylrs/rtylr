@@ -3,4 +3,4 @@ title: Profils de permissions
 summary: Précisez les actions permises dans chaque application.
 ---
 
-Pour chaque application, choisissez un ou plusieurs profils si vous souhaitez attribuer des droits individuels. Si vous laissez la liste vide, aucun profil individuel ne sera transmis pour cette application. Vérifiez aussi les droits accordés par les groupes avant d’ajouter un profil.
+Choisissez les profils pour chaque application et vérifiez les droits déjà accordés par les groupes. Si vous donnez accès à l’application HR sans choisir de profil HR, le membre reçoit le profil intégré « Employee » si celui-ci est actif et disponible.
