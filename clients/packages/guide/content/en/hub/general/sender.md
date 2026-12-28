@@ -10,6 +10,7 @@ sources:
   - services/onion/contexts/hub-business/src/api.rs
   - services/onion/contexts/hub-business/src/application.rs
   - services/onion/contexts/hub-business/src/infrastructure.rs
+  - services/onion/contexts/crm-campaigns/src/domain/delivery.rs
 ---
 
-The contact address is part of your business details. The sender address identifies the email account you want to send from. The form may start with a saved contact address. Check both fields before saving.
+The contact email is part of your store profile. The test email uses the sender address. Changing it here does not set the sending address for CRM campaigns. The form can start with the contact address in both fields, so check them separately.

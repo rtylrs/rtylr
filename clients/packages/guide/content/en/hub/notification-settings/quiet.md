@@ -18,4 +18,4 @@ sources:
   - services/onion/contexts/notifications/src/domain/schedule.rs
 ---
 
-Choose a start time, end time and the days when you want fewer interruptions. Check the displayed time zone before setting the schedule. Notifications can still appear in the bell. Review your important people list for exceptions to quiet hours.
+Choose a start time, end time and the days when you want fewer interruptions. Check the displayed time zone before setting the schedule. Notifications can still appear in the bell. Review your important people list for exceptions to quiet hours. Your daily summary can still arrive during quiet hours.

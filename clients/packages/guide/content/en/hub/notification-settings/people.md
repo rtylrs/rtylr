@@ -16,6 +16,7 @@ sources:
   - services/onion/contexts/notifications/src/domain.rs
   - services/onion/contexts/notifications/src/domain/preferences.rs
   - services/onion/contexts/notifications/src/domain/schedule.rs
+  - services/onion/apps/api/src/sales.rs
 ---
 
-Choose people whose mentions and task assignments should still reach you during quiet hours or a pause. This exception applies to enabled push alerts and regular emails, outside the daily summary. Remove someone from the list to apply your usual timing to their alerts again.
+Choose whose mentions and direct assignments can reach you during quiet hours or a pause. Assignments include tasks, CRM leads and deals. This exception applies to enabled push alerts and regular emails. The daily summary follows its own schedule.

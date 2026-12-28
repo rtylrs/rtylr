@@ -1,6 +1,6 @@
 ---
 title: General settings
-summary: Update the business details used across your workspace.
+summary: Manage your store profile and public menu address.
 sections:
   - sender
   - slug
@@ -13,6 +13,7 @@ sources:
   - services/onion/contexts/hub-business/src/api.rs
   - services/onion/contexts/hub-business/src/application.rs
   - services/onion/contexts/hub-business/src/infrastructure.rs
+  - clients/app/src/features/business-switcher/BusinessSwitcher.tsx
 ---
 
-Review the business name, contact details and public menu address together. The contact address and sender address serve different purposes even if they start with the same value. Changes to the public address are submitted separately, so check both results after saving.
+Company name changes the store profile. The business switcher keeps its existing name. The contact and sender email addresses serve different purposes. Changes to the public menu address are submitted separately, so check both results after saving.

@@ -16,6 +16,7 @@ sources:
   - services/onion/contexts/notifications/src/domain.rs
   - services/onion/contexts/notifications/src/domain/preferences.rs
   - services/onion/contexts/notifications/src/domain/schedule.rs
+  - clients/app/src/shared/notifications/push.ts
 ---
 
-Enable alerts here and allow notifications when your browser asks. If permission is blocked, review the site permissions in this browser. If the browser does not support push, use another supported browser. Check your event choices separately to choose which alerts you want.
+On iPhone or iPad, choose **Share** then **Add to Home Screen**. Open RTYLR from its icon before enabling alerts. Enable alerts here and allow notifications when your browser asks. If permission is blocked, review the site permissions in this browser. If the browser does not support push, use another supported browser. Check your event choices separately to choose which alerts you want.
