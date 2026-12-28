@@ -332,8 +332,8 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
             className="shrink-0"
             style={{ background: 'var(--accent-muted)', color: 'var(--accent-on-muted)' }}
           />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
+            <div className="flex flex-wrap items-center gap-4">
               <h1
                 className="text-[26px] font-semibold tracking-tight"
                 style={{ color: 'var(--dash-text)' }}
@@ -348,7 +348,7 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
             </p>
           </div>
           {canEditMember && (
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ms-auto flex items-center gap-2">
               {isEditing ? (
                 <>
                   <Button
