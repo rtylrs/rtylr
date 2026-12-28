@@ -306,6 +306,7 @@ export const Modal: React.FC<{
 
 // ── ConfirmModal ─────────────────────────────────────────────────
 export const ConfirmModal: React.FC<{
+  guide?: GuideTopicId;
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -313,7 +314,16 @@ export const ConfirmModal: React.FC<{
   description?: string;
   confirmLabel?: string;
   variant?: 'primary' | 'danger';
-}> = ({ open, onClose, onConfirm, title, description, confirmLabel, variant = 'primary' }) => {
+}> = ({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  guide,
+  confirmLabel,
+  variant = 'primary',
+}) => {
   const { t } = useTranslation();
   return (
     <Modal
@@ -339,9 +349,13 @@ export const ConfirmModal: React.FC<{
       }
     >
       {description && (
-        <p style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: 0, lineHeight: 1.6 }}>
-          {description}
-        </p>
+        <GuideBeside guide={guide}>
+          <p
+            style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: 0, lineHeight: 1.6 }}
+          >
+            {description}
+          </p>
+        </GuideBeside>
       )}
     </Modal>
   );

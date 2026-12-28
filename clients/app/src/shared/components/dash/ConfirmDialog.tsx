@@ -1,3 +1,4 @@
+import { GuideBeside } from '../GuideBeside';
 import React, { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
@@ -15,6 +16,7 @@ import { useTapRest } from '../../hooks/useTapRest';
 export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  guide?: import('@voxire/guide').GuideTopicId;
   title: React.ReactNode;
   description?: React.ReactNode;
   confirmLabel?: string;
@@ -34,6 +36,7 @@ export interface ConfirmDialogProps {
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   open,
   onOpenChange,
+  guide,
   title,
   description,
   confirmLabel,
@@ -89,7 +92,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 <AlertTriangle size={16} style={{ color: 'var(--status-cancelled)' }} />
               </div>
             )}
-            <DialogTitle>{title}</DialogTitle>
+            <GuideBeside guide={guide}>
+              <DialogTitle>{title}</DialogTitle>
+            </GuideBeside>
           </div>
           {description && <DialogDescription className="mt-2">{description}</DialogDescription>}
         </DialogHeader>
