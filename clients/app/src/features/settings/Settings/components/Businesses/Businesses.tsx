@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import React, { useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
@@ -247,16 +249,19 @@ const Businesses: React.FC = () => {
       />
       <div className="portal-management-page w-full max-w-6xl space-y-8">
         <PageHeader
+          guide="hub.businesses"
           title={t('businesses.manageTitle')}
           description={t('businesses.manageDescription')}
           actions={
-            <Button
-              onClick={() => setCreateOpen(true)}
-              disabled={isTrialMode || !parentBusinessId}
-              title={isTrialMode ? t('businesses.trialSingleBusinessTooltip') : undefined}
-            >
-              <Plus /> {t('businesses.addBusiness')}
-            </Button>
+            <GuideBeside guide="hub.businesses.create" className="gap-4 pe-3.5">
+              <Button
+                onClick={() => setCreateOpen(true)}
+                disabled={isTrialMode || !parentBusinessId}
+                title={isTrialMode ? t('businesses.trialSingleBusinessTooltip') : undefined}
+              >
+                <Plus /> {t('businesses.addBusiness')}
+              </Button>
+            </GuideBeside>
           }
         />
 
@@ -268,6 +273,9 @@ const Businesses: React.FC = () => {
             >
               <CardTitle className="text-base font-semibold">
                 {t('businesses.manageCardTitle')}
+                {businesses.some((business) => business.id !== currentBusinessId) && (
+                  <GuideMarker topic="hub.businesses.switch" />
+                )}
               </CardTitle>
               <CardDescription>{t('businesses.manageCardDescription')}</CardDescription>
             </CardHeader>
@@ -559,6 +567,7 @@ const Businesses: React.FC = () => {
       </Dialog>
 
       <ConfirmDialog
+        guide="hub.businesses.delete"
         open={deleteTarget !== null}
         onOpenChange={(open) => {
           if (!open && !deleteBusiness.isPending && !switchBusiness.isPending) {
