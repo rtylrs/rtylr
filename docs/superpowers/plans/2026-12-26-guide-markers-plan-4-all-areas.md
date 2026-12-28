@@ -14,7 +14,7 @@
 
 This section is for an agent that has not seen the earlier work.
 
-**State on 2026-12-26.** The guide is live on one screen, Settings then Account, with 21 topics. That covers the marker, the pop-up, "Got it", the Help button, the settings switch, the saved preferences, and the help pages on docs.rtylr.com in three languages. This plan has been written and nothing in it is built. Abed has seen the plan but has not said "start": begin when Abed gives you this work.
+**State on 2026-12-26.** The guide is live on one screen, Settings then Account, with 21 topics. That covers the marker, the pop-up, "Got it", the Help button, the settings switch, the saved preferences, and the help pages on docs.rtylr.com in three languages. This plan has been written and nothing in it is built. Building started on 2026-12-28 in the session that wrote the plan. Check the board before you take any part of it.
 
 **Where to work.** Repository `rtylrs/rtylr`. On Abed's computer the worktree `/Users/abedamouneh/Development/rtylr-guide-markers`, branch `feat/guide-all-areas`, holds this plan. The branch is local and has not been pushed. Merge the latest `origin/main` into it first. Do not work in `/Users/abedamouneh/Development/rtylr`: other sessions use it. After any merge from main run `pnpm -C clients install --frozen-lockfile` and `make -C voxie generate`.
 
@@ -68,7 +68,7 @@ Your team sees your avatar as a small round picture in rtylr. It helps them spot
 - Turning the flag on for Two Shots Coffee, and later for everyone. Ask each time.
 - Ask through the question tool, one clear question with a recommended answer.
 
-**Tracking.** Every RTYLR task is tracked on the Overbuilt board, project `01a29778-6cc9-7605-a4de-15bed39a1a51`: find or create the task, claim it, comment the result and complete it. GUIDE-5 to GUIDE-8 were written for an older split and need to match the eight areas below. Overbuilt was not reachable from the session that wrote this plan. Every pull request needs screenshots (390px, desktop, Arabic) and Auto-fix switched on, never auto-merge.
+**Tracking.** Every RTYLR task is tracked on the Overbuilt board, project `01a29778-6cc9-7605-a4de-15bed39a1a51`: find or create the task, claim it, comment the result and complete it. This work is GUIDE-6. GUIDE-5 is the Help Center search, which waits for it. Every pull request needs screenshots (390px, desktop, Arabic) and Auto-fix switched on, never auto-merge.
 
 **Splitting the work.** Tasks 1 and 2 come first and are done by one agent. After that and once the first sample is approved, areas can go to different agents, at most two at a time, each in its own worktree and branch, because their files do not overlap. Three shared files will conflict and are easy to merge: `clients/web/docs/lib/strings.ts`, `PageHeader.tsx` and `label.tsx`.
 
