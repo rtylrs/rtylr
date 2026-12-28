@@ -1,12 +1,14 @@
 ---
 title: Key scopes
-summary: Choose the operations the connection needs.
+summary: Check what the key can access.
 sources:
   - clients/app/src/features/developer/ApiKeys.tsx
   - clients/app/src/shared/hooks/queries/useApiKeys.ts
   - services/onion/contexts/hub-admin/src/developer/api.rs
   - services/onion/contexts/hub-admin/src/developer/service.rs
   - services/onion/contexts/hub-admin/src/developer/repo.rs
+  - services/onion/contexts/cdn/src/infrastructure.rs
+  - services/onion/contexts/cdn/src/application.rs
 ---
 
-The form starts with media upload selected. Clear that option if the connection does not need it, but select at least one scope. Read and write options are separate. Check the selected app and operation for every scope before creating the key, especially if the connection only needs to read records.
+**Upload (CDN)** is the only supported scope. A key with this scope can upload files and read private media belonging to this business. **Upload (CDN)** is selected by default. Clear it if the connection should not upload files. The form requires at least one scope. Selecting read or write scopes does not currently give the key access to app records. Check every selection before creating a key.

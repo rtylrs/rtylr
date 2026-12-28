@@ -1,6 +1,6 @@
 ---
 title: Businesses
-summary: Review the businesses you own and choose which one to work in.
+summary: Choose from active businesses you own or belong to as a team member.
 sections:
   - create
   - switch
@@ -13,4 +13,4 @@ sources:
   - services/onion/contexts/hub-business/src/infrastructure.rs
 ---
 
-Use the list to find a business by name. Check which business is active before changing settings. Switching opens another business you already have, while adding a business creates a separate workspace. Use locations for additional sites within the same business.
+Choose from active businesses you own or belong to as a team member. Use the list to find a business by name. Check which business is active before changing settings. Switching opens another business you already have, while adding a business creates a separate workspace. Use locations for additional sites within the same business.

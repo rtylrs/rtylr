@@ -9,4 +9,4 @@ sources:
   - services/onion/contexts/hub-business/src/infrastructure.rs
 ---
 
-Check the business name carefully before confirming. If you choose the one you are working in, the app switches to another active business you own before requesting deletion. If you only want to work somewhere else, switch businesses instead.
+The business disappears from everyone’s list. You cannot restore it yourself. Check the business name carefully before confirming. If you choose the one you are working in, the app switches to another active business you own before requesting deletion. If you only want to work somewhere else, switch businesses instead.

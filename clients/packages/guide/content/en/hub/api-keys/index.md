@@ -1,6 +1,6 @@
 ---
 title: API keys
-summary: Create and revoke credentials for software that connects to this business.
+summary: Manage keys for media access.
 sections:
   - scopes
   - copy
@@ -11,6 +11,8 @@ sources:
   - services/onion/contexts/hub-admin/src/developer/api.rs
   - services/onion/contexts/hub-admin/src/developer/service.rs
   - services/onion/contexts/hub-admin/src/developer/repo.rs
+  - services/onion/contexts/cdn/src/infrastructure.rs
+  - services/onion/contexts/cdn/src/application.rs
 ---
 
-Give each connection a recognizable name so you can tell which software uses a key. Review the scopes before creating it. If a connection is no longer needed, check the name and key prefix carefully before revoking its key.
+The upload scope also allows access to private media for this business. Only **Upload (CDN)** currently works with these keys. Give each connection a recognizable name and check its scopes before creating the key. Check the name and key prefix before revoking a key.

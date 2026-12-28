@@ -9,6 +9,9 @@ sources:
   - services/onion/contexts/hub-admin/src/developer/service.rs
   - services/onion/contexts/hub-admin/src/developer/repo.rs
   - services/onion/contexts/webhooks/src/sender.rs
+  - services/onion/contexts/pos-orders/src/infrastructure/create.rs
+  - services/onion/contexts/pos-orders/src/infrastructure/checkout.rs
+  - services/onion/contexts/webhooks/src/lib.rs
 ---
 
-Select at least one event before creating the webhook. The event available in this form is **order_created**, which refers to a new order. Choose it if the receiving service needs to react to order creation. It does not represent later changes to that order.
+Select at least one event. The available event, **order_created**, is sent for new orders created at the register. It excludes orders placed through the public menu and later changes to an order.

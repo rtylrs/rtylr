@@ -1,6 +1,6 @@
 ---
 title: Compare billing periods
-summary: Switch the comparison between monthly and yearly prices.
+summary: Compare monthly and yearly prices for suites.
 sources:
   - clients/app/src/features/billing/Billing.tsx
   - clients/app/src/shared/hooks/queries/useSubscription.ts
@@ -9,4 +9,4 @@ sources:
   - services/onion/contexts/organization-subscriptions/src/infrastructure.rs
 ---
 
-Use the monthly and yearly options to compare plan prices for the seat count shown. During a trial the switch is disabled. The comparison uses the current included seat allowance to work out how many seats are billable. Switching the display does not change your current subscription.
+Single app plans always display monthly prices. The switch affects only the suite comparison and is disabled during a trial. Changing the display leaves your subscription unchanged.

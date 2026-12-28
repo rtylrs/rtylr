@@ -9,4 +9,4 @@ sources:
   - services/onion/contexts/organization-subscriptions/src/infrastructure.rs
 ---
 
-When charges are listed, check the seat line for counts and rates or a grant in place of those amounts. Active paid add-ons appear separately. If a grant is shown, check which charge it covers. Use this breakdown to understand the current estimate before comparing it with billing history.
+Seat charges are prorated by day, so the amount grows as you use billable seats during the month. A change in seat count can create separate lines for one month. Paid add-ons appear separately. If you see a grant, check which charges it covers.
