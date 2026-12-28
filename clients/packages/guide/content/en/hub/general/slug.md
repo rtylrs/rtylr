@@ -12,4 +12,4 @@ sources:
   - services/onion/contexts/hub-business/src/infrastructure.rs
 ---
 
-Use up to 80 lowercase letters, numbers and hyphens. Start and end with a letter or number. Some names are reserved for pages in the portal. Review the address before saving and check any links you have shared if you change this part of the address.
+Use up to 80 characters. Only lowercase letters from a to z, digits from 0 to 9 and hyphens are allowed. Start and end with a letter or digit. Some names are reserved for portal pages. Check the address before saving and update any links you have shared.
