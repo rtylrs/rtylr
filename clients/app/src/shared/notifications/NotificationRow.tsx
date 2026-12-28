@@ -35,6 +35,7 @@ const KIND_ICON: Record<
   NotificationKind,
   { icon: React.ComponentType<{ size?: number; color?: string }>; color: string }
 > = {
+  team_assigned: { icon: UserRoundCheck, color: '#2b6cb0' },
   assigned: { icon: CheckCircle2, color: '#d93d42' },
   mentioned: { icon: AtSign, color: '#b7791f' },
   commented: { icon: MessageSquare, color: '#2b6cb0' },

@@ -67,18 +67,19 @@
   {
     "path": "/roles",
     "app": "workspace",
-    "title": "Permissions",
-    "summary": "Define app access and assign it to members or groups.",
+    "title": "Roles",
+    "summary": "Choose the permissions for each role, then assign roles to members or groups.",
     "tasks": [
-      "Create a permission set",
-      "Change what a permission set can do",
-      "Archive a permission set"
+      "Create a role",
+      "Edit a role's permissions",
+      "Archive a role"
     ],
     "actions": [
-      "New permissions"
+      "New role"
     ],
     "keywords": [
       "roles",
+      "permissions",
       "permission profiles",
       "access levels",
       "rights",

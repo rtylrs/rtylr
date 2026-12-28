@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
-import { FullScreenLoader } from '@voxire/components';
+import { FullScreenLoader } from '../../../src/shared/components/FullScreenLoader';
 import { bootObservability } from '@voxire/observability';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';

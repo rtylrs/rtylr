@@ -17,12 +17,16 @@ impl SqlxTimesheetRepository {
         business: i64,
         project: i64,
     ) -> sqlx::Result<crate::domain::ProjectCost> {
+        // My day stores the signed-in user ID in employee_id for self-logged lines.
+        // Never fall back to an unrelated employee with the same numeric ID.
         let (cents,costed_minutes,uncosted_minutes,uncosted_employees)=sqlx::query_as(
             "SELECT CAST(COALESCE(SUM(ROUND(emp.hourly_rate*e.duration_minutes/60*100)),0) AS SIGNED),
              CAST(COALESCE(SUM(IF(emp.hourly_rate IS NOT NULL,e.duration_minutes,0)),0) AS SIGNED),
              CAST(COALESCE(SUM(IF(emp.hourly_rate IS NULL,e.duration_minutes,0)),0) AS SIGNED),
-             COUNT(DISTINCT IF(emp.hourly_rate IS NULL,e.employee_id,NULL))
-             FROM hr_time_entries e JOIN hr_employees emp ON emp.id=e.employee_id AND emp.business_id=e.business_id
+             COUNT(DISTINCT IF(emp.hourly_rate IS NULL,emp.id,NULL))
+             FROM hr_time_entries e JOIN hr_employees emp ON emp.business_id=e.business_id
+             AND CASE WHEN e.source='flow' AND e.work_day_id IS NOT NULL AND e.logged_by=e.employee_id
+                      THEN emp.user_id=e.employee_id ELSE emp.id=e.employee_id END
              WHERE e.business_id=? AND e.project_id=? AND e.is_billable=TRUE")
             .bind(business).bind(project).fetch_one(&self.pool).await?;
         Ok(crate::domain::ProjectCost {

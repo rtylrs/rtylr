@@ -23,6 +23,36 @@ fn other(error: impl std::fmt::Display) -> StaffError {
     StaffError::Other(error.to_string())
 }
 
+async fn read_assignments(
+    conn: &mut sqlx::MySqlConnection,
+    business_id: i64,
+    staff_id: i64,
+) -> Result<(Vec<String>, Vec<String>), StaffError> {
+    let courses = sqlx::query_scalar(
+        "SELECT DISTINCT c.name FROM hr_staff s \
+         JOIN hr_training_progress p ON p.staff_id = s.id \
+         JOIN hr_training_courses c ON c.id = p.course_id AND c.business_id = s.business_id \
+         WHERE s.business_id = ? AND s.id = ? ORDER BY c.name",
+    )
+    .bind(business_id)
+    .bind(staff_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(other)?;
+    let benefits = sqlx::query_scalar(
+        "SELECT DISTINCT p.name FROM hr_staff s \
+         JOIN hr_benefit_enrollments e ON e.employee_id = s.employee_id AND e.business_id = s.business_id \
+         JOIN hr_benefit_plans p ON p.id = e.plan_id AND p.business_id = e.business_id \
+         WHERE s.business_id = ? AND s.id = ? AND e.status = 'active' ORDER BY p.name",
+    )
+    .bind(business_id)
+    .bind(staff_id)
+    .fetch_all(conn)
+    .await
+    .map_err(other)?;
+    Ok((courses, benefits))
+}
+
 fn decimal_string(value: f64) -> Option<String> {
     if value == 0.0 {
         None
@@ -373,6 +403,15 @@ impl StaffRepository for SqlxStaffRepository {
             Some(row) => staff_from_row(&row),
             None => Err(StaffError::NotFound),
         }
+    }
+
+    async fn staff_assignments(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<(Vec<String>, Vec<String>), StaffError> {
+        let mut conn = self.pool.acquire().await.map_err(other)?;
+        read_assignments(&mut conn, business_id, staff_id).await
     }
 
     async fn delete_staff(&self, business_id: i64, staff_id: i64) -> Result<(), StaffError> {
@@ -814,3 +853,6 @@ async fn sync_employee_from_staff(
 
 #[cfg(test)]
 mod address_tests;
+
+#[cfg(test)]
+mod assignment_tests;

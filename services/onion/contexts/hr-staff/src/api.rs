@@ -14,7 +14,8 @@ use voxie_contracts::contracts::hr::staff::v1::types::{
     ClockInRequest, ClockInResponse, ClockOutRequest, ClockOutResponse, CreateStaffRequest,
     CreateStaffResponse, DeleteStaffResponse, DirectoryStaffEntry, GetMyContactResponse,
     GetStaffResponse, ListStaffDirectoryResponse, ListStaffResponse, Staff as StaffPayload,
-    UpdateMyContactRequest, UpdateMyContactResponse, UpdateStaffBody, UpdateStaffResponse,
+    StaffAssignments, UpdateMyContactRequest, UpdateMyContactResponse, UpdateStaffBody,
+    UpdateStaffResponse,
 };
 
 use crate::application::StaffService;
@@ -594,9 +595,27 @@ pub(super) async fn get_staff(
         }
     };
     let has_sensitive = can_view_sensitive_details(&service, &auth_user, business_id).await;
+    let own_record = auth_user.user_id > 0 && staff.user_id == auth_user.user_id;
+    let assignments = if has_sensitive || own_record {
+        match service.staff_assignments(business_id, id).await {
+            Ok((course_names, benefit_names)) => Some(Box::new(StaffAssignments {
+                course_names,
+                benefit_names,
+            })),
+            Err(_) => {
+                return onekit_staff_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to load staff assignments",
+                )
+            }
+        }
+    } else {
+        None
+    };
     json_response(
         StatusCode::OK,
         &GetStaffResponse {
+            assignments,
             staff: Some(Box::new(payload_staff(
                 &staff,
                 has_sensitive,

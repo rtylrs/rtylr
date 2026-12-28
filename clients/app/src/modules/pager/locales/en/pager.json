@@ -319,6 +319,7 @@
     "avgWait": "Average wait",
     "medianWait": "Typical wait",
     "longestWait": "Longest wait",
+    "noWaits": "No orders were marked ready in this period. Mark an order ready on the board to record its wait time.",
     "readyOf_one": "{{ready}} of {{count}} order marked ready. Waits run from the scan to Ready.",
     "readyOf_other": "{{ready}} of {{count}} orders marked ready. Waits run from the scan to Ready.",
     "busiestHours": "Busiest hours",

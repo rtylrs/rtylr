@@ -135,6 +135,7 @@ pub trait SessionRepository: Send + Sync {
     ) -> Result<Vec<CloseCount>, SessionError>;
     async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError>;
     async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError>;
+    async fn count_cash(&self, session: &Session) -> Result<SessionCash, SessionError>;
 
     async fn deliver_history(&self, session: &Session, replay: bool) -> Result<(), String>;
 }
@@ -266,7 +267,7 @@ impl SessionsService {
         if !session.is_open() {
             return Err(SessionError::SessionNotFound);
         }
-        let cash = self.repository.session_cash(&session).await?;
+        let cash = self.repository.count_cash(&session).await?;
         Ok(CountCurrencies {
             base_currency: cash.currency,
             other_currencies: cash

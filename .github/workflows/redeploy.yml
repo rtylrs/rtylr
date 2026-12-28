@@ -5,6 +5,10 @@ name: Redeploy release
 on:
   workflow_dispatch:
     inputs:
+      allow_rollback:
+        description: Intentionally replace newer deployments with this older tag (does not undo migrations)
+        type: boolean
+        default: false
       release_tag:
         description: Release tag to deploy, for example rtylr-v6.1.1
         required: true
@@ -85,6 +89,7 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       release_tag: ${{ inputs.release_tag }}
+      allow_rollback: ${{ inputs.allow_rollback && github.ref == 'refs/heads/main' }}
       version: ${{ needs.plan.outputs.version }}
       pages: ${{ needs.plan.outputs.pages }}
       ecs: ${{ needs.plan.outputs.ecs }}
