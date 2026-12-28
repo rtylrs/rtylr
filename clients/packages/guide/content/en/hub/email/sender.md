@@ -11,4 +11,4 @@ sources:
   - services/onion/contexts/crm-campaigns/src/domain/delivery.rs
 ---
 
-Enter a recognizable sender name and the required sending address. CRM campaigns use your sender name with a fixed email address. Changing the sending address here does not change the address recipients see on those campaigns. Set the reply address to the mailbox where you want responses.
+This form does not show saved values. Leaving the sender name or reply address blank clears it when you save. Enter the sending address and re-enter any details you want to keep. CRM campaigns use a fixed sending address with your sender name.

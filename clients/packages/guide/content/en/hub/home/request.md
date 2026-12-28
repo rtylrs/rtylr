@@ -10,4 +10,4 @@ sources:
   - clients/app/src/shared/hooks/queries/useTeam.ts
 ---
 
-Choose the app you need and select **Request access**. A confirmation means your request was sent. You still need approval before you can open the app. If you see an error instead, check the selected app and try again.
+Choose the app and select **Request access**. Confirmation means the request was sent. Approval grants a license. You also need a permission profile to open the app. HR can assign the built-in Employee profile automatically. If you still cannot open the app, ask an administrator to check your profile.

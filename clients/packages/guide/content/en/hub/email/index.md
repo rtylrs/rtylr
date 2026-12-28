@@ -1,6 +1,6 @@
 ---
 title: Email settings
-summary: Review your sender details and optional outgoing mail server.
+summary: Saved settings do not appear on this page.
 sections:
   - sender
   - smtp
@@ -12,4 +12,4 @@ sources:
   - services/onion/contexts/hub-admin/src/config/repo.rs
 ---
 
-Start with the identity you want recipients to see. If you use your own mail server, check its settings separately. The server form uses the sender address too, so review that address before saving either section.
+The form opens with blank fields and default values. A blank field can replace a saved value. Have the sender and server details you want to keep ready before saving either section. Both sections submit the sending address.

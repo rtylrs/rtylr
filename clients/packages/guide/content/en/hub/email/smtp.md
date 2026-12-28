@@ -11,4 +11,4 @@ sources:
   - services/onion/crates/platform/src/email.rs
 ---
 
-A blank port falls back to 587. Check the sender address before saving because the server form submits it along with the connection details. Saving these details does not select the SMTP provider or submit the encryption choice.
+Saved values are hidden. Enter the host and set the port, which defaults to 587. A blank username or sending address clears the saved value, so fill in the sending address in the sender section too. Leaving the password blank keeps it. The encryption choice is not submitted.

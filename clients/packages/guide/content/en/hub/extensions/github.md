@@ -8,6 +8,7 @@ sources:
   - services/onion/contexts/integrations/src/api.rs
   - services/onion/contexts/organization-addons/src/api.rs
   - services/onion/contexts/organization-addons/src/application.rs
+  - services/onion/contexts/flow-workspaces/src/infrastructure/github.rs
 ---
 
-Follow the installation steps on GitHub and return to the extensions page to check the connection. Disconnecting removes the business link and attempts to remove the installation on GitHub. Check GitHub separately if you need to confirm whether the installation is still there.
+Follow the installation steps on GitHub and return to the extensions page to check the connection. Disconnecting removes the business link and attempts to remove the installation on GitHub. Check GitHub separately if you need to confirm whether the installation is still there. Disconnecting also clears repository selections for every project in this business.
