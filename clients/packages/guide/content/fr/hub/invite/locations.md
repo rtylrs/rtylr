@@ -1,6 +1,6 @@
 ---
 title: Points de vente
-summary: L’affectation aux points de vente se fait après l’invitation.
+summary: Affectez les points de vente une fois l’invitation acceptée.
 ---
 
-Sélectionnez les sites où le membre utilisera la caisse. L’invitation peut aboutir même si une affectation échoue. En cas d’alerte, vérifiez les sites du membre avant de le réinviter. Cette étape ne donne aucun droit de gestion des terminaux ou des utilisateurs de caisse, ni de consultation des rapports.
+Les sites choisis ici ne sont pas enregistrés tant que l’invitation est en attente. Une fois le membre actif, ouvrez sa fiche dans l’équipe et enregistrez ses points de vente. Sans affectation, un membre autorisé à utiliser la caisse peut le faire dans tous les sites actifs de l’entreprise.
