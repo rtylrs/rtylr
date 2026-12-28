@@ -521,7 +521,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     <div className={`notif-ui${touch ? ' is-compact-touch' : ''}`}>
       {triage && selected.size > 0 && (
         <div className="notif-bulk" role="toolbar" aria-label={t('notifications.bulk.label')}>
-          <GuideBeside guide="hub.notifications.selection">
+          <GuideBeside guide="hub.notifications.selection" className="min-h-11 pe-3.5">
             <span className="notif-bulk-count">
               {t('notifications.bulk.selected', { count: selected.size })}
             </span>
