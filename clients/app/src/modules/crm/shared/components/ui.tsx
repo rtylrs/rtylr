@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -36,15 +36,8 @@ export const PageHeader: React.FC<{
   subtitle?: string;
   actions?: React.ReactNode;
 }> = ({ title, subtitle, actions }) => (
-  <div
-    style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: '20px',
-    }}
-  >
-    <div>
+  <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-w-0">
       <h2 style={{ fontSize: '26px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
         {title}
       </h2>
@@ -54,7 +47,7 @@ export const PageHeader: React.FC<{
         </p>
       )}
     </div>
-    {actions && <div style={{ display: 'flex', gap: '8px' }}>{actions}</div>}
+    {actions && <div className="flex flex-wrap gap-2 sm:flex-nowrap">{actions}</div>}
   </div>
 );
 
@@ -218,6 +211,9 @@ export const Select: React.FC<
 );
 
 // ── Modal ────────────────────────────────────────────────────────
+/** How long a second tap of a double tap on the opener can still arrive. */
+const SECOND_TAP_MS = 500;
+
 export const Modal: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -227,6 +223,18 @@ export const Modal: React.FC<{
   size?: 'sm' | 'md' | 'lg';
 }> = ({ open, onClose, title, children, footer, size = 'md' }) => {
   const widths = { sm: '400px', md: '560px', lg: '760px' };
+  const [wasOpen, setWasOpen] = useState(false);
+  const [opener, setOpener] = useState<Element | null>(null);
+  // Read while rendering: an `autoFocus` field takes the focus before any effect runs.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpener(document.activeElement);
+  }
+  const openedAt = useRef(0);
+  const isSecondTap = useRef(false);
+  useEffect(() => {
+    if (open) openedAt.current = performance.now();
+  }, [open]);
   return (
     <Dialog
       open={open}
@@ -234,11 +242,38 @@ export const Modal: React.FC<{
         if (!value) onClose();
       }}
     >
-      <DialogContent aria-describedby={undefined} style={{ maxWidth: widths[size] }}>
+      <DialogContent
+        aria-describedby={undefined}
+        // Inline, because `.portal-form-dialog` is unlayered and beats a utility.
+        style={{
+          maxWidth: widths[size],
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+        // Radix returns the focus to a `DialogTrigger`, which these dialogs do not have.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+        }}
+        onPointerDownCapture={(event) => {
+          // When the finger landed, not when a busy phone got round to this handler.
+          isSecondTap.current =
+            event.pointerType === 'touch' && event.timeStamp - openedAt.current < SECOND_TAP_MS;
+        }}
+        onClickCapture={(event) => {
+          // `detail` is 0 for a click made with the keyboard.
+          if (!isSecondTap.current || event.detail === 0) return;
+          isSecondTap.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="px-6 pb-6 overflow-y-auto">{children}</div>
+        {/* The top padding, taken back by the margin, keeps a focus ring from being clipped. */}
+        <div className="-mt-2 min-h-0 overflow-y-auto px-6 pb-6 pt-2">{children}</div>
         {footer && <DialogFooter>{footer}</DialogFooter>}
       </DialogContent>
     </Dialog>
@@ -344,7 +379,9 @@ export const Breadcrumbs: React.FC<{ items: Array<{ label: string; to?: string }
             {item.label}
           </Link>
         ) : (
-          <span style={{ color: 'var(--hub-text)' }}>{item.label}</span>
+          <span dir="auto" style={{ color: 'var(--hub-text)' }}>
+            {item.label}
+          </span>
         )}
         {i < items.length - 1 && <span style={{ color: 'var(--hub-text-muted)' }}>/</span>}
       </React.Fragment>
