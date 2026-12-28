@@ -40,6 +40,7 @@ const invoice = (id: string, status: string, items: unknown[]) => ({
   id,
   invoiceNumber: `INV-${id}`,
   clientName: `Client ${id}`,
+  clientEmail: `client${id}@example.test`,
   status,
   issueDate: '2026-08-01',
   dueDate: '2026-08-31',
@@ -56,6 +57,9 @@ const DATA = {
   '3': invoice('3', 'draft', [line('Hours')]),
   '4': invoice('4', 'sent', [line('', 0)]),
   '5': invoice('5', 'draft', COMPLETE),
+  '6': { ...invoice('6', 'draft', COMPLETE), clientEmail: '' },
+  '7': { ...invoice('7', 'draft', [line('Hours')]), clientEmail: '  ' },
+  '8': { ...invoice('8', 'overdue', COMPLETE), clientEmail: undefined },
 };
 type Id = keyof typeof DATA;
 
@@ -102,12 +106,12 @@ describe('sending the selected invoices', () => {
     expect(reads()).toEqual(['1', '5']);
   });
 
-  it('does not read or question an invoice that was already sent', async () => {
+  it('does not question the lines of an invoice that was already sent', async () => {
     await open('4');
     select(1);
     press('Send 1');
     expect(await screen.findByRole('dialog', { name: 'Send 4' })).toBeInTheDocument();
-    expect(reads()).toEqual([]);
+    expect(reads()).toEqual(['4']);
   });
 
   const ask = async () => {
@@ -115,7 +119,7 @@ describe('sending the selected invoices', () => {
     select(1, 2, 3, 4);
     press('Send 4');
     const dialog = await screen.findByRole('dialog', { name: 'Send anyway?' });
-    expect(reads()).toEqual(['1', '2', '3']);
+    expect(reads()).toEqual(['1', '2', '3', '4']);
     return dialog;
   };
 
@@ -220,7 +224,94 @@ describe('sending the selected invoices', () => {
   });
 });
 
+describe('sending selected invoices without an email address', () => {
+  const NONE = 'These invoices have no email address, so nothing will be emailed for them:';
+  const LINES = 'These invoices have lines without a description or a price:';
+  const ask = async (...ids: Id[]) => {
+    await open(...ids);
+    select(...ids.map((_id, index) => index + 1));
+    press(`Send ${ids.length}`);
+    return within(await screen.findByRole('dialog', { name: 'Send anyway?' }));
+  };
+
+  it('names them, with the focus on the safe button', async () => {
+    const dialog = await ask('1', '6', '8');
+    const list = within(dialog.getByRole('list', { name: NONE })).getAllByRole('listitem');
+    expect(list.map((item) => item.textContent)).toEqual(['INV-6 Client 6', 'INV-8 Client 8']);
+    expect(dialog.queryByText(LINES)).not.toBeInTheDocument();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+    expect(sends()).toEqual([]);
+  });
+
+  it('leaves them out when the person asks for that', async () => {
+    await ask('1', '6', '8');
+    pressIn('Send only the ones with an email (1)');
+    pressIn('Send Invoice');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sends()).toEqual(['1']);
+    expect(toast.success).toHaveBeenCalledWith('Invoice sent to client1@example.test');
+  });
+
+  it('marks them as sent, one request for each confirmation, and says that', async () => {
+    await ask('1', '6');
+    pressIn('Go on with all (2)');
+    pressIn('Send Invoice');
+    expect(await screen.findByRole('dialog', { name: 'No email address' })).toBeInTheDocument();
+    expect(sends()).toEqual(['1']);
+    pressIn('Mark as sent');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sends()).toEqual(['1', '6']);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([
+      ['Invoice sent to client1@example.test'],
+      ['Invoice marked as sent. Nothing was emailed.'],
+    ]);
+  });
+
+  it('asks about the lines and the email in one question', async () => {
+    const dialog = await ask('1', '2', '6', '7');
+    const named = (name: string) =>
+      within(dialog.getByRole('list', { name }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    expect(named(NONE)).toEqual(['INV-6 Client 6', 'INV-7 Client 7']);
+    expect(named(LINES)).toEqual(['INV-2 Client 2', 'INV-7 Client 7']);
+    pressIn('Send only the complete ones with an email (1)');
+    expect(await screen.findByRole('dialog', { name: 'Send 1' })).toBeInTheDocument();
+  });
+
+  it('can leave out only the ones without an email', async () => {
+    const dialog = await ask('2', '6');
+    expect(dialog.queryByRole('button', { name: /complete ones/ })).not.toBeInTheDocument();
+    pressIn('Send only the ones with an email (1)');
+    expect(await screen.findByRole('dialog', { name: 'Send 2' })).toBeInTheDocument();
+    pressIn('Send Invoice');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sends()).toEqual(['2']);
+  });
+
+  it('says both things at once for a single invoice', async () => {
+    await open('7');
+    select(1);
+    press('Send 1');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Mark as sent anyway?' }));
+    expect(dialog.getByText('Line 1: no price')).toBeInTheDocument();
+    expect(dialog.getByText(/^This invoice has no email address/)).toBeInTheDocument();
+    pressIn('Mark as sent');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sends()).toEqual(['7']);
+  });
+});
+
 describe('the Send button of a row', () => {
+  it('asks first when there is no email address', async () => {
+    await open('6');
+    press('Send invoice 6');
+    const dialog = within(await screen.findByRole('dialog', { name: 'No email address' }));
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus());
+    pressIn('Cancel');
+    expect(sends()).toEqual([]);
+  });
+
   it('sends a complete draft as before', async () => {
     await open('1');
     press('Send invoice 1');
