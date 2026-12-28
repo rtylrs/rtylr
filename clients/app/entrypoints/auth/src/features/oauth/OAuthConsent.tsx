@@ -13,13 +13,20 @@ import { authInputClass } from '../../shared/components/AuthField';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const PLATFORM_SUBDOMAINS = new Set<string>(RESERVED_PLATFORM_SUBDOMAINS);
 
+// Hosted connectors return to Claude, and only to these exact pages.
+const CONNECTOR_CALLBACKS = new Set([
+  'https://claude.ai/api/mcp/auth_callback',
+  'https://claude.com/api/mcp/auth_callback',
+]);
+
 function isAllowedOAuthRedirect(url: string): boolean {
   try {
-    const { protocol, hostname } = new URL(url);
+    const { protocol, hostname, origin, pathname } = new URL(url);
     const host = hostname.toLowerCase().replace(/\.+$/, '');
     // Native clients such as the MCP server receive the code on a loopback port.
     if (protocol === 'http:' && LOOPBACK_HOSTS.has(host)) return true;
     if (protocol !== 'https:') return false;
+    if (CONNECTOR_CALLBACKS.has(origin + pathname)) return true;
     if (host === 'rtylr.com') return true;
     if (isTenantMenuHost(host)) return false;
     if (!host.endsWith('.rtylr.com')) return false;

@@ -9,6 +9,9 @@ use onion_platform::rate_limit::{enforce, RouteLimit};
 use crate::application::IdentityService;
 
 pub mod auth;
+pub mod connector;
+#[cfg(test)]
+mod connector_tests;
 pub mod oauth;
 mod validation;
 
@@ -54,6 +57,7 @@ pub fn router(service: Arc<IdentityService>) -> Router {
             "/oauth/authorize",
             get(oauth::authorize).fallback(oauth::authorize),
         )
+        .route("/oauth/register", post(connector::register))
         .route_layer(from_fn_with_state(Arc::new(route_limit(30)), enforce));
 
     let unlimited = Router::new()
@@ -66,7 +70,11 @@ pub fn router(service: Arc<IdentityService>) -> Router {
             post(auth::resend_verification),
         )
         .route("/common/oauth/v1/issue", post(oauth::issue))
-        .route("/common/oauth/v1/me", get(oauth::me));
+        .route("/common/oauth/v1/me", get(oauth::me))
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(connector::metadata),
+        );
 
     limit_five
         .merge(limit_three)

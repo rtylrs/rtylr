@@ -4,19 +4,18 @@ import { ok, apiErr, qs } from '../types.js';
 export const listExpenses: Tool = {
   name: 'finance_list_expenses',
   description: 'List finance expenses.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      category: { type: 'string', description: 'Filter by category' },
-      from: { type: 'string', description: 'Start date YYYY-MM-DD' },
-      to: { type: 'string', description: 'End date YYYY-MM-DD' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      supplier_id: { type: 'string', description: 'Filter by supplier ID' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/finance/expenses${qs(input, ['category', 'from', 'to', 'limit', 'offset'])}`);
+      const res = await api.get(`/finance/expenses/v1/expenses${qs(input, ['supplier_id', 'page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

@@ -3,17 +3,20 @@ import { ok, apiErr, qs } from '../types.js';
 
 export const listProjects: Tool = {
   name: 'flow_list_projects',
-  description: 'List projects in a workspace.',
+  description: 'List projects. Supports search and filtering by status.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      workspace_id: { type: 'string', description: 'Workspace ID' },
+      q: { type: 'string', description: 'Search by name' },
+      status: { type: 'string', description: 'Filter by status' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      limit: { type: 'string', description: 'Results per page' },
     },
-    required: ['workspace_id'],
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/flow/projects${qs(input, ['workspace_id'])}`);
+      const res = await api.get(`/flow/project/v2/projects${qs(input, ['q', 'status', 'page', 'limit'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -24,6 +27,7 @@ export const listProjects: Tool = {
 export const getProject: Tool = {
   name: 'flow_get_project',
   description: 'Get a single project by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -33,7 +37,7 @@ export const getProject: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/flow/projects/${encodeURIComponent(String(input.project_id))}`);
+      const res = await api.get(`/flow/project/v2/projects/${encodeURIComponent(String(input.project_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

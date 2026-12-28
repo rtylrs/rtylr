@@ -4,17 +4,18 @@ import { ok, apiErr, err, qs } from '../types.js';
 export const listOrders: Tool = {
   name: 'pos_list_orders',
   description: 'List POS orders. Supports filtering by status.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
       status: { type: 'string', description: 'Filter by status (pending, preparing, ready, served, cancelled)' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      limit: { type: 'string', description: 'Max results' },
+      offset: { type: 'string', description: 'Pagination offset' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/pos/orders${qs(input, ['status', 'limit', 'offset'])}`);
+      const res = await api.get(`/pos/orders/v1/orders${qs(input, ['status', 'limit', 'offset'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -25,6 +26,7 @@ export const listOrders: Tool = {
 export const getOrder: Tool = {
   name: 'pos_get_order',
   description: 'Get a POS order by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -34,7 +36,7 @@ export const getOrder: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/pos/orders/${encodeURIComponent(String(input.order_id))}`);
+      const res = await api.get(`/pos/orders/v1/orders/${encodeURIComponent(String(input.order_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

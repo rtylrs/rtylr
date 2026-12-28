@@ -6,17 +6,19 @@ const STATUS_ENUM = ['draft', 'pending', 'paid', 'overdue', 'cancelled'];
 export const listBills: Tool = {
   name: 'finance_list_bills',
   description: 'List accounts-payable bills.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      status: { type: 'string', enum: STATUS_ENUM, description: 'draft | pending | paid | overdue | cancelled' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      supplier_id: { type: 'string', description: 'Filter by supplier ID' },
+      purchase_order_id: { type: 'string', description: 'Filter by purchase order ID' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/finance/bills${qs(input, ['status', 'limit', 'offset'])}`);
+      const res = await api.get(`/finance/bill/v1/bills${qs(input, ['supplier_id', 'purchase_order_id', 'page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -27,6 +29,7 @@ export const listBills: Tool = {
 export const getBill: Tool = {
   name: 'finance_get_bill',
   description: 'Get a single bill by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -36,7 +39,7 @@ export const getBill: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/finance/bills/${encodeURIComponent(String(input.bill_id))}`);
+      const res = await api.get(`/finance/bill/v1/bills/${encodeURIComponent(String(input.bill_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

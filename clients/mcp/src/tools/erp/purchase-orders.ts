@@ -2,23 +2,22 @@ import type { Tool } from '../types.js';
 import { ok, apiErr, err, qs } from '../types.js';
 
 const PO_BASE = '/api/erp/purchase-order/v1/purchase-orders';
-const STATUS_ENUM = ['draft', 'sent', 'approved', 'partial', 'received', 'cancelled'];
 
 export const listPurchaseOrders: Tool = {
   name: 'erp_list_purchase_orders',
   description: 'List ERP purchase orders.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      status: { type: 'string', enum: STATUS_ENUM, description: 'draft | sent | approved | partial | received | cancelled' },
-      supplier_id: { type: 'string' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      status: { type: 'string', description: 'Filter by status' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`${PO_BASE}${qs(input, ['status', 'supplier_id', 'limit', 'offset'])}`);
+      const res = await api.get(`/erp/purchase-order/v1/purchase-orders${qs(input, ['status', 'page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -29,6 +28,7 @@ export const listPurchaseOrders: Tool = {
 export const getPurchaseOrder: Tool = {
   name: 'erp_get_purchase_order',
   description: 'Get a single purchase order by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -38,7 +38,7 @@ export const getPurchaseOrder: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`${PO_BASE}/${encodeURIComponent(String(input.po_id))}`);
+      const res = await api.get(`/erp/purchase-order/v1/purchase-orders/${encodeURIComponent(String(input.po_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

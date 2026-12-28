@@ -13,3 +13,8 @@ import { posTools } from './pos/index.js';
 import { authTools } from './auth-tools.js';
 
 export const ALL_TOOLS = [...flowTools, ...crmTools, ...financeTools, ...erpTools, ...posTools, ...authTools];
+
+/** What a shared server may offer: business reads only, never the local login tools. */
+export const HOSTED_TOOLS = [...flowTools, ...crmTools, ...financeTools, ...erpTools, ...posTools].filter(
+  (tool) => tool.readOnly,
+);

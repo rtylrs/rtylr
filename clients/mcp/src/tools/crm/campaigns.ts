@@ -6,17 +6,18 @@ const STATUS_ENUM = ['draft', 'active', 'paused', 'completed'];
 export const listCampaigns: Tool = {
   name: 'crm_list_campaigns',
   description: 'List marketing campaigns. Filter by status.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
       status: { type: 'string', enum: STATUS_ENUM, description: 'draft | active | paused | completed' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      limit: { type: 'string', description: 'Max results' },
+      offset: { type: 'string', description: 'Pagination offset' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/crm/campaigns${qs(input, ['status', 'limit', 'offset'])}`);
+      const res = await api.get(`/crm/campaign/v1/campaigns${qs(input, ['status', 'limit', 'offset'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -27,6 +28,7 @@ export const listCampaigns: Tool = {
 export const getCampaign: Tool = {
   name: 'crm_get_campaign',
   description: 'Get a single campaign by ID, including stats.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -36,7 +38,7 @@ export const getCampaign: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/crm/campaigns/${encodeURIComponent(String(input.campaign_id))}`);
+      const res = await api.get(`/crm/campaign/v1/campaigns/${encodeURIComponent(String(input.campaign_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

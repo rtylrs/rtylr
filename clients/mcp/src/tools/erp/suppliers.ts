@@ -6,17 +6,17 @@ const SUPPLIER_BASE = '/api/erp/supplier/v1/suppliers';
 export const listSuppliers: Tool = {
   name: 'erp_list_suppliers',
   description: 'List ERP suppliers.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      search: { type: 'string', description: 'Search by name' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`${SUPPLIER_BASE}${qs(input, ['search', 'limit', 'offset'])}`);
+      const res = await api.get(`/erp/supplier/v1/suppliers${qs(input, ['page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

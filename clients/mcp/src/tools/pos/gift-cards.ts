@@ -4,6 +4,7 @@ import { ok, apiErr } from '../types.js';
 export const getGiftCard: Tool = {
   name: 'pos_get_gift_card',
   description: 'Get a gift card by code, including balance and status.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -13,7 +14,7 @@ export const getGiftCard: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/pos/gift-cards/${encodeURIComponent(String(input.code))}`);
+      const res = await api.get(`/pos/gift-card/v1/gift-cards/${encodeURIComponent(String(input.code))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

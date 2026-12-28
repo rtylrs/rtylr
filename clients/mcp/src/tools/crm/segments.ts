@@ -4,6 +4,7 @@ import { ok, apiErr, err } from '../types.js';
 export const listSegments: Tool = {
   name: 'crm_list_segments',
   description: 'List customer segments (audience groups used for targeting campaigns).',
+  readOnly: true,
   inputSchema: { type: 'object', properties: {} },
   handler: async (_input, api) => {
     try {

@@ -4,17 +4,20 @@ import { ok, apiErr, qs } from '../types.js';
 export const listCustomers: Tool = {
   name: 'crm_list_customers',
   description: 'List CRM customers. Supports search by name or email.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
       search: { type: 'string', description: 'Search by name or email' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      tier: { type: 'string', description: 'Filter by loyalty tier' },
+      tag: { type: 'string', description: 'Filter by tag' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/crm/customers${qs(input, ['search', 'limit', 'offset'])}`);
+      const res = await api.get(`/crm/customer/v1/customers${qs(input, ['search', 'tier', 'tag', 'page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -25,6 +28,7 @@ export const listCustomers: Tool = {
 export const getCustomer: Tool = {
   name: 'crm_get_customer',
   description: 'Get a CRM customer by ID, including their loyalty status and purchase history.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -34,7 +38,7 @@ export const getCustomer: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/crm/customers/${encodeURIComponent(String(input.customer_id))}`);
+      const res = await api.get(`/crm/customer/v1/customers/${encodeURIComponent(String(input.customer_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
