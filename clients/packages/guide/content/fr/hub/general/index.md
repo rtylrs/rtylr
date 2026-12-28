@@ -1,6 +1,6 @@
 ---
 title: Paramètres généraux
-summary: Mettez à jour les coordonnées de l’entreprise et l’adresse du menu.
+summary: Gérez le profil de la boutique et l’adresse du menu public.
 ---
 
-Vérifiez ensemble le nom, les coordonnées et l’adresse du menu public. L’adresse de contact et celle de l’expéditeur ont des fonctions distinctes, même si elles sont identiques au départ. L’adresse du menu est mise à jour séparément. Vérifiez les deux résultats après l’enregistrement.
+Le champ « Raison sociale » modifie le profil de la boutique. Le nom affiché dans le sélecteur d’entreprise reste inchangé. Les adresses de contact et d’expédition ont des rôles distincts. L’adresse du menu est mise à jour séparément. Vérifiez les deux résultats après l’enregistrement.

@@ -1,6 +1,6 @@
 ---
 title: Règle de l’entreprise
-summary: Ce réglage concerne l’entreprise et se distingue de votre configuration personnelle.
+summary: La règle s’applique immédiatement, sans confirmation, à vous aussi.
 ---
 
-Utilisez cette option pour imposer l’authentification à deux facteurs dans l’entreprise. Le changement est transmis immédiatement. Chaque membre doit encore configurer sa propre application. Lever cette obligation et modifier votre authentification personnelle sont deux opérations distinctes.
+Configurez votre application d’authentification et demandez à votre équipe de faire de même avant d’activer cette règle. Les membres qui n’ont pas encore configuré leur application perdent l’accès à presque toutes les fonctions de l’entreprise jusqu’à ce qu’ils le fassent. Ceux qui l’ont déjà configurée devront peut-être saisir un code. Désactiver la règle ne supprime pas les configurations individuelles.
