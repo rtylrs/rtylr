@@ -83,6 +83,18 @@ describe('Buddy routines', () => {
     );
   });
 
+  it('keeps the drawer open when a nested popup handles Escape', async () => {
+    const onClose = renderRoutines(true);
+    const toggle = await screen.findByRole('checkbox', { name: 'Support alerts' });
+    toggle.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+    toggle.focus();
+    const user = userEvent.setup();
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('closes on Escape', async () => {
     const user = userEvent.setup();
     const onClose = renderRoutines();
