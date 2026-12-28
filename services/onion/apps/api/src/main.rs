@@ -3,6 +3,7 @@ mod caret_quota;
 mod hr;
 #[cfg(test)]
 mod notification_recipients;
+mod partials;
 mod pos_sessions;
 mod probe;
 mod safe_locations;
@@ -1414,7 +1415,7 @@ async fn run_server() -> Result<(), String> {
     ));
     let auth_rate_limits = Arc::new(onion_platform::rate_limit::AuthRouteLimitTable::new());
 
-    let router = Router::new()
+    let bare = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
         .route("/favicon.ico", get(favicon))
@@ -1564,11 +1565,14 @@ async fn run_server() -> Result<(), String> {
         .merge(marketing)
         .fallback(go_not_found)
         .method_not_allowed_fallback(go_method_not_allowed)
-        .layer(axum::extract::DefaultBodyLimit::disable())
+        .layer(axum::extract::DefaultBodyLimit::disable());
+    let authenticated = bare
+        .clone()
         // Applied innermost first; runtime order outer -> inner is:
         // recover, security headers, CORS, compression, body limit, global
-        // rate limit, auth-route rate limit, timeout, metrics, auth, device,
-        // subscription enforcement, idempotency, POS operator header.
+        // rate limit, auth-route rate limit, timeout, metrics, Partials key,
+        // auth, device, subscription enforcement, idempotency, POS operator
+        // header.
         .layer(from_fn(onion_platform::posoperator::header_middleware))
         .layer(from_fn_with_state(
             idempotency_state,
@@ -1579,7 +1583,17 @@ async fn run_server() -> Result<(), String> {
             onion_platform::subscription::subscription_enforcement_middleware,
         ))
         .layer(from_fn(onion_platform::device::device_middleware))
-        .layer(from_fn_with_state(identity_service, auth::auth_middleware))
+        .layer(from_fn_with_state(identity_service, auth::auth_middleware));
+    // A request with the Partials key skips auth and everything inside it,
+    // and still passes every layer outside it.
+    let authenticated = match partials::PartialsBypass::from_env(bare) {
+        Some(bypass) => authenticated.layer(from_fn_with_state(
+            Arc::new(bypass),
+            partials::bypass_middleware,
+        )),
+        None => authenticated,
+    };
+    let router = authenticated
         .layer(from_fn(onion_platform::metrics::metrics_middleware))
         .layer(from_fn(onion_platform::http::request_timeout_middleware))
         .layer(from_fn_with_state(
