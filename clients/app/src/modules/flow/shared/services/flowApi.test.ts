@@ -292,7 +292,11 @@ describe('flowApi.updateTask sends a genuine partial update', () => {
   const sentKeys = (call = 0): string[] =>
     Object.keys(JSON.parse(JSON.stringify(vi.mocked(taskV2.updateTask).mock.calls[call][0].body)));
 
-  const sentBody = (call = 0) => vi.mocked(taskV2.updateTask).mock.calls[call][0].body;
+  const sentBody = (call = 0) => {
+    const { body } = vi.mocked(taskV2.updateTask).mock.calls[call][0];
+    if (!body) throw new Error('Expected a task update body');
+    return body;
+  };
 
   it('omits every field the caller did not supply', async () => {
     await flowApi.updateTask('9', { status: 'done' });

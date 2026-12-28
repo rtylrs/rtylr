@@ -9,7 +9,7 @@ import {
 
 describe('orderBoardTasks', () => {
   it('keeps the server order for cards nobody has placed', () => {
-    const tasks = [{ id: 'c' }, { id: 'a' }, { id: 'b' }];
+    const tasks: { id: string; sortOrder?: number }[] = [{ id: 'c' }, { id: 'a' }, { id: 'b' }];
     expect(orderBoardTasks(tasks).map((t) => t.id)).toEqual(['c', 'a', 'b']);
   });
 
