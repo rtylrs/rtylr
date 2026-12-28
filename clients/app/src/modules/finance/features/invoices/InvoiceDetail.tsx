@@ -27,7 +27,7 @@ import {
   labelStyle,
   primaryBtn,
 } from '../../shared/lib/tokens';
-import { incompleteLines } from '../../shared/lib/incompleteLines';
+import { linesToAskAbout } from '../../shared/lib/sendChecks';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { useWorkProjects, type WorkProject } from '../../shared/hooks/queries/useWorkProjects';
 
@@ -481,7 +481,8 @@ const InvoiceDetail: React.FC = () => {
         open={showSend}
         onClose={() => setShowSend(false)}
         invoiceId={invoice.id}
-        incomplete={invoice.status === 'Draft' ? incompleteLines(invoice.items) : undefined}
+        clientEmail={invoice.clientEmail}
+        incomplete={linesToAskAbout(invoice)}
       />
       <RecordPaymentModal
         open={showPayment}
