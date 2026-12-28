@@ -3,6 +3,7 @@ mod caret_quota;
 mod hr;
 #[cfg(test)]
 mod notification_recipients;
+mod partials;
 mod pos_sessions;
 mod probe;
 mod safe_locations;
@@ -1414,7 +1415,7 @@ async fn run_server() -> Result<(), String> {
     ));
     let auth_rate_limits = Arc::new(onion_platform::rate_limit::AuthRouteLimitTable::new());
 
-    let router = Router::new()
+    let bare = Router::new()
         .route("/", get(root))
         .route("/health", get(health))
         .route("/favicon.ico", get(favicon))
@@ -1564,7 +1565,9 @@ async fn run_server() -> Result<(), String> {
         .merge(marketing)
         .fallback(go_not_found)
         .method_not_allowed_fallback(go_method_not_allowed)
-        .layer(axum::extract::DefaultBodyLimit::disable())
+        .layer(axum::extract::DefaultBodyLimit::disable());
+    let router = bare
+        .clone()
         // Applied innermost first; runtime order outer -> inner is:
         // recover, security headers, CORS, compression, body limit, global
         // rate limit, auth-route rate limit, timeout, metrics, auth, device,
@@ -1597,6 +1600,15 @@ async fn run_server() -> Result<(), String> {
         .layer(from_fn(recover_middleware));
     // Caret reads through this router, so its reads pass every check above.
     caret_gateway.connect(router.clone());
+    // Outside the whole chain, and added after Caret connects so Caret's reads
+    // can never take it.
+    let router = match partials::PartialsBypass::from_env(bare) {
+        Some(bypass) => router.layer(from_fn_with_state(
+            Arc::new(bypass),
+            partials::bypass_middleware,
+        )),
+        None => router,
+    };
 
     let port = config::listen_port("9999");
     let address: SocketAddr = format!("0.0.0.0:{port}")
