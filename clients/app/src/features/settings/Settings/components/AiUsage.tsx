@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '../../../../shared/components/dash/PageHeader';
 import React from 'react';
@@ -72,6 +73,7 @@ const AiUsage: React.FC = () => {
       <HelmetContainer title={`${t('common.nav.aiUsage')} · rtylr`} />
       <div className="portal-management-page space-y-5 max-w-2xl">
         <PageHeader
+          guide="hub.ai-usage"
           title={t('common.nav.aiUsage')}
           description={t('common.management.aiUsageDescription')}
         />
@@ -142,9 +144,11 @@ const AiUsage: React.FC = () => {
           className="rounded-xl p-5"
           style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
         >
-          <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-            {t('settings.aiUsage.allocation', 'Allocation')}
-          </h2>
+          <GuideBeside guide="hub.ai-usage.allocation">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+              {t('settings.aiUsage.allocation', 'Allocation')}
+            </h2>
+          </GuideBeside>
           <p className="text-xs mt-0.5 mb-3" style={{ color: 'var(--dash-text-dim)' }}>
             {isOwner
               ? t(
