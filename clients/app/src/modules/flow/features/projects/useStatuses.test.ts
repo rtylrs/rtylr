@@ -239,15 +239,31 @@ describe('History of an open task', () => {
   // The panel reads History from its own query, and ignores the realtime event
   // of a change its reader made.
   it.each([
-    ['a status change', () => useSetTaskStatus(), { taskId: 't-1', statusId: '2' }],
-    ['a deleted status', () => useDeleteStatus('p-1'), { id: '1', moveToStatusId: '2' }],
-  ])('is asked for again after %s', async (_name, hook, input) => {
+    [
+      'a status change',
+      function useChange() {
+        const mutation = useSetTaskStatus();
+        return async () => {
+          await mutation.mutateAsync({ taskId: 't-1', statusId: '2' });
+        };
+      },
+    ],
+    [
+      'a deleted status',
+      function useChange() {
+        const mutation = useDeleteStatus('p-1');
+        return async () => {
+          await mutation.mutateAsync({ id: '1', moveToStatusId: '2' });
+        };
+      },
+    ],
+  ])('is asked for again after %s', async (_name, useChange) => {
     vi.mocked(flowApi.setTaskStatus).mockResolvedValue({ status: 'done' } as never);
     vi.mocked(flowApi.deleteStatus).mockResolvedValue({ reassignedTaskCount: 1 } as never);
     const { client, wrapper } = createWrapper();
     client.setQueryData(['task-activity', 't-1'], []);
-    const { result } = renderHook(hook, { wrapper });
-    await act(() => result.current.mutateAsync(input as never));
+    const { result } = renderHook(useChange, { wrapper });
+    await act(result.current);
     expect(client.getQueryState(['task-activity', 't-1'])?.isInvalidated).toBe(true);
   });
 });

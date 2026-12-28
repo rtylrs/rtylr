@@ -11,32 +11,43 @@ vi.mock('react-i18next', () => ({
 // it, so this is the shape usePresence actually receives. The previous
 // snake_case fixtures matched the schema rather than reality, which is why the
 // suite stayed green while /presence showed its error state (#1067).
-const presenceState = vi.hoisted(() => ({
-  value: {
-    data: {
-      date: '2027-05-10',
-      presence: [
-        { employeeId: '1', userId: '10', firstName: 'Jane', lastName: 'Doe', status: 'onsite' },
-        {
-          employeeId: '2',
-          userId: '20',
-          firstName: 'Sam',
-          lastName: 'Lee',
-          status: 'on_leave',
-        },
-        {
-          employeeId: '3',
-          userId: '30',
-          firstName: 'Alex',
-          lastName: 'Kim',
-          status: 'not_started',
-        },
-      ],
+const presenceState = vi.hoisted(
+  (): {
+    value: {
+      data?: { date: string; presence: Record<string, unknown>[] };
+      isLoading: boolean;
+      isError: boolean;
+      isPaused?: boolean;
+      failureCount?: number;
+      refetch?: () => void;
+    };
+  } => ({
+    value: {
+      data: {
+        date: '2027-05-10',
+        presence: [
+          { employeeId: '1', userId: '10', firstName: 'Jane', lastName: 'Doe', status: 'onsite' },
+          {
+            employeeId: '2',
+            userId: '20',
+            firstName: 'Sam',
+            lastName: 'Lee',
+            status: 'on_leave',
+          },
+          {
+            employeeId: '3',
+            userId: '30',
+            firstName: 'Alex',
+            lastName: 'Kim',
+            status: 'not_started',
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
     },
-    isLoading: false,
-    isError: false,
-  },
-}));
+  })
+);
 
 const usePresenceMock = vi.hoisted(() => vi.fn());
 vi.mock('./usePresence', () => ({

@@ -138,7 +138,7 @@ function fillTitle() {
   });
 }
 function create() {
-  fireEvent.click(screen.getByRole('button', { name: 'Create task', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
 }
 
 describe('Quick task creation in Portal', () => {
@@ -284,7 +284,7 @@ describe('Quick task creation in Portal', () => {
     expect(
       screen.getByRole('button', { name: 'Remove Feature', hidden: true })
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Create task', exact: true, hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create task', hidden: true }));
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith(
         expect.objectContaining({ projectId: '12', labels: ['8', '9'] })
@@ -316,7 +316,7 @@ describe('Quick task creation in Portal', () => {
       },
     });
     render(<QuickCreate />);
-    expect(screen.getByRole('button', { name: 'Create task', exact: true })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled();
     fillTitle();
     create();
     expect(mocks.create).not.toHaveBeenCalled();

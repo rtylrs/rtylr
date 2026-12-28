@@ -228,7 +228,7 @@ describe('the screens push key', () => {
     const value = { publicClient: api as never, staffClient: api as never, sandbox };
     return renderHook(() => usePushKey(), {
       wrapper: ({ children }: { children: React.ReactNode }) =>
-        React.createElement(PagerClientsProvider, { value }, children),
+        React.createElement(PagerClientsProvider, { value, children }),
     });
   }
 

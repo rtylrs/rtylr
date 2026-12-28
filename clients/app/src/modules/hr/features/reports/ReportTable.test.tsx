@@ -34,6 +34,7 @@ vi.mock('@tanstack/react-virtual', () => ({
 import ReportTable from './ReportTable';
 
 const emptyReport: ReportPayload = {
+  summary: {},
   reportType: 'headcount',
   columns: [],
   rows: [],
@@ -41,6 +42,7 @@ const emptyReport: ReportPayload = {
 };
 
 const filledReport: ReportPayload = {
+  summary: {},
   reportType: 'headcount',
   columns: ['Name', 'Department'],
   rows: [{ Name: 'Alex Chen', Department: 'FOH' }],
