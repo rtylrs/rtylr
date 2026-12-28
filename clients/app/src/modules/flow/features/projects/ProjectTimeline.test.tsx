@@ -88,6 +88,11 @@ beforeEach(() => {
         taskCount: 0,
         completedCount: 0,
         memberAvatars: [],
+        progress: 0,
+        startDate: '',
+        targetDate: '',
+        lead: '',
+        health: 'on_track',
       },
     ],
   });

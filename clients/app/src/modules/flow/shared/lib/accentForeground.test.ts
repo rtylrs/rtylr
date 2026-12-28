@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  APPEARANCE_DEFAULTS,
   ACCENT_SWATCHES,
   STRESS_ACCENTS,
   appearanceTokens,
@@ -74,7 +75,7 @@ describe('foreground on an accent fill', () => {
     (mode) => {
       for (const accent of everyAccent) {
         const tokens = appearanceTokens(
-          { accent },
+          { ...APPEARANCE_DEFAULTS, accent },
           { resolvedMode: mode, workspaceAccent: accent }
         ) as unknown as Record<string, string>;
         const onAccent = tokens['--flow-on-accent'];

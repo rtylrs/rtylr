@@ -1,3 +1,4 @@
+import { createEffectiveAccess } from '../../../../test/effectiveAccess';
 // @vitest-environment happy-dom
 import path from 'node:path';
 import React from 'react';
@@ -37,40 +38,29 @@ const recruitPrefs = [
     channel: 'in_app' as const,
     enabled: true,
     source: 'default' as const,
-    workspace: true,
+    workspaceEnabled: true,
   },
   {
     eventType: 'recruit.application.received',
     channel: 'email' as const,
     enabled: true,
     source: 'default' as const,
-    workspace: true,
+    workspaceEnabled: true,
   },
   {
     eventType: 'recruit.application.received',
     channel: 'push' as const,
     enabled: false,
     source: 'default' as const,
-    workspace: false,
+    workspaceEnabled: false,
   },
 ];
 
 describe('Recruit notification preferences and row rendering', () => {
   beforeEach(() => {
-    userState.effectiveAccess = {
-      businessId: 1,
-      isOwner: false,
-      isAdmin: false,
-      authorizationVersion: 1,
-      apps: [
-        {
-          appId: 'recruit',
-          licensed: true,
-          hasAccess: true,
-          permissions: ['recruit:candidates:view'],
-        },
-      ],
-    };
+    userState.effectiveAccess = createEffectiveAccess('recruit', {
+      permissions: ['recruit:candidates:view'],
+    });
   });
 
   it('offers separate team alerts only with business-wide CRM access', async () => {
@@ -146,8 +136,12 @@ describe('Recruit notification preferences and row rendering', () => {
             title: 'New application for Barista: Maya Haddad',
             body: 'Maya Haddad',
             type: 'info',
+            actorId: undefined,
+            actorName: '',
             subjectType: 'recruit_submission',
             subjectId: '42',
+            contextLabel: '',
+            contextColor: '',
             subjectTitle: 'Barista',
             link: '/recruit/submissions?submission=42',
             needsAction: true,
@@ -172,20 +166,7 @@ describe('Recruit notification preferences and row rendering', () => {
 
   it('hides the Recruit group when the user does not have Recruit access', async () => {
     await initTestI18nFrom(LOCALES_DIR, 'en');
-    userState.effectiveAccess = {
-      businessId: 1,
-      isOwner: false,
-      isAdmin: false,
-      authorizationVersion: 1,
-      apps: [
-        {
-          appId: 'flow',
-          licensed: true,
-          hasAccess: true,
-          permissions: ['flow:tasks:view'],
-        },
-      ],
-    };
+    userState.effectiveAccess = createEffectiveAccess('flow', { permissions: ['flow:tasks:view'] });
 
     render(<PreferenceGrid preferences={recruitPrefs} onChange={vi.fn()} />);
 
@@ -195,13 +176,8 @@ describe('Recruit notification preferences and row rendering', () => {
 });
 
 describe('POS flag preferences and rows', () => {
-  const access = (appId: 'pos' | 'finance' | 'crm'): EffectiveAccess => ({
-    businessId: 1,
-    isOwner: false,
-    isAdmin: false,
-    authorizationVersion: 1,
-    apps: [{ appId, licensed: true, hasAccess: true, permissions: [] }],
-  });
+  const access = (appId: 'pos' | 'finance' | 'crm'): EffectiveAccess =>
+    createEffectiveAccess(appId);
   const flagged = (event: string, body: string): React.JSX.Element => (
     <NotificationRow
       notification={{
@@ -215,6 +191,8 @@ describe('POS flag preferences and rows', () => {
         actorName: 'Rania',
         subjectType: 'pos_location',
         subjectId: '3',
+        contextLabel: '',
+        contextColor: '',
         subjectTitle: 'Hamra',
         needsAction: true,
         read: false,

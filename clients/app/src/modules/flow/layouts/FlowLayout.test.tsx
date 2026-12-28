@@ -171,7 +171,7 @@ describe('Flow module layout', () => {
     fireEvent.change(inputs[0], { target: { value: '  Launch  ' } });
     fireEvent.change(inputs[1], { target: { value: 'Release planning' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Public' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Launch',

@@ -299,7 +299,7 @@ describe('Settings > Locations', () => {
     });
     if (oneLocation) {
       effectiveAccess.apps[0]!.permissionScopes['pos:employees:manage'] = [
-        { scopeType: 'location', scopeId: '11' },
+        { scopeType: 'pos_location', scopeId: '11' },
       ];
     }
     return { effectiveAccess };
