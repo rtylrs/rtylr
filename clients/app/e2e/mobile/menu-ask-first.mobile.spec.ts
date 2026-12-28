@@ -303,6 +303,10 @@ for (const language of MOBILE_LANGUAGES) {
       const reason = order.getByText(copy.refundFirst);
       await expect(reason).toBeVisible();
       await expectNoHorizontalOverflow(page, order);
+      const [note, dialog] = [await reason.boundingBox(), await order.boundingBox()];
+      if (!note || !dialog) throw new Error('The note or its dialog has no box');
+      const end = dialog.x + dialog.width - note.x - note.width;
+      expect(Math.min(note.x - dialog.x, end), 'keeps off the edges').toBeGreaterThanOrEqual(16);
       const [first, second] = [await charBox(reason, 0), await charBox(reason, 1)];
       expect(first.left > second.left, 'it starts on its own side').toBe(language === 'ar');
       await expect(button(order, 'Cancel Order')).toHaveCount(0);
