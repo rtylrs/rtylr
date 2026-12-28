@@ -1,6 +1,6 @@
 ---
 title: App licenses
-summary: The app badges show licenses. Check permissions separately.
+summary: A badge alone cannot tell you what a member can do.
 sources:
   - clients/app/src/features/team/Team.tsx
   - clients/app/src/features/team/MemberDetail.tsx
@@ -13,4 +13,4 @@ sources:
   - clients/app/src/shared/hooks/queries/useTeam.ts
 ---
 
-A license tells you which app is assigned to the person. It does not tell you which actions they can take there. Open the member’s details to check their effective access, including access sources and the number of permissions and scopes. Member type is shown separately.
+For regular members, badges reflect permission profiles assigned directly or through groups. A license without a profile can leave the app off the list. Open the member’s details to see which apps they can access. If one is missing, check both the license and the profile.

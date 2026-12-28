@@ -16,4 +16,4 @@ sources:
   - clients/app/src/shared/hooks/queries/useTeam.ts
 ---
 
-An app license and the permissions to work in that app are separate choices. Select the apps this person needs and choose the appropriate profiles for each. An app badge can reflect a license received through a group, even if you did not select that license individually.
+Choose a license and a permission profile for each app the member needs. Groups can also provide licenses and profiles. For regular members, an app badge depends on an assigned profile. A license alone may leave the badge hidden. For HR, saving a direct license without a profile adds the built-in Employee profile when available.
