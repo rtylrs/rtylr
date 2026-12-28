@@ -185,6 +185,7 @@ async fn menu_owners_admins_and_editors_manage_categories_and_others_are_refused
         (Who::Owner, "[test] Owner"),
         (Who::Admin, "[test] Admin"),
         (MENU_EDITOR, "[test] Editor"),
+        (Who::Member(APP_MENU, &["menu:categories:edit"]), "[test] Categories"),
         (ERP_CATALOGUE, "[test] Catalogue"),
     ] {
         let (status, value) = create(&service, user(71, who), name).await;
@@ -196,7 +197,11 @@ async fn menu_owners_admins_and_editors_manage_categories_and_others_are_refused
         assert_eq!(status, StatusCode::OK, "{name}");
     }
 
-    for who in [MENU_VIEWER, NO_PERMISSION] {
+    for who in [
+        MENU_VIEWER,
+        Who::Member(APP_MENU, &["menu:items:edit", "menu:media:edit"]),
+        NO_PERMISSION,
+    ] {
         assert_eq!(
             create(&service, user(71, who), "[test] Refused").await.0,
             StatusCode::FORBIDDEN

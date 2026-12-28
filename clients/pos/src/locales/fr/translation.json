@@ -112,6 +112,8 @@
     "cashSales": "Ventes en espèces (cette caisse)",
     "cashRefunds": "Remboursements en espèces",
     "expectedInCurrency": "Attendu en {{currency}}",
+    "movementTotals": "Totaux par type de mouvement · Session en cours",
+    "deviceTotals": "Totaux par type de mouvement · Cet appareil uniquement",
     "grossSales": "Ventes brutes",
     "tips": "Pourboires",
     "actualCash": "Espèces réellement comptées",
@@ -534,7 +536,9 @@
   "orders": {
     "notes": {
       "item": "{{item}} : {{note}}",
+      "heading": "NOTE DE COMMANDE",
       "order": "Note de commande : {{note}}",
+      "addressLabel": "Adresse de livraison :",
       "address": "Adresse de livraison : {{address}}"
     },
     "title": "Commandes",

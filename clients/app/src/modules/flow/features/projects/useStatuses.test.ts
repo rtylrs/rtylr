@@ -50,6 +50,20 @@ function createWrapper() {
 describe('status mutation cache invalidation', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('refreshes only lists containing a rejected destination without replaying the write', async () => {
+    const { client, wrapper } = createWrapper();
+    client.setQueryData(['statuses', 'p-1'], [{ id: '9' }]);
+    client.setQueryData(['statuses', 'p-2'], [{ id: '10' }]);
+    vi.mocked(flowApi.setTaskStatus).mockRejectedValueOnce(new Error('Missing status'));
+    const { result } = renderHook(() => useSetTaskStatus(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync({ taskId: '1', statusId: '9' })).rejects.toThrow();
+    });
+    expect(client.getQueryState(['statuses', 'p-1'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['statuses', 'p-2'])?.isInvalidated).toBe(false);
+    expect(flowApi.setTaskStatus).toHaveBeenCalledTimes(1);
+  });
+
   it('invalidates task projections after a status update', async () => {
     vi.mocked(flowApi.updateStatus).mockResolvedValue({ status: { id: 's-1' } } as never);
     const { client, wrapper } = createWrapper();

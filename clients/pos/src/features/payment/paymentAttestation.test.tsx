@@ -530,6 +530,7 @@ it('requires a persisted server order and replays a lost gift response after che
   cleanup();
   await confirmGift(0);
   await waitFor(() => expect(addReceipt).toHaveBeenCalledTimes(1));
+  expect(addReceipt.mock.calls[0][0]).toMatchObject({ id: '500' });
   expect(createOrder).toHaveBeenCalledTimes(1);
   expect(settleGiftPayment.mock.calls[0]).toEqual(settleGiftPayment.mock.calls[1]);
   expect(processPayment).not.toHaveBeenCalled();

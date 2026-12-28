@@ -191,7 +191,7 @@ jobs:
           cargo test --locked -p onion-erp-suppliers --lib named::tests -- --ignored
           cargo test --locked -p onion-erp-categories --lib api::write_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
-          EMAIL_VERIFICATION_SECRET=fixture cargo test --locked -p onion-identity --lib -- --ignored access_tests refund_grant_tests
+          EMAIL_VERIFICATION_SECRET=fixture cargo test --locked -p onion-identity --lib -- --ignored access_tests refund_grant_tests rate_grant_tests
           cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads --test movements -- --ignored
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-erp-products --test inventory_value -- --ignored

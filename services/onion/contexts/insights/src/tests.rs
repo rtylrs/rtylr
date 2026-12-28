@@ -142,6 +142,25 @@ async fn operations_use_historical_headcount_and_inclusive_workdays() -> sqlx::R
     assert_eq!((now.open_leave_requests, now.shifts_this_week), (2, 1));
     Ok(())
 }
+#[test]
+fn template_details_match_filtered_and_paginated_lists() {
+    use crate::domain::{reports, Ranking};
+
+    let page = |n, limit| Ranking::new(n, limit, "", "").unwrap();
+    let all = reports::templates(page(1, 50), "", "", "").unwrap();
+    for (index, row) in all.templates.iter().enumerate() {
+        assert_eq!(row.id, index as i64 + 1);
+        let detail = reports::template(row.id).unwrap();
+        assert_eq!(detail.name, row.name);
+        assert_eq!(detail.description, row.description);
+        assert_eq!(detail.r#type, row.r#type);
+    }
+    let second = reports::templates(page(2, 1), "id", "desc", "revenue").unwrap();
+    let detail = reports::template(second.templates[0].id).unwrap();
+    assert_eq!(detail.name, "Daily Revenue");
+    assert!(reports::template(i64::MAX).is_none());
+}
+
 #[tokio::test]
 #[ignore = "isolated Insights schema"]
 async fn schedules_preserve_omitted_activation_and_tenant_ownership() -> sqlx::Result<()> {

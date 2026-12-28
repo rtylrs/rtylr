@@ -10,6 +10,13 @@ fn record(r: MySqlRow) -> sqlx::Result<Deal> {
             .map(|v| v.map(|d| d.to_string()))
     };
     Ok(Deal {
+        products: r
+            .try_get::<Option<
+                sqlx::types::Json<
+                    Box<voxie_contracts::contracts::crm::sales::v1::types::DealProducts>,
+                >,
+            >, _>("products")?
+            .map(|v| v.0),
         id: r.try_get("id")?,
         pipeline_id: r.try_get("pipeline_id")?,
         stage_id: r.try_get("stage_id")?,
@@ -391,6 +398,11 @@ async fn write(
             .push_bind(kind == "open")
             .push(",NULL,CURRENT_TIMESTAMP),status=")
             .push_bind(kind)
+            .push(",");
+    }
+    if let Some(products) = f.products {
+        q.push("products=")
+            .push_bind(sqlx::types::Json(products))
             .push(",");
     }
     q.push("title=")
