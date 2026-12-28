@@ -1,6 +1,6 @@
 ---
 title: Réglages des e-mails
-summary: Vérifiez l’identité de l’expéditeur et le serveur d’envoi facultatif.
+summary: Cette page n’affiche pas les paramètres enregistrés.
 ---
 
-Commencez par les informations que vos destinataires doivent voir. Si vous utilisez votre propre serveur de messagerie, vérifiez aussi ses réglages. Le formulaire du serveur reprend l’adresse de l’expéditeur. Relisez-la avant d’enregistrer l’une ou l’autre rubrique.
+Le formulaire s’ouvre avec des champs vides et des valeurs par défaut. Un champ vide peut effacer une valeur enregistrée. Préparez les coordonnées de l’expéditeur et les paramètres du serveur à conserver. L’adresse d’envoi est transmise dès que vous enregistrez l’une ou l’autre rubrique.

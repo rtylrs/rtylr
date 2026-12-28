@@ -3,4 +3,4 @@ title: Serveur SMTP personnalisé
 summary: L’enregistrement de ces paramètres n’active pas l’envoi via votre serveur SMTP.
 ---
 
-Si vous laissez le champ du port vide, la valeur 587 s’applique. Vérifiez aussi l’adresse d’envoi, transmise avec ces paramètres. L’enregistrement ne sélectionne pas le fournisseur SMTP et ne transmet pas le choix de chiffrement.
+Les valeurs enregistrées ne s’affichent pas. Indiquez l’hôte et le port, qui vaut 587 par défaut. Un nom d’utilisateur ou une adresse d’envoi vide efface la valeur enregistrée. Renseignez donc aussi l’adresse dans la rubrique de l’expéditeur. Un mot de passe vide conserve le précédent. Le choix de chiffrement n’est pas transmis.

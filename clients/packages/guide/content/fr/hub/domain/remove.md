@@ -1,5 +1,5 @@
 ---
-title: Retirer le domaine
+title: Supprimer le domaine
 summary: Dissociez ce nom d’hôte de l’entreprise.
 ---
 
