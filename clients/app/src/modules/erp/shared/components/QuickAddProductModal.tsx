@@ -11,9 +11,13 @@ import {
   useProductFull,
   useUpdateProduct,
   type CreateProductInput,
+  type FullProduct,
   type Product,
 } from '../../features/products/useProducts';
 import UnitSelector from './UnitSelector';
+import NumberField from '../../../../shared/components/NumberField';
+import { showRefused } from '../../../../shared/components/FieldError';
+import { useTypedNumber } from '../../../../shared/hooks/useTypedNumber';
 import { useBackdropPress } from '../../../../shared/hooks/useBackdropPress';
 import { useDiscardGuard } from '../../../../shared/hooks/useDiscardGuard';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -94,6 +98,8 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   const [isSupply, setIsSupply] = useState(false);
   const [attributes, setAttributes] = useState<{ name: string; value: string }[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [refused, setRefused] = useState<Record<string, string | undefined>>({});
+  const readNumber = useTypedNumber();
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   // Seed the form only for the product currently being edited. A late first
@@ -223,7 +229,43 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       warehouses.map((w) => w.id ?? ''),
       erpSettings?.defaultWarehouseId
     );
-  const hasOpeningStock = Number(stock) > 0;
+  // An empty field is sent as nothing at all: a new product then has none set, and an edit keeps
+  // what the server holds. Emptying a number that was saved is refused.
+  const saved: Partial<FullProduct> | undefined =
+    editing && fullProduct?.id === editing.id ? fullProduct : (editing ?? undefined);
+  const numbers = {
+    costPrice: readNumber(costPrice, { decimals: 2, saved: saved?.costPrice }),
+    salePrice: readNumber(salePrice, { decimals: 2, saved: saved?.salePrice }),
+    compareAtPrice: readNumber(compareAtPrice, { decimals: 2, saved: saved?.compareAtPrice }),
+    taxRate: readNumber(taxRate, { decimals: 2, saved: saved?.taxRate }),
+    stockQuantity: readNumber(stock, { decimals: 3, saved: saved?.stockQuantity }),
+    lowStockThreshold: readNumber(lowStock, { decimals: 3, saved: saved?.lowStockThreshold }),
+    reorderQuantity: readNumber(reorderPoint, { decimals: 3, saved: saved?.reorderQuantity }),
+    weight: readNumber(weight, { decimals: 3, saved: saved?.weight }),
+    length: readNumber(length, { decimals: 2, saved: saved?.length }),
+    width: readNumber(width, { decimals: 2, saved: saved?.width }),
+    height: readNumber(height, { decimals: 2, saved: saved?.height }),
+    leadTimeDays: readNumber(leadTimeDays, { decimals: 0, saved: saved?.leadTimeDays }),
+  };
+  const numberOf = (field: keyof typeof numbers): number | undefined => {
+    const read = numbers[field];
+    return 'value' in read ? read.value : undefined;
+  };
+  const numberField = (
+    field: keyof typeof numbers,
+    value: string,
+    setValue: (text: string) => void
+  ): React.ComponentProps<typeof NumberField> => ({
+    value,
+    onChange: (text) => {
+      setValue(text);
+      setRefused((current) => ({ ...current, [field]: undefined }));
+    },
+    error: refused[field],
+    className: inputClass,
+    style: inputStyle,
+  });
+  const hasOpeningStock = (numberOf('stockQuantity') ?? 0) > 0;
   // Until the list arrives the picker cannot show, so a submit would silently
   // fall back to the default. A failed load (no warehouse permission) still
   // falls back, as it did before the picker existed.
@@ -231,15 +273,18 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     !isEdit &&
     hasOpeningStock &&
     (warehousesLoading || (warehouses.length > 0 && warehouseId === ''));
-  const cost = parseFloat(costPrice);
-  const sale = parseFloat(salePrice);
+  const cost = numberOf('costPrice');
+  const sale = numberOf('salePrice');
   const margin =
-    !isNaN(cost) && !isNaN(sale) && sale > 0 ? Math.round(((sale - cost) / sale) * 100) : null;
+    cost !== undefined && sale !== undefined && sale > 0
+      ? Math.round(((sale - cost) / sale) * 100)
+      : null;
 
   const resetAndClose = (): void => {
     formTouchedRef.current = false;
     formRoundRef.current += 1;
     setUploadingImage(false);
+    setRefused({});
     if (!isEdit) {
       setName('');
       setSku('');
@@ -325,14 +370,13 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       toast.error(t('erp.products.validation.requiredFields'));
       return;
     }
-    if (!isNaN(cost) && cost < 0) {
-      toast.error(t('erp.products.validation.negativeCost'));
-      return;
-    }
-    if (!isNaN(sale) && sale < 0) {
-      toast.error(t('erp.products.validation.negativePrice'));
-      return;
-    }
+    const problems = Object.fromEntries(
+      Object.entries(numbers).flatMap(([field, read]) =>
+        'problem' in read ? [[field, read.problem]] : []
+      )
+    );
+    showRefused(() => setRefused(problems));
+    if (Object.keys(problems).length > 0) return;
     if (needsWarehouse) {
       toast.error(t('erp.products.openingWarehouse.required'));
       return;
@@ -346,28 +390,28 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       barcode: barcode.trim(),
       description: description.trim(),
       unit: unit.trim() || 'pcs',
-      costPrice: isNaN(cost) ? 0 : cost,
-      salePrice: isNaN(sale) ? 0 : sale,
-      stockQuantity: stock ? Number(stock) : 0,
-      lowStockThreshold: lowStock ? Number(lowStock) : 0,
-      reorderQuantity: reorderPoint ? Number(reorderPoint) : 0,
+      costPrice: cost,
+      salePrice: sale,
+      stockQuantity: numberOf('stockQuantity'),
+      lowStockThreshold: numberOf('lowStockThreshold'),
+      reorderQuantity: numberOf('reorderQuantity'),
       isActive: active,
       trackInventory,
       brandId: brandId || '0',
-      compareAtPrice: compareAtPrice ? Number(compareAtPrice) : 0,
-      taxRate: taxRate ? Number(taxRate) : 0,
+      compareAtPrice: numberOf('compareAtPrice'),
+      taxRate: numberOf('taxRate'),
       currency,
-      weight: weight ? Number(weight) : 0,
+      weight: numberOf('weight'),
       weightUnit: 'kg',
-      length: length ? Number(length) : 0,
-      width: width ? Number(width) : 0,
-      height: height ? Number(height) : 0,
+      length: numberOf('length'),
+      width: numberOf('width'),
+      height: numberOf('height'),
       dimensionUnit: 'cm',
       countryOfOrigin,
       hsCode,
       allowBackorder,
       isSupply,
-      leadTimeDays: leadTimeDays ? Number(leadTimeDays) : 0,
+      leadTimeDays: numberOf('leadTimeDays'),
       imageUrl,
       // Omitted rather than "0": the contract rejects 0, and no warehouse
       // means the ERP Settings default.
@@ -558,34 +602,26 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               <SectionLabel>{t('erp.products.sections.pricing')}</SectionLabel>
             </GuideBeside>
             <div className="grid grid-cols-2 gap-3">
-              <label
+              <div
                 className="min-w-0 flex flex-col gap-1.5 text-xs font-medium"
                 style={{ color: 'var(--hub-text-muted)' }}
               >
-                {t('erp.products.fields.costPrice')}
-                <input
-                  value={costPrice}
-                  onChange={(e) => setCostPrice(e.target.value)}
-                  type="number"
-                  step="0.01"
-                  className={inputClass}
-                  style={inputStyle}
+                <label htmlFor={`${titleId}-costPrice`}>{t('erp.products.fields.costPrice')}</label>
+                <NumberField
+                  id={`${titleId}-costPrice`}
+                  {...numberField('costPrice', costPrice, setCostPrice)}
                 />
-              </label>
-              <label
+              </div>
+              <div
                 className="min-w-0 flex flex-col gap-1.5 text-xs font-medium"
                 style={{ color: 'var(--hub-text-muted)' }}
               >
-                {t('erp.products.fields.salePrice')}
-                <input
-                  value={salePrice}
-                  onChange={(e) => setSalePrice(e.target.value)}
-                  type="number"
-                  step="0.01"
-                  className={inputClass}
-                  style={inputStyle}
+                <label htmlFor={`${titleId}-salePrice`}>{t('erp.products.fields.salePrice')}</label>
+                <NumberField
+                  id={`${titleId}-salePrice`}
+                  {...numberField('salePrice', salePrice, setSalePrice)}
                 />
-              </label>
+              </div>
             </div>
             {margin !== null && (
               <div className="text-xs" style={{ color: 'var(--hub-text-muted)' }}>
@@ -594,25 +630,15 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               </div>
             )}
             <div className="grid grid-cols-3 gap-3">
-              <input
+              <NumberField
                 aria-label={t('erp.products.fields.compareAt')}
-                value={compareAtPrice}
-                onChange={(e) => setCompareAtPrice(e.target.value)}
                 placeholder={t('erp.products.fields.compareAt')}
-                type="number"
-                step="0.01"
-                className={inputClass}
-                style={inputStyle}
+                {...numberField('compareAtPrice', compareAtPrice, setCompareAtPrice)}
               />
-              <input
+              <NumberField
                 aria-label={t('erp.products.fields.taxRate')}
-                value={taxRate}
-                onChange={(e) => setTaxRate(e.target.value)}
                 placeholder={t('erp.products.fields.taxRate')}
-                type="number"
-                step="0.01"
-                className={inputClass}
-                style={inputStyle}
+                {...numberField('taxRate', taxRate, setTaxRate)}
               />
               <input
                 aria-label={t('erp.products.fields.currency')}
@@ -629,14 +655,10 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               <SectionLabel>{t('erp.products.sections.inventory')}</SectionLabel>
             </GuideBeside>
             <div className="grid grid-cols-2 gap-3">
-              <input
+              <NumberField
                 aria-label={t('erp.products.fields.stock')}
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
                 placeholder={t('erp.products.fields.stock')}
-                type="number"
-                className={inputClass}
-                style={inputStyle}
+                {...numberField('stockQuantity', stock, setStock)}
               />
               <UnitSelector value={unit} onChange={setUnit} />
             </div>
@@ -679,23 +701,15 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               className="gap-4 pe-4 min-h-11 [&>div]:min-w-0 [&>div]:flex-1"
             >
               <div className="grid grid-cols-2 gap-3">
-                <input
+                <NumberField
                   aria-label={t('erp.products.fields.lowStock')}
-                  value={lowStock}
-                  onChange={(e) => setLowStock(e.target.value)}
                   placeholder={t('erp.products.fields.lowStock')}
-                  type="number"
-                  className={inputClass}
-                  style={inputStyle}
+                  {...numberField('lowStockThreshold', lowStock, setLowStock)}
                 />
-                <input
+                <NumberField
                   aria-label={t('erp.products.fields.reorderPoint')}
-                  value={reorderPoint}
-                  onChange={(e) => setReorderPoint(e.target.value)}
                   placeholder={t('erp.products.fields.reorderPoint')}
-                  type="number"
-                  className={inputClass}
-                  style={inputStyle}
+                  {...numberField('reorderQuantity', reorderPoint, setReorderPoint)}
                 />
               </div>
             </GuideBeside>
@@ -750,46 +764,26 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
             <GuideBeside guide="erp.item.logistics" className="gap-4 pe-5 min-h-11">
               <SectionLabel>{t('erp.products.sections.logistics')}</SectionLabel>
             </GuideBeside>
-            <input
+            <NumberField
               aria-label={t('erp.products.fields.weight')}
-              value={weight}
-              onChange={(e) => setWeight(e.target.value)}
               placeholder={t('erp.products.fields.weight')}
-              type="number"
-              step="0.001"
-              className={inputClass}
-              style={inputStyle}
+              {...numberField('weight', weight, setWeight)}
             />
             <div className="grid grid-cols-3 gap-3">
-              <input
+              <NumberField
                 aria-label={t('erp.products.fields.length')}
-                value={length}
-                onChange={(e) => setLength(e.target.value)}
                 placeholder={t('erp.products.fields.length')}
-                type="number"
-                step="0.01"
-                className={inputClass}
-                style={inputStyle}
+                {...numberField('length', length, setLength)}
               />
-              <input
+              <NumberField
                 aria-label={t('erp.products.fields.width')}
-                value={width}
-                onChange={(e) => setWidth(e.target.value)}
                 placeholder={t('erp.products.fields.width')}
-                type="number"
-                step="0.01"
-                className={inputClass}
-                style={inputStyle}
+                {...numberField('width', width, setWidth)}
               />
-              <input
+              <NumberField
                 aria-label={t('erp.products.fields.height')}
-                value={height}
-                onChange={(e) => setHeight(e.target.value)}
                 placeholder={t('erp.products.fields.height')}
-                type="number"
-                step="0.01"
-                className={inputClass}
-                style={inputStyle}
+                {...numberField('height', height, setHeight)}
               />
             </div>
             <div className="grid grid-cols-2 gap-3 items-end">
@@ -829,14 +823,10 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               className="gap-4 pe-4 min-h-11 [&>div]:min-w-0 [&>div]:flex-1"
             >
               <div className="grid grid-cols-2 gap-3 items-center">
-                <input
+                <NumberField
                   aria-label={t('erp.products.fields.leadTime')}
-                  value={leadTimeDays}
-                  onChange={(e) => setLeadTimeDays(e.target.value)}
                   placeholder={t('erp.products.fields.leadTime')}
-                  type="number"
-                  className={inputClass}
-                  style={inputStyle}
+                  {...numberField('leadTimeDays', leadTimeDays, setLeadTimeDays)}
                 />
                 <label
                   className="flex items-center gap-2 text-xs cursor-pointer"
