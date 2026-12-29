@@ -184,6 +184,7 @@
     "unitsCount_one": "{{count}} unit",
     "unitsCount_other": "{{count}} units",
     "loadFailed": "Unable to load products.",
+    "editLoadFailed": "This product didn't load, so it can't be edited yet.",
     "retry": "Try again",
     "openingWarehouse": {
       "label": "Opening stock goes into",
