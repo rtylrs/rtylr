@@ -537,6 +537,9 @@ mod access_request;
 mod business_access;
 
 #[cfg(test)]
+mod hr_record_access;
+
+#[cfg(test)]
 mod hr_self_service;
 
 #[cfg(test)]

@@ -445,7 +445,10 @@ fn hr_feature_permission(method: &str, path: &str) -> Option<&'static str> {
             "hr:employees:manage"
         });
     }
-    if path.contains("/hr/one_on_one/") || path.contains("/hr/one-on-ones") {
+    if path.contains("/hr/one-on-one/")
+        || path.contains("/hr/one_on_one/")
+        || path.contains("/hr/one-on-ones")
+    {
         return Some("hr:employees:manage");
     }
     if path.contains("/hr/training/") {
@@ -790,6 +793,23 @@ mod tests {
                 Some((APP_HUB, permission)),
                 "{method} {path}"
             );
+        }
+    }
+
+    #[test]
+    fn one_on_ones_routes_use_hr_manage() {
+        for method in [Method::GET, Method::POST] {
+            for path in [
+                "/hr/one-on-one/v1/one-on-ones",
+                "/hr/one-on-ones",
+                "/hr/one_on_one/v1/one-on-ones",
+            ] {
+                assert_eq!(
+                    feature_permission_for_request(&method, path),
+                    Some((APP_HR, "hr:employees:manage")),
+                    "{method} {path}"
+                );
+            }
         }
     }
 
