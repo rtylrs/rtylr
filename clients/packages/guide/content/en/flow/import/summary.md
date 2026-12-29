@@ -12,4 +12,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/application/task_create.rs
 ---
 
-The preview shows up to 50 rows, but the import can create tasks from up to 500. If the server rejects rows during validation, fix the file before trying again. If the import stops after creating some tasks, check the list and remove those rows from your file to avoid duplicates.
+The preview shows up to 50 rows. You can import up to 500. Fix validation errors before retrying. If the import stops partway through, check the last task and add any missing subtasks. Remove only fully imported rows from the file before retrying to avoid duplicates.
