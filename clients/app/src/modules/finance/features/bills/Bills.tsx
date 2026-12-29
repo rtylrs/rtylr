@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { motion } from 'motion/react';
@@ -127,9 +128,11 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <label style={labelStyle} htmlFor="bill-supplier">
-            {t('financeExpenses.supplier')}
-          </label>
+          <GuideBeside guide="finance.bills.supplier" className="gap-4 pe-5 min-h-11">
+            <label style={labelStyle} htmlFor="bill-supplier">
+              {t('financeExpenses.supplier')}
+            </label>
+          </GuideBeside>
           <select
             id="bill-supplier"
             style={inputStyle}
@@ -282,7 +285,13 @@ const Bills: React.FC = () => {
   };
 
   const payAll = async (): Promise<void> => {
-    if (!canManageBills || recording || !paymentMethod || !paidOn || paidOn > paymentToday(timezone))
+    if (
+      !canManageBills ||
+      recording ||
+      !paymentMethod ||
+      !paidOn ||
+      paidOn > paymentToday(timezone)
+    )
       return;
     setRecording(true);
     const ids = Array.from(selected);
@@ -330,6 +339,7 @@ const Bills: React.FC = () => {
     >
       <HelmetContainer title={`${t('financeBills.title')} · rtylr`} />
       <PageHeader
+        guide="finance.bills"
         title={t('financeBills.title')}
         subtitle={
           isError ? (
@@ -377,6 +387,7 @@ const Bills: React.FC = () => {
       {canManageBills && showCreate && <NewBillModal open onClose={() => setShowCreate(false)} />}
       {canManageBills && showPayment && (
         <Modal
+          guide="finance.bills.payment"
           open
           width={440}
           title={t('financeBills.recordPayment')}
@@ -449,9 +460,11 @@ const Bills: React.FC = () => {
           role="region"
           aria-label={t('finance.bills.receivedFromErp')}
         >
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hub-text)' }}>
-            {t('finance.bills.receivedFromErp')} ({receivedPos.length})
-          </div>
+          <GuideBeside guide="finance.bills.erp" className="gap-4 pe-5 min-h-11">
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hub-text)' }}>
+              {t('finance.bills.receivedFromErp')} ({receivedPos.length})
+            </div>
+          </GuideBeside>
           <div style={{ fontSize: 12, color: 'var(--hub-text-muted)', marginTop: 2 }}>
             {t('finance.bills.receivedFromErpHint')}
           </div>
