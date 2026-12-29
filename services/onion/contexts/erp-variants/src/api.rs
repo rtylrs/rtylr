@@ -18,7 +18,7 @@ use voxie_contracts::contracts::erp::variant::v1::types::{
 };
 
 use crate::application::VariantService;
-use crate::domain::{Variant as DomainVariant, VariantError, VariantInput};
+use crate::domain::{Variant as DomainVariant, VariantChange, VariantError, VariantInput};
 
 const MAX_REQUEST_BODY_BYTES: usize = 8 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
@@ -389,6 +389,23 @@ async fn create_variant(
     )
 }
 
+/// Decodes an edit. A field that is left out keeps its value, so a null is
+/// refused rather than read as left out.
+fn decode_update(bytes: &[u8]) -> Result<UpdateVariantRequest, Response> {
+    let sent: serde_json::Value = decode_json(bytes)?;
+    let has_null = sent
+        .get("body")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|body| body.values().any(serde_json::Value::is_null));
+    if has_null {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "invalid request body",
+        ));
+    }
+    decode_json(bytes)
+}
+
 async fn update_variant(
     State(service): State<Arc<VariantService>>,
     Extension(auth_user): Extension<AuthUser>,
@@ -399,7 +416,7 @@ async fn update_variant(
         Ok(bytes) => bytes,
         Err(response) => return response,
     };
-    let mut req: UpdateVariantRequest = match decode_json(&bytes) {
+    let mut req = match decode_update(&bytes) {
         Ok(value) => value,
         Err(response) => return response,
     };
@@ -414,8 +431,21 @@ async fn update_variant(
     }
     if let Some(body) = &req.body {
         let mut body_violations = Vec::new();
-        if body.name.is_empty() {
-            body_violations.push("name is required");
+        if body
+            .name
+            .as_ref()
+            .is_some_and(|name| name.trim().is_empty())
+        {
+            body_violations.push("name is required".to_string());
+        }
+        for (field, value) in [
+            ("cost_price", body.cost_price),
+            ("sale_price", body.sale_price),
+            ("stock_quantity", body.stock_quantity),
+        ] {
+            if value.is_some_and(|value| value < 0.0) {
+                body_violations.push(format!("{field} must be greater than or equal to 0"));
+            }
         }
         if !body_violations.is_empty() {
             violations.push(format!("body: {}", body_violations.join("; ")));
@@ -439,9 +469,9 @@ async fn update_variant(
         .update_variant(
             business_id,
             req.id,
-            &VariantInput {
+            &VariantChange {
                 product_id: body.product_id,
-                name: body.name.trim().to_string(),
+                name: body.name.map(|name| name.trim().to_string()),
                 sku: body.sku,
                 barcode: body.barcode,
                 cost_price: body.cost_price,

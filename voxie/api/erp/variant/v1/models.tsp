@@ -92,20 +92,34 @@ model ListVariantsResponse {
   total: int64;
 }
 
+/** Every field is optional: one that is left out keeps its value, so a screen sends only what was changed. */
 model UpdateVariantBody {
   @encode(string)
-  product_id: int64;
+  product_id?: int64;
 
-  @Onkt.required
-  name: string;
+  /** Optional name; it cannot be emptied. */
+  name?: string;
 
-  sku: string;
-  barcode: string;
-  cost_price: float64;
-  sale_price: float64;
-  stock_quantity: float64;
-  attributes: string;
-  is_active: boolean;
+  /** Optional code; an empty text clears it. */
+  sku?: string;
+
+  /** Optional barcode; an empty text clears it. */
+  barcode?: string;
+
+  @minValue(0)
+  cost_price?: float64;
+
+  @minValue(0)
+  sale_price?: float64;
+
+  /** Optional count, which replaces the one stored on the variant. */
+  @minValue(0)
+  stock_quantity?: float64;
+
+  /** Optional options as JSON; an empty text clears them. */
+  attributes?: string;
+
+  is_active?: boolean;
 }
 
 model UpdateVariantRequest {
