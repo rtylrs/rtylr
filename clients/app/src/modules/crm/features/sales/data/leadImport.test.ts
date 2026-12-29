@@ -7,6 +7,8 @@ import {
   mappingNamesLead,
   rowToLead,
   runLeadImport,
+  unreadValues,
+  valueDecimal,
 } from './leadImport';
 
 describe('guessMapping', () => {
@@ -64,7 +66,8 @@ describe('rowToLead', () => {
     const lead = rowToLead(
       ['Jane van Doe', '$1,500.5', 'Acme'],
       { fullName: 0, value: 1, companyName: 2 },
-      'monthly'
+      'monthly',
+      '.'
     );
     expect(lead).toMatchObject({
       firstName: 'Jane',
@@ -77,8 +80,62 @@ describe('rowToLead', () => {
 
   it('drops an unreadable value instead of failing the row', () => {
     expect(
-      rowToLead(['Acme', 'call me'], { companyName: 0, value: 1 }, 'one_time').value
+      rowToLead(['Acme', 'call me'], { companyName: 0, value: 1 }, 'one_time', '.').value
     ).toBeUndefined();
+  });
+});
+
+describe('amounts in the value column', () => {
+  const read = (cell: string, decimal = '.') =>
+    rowToLead(['Acme', cell], { companyName: 0, value: 1 }, 'one_time', decimal).value;
+
+  it.each([
+    ['8,50', '8.50'],
+    ['8.50', '8.50'],
+    ['1500', '1500.00'],
+    ['1.500,50', '1500.50'],
+    ['1,500.50', '1500.50'],
+    ['1 500,50 €', '1500.50'],
+    ['$1,500.5', '1500.50'],
+    ['US$ 1500', '1500.00'],
+    ['1500 LBP', '1500.00'],
+    ['L.L. 1500', '1500.00'],
+    ['1500 DH', '1500.00'],
+    ['٨٫٥٠ د.إ', '8.50'],
+    ['1500 ليرة', '1500.00'],
+  ])('reads %s', (cell, value) => {
+    expect(read(cell)).toBe(value);
+    expect(read(cell, ',')).toBe(value);
+  });
+
+  it.each(['1.500', '0,125', '2k', '1.5k', '5 MIO', '5 مليون', '-50', '(50)', 'call me 2', '1-2'])(
+    'leaves %s out and says so',
+    (cell) => {
+      expect(read(cell)).toBeUndefined();
+      expect(unreadValues([['Acme', cell]], { companyName: 0, value: 1 }, '.')).toEqual([
+        { line: 2, typed: cell },
+      ]);
+    }
+  );
+
+  it('does not report an empty cell or a column that is not imported', () => {
+    expect(unreadValues([['Acme', ' ']], { companyName: 0, value: 1 }, '.')).toEqual([]);
+    expect(unreadValues([['Acme', '2k']], { companyName: 0 }, '.')).toEqual([]);
+  });
+
+  it('reads 1,500 as thousands only where no comma is a decimal mark', () => {
+    const mapping = { companyName: 0, value: 1 };
+    const english = [['Acme', '1,500']];
+    const french = [
+      ['Acme', '1,500'],
+      ['Cedar', '8,50 €'],
+    ];
+    expect(valueDecimal(english, mapping, 'en')).toBe('.');
+    expect(valueDecimal(english, mapping, 'ar')).toBe('.');
+    expect(valueDecimal(english, mapping, 'fr')).toBe(',');
+    expect(valueDecimal(french, mapping, 'en')).toBe(',');
+    expect(read('1,500', '.')).toBe('1500.00');
+    expect(read('1,500', ',')).toBeUndefined();
   });
 });
 
@@ -124,6 +181,7 @@ describe('runLeadImport', () => {
     duplicates: 'skip' as const,
     source: 'list',
     billing: 'one_time',
+    decimal: '.',
   };
 
   it('sends file rows in chunks with their line numbers and collects failures', async () => {
