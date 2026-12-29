@@ -10,6 +10,8 @@ interface TillHistoryFiltersProps {
   onClear: (() => void) | null;
   problem: FilterProblem | null;
   locations: { id: string; name: string }[];
+  /** The registers of the chosen location, or of all that are offered. */
+  registers: { id: string; name: string }[];
   /** Whether the person reads every location, or only those granted to them. */
   everyLocation: boolean;
   /** The currencies the business accepts. Without them there is no amount filter. */
@@ -25,6 +27,7 @@ export const TillHistoryFilters: React.FC<TillHistoryFiltersProps> = ({
   onClear,
   problem,
   locations,
+  registers,
   everyLocation,
   currencies,
   disabled,
@@ -33,7 +36,7 @@ export const TillHistoryFilters: React.FC<TillHistoryFiltersProps> = ({
   const id = useId();
   const field = (name: string): { id: string } => ({ id: `${id}-${name}` });
   const wrong = problem ? { 'aria-invalid': true, 'aria-describedby': `${id}-problem` } : {};
-  const amountWrong = problem === 'amount' || problem === 'range' ? wrong : {};
+  const amountWrong = problem && problem !== 'days' ? wrong : {};
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-3">
       <legend className="sr-only">{t('posHistory.filters')}</legend>
@@ -63,7 +66,7 @@ export const TillHistoryFilters: React.FC<TillHistoryFiltersProps> = ({
           <Select
             {...field('location')}
             value={filters.locationId}
-            onChange={(e) => onChange({ locationId: e.target.value })}
+            onChange={(e) => onChange({ locationId: e.target.value, registerId: '' })}
           >
             <option value="">
               {t(everyLocation ? 'posHistory.allLocations' : 'posHistory.allYourLocations')}
@@ -75,6 +78,23 @@ export const TillHistoryFilters: React.FC<TillHistoryFiltersProps> = ({
             ))}
           </Select>
         </div>
+        {registers.length > 0 && (
+          <div className="col-span-2 min-w-0 sm:col-span-1">
+            <Label htmlFor={field('register').id}>{t('posHistory.register')}</Label>
+            <Select
+              {...field('register')}
+              value={filters.registerId}
+              onChange={(e) => onChange({ registerId: e.target.value })}
+            >
+              <option value="">{t('posHistory.allRegisters')}</option>
+              {registers.map((register) => (
+                <option key={register.id} value={register.id}>
+                  {register.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
         <div className="col-span-2 min-w-0 sm:col-span-1">
           <Label htmlFor={field('kind').id}>{t('posHistory.kind')}</Label>
           <Select

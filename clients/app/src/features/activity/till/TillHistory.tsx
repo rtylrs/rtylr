@@ -20,6 +20,7 @@ import { defaultFilters, filterProblem, isNarrowed, toRequest } from './filters'
 import {
   FiltersNotAppliedError,
   ReaderChangedError,
+  SearchTooLongError,
   readForExport,
   uniqueLines,
   type ExportedLines,
@@ -31,7 +32,7 @@ import { TillLineRecord } from './TillLineRecord';
 import { TillLineRow } from './TillLineRow';
 import { toTillLine, type LineNames } from './tillLine';
 import { useTillWords } from './tillWords';
-import { useRegisterNames, useTillHistory } from './useTillHistory';
+import { useRegisters, useTillHistory } from './useTillHistory';
 
 const TYPING_DELAY_MS = 400;
 
@@ -49,7 +50,7 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
   const words = useTillWords();
   const { data: allLocations } = useBusinessLocations();
   const { data: accepted } = useAcceptedCurrencies();
-  const registers = useRegisterNames(reader);
+  const allRegisters = useRegisters(reader);
   const search = useSearch({ from: '/business/audit/till' });
   const [chosen, setChosen] = useState(() => filtersFromSearch(search, granted));
   const [openId, setOpenId] = useState<string | null>(null);
@@ -86,9 +87,19 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
     }));
   }, [allLocations, granted, t]);
   const names = useMemo<LineNames>(
-    () => ({ locations: new Map(locations.map(({ id, name }) => [id, name])), registers }),
-    [locations, registers]
+    () => ({
+      locations: new Map(locations.map(({ id, name }) => [id, name])),
+      registers: new Map(allRegisters.flatMap(({ id, name }) => (name ? [[id, name]] : []))),
+    }),
+    [locations, allRegisters]
   );
+  // Only registers at a location that is offered, and that is chosen when one is.
+  const registers = allRegisters.flatMap(({ id, name, locationId }) => {
+    const place = names.locations.get(locationId);
+    if (!place || (filters.locationId && filters.locationId !== locationId)) return [];
+    const register = name || t('posHistory.registerNumber', { id });
+    return [{ id, name: filters.locationId ? register : `${register} \u00b7 ${place}` }];
+  });
   const items = useMemo(
     () => uniqueLines(history.data?.pages ?? []).map((line) => toTillLine(line, names, words)),
     [history.data, names, words]
@@ -113,6 +124,7 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
       filters.locationId
         ? (names.locations.get(filters.locationId) ?? filters.locationId)
         : t(granted === 'all' ? 'posHistory.allLocations' : 'posHistory.allYourLocations'),
+      registers.find(({ id }) => id === filters.registerId)?.name,
       filters.kind &&
         t(
           filters.kind === 'flagged'
@@ -160,7 +172,9 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
             ? 'posHistory.export.changed'
             : error instanceof FiltersNotAppliedError
               ? 'posHistory.notFiltered'
-              : 'posHistory.export.failed'
+              : error instanceof SearchTooLongError
+                ? 'posHistory.tooLong'
+                : 'posHistory.export.failed'
         )
       );
     } finally {
@@ -220,6 +234,7 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
         onClear={narrowed ? () => setChosen(defaultFilters()) : null}
         problem={problem}
         locations={locations}
+        registers={registers}
         everyLocation={granted === 'all'}
         currencies={currencies}
         disabled={busy}
@@ -252,7 +267,9 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
                     ? 'posHistory.notFiltered'
                     : history.error instanceof ReaderChangedError
                       ? 'posHistory.accessChanged'
-                      : 'posHistory.loadFailedHint'
+                      : history.error instanceof SearchTooLongError
+                        ? 'posHistory.tooLong'
+                        : 'posHistory.loadFailedHint'
                 )}
                 action={{ label: t('posHistory.retry'), onClick: () => void history.refetch() }}
               />
@@ -283,7 +300,11 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
           </p>
           {history.isFetchNextPageError && (
             <p role="alert" className="text-sm text-[var(--dash-text)]">
-              {t('posHistory.loadMoreFailed')}
+              {t(
+                history.error instanceof SearchTooLongError
+                  ? 'posHistory.tooLong'
+                  : 'posHistory.loadMoreFailed'
+              )}
             </p>
           )}
           {history.hasNextPage && (

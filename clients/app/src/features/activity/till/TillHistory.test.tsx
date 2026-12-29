@@ -98,7 +98,7 @@ function managerOf(...ids: string[]): EffectiveAccess {
 
 function open(access: EffectiveAccess): void {
   useUserStore.setState({ user: { id: 1, effectiveAccess: access } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   render(
     <QueryClientProvider client={client}>
       <TillHistory />
@@ -107,17 +107,24 @@ function open(access: EffectiveAccess): void {
 }
 const lastAsked = (): Record<string, unknown> =>
   api.listAudit.mock.calls[api.listAudit.mock.calls.length - 1][0];
-const locationOptions = (): (string | null)[] =>
-  within(screen.getByLabelText('Location'))
+const optionsOf = (label: string): (string | null)[] =>
+  within(screen.getByLabelText(label))
     .getAllByRole('option')
     .map((option) => option.textContent);
+const locationOptions = (): (string | null)[] => optionsOf('Location');
 
 beforeEach(async () => {
   vi.clearAllMocks();
   link.search = {};
   await initTestI18nFrom(locales, 'en');
   api.listAudit.mockResolvedValue(answer([PAID_OUT, FLAGGED]));
-  api.listTerminals.mockResolvedValue({ terminals: [{ id: '7', name: 'Front till' }] });
+  api.listTerminals.mockResolvedValue({
+    terminals: [
+      { id: '7', name: 'Front till', branchId: '2' },
+      { id: '8', name: 'Bar till', branchId: '3' },
+      { id: '9', name: ' ', branchId: '3' },
+    ],
+  });
   api.listLocations.mockResolvedValue({
     locations: [
       { id: '2', name: 'Hamra' },
@@ -182,6 +189,8 @@ describe('the till History page', () => {
     const out = await screen.findByRole('button', { name: /Morning bread/ });
     expect(locationOptions()).toEqual(['All your locations', 'Location 2']);
     expect(within(out).getByText('Register 7')).toBeVisible();
+    // Without the list there is no register to choose, and no empty control.
+    expect(screen.queryByLabelText('Register')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Activity' })).toBeNull();
   });
 
@@ -189,6 +198,52 @@ describe('the till History page', () => {
     open(managerOf('3'));
     await screen.findByRole('button', { name: /Morning bread/ });
     await waitFor(() => expect(locationOptions()).toEqual(['All your locations', 'Verdun']));
+  });
+
+  it('narrows by register, of the chosen location only', async () => {
+    const ui = userEvent.setup();
+    open(owner);
+    await screen.findByRole('option', { name: 'Front till \u00b7 Hamra' });
+    expect(optionsOf('Register')).toEqual([
+      'All registers',
+      'Front till \u00b7 Hamra',
+      'Bar till \u00b7 Verdun',
+      'Register 9 \u00b7 Verdun',
+    ]);
+    await ui.selectOptions(screen.getByLabelText('Register'), '8');
+    await waitFor(() => expect(lastAsked()).toMatchObject({ terminalId: '8' }));
+    await ui.click(screen.getByRole('button', { name: 'Export spreadsheet' }));
+    await waitFor(() => expect(api.downloadCsv).toHaveBeenCalledTimes(1));
+    expect(api.downloadCsv.mock.calls[0][1]).toContain('Bar till \u00b7 Verdun');
+
+    // Another location has other registers, so the chosen one does not stay.
+    await ui.selectOptions(screen.getByLabelText('Location'), 'Hamra');
+    expect(optionsOf('Register')).toEqual(['All registers', 'Front till']);
+    await waitFor(() => expect(lastAsked()).toMatchObject({ locationId: '2' }));
+    expect(lastAsked()).not.toHaveProperty('terminalId');
+  });
+
+  it('offers a location manager no register of another location', async () => {
+    open(managerOf('2'));
+    await waitFor(() =>
+      expect(optionsOf('Register')).toEqual(['All registers', 'Front till \u00b7 Hamra'])
+    );
+  });
+
+  it('says to choose a shorter period when the search took too long, once', async () => {
+    const ui = userEvent.setup();
+    api.listAudit.mockRejectedValue(Object.assign(new Error('504'), { statusCode: 504 }));
+    open(owner);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose a shorter period');
+    expect(screen.queryByText('Nothing happened here in these days')).toBeNull();
+    expect(api.listAudit).toHaveBeenCalledTimes(1);
+    await ui.click(screen.getByRole('button', { name: 'Export spreadsheet' }));
+    await waitFor(() =>
+      expect(api.toast.error).toHaveBeenCalledWith(
+        'This search took too long. Choose a shorter period and try again.'
+      )
+    );
+    expect(api.downloadCsv).not.toHaveBeenCalled();
   });
 
   it('asks for nothing when the person may not read History', () => {
@@ -264,9 +319,10 @@ describe('the till History page', () => {
 
   it('offers to try again when nothing could be loaded', async () => {
     const ui = userEvent.setup();
-    api.listAudit.mockRejectedValueOnce(new Error('offline'));
+    api.listAudit.mockRejectedValue(new Error('offline'));
     open(owner);
     expect(await screen.findByRole('alert')).toHaveTextContent('History could not be loaded');
+    api.listAudit.mockResolvedValue(answer([PAID_OUT]));
     await ui.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('button', { name: /Morning bread/ })).toBeVisible();
   });
