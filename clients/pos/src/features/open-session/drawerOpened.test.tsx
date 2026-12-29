@@ -169,7 +169,7 @@ describe('opening while a drawer is already open', () => {
     expect(toast.warning).toHaveBeenCalledOnce();
     expect(toast.warning.mock.calls[0][0]).toMatch(
       new RegExp(
-        `^Your drawer has been open since ${earlierDay} 12:00\\sPM\\. Opening it again changed nothing: check its opening float before you add cash\\.$`
+        `^Your drawer has been open since ${earlierDay} 12:00\\sPM\\. Opening it again changed nothing: check its opening float on Day Summary, or ask a manager, before you add cash\\.$`
       )
     );
     expect(useCashDrawerStore.getState().openingFloat).toBeNull();
@@ -178,7 +178,7 @@ describe('opening while a drawer is already open', () => {
   it('claims no date when an older server gives none', async () => {
     await openWith(conflict(), drawer('42'));
     expect(toast.warning.mock.calls[0][0]).toBe(
-      'Your drawer was already open. Opening it again changed nothing: check its opening float before you add cash.'
+      'Your drawer was already open. Opening it again changed nothing: check its opening float on Day Summary, or ask a manager, before you add cash.'
     );
   });
 

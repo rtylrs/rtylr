@@ -83,8 +83,8 @@
     "switchEmployee": "Changer d’employé",
     "openedToast": "Caisse ouverte avec un fonds de caisse de {{amount}}",
     "alreadyOpenToast": "La caisse est déjà ouverte",
-    "alreadyOpenSince": "Votre caisse est ouverte depuis le {{date}}. L’ouvrir à nouveau n’a rien changé : vérifiez son fonds de caisse avant d’ajouter des espèces.",
-    "alreadyOpenCheck": "Votre caisse était déjà ouverte. L’ouvrir à nouveau n’a rien changé : vérifiez son fonds de caisse avant d’ajouter des espèces.",
+    "alreadyOpenSince": "Votre caisse est ouverte depuis le {{date}}. L’ouvrir à nouveau n’a rien changé : vérifiez son fonds de caisse dans « Résumé de la journée », ou demandez à un responsable, avant d’ajouter des espèces.",
+    "alreadyOpenCheck": "Votre caisse était déjà ouverte. L’ouvrir à nouveau n’a rien changé : vérifiez son fonds de caisse dans « Résumé de la journée », ou demandez à un responsable, avant d’ajouter des espèces.",
     "checking": "Vérification de la session de caisse",
     "errors": {
       "invalidFloat": "Saisissez un fonds de caisse valide.",
