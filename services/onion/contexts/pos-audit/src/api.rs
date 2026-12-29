@@ -1,6 +1,7 @@
 use crate::{
     application::{scope, History},
     domain::Filter,
+    infrastructure::took_too_long,
 };
 use axum::{
     extract::{RawQuery, Request, State},
@@ -23,6 +24,17 @@ pub fn router(history: History) -> Router {
         .route("/pos/register-slip/v1/prints", post(crate::slip::record))
         .with_state(Arc::new(history))
 }
+/// Why a page could not be read. A search that ran out of time is the reader's to narrow.
+pub(crate) fn unread(error: &sqlx::Error) -> ApiError {
+    if took_too_long(error) {
+        return ApiError::new(
+            StatusCode::GATEWAY_TIMEOUT,
+            "This search took too long. Choose a shorter period.",
+        );
+    }
+    ApiError::internal("Failed to list History")
+}
+
 pub(crate) async fn list(
     State(s): State<Arc<History>>,
     Extension(user): Extension<AuthUser>,
@@ -71,6 +83,10 @@ pub(crate) async fn list(
     let actor =
         onion_pos_orders::api::till_actor(&s.orders, &s.gate, &user, b, location, request).await?;
     let visibility = scope(&actor, &mut filter).ok_or_else(denied)?;
-    let page = s.logs.page(b, filter, &visibility).await.map_err(failed)?;
+    let page = s
+        .logs
+        .page(b, filter, &visibility)
+        .await
+        .map_err(|error| unread(&error).into_response())?;
     Ok(json_response(StatusCode::OK, &page))
 }

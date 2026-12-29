@@ -10,6 +10,18 @@ use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditRespo
 const ACCOUNT_NAME: &str = "(SELECT u.full_name FROM users u JOIN businesses b ON b.id=l.business_id WHERE u.id=l.employee_id AND (b.owner_id=u.id
                 OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id)))";
 
+/// How long one page may take to find. A search by amount or person reads every line of its days.
+const SEARCH_LIMIT_MS: u32 = 10_000;
+/// ER_QUERY_TIMEOUT
+const MYSQL_TOOK_TOO_LONG: u16 = 3024;
+
+pub fn took_too_long(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|db| db.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+        .is_some_and(|db| db.number() == MYSQL_TOOK_TOO_LONG)
+}
+
 pub struct Logs(pub MySqlPool);
 impl Logs {
     pub async fn places(&self, b: i64, location: i64, terminal: i64) -> sqlx::Result<bool> {
@@ -42,6 +54,16 @@ impl Logs {
         f: Filter,
         visibility: &Visibility,
     ) -> sqlx::Result<ListAuditResponse> {
+        self.page_within(SEARCH_LIMIT_MS, b, f, visibility).await
+    }
+    /// One page, or an error when it is not found in time: never a part of it, nor an empty one.
+    pub(crate) async fn page_within(
+        &self,
+        limit_ms: u32,
+        b: i64,
+        f: Filter,
+        visibility: &Visibility,
+    ) -> sqlx::Result<ListAuditResponse> {
         let applied = f.applied();
         let r = &f.req;
         let reviewer = search::reviewer();
@@ -60,7 +82,7 @@ impl Logs {
             state("before_state"),
             state("after_state"),
         );
-        let mut q=QueryBuilder::new(format!("SELECT l.id,l.business_id,l.branch_id,l.terminal_id,l.session_id,l.employee_id,l.pos_user_id,l.recorded_by_user_id,
+        let mut q=QueryBuilder::new(format!("SELECT /*+ MAX_EXECUTION_TIME({limit_ms}) */ l.id,l.business_id,l.branch_id,l.terminal_id,l.session_id,l.employee_id,l.pos_user_id,l.recorded_by_user_id,
             l.action,l.entity_type,l.entity_id,{details},l.reason,l.note,{before},
             {after},l.corrects_id,l.ip_address,CAST(l.created_at AS DATETIME) AS created_at,pu.name employee_name,
             {ACCOUNT_NAME} account_name,{reviewer} reviewer_name

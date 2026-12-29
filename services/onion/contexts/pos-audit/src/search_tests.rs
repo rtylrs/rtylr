@@ -1,4 +1,6 @@
-use crate::{application::scope, domain::Filter, history_tests::reader, infrastructure::Logs};
+use crate::{
+    api::unread, application::scope, domain::Filter, history_tests::reader, infrastructure::Logs,
+};
 use onion_platform::{auth::AuthUser, authorization::Scope};
 use serde_json::Value;
 use sqlx::MySqlPool;
@@ -512,4 +514,46 @@ async fn pages_neither_repeat_nor_skip_a_line_while_new_ones_arrive() {
     once.sort();
     once.dedup();
     assert_eq!(once.len(), seen.len());
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn a_search_that_takes_too_long_says_so_and_is_never_an_empty_page() {
+    let logs = logs().await;
+    let digits = "(SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+        UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)";
+    run(
+        &logs.0,
+        &format!(
+            "INSERT INTO pos_audit_log(business_id,branch_id,employee_id,action,entity_type,after_state,created_at)
+             SELECT 1,2,17,'register.entry.recorded','x','{{\"amount\":\"5.00\",\"currency\":\"USD\"}}',UTC_TIMESTAMP()
+             FROM {digits} a JOIN {digits} b JOIN {digits} c JOIN {digits} d;"
+        ),
+    )
+    .await;
+    // No line matches, so the server has to read all of them to find that out.
+    let nothing = || {
+        Filter::parse(ListAuditRequest {
+            min_amount: "900".into(),
+            currency: "USD".into(),
+            ..request()
+        })
+        .unwrap()
+    };
+    let user = owner(1);
+    let access = scope(&user, &mut nothing()).unwrap();
+    let error = logs
+        .page_within(1, 1, nothing(), &access)
+        .await
+        .unwrap_err();
+    let answer = unread(&error);
+    assert_eq!(answer.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
+    assert!(answer.message().contains("shorter period"));
+    // With the time a real read gets, the same search ends and finds nothing.
+    let page = logs.page(1, nothing(), &access).await.unwrap();
+    assert!(page.logs.is_empty());
+    assert_eq!(
+        unread(&sqlx::Error::RowNotFound).status(),
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR
+    );
 }
