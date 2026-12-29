@@ -27,4 +27,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-New items start active. You can change availability when editing. Enter a name and check the description and price. Review the description before saving edits. Text beginning with “SKU ” can be left out when the form opens and then cleared on save. Preparation time is saved separately.
+When editing an item, every save sets stock to the number shown, even if you only changed the name. Check the current quantity first so you do not put sold units back into stock. New items start active. You can change availability when editing. Enter a name and check the description and price. Review the description before saving edits. Text beginning with “SKU ” can be left out when the form opens and then cleared on save. Preparation time is saved separately.

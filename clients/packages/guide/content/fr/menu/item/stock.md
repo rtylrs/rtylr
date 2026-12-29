@@ -1,6 +1,6 @@
 ---
 title: Stock disponible
-summary: Indiquez le total appartenant à votre entreprise sur tous les sites. Un champ vide vaut zéro.
+summary: Vérifiez le stock avant chaque enregistrement. Une ancienne quantité peut annuler l’effet d’une vente sur le stock.
 ---
 
-Indiquez le total appartenant à votre entreprise sur tous les sites. Un champ vide vaut zéro. Excluez le stock des autres propriétaires. Si votre entreprise possède huit unités et un autre propriétaire deux, saisissez huit pour conserver votre stock. Utilisez des nombres entiers. L’écart s’applique au site par défaut. Une baisse peut échouer si le stock y est insuffisant. Vérifiez les écarts dans Opérations avant d’enregistrer.
+Chaque enregistrement d’un article existant fixe le stock de votre entreprise au nombre affiché, tous sites confondus. Excluez le stock des autres propriétaires. Un champ vide vaut zéro. Vérifiez le total actuel. Si vous avez vendu deux unités depuis l’ouverture de la fiche, enregistrer l’ancienne quantité peut les remettre en stock. L’écart s’applique au site par défaut. Une baisse peut échouer si son stock est insuffisant. Vérifiez les quantités décimales dans Opérations avant d’enregistrer.

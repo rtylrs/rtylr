@@ -1,6 +1,6 @@
 ---
 title: Stock on hand
-summary: Enter the total your business owns across locations. A blank field sets the target to zero.
+summary: Check the latest stock before every edit. Saving can reverse the stock change from a recent sale.
 sources:
   - clients/app/src/router.tsx
   - clients/app/src/features/menu/Menu.tsx
@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-Enter the total your business owns across locations. A blank field sets the target to zero. Exclude stock owned by others. If your business owns eight units and another owner has two, enter eight to keep your stock unchanged. Use whole units. The difference applies at the default location. A decrease can fail if that location has too little. Check conflicting totals in Operations before saving.
+Every time you save an existing item, the number shown becomes the target for stock your business owns across all locations. Exclude stock owned by others. A blank field sets the target to zero. Check the current total before saving. If you sold two units after opening the form, saving the old number can put those two units back. The difference applies at the default location. A decrease can fail if that location has too little. Check fractional quantities in Operations before saving.
