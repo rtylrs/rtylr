@@ -25,6 +25,7 @@
   "problems": {
     "days": "The last day is before the first one.",
     "amount": "Enter an amount such as 12.50 or 1000, without a thousands comma and with at most 3 decimals.",
+    "thousands": "Three digits after a dot or a comma can be read two ways. Write the amount without a thousands mark, such as 1000 or 12.50.",
     "range": "The second amount is below the first one."
   },
   "empty": "Nothing happened here in these days",
@@ -33,6 +34,7 @@
   "accessChanged": "Your access has changed. Reload the page to see what you can open now.",
   "timeZone": "Days and times are in your time zone: {{zone}}",
   "notFiltered": "The server cannot filter by amount, person or kind yet. Clear those filters and try again later.",
+  "tooLong": "This search took too long. Choose a shorter period and try again.",
   "scope": {
     "own": "Your own actions at this location from the last 24 hours",
     "location": "Everyone at the locations you can see",
@@ -82,6 +84,7 @@
   "register": "Register",
   "kind": "Kind",
   "allKinds": "Everything",
+  "allRegisters": "All registers",
   "person": "Person",
   "groups": {
     "order": "Orders",
