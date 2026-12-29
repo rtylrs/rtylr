@@ -10,6 +10,8 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import type { CreateInvoiceRequest } from '@voxire/voxie/finance/invoices/v1/types';
 import PageHeader from '../../shared/components/PageHeader';
 import ClientSelect, { Client } from '../../shared/components/ClientSelect';
+import ConfirmDialog from '../../shared/components/ConfirmDialog';
+import { hasEmail } from '../../shared/lib/sendChecks';
 import LineItemRow, { LineItem, type MissingField } from '../../shared/components/LineItemRow';
 import {
   useSignedContracts,
@@ -87,6 +89,7 @@ const NewInvoice: React.FC = () => {
   // Optional Work project the invoice bills; '' leaves it untagged.
   const { data: workProjects } = useWorkProjects();
   const [projectId, setProjectId] = useState('');
+  const [asksEmail, setAsksEmail] = useState(false);
   const createInvoice = useCreateInvoice();
   const updateInvoiceStatus = useUpdateInvoiceStatus();
   const { data: sourceInvoice } = useInvoiceDetail(clone);
@@ -216,7 +219,7 @@ const NewInvoice: React.FC = () => {
     return true;
   };
 
-  const handleSave = (status: 'Draft' | 'Sent'): void => {
+  const handleSave = (status: 'Draft' | 'Sent', confirmed = false): void => {
     if (saving || !settingsReady) return;
     if (!client) {
       toast.error(t('financeInvoices.new.selectClientFirst'));
@@ -227,6 +230,10 @@ const NewInvoice: React.FC = () => {
       setRefusedLines(incomplete.map((it) => it.id));
       setRefusals((count) => count + 1);
       setStep(STEPS.indexOf('items'));
+      return;
+    }
+    if (status === 'Sent' && !confirmed && !hasEmail(client.email)) {
+      setAsksEmail(true);
       return;
     }
     const mappedItems = items.map((it, idx) => ({
@@ -243,7 +250,7 @@ const NewInvoice: React.FC = () => {
       customerId: client.crmCustomerId,
       projectId: projectId || undefined,
       clientName: client.name,
-      clientEmail: client.email ?? '',
+      clientEmail: client.email?.trim() ?? '',
       clientAddress: '',
       clientTaxId: '',
       issueDate: issuedDate,
@@ -673,6 +680,15 @@ const NewInvoice: React.FC = () => {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={asksEmail}
+        onClose={() => setAsksEmail(false)}
+        onConfirm={() => handleSave('Sent', true)}
+        title={t('financeInvoices.send.noEmailTitle')}
+        message={t('financeInvoices.new.noEmail')}
+        confirmLabel={t('financeInvoices.send.markSent')}
+        focusCancel
+      />
     </motion.div>
   );
 };

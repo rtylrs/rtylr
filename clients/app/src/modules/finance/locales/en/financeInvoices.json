@@ -44,7 +44,8 @@
     "projectFallback": "Project #{{id}}",
     "projectHint": "Tag the Work project this invoice bills so it counts toward that project.",
     "savedDraft": "Invoice {{number}} saved as draft",
-    "savedSent": "Invoice {{number}} sent",
+    "savedSent": "Invoice {{number}} marked as sent",
+    "noEmail": "This client has no email address, so nothing will be emailed. The invoice will be saved and marked as sent.",
     "sentFailed": "Invoice {{number}} saved as draft, but it could not be marked as sent",
     "saveFailed": "Failed to save invoice"
   },
@@ -95,11 +96,20 @@
     "lineNoPrice": "Line {{number}}: no price",
     "lineNoBoth": "Line {{number}}: no description and no price",
     "incompleteInvoices": "These invoices have lines without a description or a price:",
-    "confirmEach": "You confirm each invoice before it is sent.",
+    "confirmEach": "You then confirm each invoice, one by one.",
     "onlyComplete": "Send only the complete ones ({{number}})",
     "all": "Send all ({{number}})",
     "checking": "Checking...",
-    "checkFailed": "The invoice lines could not be checked, so nothing was sent. Try again."
+    "checkFailed": "The invoice lines could not be checked, so nothing was sent. Try again.",
+    "noEmailTitle": "No email address",
+    "noEmail": "This invoice has no email address, so nothing will be emailed. You can still mark it as sent.",
+    "markAnywayTitle": "Mark as sent anyway?",
+    "markSent": "Mark as sent",
+    "markedSent": "Invoice marked as sent. Nothing was emailed.",
+    "noEmailInvoices": "These invoices have no email address, so nothing will be emailed for them:",
+    "onlyEmailed": "Send only the ones with an email ({{number}})",
+    "onlyCompleteEmailed": "Send only the complete ones with an email ({{number}})",
+    "goOnAll": "Go on with all ({{number}})"
   },
   "status": {
     "draft": "Draft",

@@ -1,15 +1,18 @@
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Send } from 'lucide-react';
+import { CheckCircle, Send } from 'lucide-react';
 import Modal from './Modal';
 import { primaryBtn, ghostBtn } from '../lib/tokens';
 import { useSendInvoice } from '../hooks/queries/useInvoices';
+import { hasEmail } from '../lib/sendChecks';
 import type { IncompleteLine } from '../lib/incompleteLines';
 
 interface SendInvoiceModalProps {
   open: boolean;
   onClose: () => void;
   invoiceId: string;
+  /** The address on the invoice. Without one nothing is emailed, so the person is asked. */
+  clientEmail: string | null | undefined;
   onSent?: () => void;
   /** Lines of a draft to ask about before it is sent. */
   incomplete?: IncompleteLine[];
@@ -25,6 +28,7 @@ const SendInvoiceModal: React.FC<SendInvoiceModalProps> = ({
   open,
   onClose,
   invoiceId,
+  clientEmail,
   onSent,
   incomplete = [],
 }) => {
@@ -33,13 +37,27 @@ const SendInvoiceModal: React.FC<SendInvoiceModalProps> = ({
   const cancelRef = useRef<HTMLButtonElement>(null);
   // A second press can come before the button is drawn as disabled.
   const inFlight = useRef(false);
-  const asks = incomplete.length > 0;
+  const asksLines = incomplete.length > 0;
+  const emails = hasEmail(clientEmail);
+  const asks = asksLines || !emails;
+  const title = (): string => {
+    if (!asks) return `Send ${invoiceId}`;
+    if (emails) return t('financeInvoices.send.anywayTitle');
+    return t(
+      asksLines ? 'financeInvoices.send.markAnywayTitle' : 'financeInvoices.send.noEmailTitle'
+    );
+  };
+  const action = (): string => {
+    if (!emails) return t('financeInvoices.send.markSent');
+    if (asksLines) return t('financeInvoices.send.anyway');
+    return sending ? 'Sending...' : 'Send Invoice';
+  };
 
   const handleSend = (): void => {
     if (inFlight.current) return;
     inFlight.current = true;
     sendInvoice(
-      { invoiceId },
+      { invoiceId, clientEmail },
       {
         onSuccess: () => {
           onSent?.();
@@ -57,7 +75,7 @@ const SendInvoiceModal: React.FC<SendInvoiceModalProps> = ({
       guide="finance.invoice.send"
       open={open}
       onClose={onClose}
-      title={asks ? t('financeInvoices.send.anywayTitle') : `Send ${invoiceId}`}
+      title={title()}
       width={520}
       initialFocus={asks ? cancelRef : undefined}
       footer={
@@ -79,14 +97,14 @@ const SendInvoiceModal: React.FC<SendInvoiceModalProps> = ({
             onClick={handleSend}
             disabled={sending}
           >
-            <Send size={13} />
-            {asks ? t('financeInvoices.send.anyway') : sending ? 'Sending...' : 'Send Invoice'}
+            {emails ? <Send size={13} /> : <CheckCircle size={13} />}
+            {action()}
           </button>
         </>
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {asks && (
+        {asksLines && (
           <>
             <p style={{ margin: 0, fontSize: 14, color: 'var(--hub-text)' }}>
               {t('financeInvoices.send.incompleteLines')}
@@ -115,7 +133,7 @@ const SendInvoiceModal: React.FC<SendInvoiceModalProps> = ({
           </>
         )}
         <p style={{ margin: 0, color: 'var(--finance-invoice-muted)' }}>
-          {t('financeInvoices.send.notice')}
+          {t(emails ? 'financeInvoices.send.notice' : 'financeInvoices.send.noEmail')}
         </p>
       </div>
     </Modal>
