@@ -157,9 +157,9 @@ fn bill_from_row(row: &MySqlRow) -> Result<Bill, BillError> {
             .try_get::<Option<NaiveDateTime>, _>(12)
             .map_err(|e| BillError::Other(e.to_string()))?,
         amount_paid_cents: parse_amount(
-            row.try_get::<Option<String>, _>(13)
+            row.try_get(13)
                 .map_err(|e| BillError::Other(e.to_string()))?,
-        ),
+        )?,
         source_type: row
             .try_get::<Option<String>, _>(14)
             .map_err(|e| BillError::Other(e.to_string()))?
