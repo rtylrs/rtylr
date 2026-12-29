@@ -15,29 +15,33 @@ import { TranslatableError, errorText } from '../../shared/utils/translatableErr
 
 const menuItemClient = createOneKitClient(MenuItemServiceClient, 'pos');
 
+interface Fields {
+  price: number;
+  stock?: number;
+  available: boolean;
+}
+
+function fieldsOf(item: MenuItem, over?: Partial<Fields>): Fields {
+  return {
+    price: item.salePrice ?? 0,
+    stock: item.stock,
+    available: item.isActive !== false,
+    ...over,
+  };
+}
+
 const ProductQuickEditScreen: React.FC = () => {
   const { t } = useTranslation();
   const { items, loading, error, reload } = useMenuItems();
   const [search, setSearch] = useState('');
-  const [drafts, setDrafts] = useState<
-    Record<string, { price: number; stock?: number; stockEdited?: boolean; available: boolean }>
-  >({});
+  // Only what the cashier typed. Every other field is read from the items, so a
+  // reload shows it as sales and colleagues have left it.
+  const [edits, setEdits] = useState<Record<string, Partial<Fields>>>({});
+  // What was just saved, shown until the reloaded items carry it.
+  const [saved, setSaved] = useState<Record<string, Partial<Fields>>>({});
 
   useEffect(() => {
-    setDrafts((prev) => {
-      const next = { ...prev };
-      items.forEach((it) => {
-        const id = it.id ?? '';
-        if (!next[id]) {
-          next[id] = {
-            price: it.salePrice ?? 0,
-            stock: it.stock,
-            available: it.isActive !== false,
-          };
-        }
-      });
-      return next;
-    });
+    setSaved((prev) => (Object.keys(prev).length > 0 ? {} : prev));
   }, [items]);
 
   const searchTerm = search.trim().toLowerCase();
@@ -46,16 +50,17 @@ const ProductQuickEditScreen: React.FC = () => {
     [items, searchTerm]
   );
 
-  const update = (id: string, field: keyof (typeof drafts)[string], value: unknown) =>
-    setDrafts((prev) => ({
-      ...prev,
-      [id]: { ...prev[id], [field]: value, ...(field === 'stock' ? { stockEdited: true } : {}) },
-    }));
+  const update = (id: string, edit: Partial<Fields>) =>
+    setEdits((prev) => ({ ...prev, [id]: { ...prev[id], ...edit } }));
 
   const save = async (item: MenuItem) => {
-    const draft = drafts[item.id ?? ''];
+    const id = item.id ?? '';
+    const before = fieldsOf(item, saved[id]);
+    const after = { ...before, ...edits[id] };
+    const priceChanged = after.price !== before.price;
+    const stockChanged = after.stock !== before.stock;
     try {
-      if (!draft) {
+      if (!id) {
         throw new TranslatableError(
           'Select a valid product before saving.',
           'productQuickEdit.errors.invalidProduct'
@@ -63,36 +68,40 @@ const ProductQuickEditScreen: React.FC = () => {
       }
       // Reject invalid input instead of silently publishing a free/untracked
       // product (Number('') === 0).
-      if (!Number.isFinite(draft.price) || draft.price < 0) {
+      if (priceChanged && (!Number.isFinite(after.price) || after.price < 0)) {
         throw new TranslatableError(
           'Enter a valid price before saving.',
           'productQuickEdit.errors.invalidPrice'
         );
       }
       if (
-        draft.stockEdited &&
-        (!Number.isFinite(draft.stock) || draft.stock == null || draft.stock < 0)
+        stockChanged &&
+        (!Number.isFinite(after.stock) || after.stock == null || after.stock < 0)
       ) {
         throw new TranslatableError(
           'Enter a valid stock count before saving.',
           'productQuickEdit.errors.invalidStock'
         );
       }
+      // The server keeps what is left out. An old copy of the stock would undo a sale.
       await menuItemClient.updateMenuItem({
-        id: item.id ?? '',
+        id,
         body: {
-          name: item.name,
-          salePrice: draft.price,
-          // The server sets the count to what it gets, so an old copy would undo a sale.
-          ...(draft.stockEdited ? { stock: draft.stock } : {}),
-          isActive: draft.available,
+          ...(priceChanged ? { salePrice: after.price } : {}),
+          ...(stockChanged ? { stock: after.stock } : {}),
+          ...(after.available !== before.available ? { isActive: after.available } : {}),
         },
       });
-      setDrafts((prev) =>
-        prev[item.id ?? '']?.stock === draft.stock
-          ? { ...prev, [item.id ?? '']: { ...prev[item.id ?? ''], stockEdited: false } }
-          : prev
-      );
+      setSaved((prev) => ({ ...prev, [id]: after }));
+      // Keeps what was typed while the save was running.
+      setEdits((prev) => ({
+        ...prev,
+        [id]: Object.fromEntries(
+          Object.entries(prev[id] ?? {}).filter(
+            ([field, value]) => value !== after[field as keyof Fields]
+          )
+        ),
+      }));
       toast.success(t('productQuickEdit.updated', { name: item.name }));
       reload();
     } catch (error) {
@@ -129,7 +138,7 @@ const ProductQuickEditScreen: React.FC = () => {
             <tbody>
               {filtered.map((it) => {
                 const itemId = it.id ?? '';
-                const draft = drafts[itemId] ?? { price: it.salePrice ?? 0, available: true };
+                const draft = fieldsOf(it, { ...saved[itemId], ...edits[itemId] });
                 return (
                   <tr key={itemId} className="border-b border-pos-border">
                     <td className="py-2 text-pos-text">{it.name}</td>
@@ -138,7 +147,7 @@ const ProductQuickEditScreen: React.FC = () => {
                       <input
                         type="number"
                         value={draft.price}
-                        onChange={(e) => update(itemId, 'price', Number(e.target.value))}
+                        onChange={(e) => update(itemId, { price: Number(e.target.value) })}
                         className="h-10 w-24 rounded-lg bg-white/8 border border-pos-border px-2 text-pos-text"
                       />
                     </td>
@@ -147,11 +156,9 @@ const ProductQuickEditScreen: React.FC = () => {
                         type="number"
                         value={draft.stock ?? ''}
                         onChange={(e) =>
-                          update(
-                            itemId,
-                            'stock',
-                            e.target.value ? Number(e.target.value) : undefined
-                          )
+                          update(itemId, {
+                            stock: e.target.value ? Number(e.target.value) : undefined,
+                          })
                         }
                         className="h-10 w-20 rounded-lg bg-white/8 border border-pos-border px-2 text-pos-text"
                       />
@@ -160,7 +167,7 @@ const ProductQuickEditScreen: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={draft.available}
-                        onChange={(e) => update(itemId, 'available', e.target.checked)}
+                        onChange={(e) => update(itemId, { available: e.target.checked })}
                         className="w-5 h-5"
                       />
                     </td>
