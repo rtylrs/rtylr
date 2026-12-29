@@ -22,4 +22,4 @@ sources:
   - services/onion/contexts/crm-campaigns/src/infrastructure.rs
 ---
 
-Change the starting rule to fit your audience. Each extra rule narrows the selection or leaves it unchanged. For example, combining spending above 500 with more than three visits excludes anyone with exactly three visits. Check the saved segment before using it.
+Enter a name and a description for the segment. Change the starting rule to fit your audience. Each extra rule narrows the selection or leaves it unchanged. For example, combining spending above 500 with more than three visits excludes anyone with exactly three visits. Check the saved segment before using it.
