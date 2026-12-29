@@ -199,7 +199,10 @@ const Suppliers: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/suppliers'].title))} />
       {/* Header */}
-      <motion.div variants={itemVariants} className="flex items-center justify-between">
+      <motion.div
+        variants={itemVariants}
+        className="flex flex-wrap items-center justify-between gap-4"
+      >
         <div>
           <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
             {t(routeLabels['/erp/suppliers'].title)}
@@ -212,7 +215,7 @@ const Suppliers: React.FC = () => {
                 : t('erp.suppliers.activeCount', { count: activeCount })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
           <button
             type="button"
             onClick={() => setShowScorecards((v) => !v)}
