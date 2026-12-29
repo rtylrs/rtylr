@@ -19,6 +19,7 @@ const menu = vi.hoisted(() => ({
     name: string;
     salePrice: number;
     stock?: number;
+    trackInventory?: boolean;
     isActive?: boolean;
   }[],
 }));
@@ -130,6 +131,32 @@ describe('stock in the product quick edit', () => {
     rerender(<ProductQuickEditScreen />);
     expect(stockInput()).toHaveProperty('value', '7');
     expect(screen.getByRole('checkbox')).toHaveProperty('checked', false);
+
+    fireEvent.change(priceInput(), { target: { value: '5' } });
+    expect(await save(1)).toEqual({ salePrice: 5 });
+  });
+
+  // The server leaves a stock of 0 out of its answer.
+  it('reads a missing stock of a tracked item as 0, so a delivery stays', async () => {
+    const latte = { id: '5', name: 'Latte', salePrice: 4, trackInventory: true };
+    menu.items = [latte];
+    const { rerender } = render(<ProductQuickEditScreen />);
+    expect(stockInput()).toHaveProperty('value', '0');
+    fireEvent.change(stockInput(), { target: { value: '5' } });
+    fireEvent.change(stockInput(), { target: { value: '0' } });
+
+    menu.items = [{ ...latte, stock: 12 }];
+    rerender(<ProductQuickEditScreen />);
+    expect(stockInput()).toHaveProperty('value', '12');
+
+    fireEvent.change(priceInput(), { target: { value: '5' } });
+    expect(await save(1)).toEqual({ salePrice: 5 });
+  });
+
+  it('shows no stock for an item that is not tracked', async () => {
+    menu.items = [{ id: '5', name: 'Latte', salePrice: 4, trackInventory: false }];
+    render(<ProductQuickEditScreen />);
+    expect(stockInput()).toHaveProperty('value', '');
 
     fireEvent.change(priceInput(), { target: { value: '5' } });
     expect(await save(1)).toEqual({ salePrice: 5 });
