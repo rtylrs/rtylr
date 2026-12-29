@@ -1,10 +1,11 @@
 //! Lets a manager look back at Register entries at the till. An entry already
-//! counts when it is recorded: a review only confirms it or, for an expense,
-//! has Finance reject it by the same rules as its own screen.
+//! counts when it is recorded. Finance decides on an expense by the same rules
+//! as its own screen. A decision on any other entry marks it and moves no money.
 
 use super::{
     application::{approves_at, legacy_access},
-    infrastructure::review::{self as store, Waiting},
+    domain::review::{rejectable, reviewed, wanted},
+    infrastructure::review::{self as store, Refusal, Waiting},
     *,
 };
 use axum::{
@@ -118,22 +119,27 @@ impl Reviews {
     }
 
     async fn shown(&self, waiting: Waiting, manager: &Actor) -> RegisterReview {
-        let mut entry = waiting.entry;
-        if let Some(raw) = entry.attachment_url.take() {
-            entry.attachment_url = self
-                .files
-                .delivery(&self.pool, entry.business_id, &raw)
-                .await;
+        let (mut entry, mut swap_in) = (waiting.entry, waiting.swap_in);
+        for shown in std::iter::once(&mut entry).chain(&mut swap_in) {
+            if let Some(raw) = shown.attachment_url.take() {
+                shown.attachment_url = self
+                    .files
+                    .delivery(&self.pool, shown.business_id, &raw)
+                    .await;
+            }
         }
         RegisterReview {
             review_version: waiting.version,
             employee_name: waiting.employee,
             category_name: waiting.category,
+            customer_name: waiting.customer,
+            can_reject: rejectable(&entry.r#type),
             own: own(&entry, manager),
             without_pin: entry.pos_user_id.is_none(),
             needs_rate: waiting.needs_rate,
             has_goods: waiting.has_goods,
             entry: Some(Box::new(entry)),
+            swap_in: swap_in.map(Box::new),
         }
     }
 }
@@ -153,19 +159,21 @@ async fn list(
     );
     checks.finish()?;
     let after = parse_query_i64(raw, "cursor")?.max(0);
+    let types = wanted(&first_query_value(raw, "types").unwrap_or_default());
     let token = headers
         .get(onion_platform::posoperator::HEADER)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
     let (business, manager) = s.manager(&device, location, token).await?;
     let unread = |error| failed("Failed to list the entries to review", error);
-    let (page, more) = store::waiting(&s.pool, business, location, after)
+    let (page, more) = store::waiting(&s.pool, business, location, &types, after)
         .await
         .map_err(unread)?;
     let waiting = store::waiting_for(
         &s.pool,
         business,
         location,
+        &types,
         manager.employee,
         manager.roster,
     )
@@ -227,6 +235,23 @@ fn refused(reason: Finance) -> Response {
     }
 }
 
+fn not_reviewed() -> Response {
+    conflict(
+        "register_entry_not_reviewable",
+        "Entries of this type are not reviewed here",
+    )
+}
+
+fn unmarked(reason: Refusal) -> Response {
+    match reason {
+        Refusal::Missing => ApiError::not_found("Register entry not found").into_response(),
+        Refusal::Undone => refused(Finance::Voided),
+        Refusal::Decided => refused(Finance::Stale),
+        Refusal::NotReviewed => not_reviewed(),
+        Refusal::Storage(error) => failed("Failed to review the entry", error),
+    }
+}
+
 async fn decide(
     State(s): State<Arc<Reviews>>,
     Extension(device): Extension<AuthUser>,
@@ -243,6 +268,8 @@ async fn decide(
     let entry = store::entry(&s.pool, business, location, r.entry_id.unwrap_or_default())
         .await
         .map_err(unread)?
+        // A swap is decided on through the money that went out.
+        .filter(|entry| entry.r#type != "swap_in")
         .ok_or_else(|| ApiError::not_found("Register entry not found").into_response())?;
     if own(&entry, &manager) {
         return Err(refusal(
@@ -251,10 +278,14 @@ async fn decide(
             "Someone else has to review an entry you recorded",
         ));
     }
-    if entry.r#type != "expense" {
+    if !reviewed(&entry.r#type) {
+        return Err(not_reviewed());
+    }
+    let reject = domain::text(&r.action) == "reject";
+    if reject && !rejectable(&entry.r#type) {
         return Err(conflict(
-            "register_entry_not_reviewable",
-            "Entries of this type are not reviewed here",
+            "register_entry_confirm_only",
+            "An entry of this type can only be confirmed",
         ));
     }
     // Every decision raises the version, so only an undecided entry is at 0.
@@ -262,10 +293,6 @@ async fn decide(
     if r.review_version != Some(0) {
         return Err(refused(Finance::Stale));
     }
-    let expense = store::expense_of(&s.pool, &entry)
-        .await
-        .map_err(unread)?
-        .ok_or_else(|| refused(Finance::Voided))?;
     let body = normalize(ReviewRegisterExpenseBody {
         action: domain::text(&r.action).into(),
         reason: r.reason.clone(),
@@ -273,20 +300,46 @@ async fn decide(
         ..Default::default()
     })
     .map_err(refused)?;
-    let (wanted, reason) = (
-        if body.action == "reject" {
-            "rejected"
-        } else {
-            "approved"
-        },
-        body.reason.clone(),
-    );
+    let reason = body.reason.clone();
     let name = s
         .expenses
         .names
         .business_user_name(business, manager.employee)
         .await
         .unwrap_or_default();
+    if entry.r#type != "expense" {
+        let (review_status, review_version) = store::decide(
+            &s.pool,
+            &entry,
+            &store::Decision {
+                reject,
+                reason: reason.as_deref(),
+                manager: manager.employee,
+                roster: manager.roster,
+                name: &name,
+                device: device.user_id,
+            },
+        )
+        .await
+        .map_err(unmarked)?;
+        s.orders
+            .backplane
+            .invalidate(&[format!("cache:pos_cash_movements:{business}:*")])
+            .await;
+        return Ok(json_response(
+            StatusCode::OK,
+            &DecideRegisterReviewResponse {
+                entry_id: entry.id,
+                review_status,
+                review_version,
+            },
+        ));
+    }
+    let expense = store::expense_of(&s.pool, &entry)
+        .await
+        .map_err(unread)?
+        .ok_or_else(|| refused(Finance::Voided))?;
+    let decided = if reject { "rejected" } else { "approved" };
     let result = s
         .expenses
         .store
@@ -301,7 +354,7 @@ async fn decide(
         .map_err(unread)?;
     if let Err(reason_refused) = result {
         // The answer to the first try may have been lost on its way.
-        let mine = status.as_deref() == Some(wanted)
+        let mine = status.as_deref() == Some(decided)
             && by == Some(manager.employee)
             && why == reason
             && r.review_version.and_then(|seen| seen.checked_add(1)) == Some(version);

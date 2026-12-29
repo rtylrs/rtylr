@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import CloseSessionScreen from './index';
 
 const closeSession = vi.hoisted(() => vi.fn());
@@ -102,6 +103,19 @@ describe('CloseSessionScreen expected cash', () => {
     expect(screen.getByText('Expected cash in drawer').nextElementSibling?.textContent).toContain('117.50');
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '120' } });
     expect(screen.getByText(/Variance:/).textContent).toContain('2.50');
+  });
+
+  it('says when the drawer was opened on an earlier day, and nothing on the same day', async () => {
+    fetchSessionCash.mockResolvedValue(null);
+    const opened = (openedAt: string) =>
+      useRegisterSessionStore.setState({ activeSession: { id: 5, openingFloat: 50, openedAt } });
+    opened(new Date().toISOString());
+    render(<CloseSessionScreen />);
+    expect(screen.queryByText(/This is your own drawer, open since/)).toBeNull();
+
+    act(() => opened('2026-12-11T12:09:05Z'));
+    expect(screen.getByText(/This is your own drawer, open since .*2026/)).toBeTruthy();
+    act(() => useRegisterSessionStore.setState({ activeSession: null }));
   });
 
   it('shows what the drawer should hold in every other currency', async () => {

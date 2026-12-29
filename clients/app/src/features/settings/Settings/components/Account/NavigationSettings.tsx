@@ -6,7 +6,7 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import { GuideMarker, type GuideTopicId } from '@voxire/guide';
 import { useUserStore } from '../../../../../shared/stores/userStore';
 import { canAccessPortalPath } from '../../../../../shared/utils/canAccessPortalPath';
-import { rawNavItems } from '../../../../../shell/navigation';
+import { rawNavItems, useFlagShownItems } from '../../../../../shell/navigation';
 import { RAIL_BOTTOM, railItems } from '../../../../../shell/railItems';
 import {
   usePortalLayout,
@@ -220,7 +220,7 @@ export default function NavigationSettings() {
   const failed = (error: unknown) =>
     toast.error(getOneKitErrorMessage(error, t('settings.navigation.saveFailed')));
 
-  const workspace: Entry[] = rawNavItems
+  const workspace: Entry[] = useFlagShownItems(rawNavItems)
     .filter((item) => canAccessPortalPath(user, item.path))
     .map((item) => ({
       id: item.key ?? item.path,

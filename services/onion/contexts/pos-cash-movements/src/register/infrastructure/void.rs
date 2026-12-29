@@ -49,11 +49,15 @@ impl From<sqlx::Error> for Refusal {
 
 impl Refusal {
     fn deadlock(&self) -> bool {
-        matches!(self, Self::Storage(error) if error
-            .as_database_error()
-            .and_then(|db| db.try_downcast_ref::<MySqlDatabaseError>())
-            .is_some_and(|db| db.number() == 1213))
+        matches!(self, Self::Storage(error) if deadlock(error))
     }
+}
+
+pub(super) fn deadlock(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|db| db.try_downcast_ref::<MySqlDatabaseError>())
+        .is_some_and(|db| db.number() == 1213)
 }
 
 /// Returns the rows that undo the entry, and whether this key had already
@@ -107,6 +111,11 @@ async fn once(pool: &MySqlPool, u: &Undo) -> Result<(Vec<CashMovement>, bool), R
     for entry in &entries {
         if !undo::by_cashier(&entry.r#type) || has_goods(&mut tx, entry).await? {
             return Err(Refusal::Manager);
+        }
+        // A rejected payout has moved its money in the journal, which an undo
+        // would move a second time.
+        if entry.r#type == "cash_out" && entry.review_status == "rejected" {
+            return Err(Refusal::Rejected);
         }
         if entry.r#type == "expense" {
             void_expense(&mut tx, entry, &u.reason).await?;
