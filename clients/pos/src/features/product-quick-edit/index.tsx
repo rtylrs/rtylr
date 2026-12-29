@@ -20,7 +20,7 @@ const ProductQuickEditScreen: React.FC = () => {
   const { items, loading, error, reload } = useMenuItems();
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<
-    Record<string, { price: number; stock?: number; available: boolean }>
+    Record<string, { price: number; stock?: number; stockEdited?: boolean; available: boolean }>
   >({});
 
   useEffect(() => {
@@ -47,7 +47,10 @@ const ProductQuickEditScreen: React.FC = () => {
   );
 
   const update = (id: string, field: keyof (typeof drafts)[string], value: unknown) =>
-    setDrafts((prev) => ({ ...prev, [id]: { ...prev[id], [field]: value } }));
+    setDrafts((prev) => ({
+      ...prev,
+      [id]: { ...prev[id], [field]: value, ...(field === 'stock' ? { stockEdited: true } : {}) },
+    }));
 
   const save = async (item: MenuItem) => {
     const draft = drafts[item.id ?? ''];
@@ -66,7 +69,10 @@ const ProductQuickEditScreen: React.FC = () => {
           'productQuickEdit.errors.invalidPrice'
         );
       }
-      if (!Number.isFinite(draft.stock) || draft.stock == null || draft.stock < 0) {
+      if (
+        draft.stockEdited &&
+        (!Number.isFinite(draft.stock) || draft.stock == null || draft.stock < 0)
+      ) {
         throw new TranslatableError(
           'Enter a valid stock count before saving.',
           'productQuickEdit.errors.invalidStock'
@@ -77,10 +83,16 @@ const ProductQuickEditScreen: React.FC = () => {
         body: {
           name: item.name,
           salePrice: draft.price,
-          stock: draft.stock,
+          // The server sets the count to what it gets, so an old copy would undo a sale.
+          ...(draft.stockEdited ? { stock: draft.stock } : {}),
           isActive: draft.available,
         },
       });
+      setDrafts((prev) =>
+        prev[item.id ?? '']?.stock === draft.stock
+          ? { ...prev, [item.id ?? '']: { ...prev[item.id ?? ''], stockEdited: false } }
+          : prev
+      );
       toast.success(t('productQuickEdit.updated', { name: item.name }));
       reload();
     } catch (error) {
