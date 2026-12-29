@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -126,6 +127,7 @@ const MergeCustomers: React.FC = () => {
           ]}
         />
         <PageHeader
+          guide="crm.merge"
           title={t('crm.mergeCustomers.title')}
           subtitle={t('crm.mergeCustomers.subtitle')}
         />
@@ -155,18 +157,20 @@ const MergeCustomers: React.FC = () => {
             }}
           >
             <div>
-              <div
-                style={{
-                  fontSize: '11px',
-                  color: 'var(--hub-text-dim)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  fontWeight: 600,
-                  marginBottom: '6px',
-                }}
-              >
-                Primary (keep)
-              </div>
+              <GuideBeside guide="crm.merge.primary" className="gap-4 min-h-11 mb-3">
+                <div
+                  style={{
+                    fontSize: '11px',
+                    color: 'var(--hub-text-dim)',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    fontWeight: 600,
+                    marginBottom: '6px',
+                  }}
+                >
+                  Primary (keep)
+                </div>
+              </GuideBeside>
               <SearchableCustomerSelect
                 customers={customers}
                 value={primaryId}
@@ -234,13 +238,15 @@ const MergeCustomers: React.FC = () => {
           <Button variant="outline" onClick={() => navigate({ to: '/crm/customers' })}>
             {t('crmCommon.cancel')}
           </Button>
-          <Button
-            variant="primary"
-            disabled={customersLoadFailed || !primaryId || !secondaryId || merge.isPending}
-            onClick={handleMerge}
-          >
-            <Users size={13} /> {merge.isPending ? 'Merging…' : 'Merge customers'}
-          </Button>
+          <GuideBeside guide="crm.merge.confirm" className="gap-4 min-h-11">
+            <Button
+              variant="primary"
+              disabled={customersLoadFailed || !primaryId || !secondaryId || merge.isPending}
+              onClick={handleMerge}
+            >
+              <Users size={13} /> {merge.isPending ? 'Merging…' : 'Merge customers'}
+            </Button>
+          </GuideBeside>
         </div>
       </div>
     </>

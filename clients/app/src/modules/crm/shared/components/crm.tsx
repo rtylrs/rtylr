@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
@@ -715,18 +716,20 @@ export const LoyaltyPointsInput: React.FC<{
         gap: '10px',
       }}
     >
-      <h4
-        style={{
-          fontSize: '12px',
-          fontWeight: 600,
-          color: 'var(--hub-text)',
-          margin: 0,
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
-        }}
-      >
-        {t('crm.components.adjustPoints')}
-      </h4>
+      <GuideBeside guide="crm.customer.points" className="gap-4 min-h-11 mb-2">
+        <h4
+          style={{
+            fontSize: '12px',
+            fontWeight: 600,
+            color: 'var(--hub-text)',
+            margin: 0,
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+          }}
+        >
+          {t('crm.components.adjustPoints')}
+        </h4>
+      </GuideBeside>
       <Input
         type="number"
         placeholder={t('crm.components.amount')}
