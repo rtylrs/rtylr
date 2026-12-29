@@ -162,6 +162,47 @@ pub async fn adjusted(conn: &mut sqlx::MySqlConnection, e: &CashMovement) -> sql
     .await?;
     flagged(conn, e).await
 }
+/// Who decided on an entry, and how.
+pub struct Reviewed<'a> {
+    pub status: &'a str,
+    pub reason: &'a str,
+    pub manager: i64,
+    pub roster: Option<i64>,
+    pub name: &'a str,
+    /// The account the till is signed in with.
+    pub device: i64,
+}
+/// Writes a manager's decision on the entry, inside the decision's own
+/// transaction. The states differ in the decision alone: anything else would
+/// read as an edit of the entry.
+pub async fn reviewed(
+    conn: &mut sqlx::MySqlConnection,
+    entries: &[CashMovement],
+    decision: &Reviewed<'_>,
+) -> sqlx::Result<()> {
+    let (e, mut before, recorded) = match entries {
+        [out, incoming] => (out, swap_state(out, incoming)?, "register.currency.swapped"),
+        [e] => (e, snapshot(e)?, "register.entry.recorded"),
+        _ => return Err(sqlx::Error::Protocol("no register entry to review".into())),
+    };
+    before["review_status"] = json!(e.review_status);
+    let mut after = before.clone();
+    after["review_status"] = json!(decision.status);
+    if !decision.name.is_empty() {
+        after["reviewed_by"] = json!(decision.name);
+    }
+    let corrects: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=?")
+            .bind(e.business_id)
+            .bind(format!("{recorded}:{}", e.id))
+            .fetch_optional(&mut *conn)
+            .await?;
+    sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,before_state,after_state,history_key,corrects_id)
+        VALUES(?,?,?,?,?,?,?,'register.entry.reviewed','register_entry',?,'{}',?,?,?,?,?)")
+        .bind(e.business_id).bind(e.branch_id).bind(e.terminal_id).bind(e.session_id).bind(decision.manager).bind(decision.roster).bind(decision.device)
+        .bind(e.id).bind(decision.reason).bind(before.to_string()).bind(after.to_string()).bind(format!("register.entry.reviewed:{}:v1", e.id)).bind(corrects).execute(conn).await?;
+    Ok(())
+}
 async fn flagged<'c>(
     conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,
     e: &CashMovement,

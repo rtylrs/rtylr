@@ -219,6 +219,43 @@ pub mod undo {
         )
     }
 }
+pub mod review {
+    /// The entries a manager looks back at. A type is neither listed nor
+    /// decided on until it is here. `swap_out` stands for both legs of a swap.
+    const TYPES: [&str; 8] = [
+        "expense",
+        "cash_in",
+        "cash_out",
+        "drop",
+        "swap_out",
+        "customer_payment",
+        "customer_deposit",
+        "delivery_on_account",
+    ];
+
+    pub fn reviewed(kind: &str) -> bool {
+        TYPES.contains(&kind)
+    }
+
+    /// Money a cashier took out needs a place to come back from once it is
+    /// rejected, a customer's payment has settled what they owe, and a delivery
+    /// on account has opened a bill, so those can only be confirmed.
+    pub fn rejectable(kind: &str) -> bool {
+        matches!(kind, "expense" | "cash_in" | "drop" | "swap_out")
+    }
+
+    /// The reviewed types among those a till says it can show.
+    pub fn wanted(types: &str) -> Vec<&'static str> {
+        let asked: Vec<&str> = types.split(',').map(str::trim).collect();
+        if asked.iter().all(|kind| kind.is_empty()) {
+            return vec!["expense"];
+        }
+        TYPES
+            .into_iter()
+            .filter(|kind| asked.contains(kind))
+            .collect()
+    }
+}
 pub fn customer(kind: &str) -> bool {
     matches!(kind, "customer_payment" | "customer_deposit")
 }
