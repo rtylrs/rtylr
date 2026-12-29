@@ -107,6 +107,7 @@
     "draftReviewError": "Impossible de vérifier le comptage enregistré. Vérifiez la file d’attente et vos droits d’accès, puis réessayez et recomptez les espèces.",
     "title": "Clôturer la caisse",
     "openedOn": "Ouverte le {{date}}",
+    "openedEarlier": "C'est votre propre caisse, ouverte depuis le {{date}}. Le montant attendu compte tout depuis cette date. La caisse d'une autre personne se clôture avec sa propre connexion.",
     "expectedCash": "Espèces attendues dans le tiroir",
     "expectedCashOffline": "Espèces attendues dans le tiroir (cet appareil, hors ligne)",
     "cashSales": "Ventes en espèces (cette caisse)",
@@ -930,6 +931,12 @@
       "expectedCashOffline": "Espèces attendues, cet appareil (hors ligne)",
       "cashSalesAllRegisters": "Ventes en espèces, toutes les caisses"
     }
+  },
+  "drawerCash": {
+    "thisDevice": "Espèces attendues, cet appareil uniquement",
+    "thisDeviceNote": "Le montant du serveur n’a pas pu être lu. Celui-ci ne compte que ce qui a été enregistré sur cet appareil.",
+    "waiting": "Les ventes et mouvements encore en attente sur cet appareil ne sont pas encore comptés dans ce montant.",
+    "reading": "Lecture des espèces du tiroir"
   },
   "cashDrop": {
     "title": "Prélèvements et sorties de caisse",

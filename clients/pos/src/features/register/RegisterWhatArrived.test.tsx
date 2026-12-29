@@ -17,7 +17,7 @@ vi.mock('../../layouts/ScreenLayout', () => ({
     </div>
   ),
 }));
-vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: vi.fn(async () => ({})) }));
+vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))) }));
 vi.mock('../close-session/closeSessionWorkflow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../close-session/closeSessionWorkflow')>()),
   resolveOpenSessionId: vi.fn(async () => 10),
@@ -166,7 +166,7 @@ describe('Register what arrived', () => {
     ]);
     expect(sent()).not.toHaveProperty('purchase_order_id');
     // Ready for the next payment.
-    expect(screen.queryByText('Sugar')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Sugar')).toBeNull());
   });
 
   it('sends no goods when nothing arrived', async () => {

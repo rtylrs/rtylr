@@ -72,6 +72,22 @@ function expectNoTypedText(text: string): void {
   }
 }
 
+/**
+ * The error as a browser would throw it: this file comes from the site. Its own
+ * path differs per machine, and one such as `C:/work` is no address of a page.
+ * Only real steps name this file with a line and a column, so a line of the
+ * message stays as it was typed.
+ */
+function thrownOnTheSite<T>(error: T): T {
+  if (error instanceof Error) {
+    error.stack = error.stack?.replace(
+      /(?<=\(|\bat )[^()\n]*(?=typedText\.test\.ts:\d+:\d+)/g,
+      "https://portal.rtylr.com/assets/",
+    );
+  }
+  return error;
+}
+
 // Sentry hooks into the console and fetch once, so these stay for the whole file.
 beforeAll(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -111,9 +127,11 @@ describe("an error that quotes typed text", () => {
       override name = "UploadError";
     }
     sdk.captureException(
-      Object.assign(new UploadError(`${TYPED} is too large`), {
-        cause: new Error(TYPED),
-      }),
+      thrownOnTheSite(
+        Object.assign(new UploadError(`${TYPED} is too large`), {
+          cause: new Error(TYPED),
+        }),
+      ),
     );
 
     const { reports, text } = await readSent(sdk);
@@ -168,7 +186,7 @@ describe("a stack that repeats the message", () => {
     ["a script", new Error("Could not save Lunch\nBasma owes dollars1.js")],
   ])("keeps only its real steps: %s", async (_, error) => {
     const sdk = await start();
-    sdk.captureException(error);
+    sdk.captureException(thrownOnTheSite(error));
 
     const { reports, text } = await readSent(sdk);
     expectNoTypedText(text);
