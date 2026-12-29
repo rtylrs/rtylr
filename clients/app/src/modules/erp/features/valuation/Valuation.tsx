@@ -159,6 +159,7 @@ const Valuation: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/valuation'].title))} />
       <PageHeader
+        guide="erp.valuation"
         title={t(routeLabels['/erp/valuation'].title)}
         description="Total value of inventory on hand"
       />
