@@ -320,8 +320,11 @@ const AddHours = ({ date, onDateChange }: AddHoursProps): React.JSX.Element => {
   }, [note]);
 
   const handleFormKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
-    const target = e.target as HTMLElement;
-    if (e.key === 'Enter' && target.tagName !== 'TEXTAREA') {
+    const target = e.target;
+    // Help dialogs render outside the form but still bubble React events here.
+    if (e.defaultPrevented || !(target instanceof Element) || !e.currentTarget.contains(target))
+      return;
+    if (e.key === 'Enter' && !target.closest('textarea, button, a, select')) {
       e.preventDefault();
       void handleSubmit();
     } else if (e.key === 'Escape') {
