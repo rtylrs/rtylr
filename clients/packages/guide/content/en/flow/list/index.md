@@ -16,4 +16,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/infrastructure/task_update.rs
 ---
 
-On a keyboard, focus an editable cell and press Enter or F2 to start editing. In a text field, pressing Enter or leaving the field saves your change. Press Escape before leaving the field to cancel the edit.
+Focus an editable cell and press Enter or F2 to start editing. In a date or estimate field, press Enter or leave the field to save. Press Escape before leaving to cancel the edit.
