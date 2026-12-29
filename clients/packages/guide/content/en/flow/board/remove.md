@@ -1,6 +1,6 @@
 ---
 title: Remove a status
-summary: Choose where to move the tasks that still use this status.
+summary: Check tasks and subtasks before removing a status.
 sources:
   - clients/app/src/modules/flow/features/projects/ProjectViewTabs.tsx
   - clients/app/src/modules/flow/features/projects/useCurrentProject.ts
@@ -22,6 +22,7 @@ sources:
   - services/onion/contexts/flow-workspaces/src/api/view_settings.rs
   - services/onion/contexts/flow-workspaces/src/infrastructure/view_settings.rs
   - services/onion/contexts/flow-workspaces/src/infrastructure/statuses/transitions.rs
+  - clients/app/src/modules/flow/features/projects/statusUtils.ts
 ---
 
-If the status has tasks, select another status in this project before you remove it. All those tasks move together. Choosing a completed status can mark open work as done. Keep at least one status for completed work.
+Choose a destination when prompted. If the board shows no tasks in this status, it may pick a destination automatically for hidden tasks or subtasks. Check them first. Moving work to a completed status can mark it as done. Keep at least one completed status.
