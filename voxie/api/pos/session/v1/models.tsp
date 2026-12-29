@@ -41,6 +41,9 @@ model CurrentSession {
 
   @encode(string)
   location_id?: int64;
+
+  /** opened_at is when the drawer was opened, so a till that finds it open can say how old it is. */
+  opened_at?: string;
 }
 
 model GetSessionRequest {
@@ -129,6 +132,11 @@ model BoundCloseSessionRequest {
   @minValueExclusive(0)
   @encode(string)
   expected_location_id?: int64;
+
+  /** The register the drawer is closed on, so its History can show the counts. */
+  @minValueExclusive(0)
+  @encode(string)
+  terminal_id?: int64;
 }
 
 /** CurrencyCount is the cash counted in one currency at close. */
