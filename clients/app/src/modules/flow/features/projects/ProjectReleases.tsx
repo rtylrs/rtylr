@@ -79,7 +79,6 @@ const ProjectReleases: React.FC = () => {
     <div className="flex h-full flex-col">
       <HelmetContainer title={t('flow.releases.pageTitle')} />
       <ProjectViewTabs
-        guide="flow.releases"
         project={project}
         projectId={projectId}
         taskCount={activeTasks(tasksQuery.data ?? []).length}
@@ -292,7 +291,6 @@ const UndoReleaseButton = ({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        guide="flow.releases.undo"
         title={t('flow.releases.undoTitle', { version: release.version })}
         description={t('flow.releases.undoBody')}
         confirmLabel={t('flow.releases.undo')}
