@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -157,6 +159,7 @@ const BankFeeds: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.bankFeeds'))} />
       <PageHeader
+        guide="finance.bank"
         title={t('financeBankAccounts.title')}
         subtitle={
           // Nothing is claimed until the list has loaded: while the request
@@ -165,6 +168,7 @@ const BankFeeds: React.FC = () => {
             <>
               {t('financeBankAccounts.accountCount', { count: accounts.length })} &middot;{' '}
               <MoneyDisplay amount={total} /> {t('financeBankAccounts.totalBalance')}
+              <GuideMarker topic="finance.bank.total" className="ms-4 me-5 my-3.5 align-middle" />
             </>
           )
         }
@@ -405,6 +409,7 @@ const BankFeeds: React.FC = () => {
       )}
 
       <Modal
+        guide="finance.bank.connect"
         open={showConnect && canManageAccounts}
         onClose={closeConnectModal}
         title={t('financeBankAccounts.addAccount')}
@@ -516,9 +521,11 @@ const BankFeeds: React.FC = () => {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={labelStyle} htmlFor="bank-account-balance">
-                {t('financeBankAccounts.openingBalance')}
-              </label>
+              <GuideBeside guide="finance.bank.balance" className="gap-4 pe-5 min-h-11">
+                <label style={labelStyle} htmlFor="bank-account-balance">
+                  {t('financeBankAccounts.openingBalance')}
+                </label>
+              </GuideBeside>
               <input
                 id="bank-account-balance"
                 type="number"

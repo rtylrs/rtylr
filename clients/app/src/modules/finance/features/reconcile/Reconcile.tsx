@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -92,6 +93,7 @@ const Reconcile: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.reconciliation'))} />
       <PageHeader
+        guide="finance.reconcile"
         title={t('financeReconcile.title')}
         subtitle={
           loading || failed || noAccounts
@@ -100,15 +102,17 @@ const Reconcile: React.FC = () => {
         }
         actions={
           canMatch && unmatched.length > 0 ? (
-            <button
-              type="button"
-              style={primaryBtn}
-              onClick={handleAutoMatch}
-              disabled={autoMatching}
-            >
-              <CheckCheck size={13} />{' '}
-              {autoMatching ? t('financeReconcile.matching') : t('financeReconcile.autoMatchAll')}
-            </button>
+            <GuideBeside guide="finance.reconcile.auto" className="gap-4 pe-5 min-h-11">
+              <button
+                type="button"
+                style={primaryBtn}
+                onClick={handleAutoMatch}
+                disabled={autoMatching}
+              >
+                <CheckCheck size={13} />{' '}
+                {autoMatching ? t('financeReconcile.matching') : t('financeReconcile.autoMatchAll')}
+              </button>
+            </GuideBeside>
           ) : undefined
         }
       />

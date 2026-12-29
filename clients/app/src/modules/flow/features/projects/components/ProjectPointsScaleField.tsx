@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import FlowSelect from '../../../shared/components/FlowSelect';
@@ -28,9 +29,11 @@ const ProjectPointsScaleField = ({
 
   return (
     <div className="mt-3 space-y-1">
-      <span className="block text-flow-meta font-medium" style={{ color: 'var(--flow-text)' }}>
-        {t('flow.projectSettings.pointsScale')}
-      </span>
+      <GuideBeside guide="flow.project-settings.points" className="gap-4 pe-3.5">
+        <span className="block text-flow-meta font-medium" style={{ color: 'var(--flow-text)' }}>
+          {t('flow.projectSettings.pointsScale')}
+        </span>
+      </GuideBeside>
       <span className="block text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
         {t('flow.projectSettings.pointsScaleHint')}
       </span>

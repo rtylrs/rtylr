@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -169,9 +170,11 @@ const PlannedWorkload: React.FC<{ team: ReadonlyArray<{ id: string; name: string
           />
         </label>
       </div>
-      <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
-        {t('flow.time.planned.explain', { target: prefs.targetHours })}
-      </p>
+      <GuideBeside guide="flow.team-time.planned" className="gap-4 pe-3.5">
+        <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
+          {t('flow.time.planned.explain', { target: prefs.targetHours })}
+        </p>
+      </GuideBeside>
 
       {failed ? (
         <ListLoadFailed onRetry={() => void query.refetch()} />

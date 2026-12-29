@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import React, { useRef, useState } from 'react';
 import { ListChecks, Plus, X } from 'lucide-react';
@@ -76,12 +77,14 @@ const WorkTypesSection = (): React.JSX.Element => {
 
   return (
     <section>
-      <h2
-        className="mb-3 text-flow-meta font-semibold uppercase tracking-wider"
-        style={{ color: 'var(--flow-text-muted)' }}
-      >
-        {t('flow.settings.workTypes.section')}
-      </h2>
+      <GuideBeside guide="flow.time-settings.types" className="gap-4 pe-3.5">
+        <h2
+          className="mb-3 text-flow-meta font-semibold uppercase tracking-wider"
+          style={{ color: 'var(--flow-text-muted)' }}
+        >
+          {t('flow.settings.workTypes.section')}
+        </h2>
+      </GuideBeside>
       <p className="mb-3 text-flow-meta leading-snug" style={{ color: 'var(--flow-text-muted)' }}>
         {t('flow.settings.workTypes.explained')}
       </p>
