@@ -18,9 +18,12 @@ fn can_edit_items(user: &AuthUser) -> bool {
 fn bad(message: &'static str) -> Response {
     ApiError::bad_request(message).into_response()
 }
-fn write_failed(error: MenuWriteError, message: &'static str) -> Response {
+pub(super) fn write_failed(error: MenuWriteError, message: &'static str) -> Response {
     match error {
         MenuWriteError::Category => bad("Choose one of your business's categories"),
+        MenuWriteError::Storage(sqlx::Error::RowNotFound) => {
+            ApiError::not_found("Menu item not found").into_response()
+        }
         MenuWriteError::Storage(_) => ApiError::internal(message).into_response(),
     }
 }
