@@ -1,6 +1,6 @@
 ---
 title: Project visibility
-summary: Control whether the project appears on its creator’s profile.
+summary: Choose whether to include project details in the creator’s profile data.
 sources:
   - clients/app/src/modules/flow/features/projects/ProjectSettings.tsx
   - clients/app/src/modules/flow/features/projects/components/ProjectVisibilityField.tsx
@@ -23,6 +23,7 @@ sources:
   - services/onion/contexts/flow-workspaces/src/infrastructure/task_templates.rs
   - services/onion/contexts/flow-workspaces/src/api/github.rs
   - services/onion/contexts/flow-workspaces/src/application/github.rs
+  - services/onion/contexts/flow-workspaces/src/api.rs
 ---
 
-Public makes details such as the project name, description and task counts available to colleagues through the creator’s profile. Private removes the project from that list. Changing this setting doesn’t remove project members.
+Profile data can include the name, description and task counts for up to 24 of the creator’s newest public projects. Personal and archived projects are excluded. Making a project private removes it from these results. Members keep their access.

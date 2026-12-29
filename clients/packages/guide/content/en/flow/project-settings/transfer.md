@@ -1,6 +1,6 @@
 ---
 title: Transfer ownership
-summary: Check the new owner’s name before confirming.
+summary: Check that the new owner can edit projects before you confirm.
 sources:
   - clients/app/src/modules/flow/features/projects/ProjectSettings.tsx
   - clients/app/src/modules/flow/features/projects/components/ProjectVisibilityField.tsx
@@ -25,4 +25,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/application/github.rs
 ---
 
-Only the current owner can transfer this project. After you confirm, the new owner controls future transfers. If you need ownership back, ask them to transfer it to you.
+Only the current owner can transfer this project. After you confirm, the new owner decides whether to transfer it back. They need permission to edit projects to do that here.

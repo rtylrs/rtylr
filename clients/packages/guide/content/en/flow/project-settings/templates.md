@@ -1,6 +1,6 @@
 ---
 title: Task templates
-summary: Set the starting description for each type of task.
+summary: Set a starting description in the New task form.
 sources:
   - clients/app/src/modules/flow/features/projects/ProjectSettings.tsx
   - clients/app/src/modules/flow/features/projects/components/ProjectVisibilityField.tsx
@@ -23,6 +23,7 @@ sources:
   - services/onion/contexts/flow-workspaces/src/infrastructure/task_templates.rs
   - services/onion/contexts/flow-workspaces/src/api/github.rs
   - services/onion/contexts/flow-workspaces/src/application/github.rs
+  - clients/app/src/modules/flow/features/calendar/Calendar.tsx
 ---
 
-A template supplies text for new tasks of that type in this project. It leaves existing descriptions alone. Removing the project’s bug template brings back the built-in bug description.
+In New task, select a type before writing your description to use its project template, if available. Tasks created from the calendar do not use templates. Existing tasks keep their descriptions. Removing the project’s bug template restores the built-in bug description.
