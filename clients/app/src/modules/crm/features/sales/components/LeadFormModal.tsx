@@ -1,3 +1,4 @@
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
@@ -95,6 +96,8 @@ const LeadFormModal: React.FC<{
 
   return (
     <Modal
+      guide="crm.leads.create"
+      guideEnabled={canCrmPermission(lead ? 'crm:customers:edit' : 'crm:customers:create')}
       open={open}
       onClose={onClose}
       size="lg"
