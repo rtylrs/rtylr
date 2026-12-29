@@ -30,6 +30,13 @@ function fieldsOf(item: MenuItem, over?: Partial<Fields>): Fields {
   };
 }
 
+/** The fields of an edit that differ from what is there. */
+function changedFields(edit: Partial<Fields>, current: Fields): Partial<Fields> {
+  return Object.fromEntries(
+    Object.entries(edit).filter(([field, value]) => value !== current[field as keyof Fields])
+  );
+}
+
 const ProductQuickEditScreen: React.FC = () => {
   const { t } = useTranslation();
   const { items, loading, error, reload } = useMenuItems();
@@ -50,8 +57,14 @@ const ProductQuickEditScreen: React.FC = () => {
     [items, searchTerm]
   );
 
-  const update = (id: string, edit: Partial<Fields>) =>
-    setEdits((prev) => ({ ...prev, [id]: { ...prev[id], ...edit } }));
+  // A value set back to the one on the item is no edit: it follows the reloads again.
+  const update = (item: MenuItem, edit: Partial<Fields>) => {
+    const id = item.id ?? '';
+    setEdits((prev) => ({
+      ...prev,
+      [id]: changedFields({ ...prev[id], ...edit }, fieldsOf(item, saved[id])),
+    }));
+  };
 
   const save = async (item: MenuItem) => {
     const id = item.id ?? '';
@@ -96,11 +109,7 @@ const ProductQuickEditScreen: React.FC = () => {
       // Keeps what was typed while the save was running.
       setEdits((prev) => ({
         ...prev,
-        [id]: Object.fromEntries(
-          Object.entries(prev[id] ?? {}).filter(
-            ([field, value]) => value !== after[field as keyof Fields]
-          )
-        ),
+        [id]: changedFields(prev[id] ?? {}, after),
       }));
       toast.success(t('productQuickEdit.updated', { name: item.name }));
       reload();
@@ -147,7 +156,7 @@ const ProductQuickEditScreen: React.FC = () => {
                       <input
                         type="number"
                         value={draft.price}
-                        onChange={(e) => update(itemId, { price: Number(e.target.value) })}
+                        onChange={(e) => update(it, { price: Number(e.target.value) })}
                         className="h-10 w-24 rounded-lg bg-white/8 border border-pos-border px-2 text-pos-text"
                       />
                     </td>
@@ -156,7 +165,7 @@ const ProductQuickEditScreen: React.FC = () => {
                         type="number"
                         value={draft.stock ?? ''}
                         onChange={(e) =>
-                          update(itemId, {
+                          update(it, {
                             stock: e.target.value ? Number(e.target.value) : undefined,
                           })
                         }
@@ -167,7 +176,7 @@ const ProductQuickEditScreen: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={draft.available}
-                        onChange={(e) => update(itemId, { available: e.target.checked })}
+                        onChange={(e) => update(it, { available: e.target.checked })}
                         className="w-5 h-5"
                       />
                     </td>
