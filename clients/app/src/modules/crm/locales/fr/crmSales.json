@@ -194,7 +194,7 @@
     "sourceHint": "D'où vient le prospect, par exemple une liste ou un salon.",
     "needsName": "Saisissez une entreprise ou le nom d'une personne.",
     "badEmail": "Cette adresse e-mail ne semble pas valide.",
-    "badAmount": "Saisissez un montant comme 1500 ou 1500.50."
+    "badAmount": "Saisissez un nombre avec deux décimales au maximum, par exemple 8,50 ou 1500."
   },
   "leadDetail": {
     "contact": "Coordonnées",
