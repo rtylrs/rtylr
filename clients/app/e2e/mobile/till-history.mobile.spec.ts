@@ -76,7 +76,9 @@ async function stubHistory(page: Page): Promise<URLSearchParams[]> {
   );
   await page.route('**/pos/terminal/v1/terminals**', (route) =>
     route.fulfill({
-      json: encodeListTerminalsResponse({ terminals: [{ id: '7', name: 'Front till' }] }),
+      json: encodeListTerminalsResponse({
+        terminals: [{ id: '7', name: 'Front till', branchId: '2' }],
+      }),
     })
   );
   await page.route('**/hub/currency/v1/currencies**', (route) =>
@@ -140,6 +142,7 @@ for (const language of MOBILE_LANGUAGES) {
       page.getByLabel(words.fromDay),
       page.getByLabel(words.toDay),
       page.getByLabel(words.location, { exact: true }),
+      page.getByLabel(words.register, { exact: true }),
       page.getByLabel(words.personSearch, { exact: true }),
       page.getByLabel(words.currency),
       paidOut,
