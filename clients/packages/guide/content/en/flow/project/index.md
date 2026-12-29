@@ -1,6 +1,6 @@
 ---
 title: Projects in the recycle bin
-summary: Check the deletion date before you rely on this project.
+summary: Restore a project you need while it is still in the bin.
 sections:
   - restore
 sources:
@@ -14,4 +14,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/infrastructure/milestones.rs
 ---
 
-An archived project is scheduled for deletion 30 days after it was archived. If you need to keep it, ask a project administrator to restore it before the date shown in the notice.
+Archiving moves a project to the recycle bin. The date shown is a reminder. It does not guarantee when the project will be deleted. If you still need the project, ask a project administrator to restore it now.

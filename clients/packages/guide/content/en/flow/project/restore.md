@@ -12,4 +12,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/infrastructure/milestones.rs
 ---
 
-Restoring the project sets its status to active and cancels its scheduled deletion. Check the project list after restoring it.
+Restoring the project makes it active again and clears the deletion date. Check the project list after restoring it.
