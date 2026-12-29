@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { decimalSeparator, readQuantity } from '../lib/amountText';
-import { inputStyle } from '../lib/tokens';
+import { inputStyle, invalidStyle } from '../lib/tokens';
 
 interface QuantityInputProps {
   id?: string;
@@ -14,6 +14,9 @@ interface QuantityInputProps {
   /** Whether the line can hold this number. */
   accepts: (value: number) => boolean;
   disabled?: boolean;
+  invalid?: boolean;
+  /** Id of the message on what the field needs. */
+  describedBy?: string;
 }
 
 /**
@@ -33,6 +36,8 @@ const QuantityInput: React.FC<QuantityInputProps> = ({
   step,
   accepts,
   disabled,
+  invalid = false,
+  describedBy,
 }) => {
   const { i18n } = useTranslation('financeCommon');
   const locale = i18n?.resolvedLanguage || i18n?.language || 'en';
@@ -72,7 +77,9 @@ const QuantityInput: React.FC<QuantityInputProps> = ({
       onKeyDown={handleKeyDown}
       onBlur={() => setDraft(null)}
       disabled={disabled}
-      style={{ ...inputStyle, textAlign: 'end' }}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      style={{ ...inputStyle, ...(invalid ? invalidStyle : {}), textAlign: 'end' }}
     />
   );
 };

@@ -52,6 +52,7 @@ const LoyaltyMembers: React.FC = () => {
       <HelmetContainer title={`${t('crm.loyaltyMembers.pageTitle')} · rtylr`} />
       <div style={{ maxWidth: '1000px' }}>
         <PageHeader
+          guide="crm.members"
           title={t('crm.loyaltyMembers.pageTitle')}
           subtitle={`${members.length} active members`}
         />
