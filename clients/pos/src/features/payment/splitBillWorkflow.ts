@@ -8,10 +8,18 @@ import type {
   OrderItem,
 } from '@voxire/voxie/pos/orders/v1/types';
 import type { CartItem } from '../../shared/stores/cartStore';
+import { TranslatableError } from '../../shared/utils/translatableError';
 import {
   extractUnresolvedPricedItemIds,
   UnresolvedPriceError,
 } from './unresolvedPriceError';
+
+/** The server does not carry an order's own discount over to the orders it splits into. */
+export class DiscountedSplitError extends TranslatableError {
+  constructor() {
+    super('A discounted order cannot be split by items.', 'payment.split.discounted');
+  }
+}
 
 export const SPLIT_UNSYNCED_ITEM_ERROR = 'Sync this order before splitting by item.';
 export const SPLIT_GROUP_ERROR = 'Assign items to at least two splits before confirming.';
@@ -33,6 +41,50 @@ type SplitBillRequest =
 export interface SplitTicketsRouteState {
   splitTickets: string[];
   splitIndex: number;
+}
+
+const cents = (amount: number): number => Math.round(amount * 100);
+
+/**
+ * The typed parts as sent to the payment screen, or null unless every part has
+ * an amount and together they make the exact total. An order keeps two decimals
+ * in every currency, so the parts are compared in hundredths.
+ */
+export function exactAmountParts(total: number, typed: readonly number[]): string[] | null {
+  const parts = typed.map(cents);
+  const exact = typed.every((amount, i) => parts[i] > 0 && Math.abs(amount * 100 - parts[i]) < 0.0001);
+  if (parts.length < 2 || !exact || parts.reduce((sum, part) => sum + part, 0) !== cents(total)) return null;
+  return parts.map((part) => (part / 100).toFixed(2));
+}
+
+/** The parts an order was split into by amount, when the route carries them. */
+export function parseAmountParts(state: unknown): number[] | null {
+  if (!state || typeof state !== 'object' || !('amountParts' in state) || !Array.isArray(state.amountParts)) return null;
+  const parts = state.amountParts.map((part: unknown) =>
+    typeof part === 'string' && /^\d+\.\d{2}$/.test(part) ? Number(part) : 0);
+  return parts.length >= 2 && parts.every((part) => part > 0) ? parts : null;
+}
+
+/** Whether the parts still make the total of the order as the server has it. */
+export function partsMakeTotal(parts: readonly number[], total: number): boolean {
+  return parts.reduce((sum, part) => sum + cents(part), 0) === cents(total);
+}
+
+/** The next part to take after the payments already added. The last one takes all that remains. */
+export function nextAmountPart(
+  parts: readonly number[],
+  paid: readonly number[],
+  remaining: number,
+): { n: number; amount: number } | null {
+  if (remaining <= 0.001) return null;
+  const open = parts.map((part, i) => ({ n: i + 1, amount: part }));
+  for (const amount of paid) {
+    const taken = open.findIndex((part) => cents(part.amount) === cents(amount));
+    if (taken !== -1) open.splice(taken, 1);
+  }
+  if (open.length === 0) return null;
+  const [next] = open;
+  return { n: next.n, amount: open.length === 1 ? remaining : Math.min(next.amount, remaining) };
 }
 
 function positiveInteger(value: unknown): number | undefined {
@@ -160,6 +212,30 @@ export interface ConfirmSplitBillParams {
   onOrderCreated?: (orderId: number) => void;
 }
 
+type SaveOrderParams = Pick<
+  ConfirmSplitBillParams,
+  'routeOrderId' | 'serverOrderId' | 'createOrder' | 'persistExistingOrder' | 'onOrderCreated'
+>;
+
+/** Saves the ticket as one order, an existing one with the changes made to it since. */
+export async function saveOrderToSplit(params: SaveOrderParams): Promise<number> {
+  const existingId = positiveInteger(params.serverOrderId) ?? positiveInteger(params.routeOrderId);
+  try {
+    if (existingId != null) {
+      await params.persistExistingOrder?.(existingId);
+      return existingId;
+    }
+    const createdId = positiveInteger((await params.createOrder()).orderId);
+    if (createdId == null) throw new Error(SPLIT_SAVE_ORDER_ERROR);
+    params.onOrderCreated?.(createdId);
+    return createdId;
+  } catch (error) {
+    const unresolved = extractUnresolvedPricedItemIds(error);
+    if (unresolved) throw new UnresolvedPriceError(unresolved);
+    throw new Error(SPLIT_SAVE_ORDER_ERROR);
+  }
+}
+
 export interface ConfirmSplitBillResult {
   sourceOrderId: number;
   splitOrderIds: string[];
@@ -198,35 +274,7 @@ export async function confirmSplitBillOrder(
   }
 
   if (!payload) {
-    if (persistedOrderId == null) {
-      let created: CreateOrderResponse;
-      try {
-        created = await params.createOrder();
-      } catch (error) {
-        const unresolved = extractUnresolvedPricedItemIds(error);
-        if (unresolved) {
-          throw new UnresolvedPriceError(unresolved);
-        }
-        throw new Error(SPLIT_SAVE_ORDER_ERROR);
-      }
-      const createdId = positiveInteger(created.orderId);
-      if (createdId == null) {
-        throw new Error(SPLIT_SAVE_ORDER_ERROR);
-      }
-      persistedOrderId = createdId;
-      params.onOrderCreated?.(createdId);
-    } else if (params.persistExistingOrder) {
-      try {
-        await params.persistExistingOrder(persistedOrderId);
-      } catch (error) {
-        const unresolved = extractUnresolvedPricedItemIds(error);
-        if (unresolved) {
-          throw new UnresolvedPriceError(unresolved);
-        }
-        throw new Error(SPLIT_SAVE_ORDER_ERROR);
-      }
-    }
-
+    persistedOrderId = await saveOrderToSplit(params);
     const detail = await params.getOrderDetail(persistedOrderId);
     const serverItems = detail.order?.items ?? [];
     const idMap = mapCartLinesToServerItemIds(params.items, serverItems);
