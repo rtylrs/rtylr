@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
@@ -195,6 +196,7 @@ const Quotes: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.quotes'))} />
       <PageHeader
+        guide="finance.quotes"
         title={t('financeQuotes.title')}
         subtitle={
           isError || loading || listUnavailable || data.length === 0 ? undefined : (
@@ -279,7 +281,17 @@ const Quotes: React.FC = () => {
                         color: 'var(--hub-text-dim)',
                       }}
                     >
-                      {h}
+                      {h === 'Status' &&
+                      canManageQuotes &&
+                      data.some(
+                        (quote) => quote.status === 'Sent' || quote.status === 'Accepted'
+                      ) ? (
+                        <GuideBeside guide="finance.quotes.status" className="min-h-11 gap-4 pe-5">
+                          {h}
+                        </GuideBeside>
+                      ) : (
+                        h
+                      )}
                     </th>
                   )
                 )}

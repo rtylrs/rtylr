@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
@@ -77,6 +78,7 @@ const NewRecurringModal: React.FC<{ open: boolean; onClose: () => void }> = ({ o
 
   return (
     <Modal
+      guide="finance.recurring.schedule"
       open={open}
       onClose={onClose}
       title={t('financeRecurringInvoices.new')}
@@ -223,6 +225,7 @@ const RecurringInvoices: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.recurringInvoices'))} />
       <PageHeader
+        guide="finance.recurring"
         title={t('financeRecurringInvoices.title')}
         subtitle={data ? `${activeCount} active subscriptions` : undefined}
         breadcrumbs={[
@@ -292,7 +295,13 @@ const RecurringInvoices: React.FC = () => {
                       color: 'var(--hub-text-dim)',
                     }}
                   >
-                    {h}
+                    {h === 'Status' && canManageRecurringInvoices ? (
+                      <GuideBeside guide="finance.recurring.pause" className="min-h-11 gap-4 pe-5">
+                        {h}
+                      </GuideBeside>
+                    ) : (
+                      h
+                    )}
                   </th>
                 ))}
               </tr>
