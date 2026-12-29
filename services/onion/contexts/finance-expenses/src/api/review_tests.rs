@@ -112,7 +112,7 @@ impl Shop {
     }
     /// A till expense and its Register entry, both under the same id.
     async fn expense(&self, b: i64, id: i64, paid: &str, currency: &str, value: Option<&str>) {
-        sqlx::query("INSERT INTO pos_cash_movements(id,business_id,branch_id,session_id,employee_id,type,amount,currency,base_currency,review_status) VALUES(?,?,8,1,1,'expense',?,?,'USD','pending')")
+        sqlx::query("INSERT INTO pos_cash_movements(id,business_id,branch_id,terminal_id,session_id,employee_id,type,amount,currency,base_currency,review_status) VALUES(?,?,8,40,1,1,'expense',?,?,'USD','pending')")
             .bind(id).bind(b).bind(paid).bind(currency).execute(&self.pool).await.unwrap();
         let foreign = currency != "USD";
         sqlx::query("INSERT INTO finance_expenses(id,owner_id,business_id,description,amount,currency,expense_date,status,source_type,source_id,review_status,original_amount,original_currency)
@@ -577,6 +577,14 @@ async fn every_action_reaches_the_till_entry_and_its_history_once() {
             line(written_off, "Why write_off", "rejected", "written_off"),
         ]
     );
+    // Every line names the register of its entry, so that register's History has it.
+    let registers: Vec<Option<i64>> =
+        sqlx::query_scalar("SELECT DISTINCT terminal_id FROM pos_audit_log WHERE business_id=?")
+            .bind(a)
+            .fetch_all(&shop.pool)
+            .await
+            .unwrap();
+    assert_eq!(registers, [Some(40)]);
     let untouched: (String, i32) =
         sqlx::query_as("SELECT review_status,review_version FROM pos_cash_movements WHERE id=?")
             .bind(other)
