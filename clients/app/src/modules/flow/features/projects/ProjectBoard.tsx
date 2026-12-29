@@ -762,6 +762,7 @@ const ProjectBoard: React.FC = () => {
     return (
       <div className="flex flex-col h-full">
         <ProjectViewTabs
+          guide="flow.board"
           project={project}
           projectId={projectId}
           taskCount={tasks.length}
@@ -781,6 +782,7 @@ const ProjectBoard: React.FC = () => {
       <div className="flex flex-col h-full">
         <HelmetContainer title={t('flow.board.pageTitle')} />
         <ProjectViewTabs
+          guide="flow.board"
           project={project}
           projectId={projectId}
           taskCount={tasks.length}

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { Tag, Plus, X, Trash2, Check, Wand2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -334,12 +335,14 @@ const VariantMatrix: React.FC<VariantMatrixProps> = ({ productId, productSku, ba
       style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
     >
       <div>
-        <h3
-          className="text-sm font-semibold flex items-center gap-2"
-          style={{ color: 'var(--hub-text)' }}
-        >
-          <Tag size={14} style={{ color: ACCENT }} /> {t('erp.products.variants.title')}
-        </h3>
+        <GuideBeside guide="erp.product.matrix" className="gap-4 pe-5 min-h-11">
+          <h3
+            className="text-sm font-semibold flex items-center gap-2"
+            style={{ color: 'var(--hub-text)' }}
+          >
+            <Tag size={14} style={{ color: ACCENT }} /> {t('erp.products.variants.title')}
+          </h3>
+        </GuideBeside>
         <p className="text-[11px] mt-0.5" style={{ color: 'var(--hub-text-dim)' }}>
           {t('erp.products.variants.subtitle')}
         </p>

@@ -63,7 +63,11 @@ const Attendance = (): React.JSX.Element => {
     <>
       <HelmetContainer title={pageTitle(t('hrNav.attendance'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <SectionHeader title={t('hrAttendance.title')} subtitle={t('hrAttendance.subtitle')} />
+        <SectionHeader
+          guide="hr.attendance"
+          title={t('hrAttendance.title')}
+          subtitle={t('hrAttendance.subtitle')}
+        />
 
         <ClockInWidget
           activeRecord={activeRecord}

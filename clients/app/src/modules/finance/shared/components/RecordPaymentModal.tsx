@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -52,13 +52,17 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
   const resolvedCurrency = (currency || 'USD') as Currency;
   const balance = balanceInMinor(amount, resolvedCurrency);
   const [value, setValue] = useState(balance);
+  // An amount the person typed is theirs: a balance that changes meanwhile
+  // only replaces the one that was filled in for them.
+  const typed = useRef(false);
   const [method, setMethod] = useState(METHODS[0]);
   const [date, setDate] = useState(todayIso());
   const [reference, setReference] = useState('');
   const recordPayment = useRecordPayment();
 
   React.useEffect(() => {
-    if (open) setValue(balance);
+    if (!open) typed.current = false;
+    else if (!typed.current) setValue(balance);
   }, [balance, open, resolvedCurrency]);
 
   const handle = (): void => {
@@ -97,6 +101,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 
   return (
     <Modal
+      guide="finance.invoice.payment"
       open={open}
       onClose={onClose}
       title={`Record payment for ${invoiceId}`}
@@ -126,7 +131,14 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <label style={labelStyle}>{t('financeCommon.amount')}</label>
-          <CurrencyInput value={value} currency={resolvedCurrency} onChange={setValue} />
+          <CurrencyInput
+            value={value}
+            currency={resolvedCurrency}
+            onChange={(next) => {
+              typed.current = true;
+              setValue(next);
+            }}
+          />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <label style={labelStyle}>{t('financeBankAccounts.payment.method')}</label>

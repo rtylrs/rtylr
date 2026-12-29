@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useParams, useNavigate } from '@tanstack/react-router';
@@ -281,17 +282,19 @@ const CustomerProfile: React.FC = () => {
         >
           <CustomerAvatar initials={customer.initials} points={customer.loyaltyPoints} size={72} />
           <div className="w-full min-w-0 md:w-auto md:flex-1">
-            <h2
-              className="wrap-anywhere"
-              style={{
-                fontSize: '22px',
-                fontWeight: 700,
-                color: 'var(--hub-text)',
-                margin: '0 0 4px',
-              }}
-            >
-              <span dir="auto">{customer.name}</span>
-            </h2>
+            <GuideBeside guide="crm.customer" className="gap-4 pe-5 min-h-11">
+              <h2
+                className="wrap-anywhere"
+                style={{
+                  fontSize: '22px',
+                  fontWeight: 700,
+                  color: 'var(--hub-text)',
+                  margin: '0 0 4px',
+                }}
+              >
+                <span dir="auto">{customer.name}</span>
+              </h2>
+            </GuideBeside>
             <div
               style={{
                 display: 'flex',
@@ -354,19 +357,21 @@ const CustomerProfile: React.FC = () => {
                 </span>
               )}
               {balance && balance.totalOutstanding > 0 && (
-                <span
-                  style={{
-                    padding: '3px 10px',
-                    borderRadius: 12,
-                    background: 'var(--hub-hover)',
-                    color: 'var(--hub-text-muted)',
-                    fontSize: '12px',
-                  }}
-                >
-                  {t('crm.customers.outstanding', {
-                    amount: balance.totalOutstanding.toFixed(2),
-                  })}
-                </span>
+                <GuideBeside guide="crm.customer.balance" className="gap-4 pe-5 min-h-11">
+                  <span
+                    style={{
+                      padding: '3px 10px',
+                      borderRadius: 12,
+                      background: 'var(--hub-hover)',
+                      color: 'var(--hub-text-muted)',
+                      fontSize: '12px',
+                    }}
+                  >
+                    {t('crm.customers.outstanding', {
+                      amount: balance.totalOutstanding.toFixed(2),
+                    })}
+                  </span>
+                </GuideBeside>
               )}
             </div>
           </div>
@@ -378,12 +383,14 @@ const CustomerProfile: React.FC = () => {
               </Button>
             )}
             {canExportCustomer && (
-              <Button variant="outline" onClick={handleExport} disabled={exportData.isPending}>
-                <Download size={13} />
-                {exportData.isPending
-                  ? t('crm.customerProfile.exporting')
-                  : t('crm.customerProfile.exportGdpr')}
-              </Button>
+              <GuideBeside guide="crm.customer.export" className="gap-4 min-h-11">
+                <Button variant="outline" onClick={handleExport} disabled={exportData.isPending}>
+                  <Download size={13} />
+                  {exportData.isPending
+                    ? t('crm.customerProfile.exporting')
+                    : t('crm.customerProfile.exportGdpr')}
+                </Button>
+              </GuideBeside>
             )}
             {canDeleteCustomer && (
               <Button
@@ -649,15 +656,18 @@ const CustomerProfile: React.FC = () => {
 
         <EditCustomerModal customer={customer} open={editOpen} onClose={() => setEditOpen(false)} />
 
-        <ConfirmModal
-          open={confirmDelete}
-          onClose={() => setConfirmDelete(false)}
-          onConfirm={handleDelete}
-          title={t('crm.customers.deleteConfirmTitle')}
-          description={t('crm.customerProfile.deleteConfirm', { name: customer.name })}
-          confirmLabel={t('crmCommon.delete')}
-          variant="danger"
-        />
+        {canDeleteCustomer && (
+          <ConfirmModal
+            guide="crm.customer.delete"
+            open={confirmDelete}
+            onClose={() => setConfirmDelete(false)}
+            onConfirm={handleDelete}
+            title={t('crm.customers.deleteConfirmTitle')}
+            description={t('crm.customerProfile.deleteConfirm', { name: customer.name })}
+            confirmLabel={t('crmCommon.delete')}
+            variant="danger"
+          />
+        )}
       </div>
     </>
   );

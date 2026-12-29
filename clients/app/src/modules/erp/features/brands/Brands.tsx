@@ -65,6 +65,7 @@ const Brands: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/brands'].title))} />
       <PageHeader
+        guide="erp.brands"
         title={t(routeLabels['/erp/brands'].title)}
         description={t('erp.brands.countAcrossCatalog', { count: brands.length })}
         actions={
@@ -161,6 +162,7 @@ const Brands: React.FC = () => {
       )}
 
       <ConfirmModal
+        guide="erp.brands.delete"
         open={confirmDeleteId !== null}
         title={t('erp.brands.confirmDeleteTitle')}
         description={t('erp.brands.confirmDeleteBody')}

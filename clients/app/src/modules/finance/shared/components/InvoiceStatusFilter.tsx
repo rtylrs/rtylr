@@ -16,6 +16,7 @@ const InvoiceStatusFilter: React.FC<InvoiceStatusFilterProps> = ({ value, onChan
   <div
     style={{
       display: 'flex',
+      flexWrap: 'wrap',
       gap: 4,
       padding: 4,
       background: 'var(--hub-surface)',

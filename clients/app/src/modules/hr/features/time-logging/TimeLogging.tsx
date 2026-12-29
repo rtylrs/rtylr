@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useMemo, useCallback } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useTranslation } from 'react-i18next';
@@ -89,12 +90,16 @@ const TimeLogging = (): React.JSX.Element => {
   const sortedDates = useMemo(() => {
     return Array.from(grouped.keys()).sort((a, b) => b.localeCompare(a));
   }, [grouped]);
+  const firstDraftDate = sortedDates.find((date) =>
+    grouped.get(date)?.some((entry) => entry.status === 'draft')
+  );
 
   return (
     <>
       <HelmetContainer title={pageTitle(t('hrNav.timeLogging'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <SectionHeader
+          guide="hr.time"
           title={t('hrTimeLogging.title')}
           subtitle={t('hrTimeLogging.subtitle', {
             start: week.start,
@@ -164,17 +169,23 @@ const TimeLogging = (): React.JSX.Element => {
                       padding: '0 4px',
                     }}
                   >
-                    <span
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 600,
-                        color: 'var(--hr-text-muted)',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                      }}
+                    <GuideBeside
+                      guide="hr.time.delete"
+                      enabled={date === firstDraftDate}
+                      className="gap-4 pe-5 min-h-11"
                     >
-                      {dateLabel}
-                    </span>
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: 'var(--hr-text-muted)',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                        }}
+                      >
+                        {dateLabel}
+                      </span>
+                    </GuideBeside>
                     <span style={{ fontSize: 12, fontWeight: 700, color: ACCENT }}>
                       {formatDuration(dayTotal)}
                     </span>

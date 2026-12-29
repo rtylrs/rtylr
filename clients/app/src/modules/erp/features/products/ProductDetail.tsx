@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { useParams, Link, useNavigate } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
@@ -117,9 +118,11 @@ const ProductDetail: React.FC = () => {
             <ArrowLeft size={14} className="erp-directional-icon" />
           </Link>
           <div className="min-w-0 break-words">
-            <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-              <span dir="auto">{product.name}</span>
-            </h2>
+            <GuideBeside guide="erp.product" className="gap-4 pe-5 min-h-11">
+              <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+                <span dir="auto">{product.name}</span>
+              </h2>
+            </GuideBeside>
             <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--hub-text-dim)' }}>
               <bdi dir="ltr">{product.sku}</bdi>
             </p>
@@ -250,12 +253,18 @@ const ProductDetail: React.FC = () => {
                 </p>
               </div>
               <div className="col-span-2 sm:col-span-1">
-                <p
-                  className="text-[10px] uppercase tracking-wider"
-                  style={{ color: 'var(--hub-text-dim)' }}
+                <GuideBeside
+                  guide="erp.product.adjust"
+                  enabled={canAdjustInventory}
+                  className="gap-4 pe-5 min-h-11"
                 >
-                  Stock
-                </p>
+                  <p
+                    className="text-[10px] uppercase tracking-wider"
+                    style={{ color: 'var(--hub-text-dim)' }}
+                  >
+                    Stock
+                  </p>
+                </GuideBeside>
                 <div className="mt-0.5">
                   {canAdjustInventory ? (
                     <QuickStockAdjust
@@ -352,6 +361,7 @@ const ProductDetail: React.FC = () => {
 
       <QuickAddProductModal open={editing} onClose={() => setEditing(false)} editing={product} />
       <ConfirmModal
+        guide="erp.product.delete"
         open={confirmDelete}
         title={t('erp.products.detail.delete')}
         danger
