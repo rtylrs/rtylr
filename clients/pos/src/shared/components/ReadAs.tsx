@@ -22,9 +22,11 @@ const ReadAs: React.FC<ReadAsProps> = ({ id, typed, value, unit }) => {
   return (
     <p id={id} role="status" className="text-start text-xs text-pos-muted break-words">
       {shown && (
-        <bdi dir="ltr">
-          {`= ${plain(value)}`}
-          {unit && <> <bdi>{unit}</bdi></>}
+        // The unit name gives the direction: "24" in an Arabic one must not land beside the value.
+        <bdi>
+          <bdi dir="ltr">{`= ${plain(value)}`}</bdi>
+          {unit && ' '}
+          {unit}
         </bdi>
       )}
     </p>
