@@ -107,6 +107,7 @@
     "draftReviewError": "Could not verify the saved count. Check the queue and your access, then retry and recount the drawer.",
     "title": "Close Session",
     "openedOn": "Opened {{date}}",
+    "openedEarlier": "This is your own drawer, open since {{date}}. Its expected cash counts everything since then. Another person's drawer is closed with their own sign-in.",
     "expectedCash": "Expected cash in drawer",
     "expectedCashOffline": "Expected cash in drawer (this device, offline)",
     "cashSales": "Cash sales, this register",
@@ -907,6 +908,12 @@
       "expectedCashOffline": "Expected cash, this device (offline)",
       "cashSalesAllRegisters": "Cash sales, all registers"
     }
+  },
+  "drawerCash": {
+    "thisDevice": "Expected cash, this device only",
+    "thisDeviceNote": "The server's figure could not be read. This counts only what was recorded on this device.",
+    "waiting": "Sales and entries still waiting on this device are not in this figure yet.",
+    "reading": "Reading the drawer's cash"
   },
   "cashDrop": {
     "title": "Cash Drop / Paid Out",

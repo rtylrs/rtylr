@@ -4,10 +4,11 @@ import { pageTitle } from '../../shared/lib/pageTitle';
 import { useParams, useNavigate } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ShieldX } from 'lucide-react';
+import { EmptyState } from '@voxire/ui';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { useGetEmployee } from '../../shared/hooks/queries/useEmployees';
-import { canViewCompensation } from '../../shared/lib/hrPermissions';
+import { canViewCompensation, canViewEveryDocument } from '../../shared/lib/hrPermissions';
 import DocumentVault from '../documents/DocumentVault';
 
 const KNOWN_CONTRACT_TYPES = new Set([
@@ -30,6 +31,7 @@ const EmployeeDetail = (): React.JSX.Element => {
   const { data: employee, isLoading } = useGetEmployee(employeeId);
   const [activeTab, setActiveTab] = useState<Tab>('personal');
   const showCompensation = canViewCompensation();
+  const userId = useUserStore((state) => state.user?.id);
 
   if (isLoading) {
     return (
@@ -191,9 +193,13 @@ const EmployeeDetail = (): React.JSX.Element => {
             </div>
           )}
 
-          {activeTab === 'documents' && employeeId != null && (
-            <DocumentVault employeeId={employeeId} />
-          )}
+          {activeTab === 'documents' &&
+            employeeId != null &&
+            (canViewEveryDocument() || (!!userId && Number(employee.userId) === userId) ? (
+              <DocumentVault employeeId={employeeId} />
+            ) : (
+              <EmptyState icon={ShieldX} title={t('hrErrors.unauthorized')} />
+            ))}
         </div>
       </div>
     </>

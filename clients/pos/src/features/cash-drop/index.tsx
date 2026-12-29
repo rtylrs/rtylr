@@ -15,7 +15,6 @@ import {
   type EntryCurrency,
 } from './cashDrawerWorkflow';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
-import { fetchSessionCash } from '../close-session/sessionCash';
 import { syncCashMovementWithApi } from './cashMovementQueueSync';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
@@ -26,6 +25,7 @@ import {
 } from '../close-session/closeSessionWorkflow';
 import { errorText } from '../../shared/utils/translatableError';
 import CurrencySwapForm from './CurrencySwapForm';
+import DrawerCashTiles from './DrawerCashTiles';
 
 /** The Cash screen has no expense: the Register records those. */
 type CashScreenAction = Exclude<CashDrawerAction, 'expense'>;
@@ -40,15 +40,11 @@ const CashDropForm: React.FC = () => {
   const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
   const cashReadable = useCashDrawerStore((s) => s.cashReadable);
-  const openingFloat = useCashDrawerStore((s) => s.openingFloat);
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const cashDrop = useCashDrawerStore((s) => s.cashDrop);
   const paidOut = useCashDrawerStore((s) => s.paidOut);
   const paidIn = useCashDrawerStore((s) => s.paidIn);
-  const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
   const queue = useCashMovementQueueStore((s) => s.queue);
-  // An undo that waits, or is refused, changes the figure from the queue.
-  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat, queue]);
   const enqueueMovement = useCashMovementQueueStore((s) => s.enqueue);
   const branchId = useTerminalContextStore((s) => s.locationId);
   const terminalId = useTerminalContextStore((s) => s.terminalId);
@@ -72,8 +68,6 @@ const CashDropForm: React.FC = () => {
     // Offline the last currencies and rates stay, so an entry made now keeps
     // the rate the till had.
     refreshTillCurrencies().catch(() => undefined);
-    // Reading the session's cash remembers the drawer's currency.
-    fetchSessionCash().catch(() => undefined);
   }, [refreshTillCurrencies]);
 
   // The cashier picks a currency only when the business takes more than one;
@@ -183,18 +177,7 @@ const CashDropForm: React.FC = () => {
   return (
     <ScreenLayout title={<span className="block whitespace-normal">{t('cashDrop.title')}</span>}>
       <div className="p-5 max-w-3xl space-y-5">
-        {cashReadable && openingFloat != null && expectedCash != null && (
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-              <div className="text-xs text-pos-muted uppercase">{t('cashDrop.openingFloat')}</div>
-              <div className="text-2xl font-bold text-pos-text">{formatCurrency(openingFloat)}</div>
-            </div>
-            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-              <div className="text-xs text-pos-muted uppercase">{t('cashDrop.expectedCash')}</div>
-              <div className="text-2xl font-bold text-pos-text">{formatCurrency(expectedCash)}</div>
-            </div>
-          </div>
-        )}
+        <DrawerCashTiles floatLabel={t('cashDrop.openingFloat')} expectedLabel={t('cashDrop.expectedCash')} />
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-3">
           <div className={`grid gap-2 ${actions.length > 4 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-4'}`}>
             {actions.map((a) => (
@@ -283,7 +266,7 @@ const CashDropForm: React.FC = () => {
                   >
                     <span className="uppercase text-pos-muted">{movementLabel(m.type)}</span>
                     <span className="text-pos-text">
-                      {m.currency ? formatCurrency(m.amount, m.currency) : formatCurrency(m.amount)}
+                      {formatCurrency(m.amount, m.currency ?? drawerCurrency ?? undefined)}
                     </span>
                     <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
                     <UndoMark state={undoState(m, queue)} />

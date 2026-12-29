@@ -4,8 +4,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use crate::domain::{
-    Document, DocumentError, DocumentInput, LegacyCreateDocumentParams, LegacyDocumentError,
-    LegacyDocumentRecord,
+    Document, DocumentError, DocumentInput, DocumentReader, LegacyCreateDocumentParams,
+    LegacyDocumentError, LegacyDocumentRecord,
 };
 
 #[async_trait]
@@ -13,6 +13,7 @@ pub trait DocumentRepository: Send + Sync {
     async fn list_paginated(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         limit: i32,
         offset: i32,
     ) -> Result<Vec<Document>, DocumentError>;
@@ -21,6 +22,7 @@ pub trait DocumentRepository: Send + Sync {
     async fn list_legacy_documents(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         employee_id: i64,
         limit: i32,
         offset: i32,
@@ -28,6 +30,7 @@ pub trait DocumentRepository: Send + Sync {
     async fn list_expiring_legacy_documents(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         days: i32,
         limit: i32,
         offset: i32,
@@ -35,6 +38,7 @@ pub trait DocumentRepository: Send + Sync {
     async fn get_legacy_document(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         id: i64,
     ) -> Result<LegacyDocumentRecord, LegacyDocumentError>;
     async fn create_legacy_document(
@@ -66,11 +70,12 @@ impl DocumentsService {
     pub async fn list_paginated(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         limit: i32,
         offset: i32,
     ) -> Result<Vec<Document>, DocumentError> {
         self.repository
-            .list_paginated(business_id, limit, offset)
+            .list_paginated(business_id, reader, limit, offset)
             .await
     }
 
@@ -108,6 +113,7 @@ impl DocumentsService {
     pub async fn list_legacy_documents(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         employee_id: i64,
         mut limit: i32,
         mut offset: i32,
@@ -122,13 +128,14 @@ impl DocumentsService {
             offset = 0;
         }
         self.repository
-            .list_legacy_documents(business_id, employee_id, limit, offset)
+            .list_legacy_documents(business_id, reader, employee_id, limit, offset)
             .await
     }
 
     pub async fn list_expiring_legacy_documents(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         mut days: i32,
         mut limit: i32,
         mut offset: i32,
@@ -146,16 +153,19 @@ impl DocumentsService {
             offset = 0;
         }
         self.repository
-            .list_expiring_legacy_documents(business_id, days, limit, offset)
+            .list_expiring_legacy_documents(business_id, reader, days, limit, offset)
             .await
     }
 
     pub async fn get_legacy_document(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         id: i64,
     ) -> Result<LegacyDocumentRecord, LegacyDocumentError> {
-        self.repository.get_legacy_document(business_id, id).await
+        self.repository
+            .get_legacy_document(business_id, reader, id)
+            .await
     }
 
     pub async fn delete_legacy_document(
