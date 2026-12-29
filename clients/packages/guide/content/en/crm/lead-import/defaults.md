@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/crm-sales/src/domain/phone.rs
 ---
 
-The selected representative applies to new leads. The default source starts as the file name without its extension. It fills rows without a source. Choose whether the amount is a one-time, monthly or yearly value. Split files that mix billing periods before importing.
+The selected representative applies to new leads. The default source starts as the file name without its extension. It fills rows without a source. Choose whether the amount is a one-time, monthly or yearly value. Split files that mix billing periods before importing. When filling a matched lead’s missing value, the importer copies the amount but keeps the existing billing period. Check the period on the lead.

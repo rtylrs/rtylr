@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/crm-sales/src/domain/phone.rs
 ---
 
-Check the suggested mapping against the first three rows. Map a full name or separate first and last names. If either separate name has a value, the full name is ignored for that row. Check values carefully. An unreadable amount can be left out without rejecting the row.
+Check the decimal separator. The importer reads 1.200 as 1.20, not 1200. Check the suggested mapping against the first three rows. Map a full name or separate first and last names. If either separate name has a value, the full name is ignored for that row. Check values carefully. An unreadable amount can be left out without rejecting the row.
