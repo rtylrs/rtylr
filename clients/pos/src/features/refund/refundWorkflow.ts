@@ -1,6 +1,7 @@
 import type { ProcessRefundRequest } from '@voxire/voxie/pos/orders/refunds/v1/types';
 import type { Receipt } from '../../shared/types/pos';
 import { TranslatableError } from '../../shared/utils/translatableError';
+import type { CashPart } from './refundCash';
 
 interface BuildRefundRequestParams {
   orderId: string | undefined;
@@ -12,8 +13,8 @@ interface BuildRefundRequestParams {
   /** Order total from server order data; preferred over the local receipt. */
   orderTotal?: number;
   receipt?: Receipt;
-  /** Tender the cashier confirmed in the Refund UI ('cash' moves the drawer). */
-  refundMethod?: string;
+  /** What the cashier confirmed goes back in cash: only that part moves the drawer. */
+  cashPart: CashPart;
 }
 
 interface BuiltRefundRequest {
@@ -58,11 +59,16 @@ function parseRefundAmount(
   return amount;
 }
 
-// Cash handed back is recorded from what the cashier confirmed (amount +
-// method), not from receipt lookups — stored receipts are keyed by local
-// refs and never match server order ids.
-function confirmedCashPortion(amount: number, refundMethod: string | undefined): number {
-  return refundMethod === 'cash' ? amount : 0;
+// Cash handed back is recorded from what the cashier confirmed, not from
+// receipt lookups: stored receipts are keyed by local refs and never match
+// server order ids.
+function confirmedCash(amount: number, cashPart: CashPart): number {
+  if (cashPart === 'all') return amount;
+  if (cashPart === 'none') return 0;
+  if (!(cashPart >= 0 && cashPart <= amount)) {
+    throw new TranslatableError('The cash part must be between zero and the refund.', 'refund.errors.cashPart');
+  }
+  return cashPart;
 }
 
 export function buildRefundRequest({
@@ -73,19 +79,21 @@ export function buildRefundRequest({
   note,
   orderTotal,
   receipt,
-  refundMethod,
+  cashPart,
 }: BuildRefundRequestParams): BuiltRefundRequest {
   const numericOrderId = parseOrderId(orderId);
   const amount = parseRefundAmount(fullRefund, amountInput, orderTotal, receipt);
+  const cashAmount = confirmedCash(amount, cashPart);
 
   return {
     payload: {
       orderId: String(numericOrderId),
       amount,
+      cashAmount,
       reason,
       ...(note ? { note } : {}),
     },
-    cashRefundAmount: confirmedCashPortion(amount, refundMethod),
+    cashRefundAmount: cashAmount,
   };
 }
 

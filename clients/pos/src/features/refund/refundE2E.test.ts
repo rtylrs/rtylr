@@ -17,7 +17,7 @@ describe('processRefund - full cash refund', () => {
       amountInput: '',
       reason: 'Customer changed mind',
       orderTotal: 50,
-      refundMethod: 'cash',
+      cashPart: 'all',
       refundOrder,
       recordCashRefund,
     });
@@ -25,6 +25,7 @@ describe('processRefund - full cash refund', () => {
     expect(refundOrder).toHaveBeenCalledWith({
       orderId: '1',
       amount: 50,
+      cashAmount: 50,
       reason: 'Customer changed mind',
     });
     expect(recordCashRefund).toHaveBeenCalledWith(50, '1');
@@ -42,12 +43,12 @@ describe('processRefund - full card refund', () => {
       amountInput: '',
       reason: 'Wrong item',
       orderTotal: 50,
-      refundMethod: 'card',
+      cashPart: 'none',
       refundOrder,
       recordCashRefund,
     });
 
-    expect(refundOrder).toHaveBeenCalledWith({ orderId: '2', amount: 50, reason: 'Wrong item' });
+    expect(refundOrder).toHaveBeenCalledWith({ orderId: '2', amount: 50, cashAmount: 0, reason: 'Wrong item' });
     // Card payment → no cash in drawer to return
     expect(recordCashRefund).not.toHaveBeenCalled();
   });
@@ -63,12 +64,12 @@ describe('processRefund - partial refund', () => {
       fullRefund: false,
       amountInput: '20',
       reason: 'Partial complaint',
-      refundMethod: 'cash',
+      cashPart: 'all',
       refundOrder,
       recordCashRefund,
     });
 
-    expect(refundOrder).toHaveBeenCalledWith({ orderId: '1', amount: 20, reason: 'Partial complaint' });
+    expect(refundOrder).toHaveBeenCalledWith({ orderId: '1', amount: 20, cashAmount: 20, reason: 'Partial complaint' });
     expect(recordCashRefund).toHaveBeenCalledWith(20, '1');
   });
 
@@ -82,7 +83,7 @@ describe('processRefund - partial refund', () => {
         fullRefund: false,
         amountInput: '0',
         reason: 'Test',
-        refundMethod: 'cash',
+        cashPart: 'all',
         refundOrder,
         recordCashRefund,
       }),
@@ -91,7 +92,7 @@ describe('processRefund - partial refund', () => {
     expect(refundOrder).not.toHaveBeenCalled();
   });
 
-  it('does not adjust the drawer when no method was confirmed', async () => {
+  it('books only the cash part of a split refund', async () => {
     const refundOrder = vi.fn(async () => undefined);
     const recordCashRefund = vi.fn();
 
@@ -100,11 +101,12 @@ describe('processRefund - partial refund', () => {
       fullRefund: false,
       amountInput: '20',
       reason: 'Partial complaint',
+      cashPart: 5,
       refundOrder,
       recordCashRefund,
     });
 
-    expect(recordCashRefund).not.toHaveBeenCalled();
+    expect(recordCashRefund).toHaveBeenCalledWith(5, '1');
   });
 });
 
@@ -121,7 +123,7 @@ describe('processRefund - API failure', () => {
         fullRefund: false,
         amountInput: '15',
         reason: 'Test failure',
-        refundMethod: 'cash',
+        cashPart: 'all',
         refundOrder,
         recordCashRefund,
       }),

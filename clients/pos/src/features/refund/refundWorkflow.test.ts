@@ -27,6 +27,7 @@ describe('buildRefundRequest', () => {
         amountInput: '',
         reason: 'Customer complaint',
         receipt,
+        cashPart: 'all',
       })
     ).toThrow('Select a valid order before refunding.');
   });
@@ -38,13 +39,14 @@ describe('buildRefundRequest', () => {
       amountInput: '15.50',
       reason: 'Wrong item',
       receipt,
-      refundMethod: 'cash',
+      cashPart: 'all',
     });
 
     expect(result).toEqual({
       payload: {
         orderId: '7',
         amount: 15.5,
+        cashAmount: 15.5,
         reason: 'Wrong item',
       },
       cashRefundAmount: 15.5,
@@ -58,7 +60,7 @@ describe('buildRefundRequest', () => {
       amountInput: '15.50',
       reason: 'Wrong item',
       receipt,
-      refundMethod: 'card',
+      cashPart: 'none',
     });
 
     expect(result.cashRefundAmount).toBe(0);
@@ -71,7 +73,7 @@ describe('buildRefundRequest', () => {
       amountInput: '',
       reason: 'Customer complaint',
       orderTotal: 55,
-      refundMethod: 'cash',
+      cashPart: 'all',
     });
     expect(fromOrder.payload.amount).toBe(55);
 
@@ -81,7 +83,7 @@ describe('buildRefundRequest', () => {
       amountInput: '',
       reason: 'Customer complaint',
       receipt,
-      refundMethod: 'cash',
+      cashPart: 'all',
     });
     expect(fromReceipt.payload.amount).toBe(42);
   });
@@ -93,9 +95,22 @@ describe('buildRefundRequest', () => {
         fullRefund: true,
         amountInput: '',
         reason: 'Customer complaint',
-        refundMethod: 'cash',
+        cashPart: 'all',
       })
     ).toThrow('Cannot determine order total for full refund.');
+  });
+});
+
+describe('the cash part of a refund', () => {
+  const request = (cashPart: 'all' | 'none' | number) =>
+    buildRefundRequest({ orderId: '7', fullRefund: true, amountInput: '', reason: 'Wrong item', orderTotal: 100, cashPart });
+
+  it.each([['all', 100], ['none', 0], [40, 40], [0, 0]] as const)('sends and books %s as %s', (part, cash) => {
+    expect(request(part)).toMatchObject({ payload: { amount: 100, cashAmount: cash }, cashRefundAmount: cash });
+  });
+
+  it.each([-1, 100.01, NaN])('refuses %s', (part) => {
+    expect(() => request(part)).toThrow('The cash part must be between zero and the refund.');
   });
 });
 
@@ -110,7 +125,7 @@ describe('processRefund', () => {
       amountInput: '',
       reason: 'Customer complaint',
       orderTotal: 42,
-      refundMethod: 'cash',
+      cashPart: 'all',
       refundOrder,
       recordCashRefund,
     });
@@ -118,6 +133,7 @@ describe('processRefund', () => {
     expect(refundOrder).toHaveBeenCalledWith({
       orderId: '7',
       amount: 42,
+      cashAmount: 42,
       reason: 'Customer complaint',
     });
     expect(recordCashRefund).toHaveBeenCalledWith(42, '7');
