@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { readExactAmount } from '../../../../finance/shared/lib/amountText';
 import { BILLINGS } from '../data/model';
 
 export const Field: React.FC<{
@@ -85,15 +86,16 @@ export const BillingSelect: React.FC<{
   );
 };
 
+/** The CRM keeps two decimals in every currency. The API refuses a third. */
+const AMOUNT_DECIMALS = 2;
+
 /**
- * Reads a typed amount ("1,500.5") as the decimal string the API takes
- * ("1500.50"); "" stays empty and anything else is null.
+ * Reads a typed amount ("1,500.5" or "1500,5") as the decimal string the API
+ * takes ("1500.50"); "" stays empty and what cannot be read for sure is null.
  */
 export function parseAmountInput(input: string): string | null {
-  const cleaned = input.replace(/[\s,]/g, '');
-  if (cleaned === '') return '';
-  if (!/^\d+(\.\d{0,2})?$/.test(cleaned)) return null;
-  return Number(cleaned).toFixed(2);
+  if (input.trim() === '') return '';
+  return readExactAmount(input, AMOUNT_DECIMALS) ?? null;
 }
 
 export function looksLikeEmail(value: string): boolean {
