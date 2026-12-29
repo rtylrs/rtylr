@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { type Contract, type Deal, todayISO } from '../data/model';
 import { useCreateContract, useDealList, useUpdateContract } from '../data/queries';
+import { readExactAmount } from '../../../../finance/shared/lib/amountText';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 
 interface Terms {
@@ -32,6 +33,15 @@ function termsOf(contract?: Contract, deal?: Deal): Terms {
     signedByName: contract?.signedByName ?? deal?.contactName ?? '',
     notes: contract?.notes ?? '',
   };
+}
+
+const MAX_SEATS = 2147483647;
+
+/** The typed number of seats; an empty field is one seat, anything unclear is null. */
+function readSeats(typed: string): number | null {
+  if (typed.trim() === '') return 1;
+  const seats = Number(readExactAmount(typed, 0) ?? 0);
+  return seats >= 1 && seats <= MAX_SEATS ? seats : null;
 }
 
 /** Drafts a contract (for `deal`, or a won deal picked here) or edits one. */
@@ -67,15 +77,17 @@ const ContractModal: React.FC<{
     if (!terms.plan.trim()) next.plan = t('crmSales.contracts.needsPlan');
     const value = parseAmountInput(terms.value);
     if (value === null || value === '') next.value = t('crmSales.leadForm.badAmount');
+    const seats = readSeats(terms.seats);
+    if (seats === null) next.seats = t('crmSales.contracts.badSeats');
     if (terms.endDate && terms.startDate && terms.endDate < terms.startDate)
       next.endDate = t('crmSales.contracts.endBeforeStart');
     setErrors(next);
-    if (Object.keys(next).length > 0 || !value) return;
+    if (Object.keys(next).length > 0 || !value || seats === null) return;
     const body = {
       plan: terms.plan.trim(),
       value,
       billing: terms.billing,
-      seats: Math.max(1, Number(terms.seats) || 1),
+      seats,
       startDate: terms.startDate || undefined,
       endDate: terms.endDate || undefined,
       signedAt: terms.signedAt || undefined,
@@ -142,7 +154,7 @@ const ContractModal: React.FC<{
           <Field label={t('crmSales.fields.billing')}>
             {(id) => <BillingSelect id={id} value={terms.billing} onChange={set('billing')} />}
           </Field>
-          <Field label={t('crmSales.fields.seats')}>
+          <Field label={t('crmSales.fields.seats')} error={errors.seats}>
             {(id) => (
               <TextInput id={id} inputMode="numeric" value={terms.seats} onChange={set('seats')} />
             )}
