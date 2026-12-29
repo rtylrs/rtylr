@@ -188,6 +188,7 @@
     "unitsCount_many": "{{count}} وحدة",
     "unitsCount_other": "{{count}} وحدة",
     "loadFailed": "تعذر تحميل المنتجات.",
+    "editLoadFailed": "تعذّر تحميل هذا المنتج، لذلك لا يمكن تعديله بعد.",
     "retry": "حاول مجدداً",
     "openingWarehouse": {
       "label": "يدخل المخزون الافتتاحي إلى",
