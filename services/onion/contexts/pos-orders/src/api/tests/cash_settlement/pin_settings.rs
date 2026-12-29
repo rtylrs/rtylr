@@ -1,5 +1,6 @@
-//! With a PIN sign-in, the PIN user's own POS settings at the order's location
-//! decide voids, refunds and order discounts, on top of the account's role.
+//! With a PIN sign-in, the PIN user's Team role at the order's location decides
+//! voids and refunds, and their own POS settings there decide order discounts,
+//! on top of the account's role.
 use super::refund_entry::{app_with, drawer, limited, open_at, place, refunds, Staff};
 use super::*;
 use serde_json::{json, Value};
@@ -119,17 +120,22 @@ fn percent(value: f64) -> Value {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
-async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Result<()> {
+async fn pin_users_team_role_decides_reversals_and_their_settings_discounts() -> sqlx::Result<()> {
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 2000000;
     let employee = business + 7;
-    let app = app_with(
-        &pool,
-        Gate::new("test", Arc::new(Staff(cashier(business, "cashier")))),
-    );
+    let both: &[&str] = &["1", "2"];
+    let app_of = |grants: &[(&str, &[&str])]| {
+        let person = Staff(limited(business, grants));
+        app_with(&pool, Gate::new("test", Arc::new(person)))
+    };
+    // Who signs in with the PIN: a cashier, a manager of location 2 and one of both.
+    let app = app_of(&[("pos:orders:create", both)]);
+    let two: &[&str] = &["2"];
+    let other = app_of(&[("pos:orders:void", two), ("pos:orders:refund", two)]);
+    let manager = app_of(&[("pos:orders:void", both), ("pos:orders:refund", both)]);
     let issuer = Gate::new("test", Arc::new(NoAccess));
     // The account may void, refund and discount at both locations.
-    let both: &[&str] = &["1", "2"];
     let account = || {
         limited(
             business,
@@ -149,8 +155,9 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
     let owner = || cashier(business, "owner");
     // The account's own place at 1 allows everything up to 50%.
     roster(&pool, business, business, 1, (true, true, true, 50.)).await?;
-    // The PIN user may do nothing at 1, and everything up to 10% at 2.
-    let here = roster(&pool, business, employee, 1, (false, false, false, 0.)).await?;
+    // The PIN user gives no discount at 1, and up to 10% at 2. The void and
+    // refund flags of a roster row are leftovers that decide nothing.
+    let here = roster(&pool, business, employee, 1, (true, true, false, 0.)).await?;
     let there = roster(&pool, business, employee, 2, (true, true, true, 10.)).await?;
     let till = drawer(&pool, business, business, 1).await?;
     let token = |location: i64, place: i64| {
@@ -179,20 +186,20 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
     let (code, _) = call(&app, account(), void(open), None, None, reversal()).await;
     assert_eq!(code, StatusCode::OK, "account void");
 
-    // Flags off: refused with the reason, and nothing changes.
+    // Not in their role here: refused with the reason, and nothing changes.
     let refused = |what: &'static str| {
         move |(code, message): (StatusCode, String)| {
             assert_eq!(code, StatusCode::FORBIDDEN, "{what}");
             assert_eq!(message, what);
         }
     };
-    for user in [account(), owner()] {
+    for (app, user) in [(&app, account()), (&app, owner()), (&other, account())] {
         let open = priced(&pool, business, till, 1).await?;
         let paid = place(&pool, business, Some(till), 1).await?;
-        refused(VOIDS)(call(&app, user.clone(), void(open), Some(&pin), None, reversal()).await);
+        refused(VOIDS)(call(app, user.clone(), void(open), Some(&pin), None, reversal()).await);
         refused(REFUNDS)(
             call(
-                &app,
+                app,
                 user.clone(),
                 refund(paid),
                 Some(&pin),
@@ -201,7 +208,7 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
             )
             .await,
         );
-        refused(DISCOUNTS)(call(&app, user, discount(open), Some(&pin), None, percent(5.)).await);
+        refused(DISCOUNTS)(call(app, user, discount(open), Some(&pin), None, percent(5.)).await);
         assert_eq!(
             status(&pool, business, open).await?,
             ("pending".into(), "0.00".into())
@@ -209,7 +216,7 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
         assert_eq!(refunds(&pool, business, paid).await?.0, 0);
     }
 
-    // Approving or overriding is the account's call, as before: the flags do not apply.
+    // Approving or overriding is the account's call, as before: the PIN user's role does not apply.
     for action in ["approve", "override"] {
         let open = priced(&pool, business, till, 1).await?;
         let path = format!("/pos/orders/{open}/void/{action}");
@@ -255,11 +262,11 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
     assert_eq!((code, message.as_str()), (StatusCode::FORBIDDEN, ZERO));
     assert_eq!(status(&pool, business, open).await?.1, "0.00");
 
-    // Flags on: allowed, up to the PIN user's own limit and not the account's.
+    // Allowed by their settings, up to the PIN user's own limit and not the account's.
     set(
         &pool,
         here,
-        "can_void=TRUE,can_refund=TRUE,can_apply_discount=TRUE,max_discount_pct=10",
+        "can_void=FALSE,can_refund=FALSE,can_apply_discount=TRUE,max_discount_pct=10",
     )
     .await?;
     let (code, message) = call(
@@ -298,12 +305,21 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
     .await;
     assert_eq!((code, message.as_str()), (StatusCode::BAD_REQUEST, LIMIT));
     assert_eq!(status(&pool, business, open).await?.1, "2.00");
-    let (code, _) = call(&app, account(), void(open), Some(&pin), None, reversal()).await;
-    assert_eq!(code, StatusCode::OK, "void with the flag");
+    // A manager's role allows both, whatever the roster row says.
+    let (code, _) = call(
+        &manager,
+        account(),
+        void(open),
+        Some(&pin),
+        None,
+        reversal(),
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK, "void with the role");
     let paid = place(&pool, business, Some(till), 1).await?;
     let key = format!("on-{paid}");
     let (code, _) = call(
-        &app,
+        &manager,
         account(),
         refund(paid),
         Some(&pin),
@@ -311,10 +327,9 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
         reversal(),
     )
     .await;
-    assert_eq!(code, StatusCode::OK, "refund with the flag");
+    assert_eq!(code, StatusCode::OK, "refund with the role");
 
-    // Switched off later: a retry of what was done still answers, nothing new goes through.
-    set(&pool, here, "can_void=FALSE,can_refund=FALSE").await?;
+    // The role is taken away: a retry of what was done still answers, nothing new goes through.
     let (code, _) = call(
         &app,
         account(),
@@ -342,13 +357,23 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
     assert_eq!(refunds(&pool, business, paid).await?.0, 1);
 
     // No active place here any more: refused with its own reason.
-    set(&pool, here, "can_void=TRUE,can_refund=TRUE,is_active=FALSE").await?;
+    set(&pool, here, "is_active=FALSE").await?;
     let open = priced(&pool, business, till, 1).await?;
     let paid = place(&pool, business, Some(till), 1).await?;
-    refused(NOT_HERE)(call(&app, account(), void(open), Some(&pin), None, reversal()).await);
     refused(NOT_HERE)(
         call(
-            &app,
+            &manager,
+            account(),
+            void(open),
+            Some(&pin),
+            None,
+            reversal(),
+        )
+        .await,
+    );
+    refused(NOT_HERE)(
+        call(
+            &manager,
             account(),
             refund(paid),
             Some(&pin),

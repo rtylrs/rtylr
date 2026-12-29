@@ -12,4 +12,4 @@ sources:
   - services/onion/contexts/erp-variants/src/infrastructure.rs
 ---
 
-Enter a name that distinguishes this version and use the SKU to identify it. A blank price becomes zero. The new variant starts active with zero stock and zero cost. This form leaves the barcode and attributes empty.
+Enter a name that distinguishes this version and use the SKU to identify it. Enter a sale price. You can enter zero, but you cannot leave the field blank. The new variant starts active with zero stock and zero cost. This form leaves the barcode and attributes empty.
