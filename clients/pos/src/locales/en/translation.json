@@ -83,8 +83,8 @@
     "switchEmployee": "Switch employee",
     "openedToast": "Register opened with {{amount}} float",
     "alreadyOpenToast": "Register is already open",
-    "alreadyOpenSince": "Your drawer has been open since {{date}}. The float you typed was not used.",
-    "alreadyOpenNotUsed": "Your drawer was already open. The float you typed was not used.",
+    "alreadyOpenSince": "Your drawer has been open since {{date}}. Opening it again changed nothing: check its opening float before you add cash.",
+    "alreadyOpenCheck": "Your drawer was already open. Opening it again changed nothing: check its opening float before you add cash.",
     "checking": "Checking register session",
     "errors": {
       "invalidFloat": "Enter a valid opening float.",

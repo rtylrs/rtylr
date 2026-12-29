@@ -46,7 +46,7 @@ const OpenRegisterScreen: React.FC = () => {
       } else if (result.refused) {
         const date = drawerOpenedText(result.openedAt, i18n.language);
         toast.warning(
-          date ? t('openSession.alreadyOpenSince', { date }) : t('openSession.alreadyOpenNotUsed'),
+          date ? t('openSession.alreadyOpenSince', { date }) : t('openSession.alreadyOpenCheck'),
           { duration: ALREADY_OPEN_TOAST_MS }
         );
       } else {

@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
   daySummary: async () => ({ totalSales: 12 }),
 }));
 const route = vi.hoisted(() => ({ pathname: '/' }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), dismiss: vi.fn() }));
 
 vi.mock('@voxire/api', async (original) => ({
   ...(await original<typeof import('@voxire/api')>()),
@@ -163,13 +163,13 @@ describe('opening while a drawer is already open', () => {
   }
   const conflict = () => Object.assign(new Error('conflict'), { statusCode: 409 });
 
-  it('says since when it is open and that the typed float was not used', async () => {
+  it('says since when it is open and that opening again changed nothing', async () => {
     await openWith(conflict(), drawer('42', earlier.toISOString()));
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalledOnce();
     expect(toast.warning.mock.calls[0][0]).toMatch(
       new RegExp(
-        `^Your drawer has been open since ${earlierDay} 12:00\\sPM\\. The float you typed was not used\\.$`
+        `^Your drawer has been open since ${earlierDay} 12:00\\sPM\\. Opening it again changed nothing: check its opening float before you add cash\\.$`
       )
     );
     expect(useCashDrawerStore.getState().openingFloat).toBeNull();
@@ -178,7 +178,7 @@ describe('opening while a drawer is already open', () => {
   it('claims no date when an older server gives none', async () => {
     await openWith(conflict(), drawer('42'));
     expect(toast.warning.mock.calls[0][0]).toBe(
-      'Your drawer was already open. The float you typed was not used.'
+      'Your drawer was already open. Opening it again changed nothing: check its opening float before you add cash.'
     );
   });
 
@@ -186,6 +186,33 @@ describe('opening while a drawer is already open', () => {
     await openWith(new TypeError('Failed to fetch'), drawer('42', noon.toISOString()));
     expect(toast.warning).not.toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalledWith('Register is already open');
+  });
+
+  it.each([
+    ['a lost answer', new TypeError('Failed to fetch')],
+    ['a server fault after saving', Object.assign(new Error('fault'), { statusCode: 503 })],
+  ])('never says the float was not used when an earlier press may have saved it: %s', async (_name, fault) => {
+    signIn(7, { hasOpenSession: false });
+    render(
+      <RegisterSessionGate>
+        <div>POS screen</div>
+      </RegisterSessionGate>
+    );
+    fireEvent.change(await screen.findByRole('spinbutton'), { target: { value: '63' } });
+    const press = () => fireEvent.click(document.querySelector('button[type="submit"]')!);
+    api.openSession.mockRejectedValue(fault);
+    api.getCurrentSession.mockRejectedValue(new TypeError('Failed to fetch'));
+    press();
+    await waitFor(() => expect(api.openSession).toHaveBeenCalledOnce());
+    await waitFor(() => expect((document.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false));
+
+    api.openSession.mockRejectedValue(conflict());
+    api.getCurrentSession.mockResolvedValue(drawer('42', noon.toISOString()));
+    press();
+    await screen.findByText('POS screen');
+    const said = [...toast.warning.mock.calls, ...toast.success.mock.calls].map(([text]) => String(text)).join(' ');
+    expect(said).not.toMatch(/not used/);
+    expect(said).toMatch(/check its opening float/);
   });
 
   it('says it in Arabic', async () => {

@@ -27,7 +27,7 @@ export type OpenRegisterSessionResult =
   | {
       status: 'already_open';
       openedAt?: string;
-      /** The server refused the open, so the typed float was not used. */
+      /** The server refused this open. An earlier one, unanswered, may still have saved the float. */
       refused: boolean;
     };
 
