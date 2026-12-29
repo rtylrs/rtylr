@@ -44,7 +44,7 @@ describe('useSendInvoice', () => {
     });
 
     await act(async () => {
-      await result.current.mutateAsync({ invoiceId: 'inv-9' });
+      await result.current.mutateAsync({ invoiceId: 'inv-9', clientEmail: 'a@example.test' });
     });
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoices'] });

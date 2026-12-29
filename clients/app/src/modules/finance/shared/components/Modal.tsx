@@ -13,6 +13,8 @@ interface ModalProps {
   children: React.ReactNode;
   width?: number;
   footer?: React.ReactNode;
+  /** Takes the focus when the dialog opens, instead of its first control. */
+  initialFocus?: React.RefObject<HTMLElement | null>;
 }
 
 const Modal: React.FC<ModalProps> = ({
@@ -23,12 +25,15 @@ const Modal: React.FC<ModalProps> = ({
   children,
   width = 480,
   footer,
+  initialFocus,
 }) => {
   const { t } = useTranslation('financeCommon');
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const initialFocusRef = useRef(initialFocus);
   const titleId = useId();
   onCloseRef.current = onClose;
+  initialFocusRef.current = initialFocus;
 
   useEffect(() => {
     if (!open) return;
@@ -40,7 +45,7 @@ const Modal: React.FC<ModalProps> = ({
 
     requestAnimationFrame(() => {
       const firstFocusable = dialog?.querySelector<HTMLElement>(focusableSelector);
-      (firstFocusable ?? dialog)?.focus();
+      (initialFocusRef.current?.current ?? firstFocusable ?? dialog)?.focus();
     });
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -154,7 +159,15 @@ const Modal: React.FC<ModalProps> = ({
         </div>
         <div>{children}</div>
         {footer && (
-          <div style={{ display: 'flex', gap: 10, marginTop: 24, justifyContent: 'flex-end' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 10,
+              marginTop: 24,
+              justifyContent: 'flex-end',
+            }}
+          >
             {footer}
           </div>
         )}

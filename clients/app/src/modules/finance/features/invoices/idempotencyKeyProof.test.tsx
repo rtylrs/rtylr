@@ -126,7 +126,7 @@ describe('the invoice send POST carries Idempotency-Key on the wire', () => {
   it('sends the header the server requires, on the route that requires it', async () => {
     const { result } = renderHook(() => useSendInvoice(), { wrapper: wrapper(retryingClient()) });
 
-    await act(() => result.current.mutateAsync({ invoiceId: '9' }));
+    await act(() => result.current.mutateAsync({ invoiceId: '9', clientEmail: 'a@example.test' }));
 
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toContain('/finance/invoices/v1/invoices/9/send');
@@ -139,7 +139,7 @@ describe('the invoice send POST carries Idempotency-Key on the wire', () => {
     globalThis.fetch = failThenSucceed(2);
     const { result } = renderHook(() => useSendInvoice(), { wrapper: wrapper(retryingClient()) });
 
-    await act(() => result.current.mutateAsync({ invoiceId: '9' }));
+    await act(() => result.current.mutateAsync({ invoiceId: '9', clientEmail: 'a@example.test' }));
 
     expect(requests).toHaveLength(3);
     expect(headerOn(1)).toBe(headerOn(0));
@@ -149,8 +149,8 @@ describe('the invoice send POST carries Idempotency-Key on the wire', () => {
   it('keys two separate sends differently', async () => {
     const { result } = renderHook(() => useSendInvoice(), { wrapper: wrapper(retryingClient()) });
 
-    await act(() => result.current.mutateAsync({ invoiceId: '9' }));
-    await act(() => result.current.mutateAsync({ invoiceId: '9' }));
+    await act(() => result.current.mutateAsync({ invoiceId: '9', clientEmail: 'a@example.test' }));
+    await act(() => result.current.mutateAsync({ invoiceId: '9', clientEmail: 'a@example.test' }));
 
     expect(requests).toHaveLength(2);
     expect(headerOn(0)).not.toBe(headerOn(1));

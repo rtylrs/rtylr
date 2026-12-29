@@ -30,6 +30,7 @@
   "new": {
     "title": "Nouvelle facture",
     "selectClientFirst": "Choisissez d'abord un client",
+    "linesIncomplete": "Complétez les lignes signalées avant d'enregistrer la facture.",
     "client": "Client",
     "issued": "Date d'émission",
     "due": "Échéance",
@@ -43,7 +44,8 @@
     "projectFallback": "Projet n° {{id}}",
     "projectHint": "Associez le projet Work facturé pour que cette facture soit comptée dans ce projet.",
     "savedDraft": "Facture {{number}} enregistrée comme brouillon",
-    "savedSent": "Facture {{number}} envoyée",
+    "savedSent": "Facture {{number}} marquée comme envoyée",
+    "noEmail": "Ce client n'a pas d'adresse e-mail, donc aucun e-mail ne sera envoyé. La facture sera enregistrée et marquée comme envoyée.",
     "sentFailed": "Facture {{number}} enregistrée comme brouillon, mais elle n'a pas pu être marquée comme envoyée",
     "saveFailed": "Impossible d'enregistrer la facture"
   },
@@ -80,10 +82,34 @@
   "lineItem": {
     "remove": "Supprimer la ligne",
     "removeNumber": "Supprimer la ligne {{number}}",
+    "descriptionMissing": "Ajoutez une description",
+    "quantityMissing": "Saisissez une quantité supérieure à 0",
+    "priceMissing": "Saisissez un prix supérieur à 0",
     "tax": "TVA %"
   },
   "send": {
-    "notice": "Cette facture sera envoyée au destinataire configuré."
+    "notice": "Cette facture sera envoyée au destinataire configuré.",
+    "anywayTitle": "Envoyer quand même ?",
+    "anyway": "Envoyer quand même",
+    "incompleteLines": "Cette facture contient des lignes sans description ou sans prix :",
+    "lineNoDescription": "Ligne {{number}} : sans description",
+    "lineNoPrice": "Ligne {{number}} : sans prix",
+    "lineNoBoth": "Ligne {{number}} : sans description ni prix",
+    "incompleteInvoices": "Ces factures contiennent des lignes sans description ou sans prix :",
+    "confirmEach": "Vous confirmez ensuite chaque facture, une par une.",
+    "onlyComplete": "Envoyer seulement les complètes ({{number}})",
+    "all": "Tout envoyer ({{number}})",
+    "checking": "Vérification...",
+    "checkFailed": "Impossible de vérifier les lignes des factures. Rien n'a été envoyé. Réessayez.",
+    "noEmailTitle": "Aucune adresse e-mail",
+    "noEmail": "Cette facture n'a pas d'adresse e-mail, donc aucun e-mail ne sera envoyé. Vous pouvez quand même la marquer comme envoyée.",
+    "markAnywayTitle": "Marquer comme envoyée quand même ?",
+    "markSent": "Marquer comme envoyée",
+    "markedSent": "Facture marquée comme envoyée. Aucun e-mail n'a été envoyé.",
+    "noEmailInvoices": "Ces factures n'ont pas d'adresse e-mail, donc aucun e-mail ne sera envoyé pour elles :",
+    "onlyEmailed": "Envoyer seulement celles avec une adresse e-mail ({{number}})",
+    "onlyCompleteEmailed": "Envoyer seulement les complètes avec une adresse e-mail ({{number}})",
+    "goOnAll": "Continuer avec toutes ({{number}})"
   },
   "status": {
     "draft": "Brouillon",

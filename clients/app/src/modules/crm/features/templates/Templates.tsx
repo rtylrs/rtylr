@@ -1,3 +1,4 @@
+import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
@@ -6,7 +7,7 @@ import { toast } from 'sonner';
 import { FileText, Mail, MessageSquare, Plus, Copy } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
 import { useTemplates, useCreateTemplate } from '../../shared/hooks/queries/useTemplates';
-import { PageHeader, Card, Button, SkeletonList } from '../../shared/components/ui';
+import { PageHeader, Card, Button, SkeletonList, Modal } from '../../shared/components/ui';
 import { hasQueryFailed } from '../../../../shared/lib/queryFailureUtils';
 
 const Templates: React.FC = () => {
@@ -78,6 +79,7 @@ const Templates: React.FC = () => {
       <HelmetContainer title={`${t('crm.templates.pageTitle')} · rtylr`} />
       <div style={{ maxWidth: '1100px' }}>
         <PageHeader
+          guide="crm.templates"
           title={t('crm.templates.libraryTitle')}
           subtitle={t('crm.templates.librarySubtitle')}
           actions={
@@ -263,130 +265,108 @@ const Templates: React.FC = () => {
           </div>
         )}
 
-        {showCreate && (
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 9999,
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setShowCreate(false);
-            }}
-          >
-            <div
+        <Modal
+          open={showCreate}
+          onClose={() => setShowCreate(false)}
+          size="sm"
+          guide="crm.templates.create"
+          guideEnabled={canCrmPermission('crm:templates:manage')}
+          title={t('crm.templates.new')}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setShowCreate(false)}>
+                {t('crmCommon.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleCreate}
+                disabled={createMut.isPending || !newName.trim() || !newBody.trim()}
+              >
+                {createMut.isPending ? 'Creating…' : 'Create'}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <input
+              placeholder={t('crm.templates.nameLabel')}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
               style={{
-                background: 'var(--hub-card)',
+                padding: '8px 12px',
+                borderRadius: '8px',
                 border: '1px solid var(--hub-border)',
-                borderRadius: '16px',
-                padding: '24px',
-                width: '420px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
+                background: 'var(--hub-input-bg)',
+                color: 'var(--hub-text)',
+                fontSize: '16px',
+                outline: 'none',
+              }}
+            />
+            <select
+              value={newChannel}
+              onChange={(e) => setNewChannel(e.target.value as 'email' | 'sms')}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--hub-border)',
+                background: 'var(--hub-input-bg)',
+                color: 'var(--hub-text)',
+                fontSize: '16px',
+                outline: 'none',
               }}
             >
-              <h3
-                style={{ fontSize: '15px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
-              >
-                {t('crm.templates.new')}
-              </h3>
+              <option value="email">{t('crmCommon.email')}</option>
+              <option value="sms">{t('crm.components.sms')}</option>
+            </select>
+            <input
+              placeholder={t('crm.templates.categoryLabel')}
+              value={newCategory}
+              onChange={(e) => setNewCategory(e.target.value)}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--hub-border)',
+                background: 'var(--hub-input-bg)',
+                color: 'var(--hub-text)',
+                fontSize: '16px',
+                outline: 'none',
+              }}
+            />
+            {newChannel === 'email' && (
               <input
-                placeholder={t('crm.templates.nameLabel')}
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+                placeholder={t('crm.templates.subjectLine')}
+                value={newSubject}
+                onChange={(e) => setNewSubject(e.target.value)}
                 style={{
                   padding: '8px 12px',
                   borderRadius: '8px',
                   border: '1px solid var(--hub-border)',
                   background: 'var(--hub-input-bg)',
                   color: 'var(--hub-text)',
-                  fontSize: '13px',
+                  fontSize: '16px',
                   outline: 'none',
                 }}
               />
-              <select
-                value={newChannel}
-                onChange={(e) => setNewChannel(e.target.value as 'email' | 'sms')}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--hub-border)',
-                  background: 'var(--hub-input-bg)',
-                  color: 'var(--hub-text)',
-                  fontSize: '13px',
-                  outline: 'none',
-                }}
-              >
-                <option value="email">{t('crmCommon.email')}</option>
-                <option value="sms">{t('crm.components.sms')}</option>
-              </select>
-              <input
-                placeholder={t('crm.templates.categoryLabel')}
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--hub-border)',
-                  background: 'var(--hub-input-bg)',
-                  color: 'var(--hub-text)',
-                  fontSize: '13px',
-                  outline: 'none',
-                }}
-              />
-              {newChannel === 'email' && (
-                <input
-                  placeholder={t('crm.templates.subjectLine')}
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid var(--hub-border)',
-                    background: 'var(--hub-input-bg)',
-                    color: 'var(--hub-text)',
-                    fontSize: '13px',
-                    outline: 'none',
-                  }}
-                />
-              )}
-              <textarea
-                placeholder={t('crm.templates.bodyContent')}
-                value={newBody}
-                onChange={(e) => setNewBody(e.target.value)}
-                rows={4}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--hub-border)',
-                  background: 'var(--hub-input-bg)',
-                  color: 'var(--hub-text)',
-                  fontSize: '13px',
-                  outline: 'none',
-                  resize: 'vertical',
-                  fontFamily: 'inherit',
-                }}
-              />
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                <Button variant="outline" onClick={() => setShowCreate(false)}>
-                  {t('crmCommon.cancel')}
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={handleCreate}
-                  disabled={createMut.isPending || !newName.trim() || !newBody.trim()}
-                >
-                  {createMut.isPending ? 'Creating…' : 'Create'}
-                </Button>
-              </div>
-            </div>
+            )}
+            <textarea
+              placeholder={t('crm.templates.bodyContent')}
+              value={newBody}
+              onChange={(e) => setNewBody(e.target.value)}
+              rows={4}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--hub-border)',
+                background: 'var(--hub-input-bg)',
+                color: 'var(--hub-text)',
+                fontSize: '16px',
+                outline: 'none',
+                resize: 'vertical',
+                fontFamily: 'inherit',
+              }}
+            />
           </div>
-        )}
+        </Modal>
       </div>
     </>
   );
