@@ -23,7 +23,7 @@ pub fn router(history: History) -> Router {
         .route("/pos/register-slip/v1/prints", post(crate::slip::record))
         .with_state(Arc::new(history))
 }
-async fn list(
+pub(crate) async fn list(
     State(s): State<Arc<History>>,
     Extension(user): Extension<AuthUser>,
     RawQuery(query): RawQuery,
@@ -42,6 +42,10 @@ async fn list(
         entity_type: text("entity_type"),
         limit: parse_query_i32(raw, "limit")?,
         cursor: text("cursor"),
+        min_amount: text("min_amount"),
+        max_amount: text("max_amount"),
+        currency: text("currency"),
+        person: text("person"),
     };
     let mut checks = ContractChecks::default();
     checks.required("from", &req.from);
@@ -67,6 +71,6 @@ async fn list(
     let actor =
         onion_pos_orders::api::till_actor(&s.orders, &s.gate, &user, b, location, request).await?;
     let visibility = scope(&actor, &mut filter).ok_or_else(denied)?;
-    let page = s.logs.page(b, filter, visibility).await.map_err(failed)?;
+    let page = s.logs.page(b, filter, &visibility).await.map_err(failed)?;
     Ok(json_response(StatusCode::OK, &page))
 }

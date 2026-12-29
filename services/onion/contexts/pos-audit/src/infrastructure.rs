@@ -1,9 +1,14 @@
 pub mod flags;
 pub mod people;
+mod search;
 
-use crate::domain::{encode, history_event, Filter};
+use crate::domain::{encode, history_event, Filter, Visibility};
 use sqlx::{MySqlPool, QueryBuilder, Row};
 use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditResponse};
+
+/// The person's account name, when the business is or was theirs to work in.
+const ACCOUNT_NAME: &str = "(SELECT u.full_name FROM users u JOIN businesses b ON b.id=l.business_id WHERE u.id=l.employee_id AND (b.owner_id=u.id
+                OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id)))";
 
 pub struct Logs(pub MySqlPool);
 impl Logs {
@@ -31,12 +36,20 @@ impl Logs {
         }
         Ok(true)
     }
-    pub async fn page(&self, b: i64, f: Filter, scope: &str) -> sqlx::Result<ListAuditResponse> {
-        let r = f.req;
+    pub async fn page(
+        &self,
+        b: i64,
+        f: Filter,
+        visibility: &Visibility,
+    ) -> sqlx::Result<ListAuditResponse> {
+        let applied = f.applied();
+        let r = &f.req;
+        let reviewer = search::reviewer();
         // What stock cost, and whether the server held an entry that a till gave up, are for the
         // people who read the whole History, not for a cashier who reads their own lines.
+        let own = matches!(visibility, Visibility::Own { .. });
         let state = |column: &str| {
-            if scope == "own" {
+            if own {
                 format!("CAST(JSON_REMOVE(l.{column},'$.cost','$.cost_currency','$.entry_state','$.stock_use_id') AS CHAR) {column}")
             } else {
                 format!("CAST(l.{column} AS CHAR) {column}")
@@ -50,8 +63,7 @@ impl Logs {
         let mut q=QueryBuilder::new(format!("SELECT l.id,l.business_id,l.branch_id,l.terminal_id,l.session_id,l.employee_id,l.pos_user_id,l.recorded_by_user_id,
             l.action,l.entity_type,l.entity_id,{details},l.reason,l.note,{before},
             {after},l.corrects_id,l.ip_address,CAST(l.created_at AS DATETIME) AS created_at,pu.name employee_name,
-            (SELECT u.full_name FROM users u JOIN businesses b ON b.id=l.business_id WHERE u.id=l.employee_id AND (b.owner_id=u.id
-                OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))) account_name
+            {ACCOUNT_NAME} account_name,{reviewer} reviewer_name
             FROM pos_audit_log l
             LEFT JOIN pos_users pu ON pu.business_id=l.business_id AND pu.user_id=l.employee_id AND pu.location_id=l.branch_id WHERE l.business_id="));
         q.push_bind(b)
@@ -59,15 +71,7 @@ impl Logs {
             .push_bind(f.from)
             .push(" AND l.created_at<")
             .push_bind(f.to);
-        if r.location_id > 0 {
-            q.push(" AND (l.branch_id=").push_bind(r.location_id);
-            // A business-wide setting changed every location's till, so whoever
-            // reads all of a location's History sees it there too.
-            if scope == "location" {
-                q.push(" OR (l.branch_id=0 AND l.action='device.settings_changed')");
-            }
-            q.push(")");
-        }
+        search::visible(&mut q, visibility);
         for (key, id) in [
             ("terminal_id", r.terminal_id),
             ("employee_id", r.employee_id),
@@ -76,14 +80,7 @@ impl Logs {
                 q.push(" AND l.").push(key).push("=").push_bind(id);
             }
         }
-        if scope == "own" {
-            // Flags are for the reviewers, and would tell a cashier where the limits are.
-            q.push(" AND l.action<>").push_bind(flags::FLAGGED);
-        }
-        if !r.group.trim().is_empty() {
-            q.push(" AND l.action LIKE ")
-                .push_bind(format!("{}.%", r.group.trim()));
-        }
+        search::group(&mut q, r.group.trim());
         for (key, v) in [
             ("action", r.action.trim()),
             ("entity_type", r.entity_type.trim()),
@@ -92,12 +89,21 @@ impl Logs {
                 q.push(" AND l.").push(key).push("=").push_bind(v);
             }
         }
+        if let Some(range) = &f.amount {
+            search::amount(&mut q, range);
+        }
         if let Some((at, id)) = f.cursor {
-            q.push(" AND (l.created_at,l.id)<(")
+            // The pair alone cannot use the index, so the time is given apart too.
+            q.push(" AND l.created_at<=")
+                .push_bind(at)
+                .push(" AND (l.created_at,l.id)<(")
                 .push_bind(at)
                 .push(",")
                 .push_bind(id)
                 .push(")");
+        }
+        if let Some(name) = &f.person {
+            search::person(&mut q, name);
         }
         q.push(" ORDER BY l.created_at DESC,l.id DESC LIMIT ")
             .push_bind(r.limit + 1);
@@ -115,6 +121,7 @@ impl Logs {
                 row.try_get::<Option<String>, _>(k)
                     .map(|s| s.filter(|v| !v.is_empty()))
             };
+            let name = |k: &str| optional(k).map(|name| name.filter(|v| !v.trim().is_empty()));
             logs.push(history_event(AuditLog {
                 id,
                 business_id: b,
@@ -122,9 +129,9 @@ impl Logs {
                 terminal_id: row.try_get("terminal_id")?,
                 session_id: row.try_get("session_id")?,
                 employee_id: row.try_get("employee_id")?,
-                employee_name: match optional("employee_name")? {
-                    None => optional("account_name")?,
-                    name => name,
+                employee_name: match name("employee_name")? {
+                    None => name("account_name")?,
+                    named => named,
                 },
                 pos_user_id: row.try_get("pos_user_id")?,
                 recorded_by_user_id: row.try_get("recorded_by_user_id")?,
@@ -144,7 +151,8 @@ impl Logs {
         Ok(ListAuditResponse {
             logs,
             next_cursor,
-            scope: scope.into(),
+            scope: visibility.name().into(),
+            applied_filters: applied,
         })
     }
 
