@@ -50,8 +50,13 @@ function sameDrawer(scope: CloseScope | undefined, next: CloseScope) {
   );
 }
 
-/** Only an acknowledged open supplies a new float. Discovery supplies identity alone. */
-export function adoptDrawer(scope: CloseScope, newFloat?: number, offline = false) {
+/** Only an acknowledged open supplies a new float. Discovery supplies the drawer and when it was opened. */
+export function adoptDrawer(
+  scope: CloseScope,
+  newFloat?: number,
+  offline = false,
+  foundOpenedAt?: string
+) {
   if (!sameCloseOperator(scope)) throw new CloseIdentityError();
   const id = scope.sessionId;
   const drawer = useCashDrawerStore.getState();
@@ -71,7 +76,7 @@ export function adoptDrawer(scope: CloseScope, newFloat?: number, offline = fals
   const openedAt =
     newFloat != null
       ? new Date().toISOString()
-      : ((saved ? drawer.openedAt : undefined) ?? known?.openedAt);
+      : ((saved ? drawer.openedAt : undefined) ?? known?.openedAt ?? foundOpenedAt);
   const sameOperator = saved && drawer.scope && sameCloseOperator(drawer.scope);
   const outstanding = hasUnresolvedClose(id);
   if (outstanding) forgetDrawer(scope);
@@ -126,7 +131,7 @@ export async function discoverRegister(mounted: () => boolean) {
       useCashDrawerStore.getState().closeDrawer();
       useRegisterSessionStore.getState().setStatus('none');
     } else if (session.locationId === owner.locationId) {
-      adoptDrawer({ ...owner, sessionId: session.id });
+      adoptDrawer({ ...owner, sessionId: session.id }, undefined, false, session.openedAt);
     } else {
       blockDrawer();
     }
