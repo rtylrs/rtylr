@@ -325,6 +325,36 @@ async fn supplier(conn: &mut MySqlConnection, m: &mut CashMovement) -> Result<()
     }
     Ok(())
 }
+/// Whether the approver of an adjustment runs its drawer, so that someone else
+/// has to approve it: the till is signed in with their account, or they made a
+/// Register entry or a refund in the shift with their PIN. What they approved
+/// before does not count.
+async fn runs_drawer(conn: &mut MySqlConnection, m: &CashMovement) -> sqlx::Result<bool> {
+    if m.recorded_by_user_id == Some(m.employee_id) {
+        return Ok(true);
+    }
+    sqlx::query_scalar::<_, i64>(
+        "SELECT EXISTS(SELECT 1 FROM pos_cash_movements e
+                WHERE e.business_id=? AND e.session_id=? AND e.approved_by IS NULL
+                  AND (e.employee_id=? OR e.pos_user_id=?))
+             OR EXISTS(SELECT 1 FROM pos_refunds r
+                JOIN pos_audit_log l ON l.business_id=r.business_id
+                  AND l.history_key=CONCAT('order.refunded:',r.order_id,':',r.id)
+                WHERE r.business_id=? AND r.session_id=?
+                  AND (l.employee_id=? OR l.pos_user_id=?))",
+    )
+    .bind(m.business_id)
+    .bind(m.session_id)
+    .bind(m.employee_id)
+    .bind(m.pos_user_id)
+    .bind(m.business_id)
+    .bind(m.session_id)
+    .bind(m.employee_id)
+    .bind(m.pos_user_id)
+    .fetch_one(conn)
+    .await
+    .map(|found| found != 0)
+}
 async fn insert(
     mut conn: &mut MySqlConnection,
     mut m: CashMovement,
@@ -441,6 +471,9 @@ async fn insert(
     .is_none()
     {
         return Err(Failure::Missing("Session not found"));
+    }
+    if m.approved_by.is_some() && runs_drawer(&mut tx, &m).await? {
+        return Err(Failure::OwnDrawer);
     }
     supplier(&mut *tx, &mut m).await?;
     let items = std::mem::take(&mut m.items);

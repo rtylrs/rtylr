@@ -9,6 +9,7 @@ pub enum Failure {
     Currency,
     Precision,
     Expense,
+    OwnDrawer,
     Storage,
 }
 #[cfg(test)]
