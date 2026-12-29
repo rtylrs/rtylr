@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@voxire/components', () => ({
@@ -17,10 +17,11 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 const queryState = vi.hoisted(() => ({ isLoading: false }));
+const updateItem = vi.hoisted(() => vi.fn());
 
 vi.mock('../../shared/hooks/queries/useMenu', () => ({
   useGetMenu: () => queryState,
-  useUpdateMenuItem: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateMenuItem: () => ({ mutate: updateItem, isPending: false }),
 }));
 
 vi.mock('../../shared/stores/userStore', () => {
@@ -76,6 +77,31 @@ beforeEach(() => {
   menuState.items = [];
   menuState.status = 'success';
   queryState.isLoading = false;
+});
+
+describe('Menu item visibility', () => {
+  // The price and the stock in the list are copies that go stale. Sent back,
+  // they would undo a sale or somebody else's change.
+  it.each([
+    [true, 'Hide', false],
+    [false, 'Activate', true],
+  ])('sends only the availability (active: %s)', (isActive, label, next) => {
+    updateItem.mockClear();
+    menuState.items = [
+      {
+        _id: '42',
+        itemId: '42',
+        name: 'Kebab',
+        type: 'item',
+        details: { name: 'Kebab', price: 7, stock: 10, isActive },
+      },
+    ];
+    render(<Menu />);
+    fireEvent.click(screen.getByRole('button', { name: label }));
+
+    expect(updateItem).toHaveBeenCalledTimes(1);
+    expect(updateItem.mock.calls[0]![0]).toEqual({ id: '42', isActive: next });
+  });
 });
 
 describe('Menu item pricing', () => {
