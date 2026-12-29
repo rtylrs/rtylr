@@ -221,7 +221,7 @@ pub mod undo {
 pub mod review {
     /// The entries a manager looks back at. A type is neither listed nor
     /// decided on until it is here. `swap_out` stands for both legs of a swap.
-    const TYPES: [&str; 7] = [
+    const TYPES: [&str; 8] = [
         "expense",
         "cash_in",
         "cash_out",
@@ -229,6 +229,7 @@ pub mod review {
         "swap_out",
         "customer_payment",
         "customer_deposit",
+        "delivery_on_account",
     ];
 
     pub fn reviewed(kind: &str) -> bool {
@@ -236,8 +237,8 @@ pub mod review {
     }
 
     /// Money a cashier took out needs a place to come back from once it is
-    /// rejected, and a customer's payment has settled what they owe, so those
-    /// can only be confirmed.
+    /// rejected, a customer's payment has settled what they owe, and a delivery
+    /// on account has opened a bill, so those can only be confirmed.
     pub fn rejectable(kind: &str) -> bool {
         matches!(kind, "expense" | "cash_in" | "drop" | "swap_out")
     }
