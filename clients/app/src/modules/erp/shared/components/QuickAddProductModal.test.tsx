@@ -83,7 +83,7 @@ describe('QuickAddProductModal edit seeding', () => {
     rerender(<QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />);
 
     expect(screen.getByTestId('qap-name')).toHaveValue('Unsaved name');
-    expect(screen.getByLabelText('Sale price')).toHaveValue(9);
+    expect(screen.getByLabelText('Sale price')).toHaveValue('9');
   });
 
   it('seeds the PIM fields from the first full product payload while untouched', () => {
@@ -97,7 +97,7 @@ describe('QuickAddProductModal edit seeding', () => {
     rerender(<QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />);
 
     expect(screen.getByTestId('qap-name')).toHaveValue('Full name');
-    expect(screen.getByLabelText('Compare-at price')).toHaveValue(7);
+    expect(screen.getByLabelText('Compare-at price')).toHaveValue('7');
   });
 
   it('re-seeds when a different product is loaded for editing', () => {
