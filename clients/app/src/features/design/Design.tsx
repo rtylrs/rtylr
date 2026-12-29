@@ -581,23 +581,22 @@ const Design: React.FC = () => {
                 <span className="hidden sm:inline" style={{ color: 'var(--dash-text-dim)' }}>
                   /
                 </span>
-                <GuideBeside guide="menu.studio.branch" className="min-h-11 gap-4 pe-4">
-                  <div className="w-48 sm:w-56">
-                    <Select
-                      aria-label={t('design.studio.branchLabel')}
-                      value={String(selectedLocationId)}
-                      onChange={(e) => setSelectedLocationId(Number(e.target.value))}
-                      className="h-9 py-1 text-xs leading-normal whitespace-nowrap"
-                    >
-                      <option value="0">{t('design.studio.defaultBranch')}</option>
-                      {branches.map((b) => (
-                        <option key={b.id} value={String(b.id)}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                </GuideBeside>
+
+                <div className="w-48 sm:w-56">
+                  <Select
+                    aria-label={t('design.studio.branchLabel')}
+                    value={String(selectedLocationId)}
+                    onChange={(e) => setSelectedLocationId(Number(e.target.value))}
+                    className="h-9 py-1 text-xs leading-normal whitespace-nowrap"
+                  >
+                    <option value="0">{t('design.studio.defaultBranch')}</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={String(b.id)}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
                 {branches.length > 1 && (
                   <div className="hidden 2xl:flex items-center gap-1.5">
                     <div className="w-36">
@@ -617,20 +616,22 @@ const Design: React.FC = () => {
                           ))}
                       </Select>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={cloneMutation.isPending || cloneSourceId === selectedLocationId}
-                      onClick={() =>
-                        cloneMutation.mutate({
-                          sourceLocationId: cloneSourceId,
-                          targetLocationId: selectedLocationId,
-                        })
-                      }
-                    >
-                      <Copy className="w-3.5 h-3.5 me-1.5" />
-                      {t('design.studio.copyAction')}
-                    </Button>
+                    <GuideBeside guide="menu.studio.branch" className="min-h-11 gap-4 pe-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={cloneMutation.isPending || cloneSourceId === selectedLocationId}
+                        onClick={() =>
+                          cloneMutation.mutate({
+                            sourceLocationId: cloneSourceId,
+                            targetLocationId: selectedLocationId,
+                          })
+                        }
+                      >
+                        <Copy className="w-3.5 h-3.5 me-1.5" />
+                        {t('design.studio.copyAction')}
+                      </Button>
+                    </GuideBeside>
                   </div>
                 )}
               </>
