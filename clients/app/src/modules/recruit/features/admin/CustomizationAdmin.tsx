@@ -206,18 +206,18 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
       <div className="flex min-h-screen flex-col">
         {/* Header - title + preview link. Stays pinned above the tabs. */}
         <div
-          className="sticky top-0 z-20 border-b px-10 py-6"
+          className="border-b px-4 py-4 sm:px-10 sm:py-6"
           style={{
             borderColor: 'var(--recruit-admin-border)',
             background: 'var(--recruit-admin-bg)',
           }}
         >
-          <div className="flex items-baseline justify-between">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight">
                 {t('recruitAdmin.branding.heading')}
               </h1>
-              <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
+              <p className="mt-1 text-sm text-[var(--dash-text-muted)] [overflow-wrap:anywhere]">
                 {t('recruitAdmin.branding.subtitle')} {RECRUIT_PUBLIC_URL}/
                 <span className="text-[var(--dash-text)]">
                   {slug || t('recruitAdmin.branding.slugPlaceholder')}
@@ -239,7 +239,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
 
           {/* Tabs. Icon + label so the admin doesn't have to guess what's
             behind each. */}
-          <div className="mt-6 flex gap-1 text-sm">
+          <div className="mt-6 flex flex-wrap gap-1 text-sm">
             <TabButton active={tab === 'brand'} onClick={() => setTab('brand')} icon={<Layout />}>
               {t('recruitAdmin.branding.tabBrand')}
             </TabButton>
@@ -271,7 +271,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
         </div>
 
         <form onSubmit={onSubmit} className="flex-1">
-          <div className="px-10 py-8">
+          <div className="px-4 py-6 sm:px-10 sm:py-8">
             {tab === 'brand' && (
               <Section maxWidth={640}>
                 <Row>
@@ -296,7 +296,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                   <Textarea value={aboutBlurb} onChange={setAboutBlurb} rows={4} />
                 </Field>
                 <Field label={t('recruitAdmin.branding.logoUrl')}>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Input value={logoUrl} onChange={setLogoUrl} type="url" />
                     <button
                       type="button"
@@ -331,7 +331,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
 
             {tab === 'palette' && (
               <Section maxWidth={1000}>
-                <div className="flex items-baseline justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
                   <p className="text-sm text-[var(--dash-text-muted)]">
                     Pick a template first - it sets the structural layout. Then tune the palette.
                     Empty fields fall back to the template's default.
@@ -346,7 +346,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                   </button>
                 </div>
 
-                <div className="mt-6 grid grid-cols-3 gap-3">
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {TEMPLATES.map((tpl) => (
                     <button
                       key={tpl.id}
@@ -574,7 +574,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                   label={t('recruitAdmin.branding.heroImageUrl')}
                   hint={t('recruitAdmin.branding.heroImageHint')}
                 >
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Input value={heroImageUrl} onChange={setHeroImageUrl} type="url" />
                     <button
                       type="button"
@@ -647,7 +647,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
           </div>
 
           <div
-            className="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t px-10 py-4"
+            className="flex items-center justify-end gap-3 border-t px-4 py-4 sm:px-10"
             style={{
               borderColor: 'var(--recruit-admin-border)',
               background: 'var(--recruit-admin-bg)',
@@ -679,7 +679,7 @@ const TabButton: React.FC<{
     type="button"
     onClick={onClick}
     className={cn(
-      'inline-flex items-center gap-2 rounded-md px-3 py-1.5 transition',
+      'inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-1.5 transition',
       active
         ? 'bg-[var(--dash-hover)] text-[var(--dash-text)]'
         : 'text-[var(--dash-text-muted)] hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]'
@@ -710,7 +710,7 @@ const Field: React.FC<{
   children: React.ReactNode;
 }> = ({ label, required, hint, children }) => (
   <label className="block">
-    <div className="mb-1.5 flex items-baseline justify-between">
+    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-3">
       <span className="text-xs font-medium uppercase tracking-wider text-[var(--dash-text-muted)]">
         {label}
         {required && <span className="text-red-400"> *</span>}
@@ -758,7 +758,7 @@ const ColorField: React.FC<{
   hint?: string;
 }> = ({ label, value, onChange, hint }) => (
   <Field label={label} hint={hint}>
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <input
         type="color"
         value={value || '#000000'}

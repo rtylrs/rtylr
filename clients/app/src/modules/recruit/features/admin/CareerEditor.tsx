@@ -103,7 +103,7 @@ const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSav
         <form
           onSubmit={onSubmit}
           onClick={(e) => e.stopPropagation()}
-          className="flex h-full w-full max-w-2xl flex-col overflow-y-auto"
+          className="flex h-full w-full max-w-2xl flex-col overflow-hidden"
           style={{
             background: 'var(--recruit-admin-surface)',
             borderLeft: '1px solid var(--recruit-admin-border)',
@@ -123,7 +123,7 @@ const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSav
             </DialogTitle>
           </div>
 
-          <div className="flex-1 space-y-5 px-6 py-6">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6">
             <Row>
               <Field label={t('recruitAdmin.careerEditor.title')} required>
                 <Input value={title} onChange={setTitle} required />

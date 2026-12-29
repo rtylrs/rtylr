@@ -122,8 +122,8 @@ const SectionsAdmin: React.FC = (): React.JSX.Element => {
   return (
     <>
       <HelmetContainer title={t('recruitAdmin.sections.metaTitle')} />
-      <div className="px-10 py-8">
-        <div className="flex items-baseline justify-between">
+      <div className="px-4 py-6 sm:px-10 sm:py-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">
               {t('recruitAdmin.sections.heading')}
@@ -448,7 +448,7 @@ const SectionEditor: React.FC<{
           label={t('recruitAdmin.sections.photoUrl')}
           hint={t('recruitAdmin.sections.photoHint')}
         >
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
             <button
               type="button"
@@ -477,7 +477,7 @@ const SectionEditor: React.FC<{
           label={t('recruitAdmin.sections.videoUrl')}
           hint={t('recruitAdmin.sections.videoHint')}
         >
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
             <button
               type="button"
@@ -544,7 +544,7 @@ const PerksEditor: React.FC<{
       </div>
       <div className="space-y-2">
         {items.map((p, i) => (
-          <div key={i} className="flex gap-2">
+          <div key={i} className="flex flex-wrap gap-2">
             <Input
               value={p.icon ?? ''}
               onChange={(v) => onChange(items.map((x, j) => (i === j ? { ...x, icon: v } : x)))}
@@ -647,7 +647,7 @@ const ValuesEditor: React.FC<{
       </div>
       <div className="space-y-2">
         {items.map((v, i) => (
-          <div key={i} className="flex gap-2">
+          <div key={i} className="flex flex-wrap gap-2">
             <Input
               value={v.label}
               onChange={(val) =>
@@ -692,7 +692,7 @@ const Field: React.FC<{
   children: React.ReactNode;
 }> = ({ label, hint, children }) => (
   <label className="block">
-    <div className="mb-1.5 flex items-baseline justify-between">
+    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-3">
       <span className="text-xs font-medium uppercase tracking-wider text-[var(--dash-text-muted)]">
         {label}
       </span>
