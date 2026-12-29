@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +27,7 @@ const OnboardingManagement = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrCommon.pageTitles.onboardingManagement'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.onboarding"
           title={t('hrOnboardingMgmt.management.title')}
           subtitle={t('hrOnboardingMgmt.management.subtitle')}
           right={
@@ -72,7 +74,7 @@ const OnboardingManagement = (): React.JSX.Element => {
                         t('hrOnboardingMgmt.management.table.progress'),
                         t('hrOnboardingMgmt.management.table.overdue'),
                         t('hrOnboardingMgmt.management.table.triggeredAt'),
-                      ].map((h) => (
+                      ].map((h, index) => (
                         <th
                           key={h}
                           style={{
@@ -84,7 +86,13 @@ const OnboardingManagement = (): React.JSX.Element => {
                             fontWeight: 600,
                           }}
                         >
-                          {h}
+                          <GuideBeside
+                            guide="hr.onboarding.progress"
+                            enabled={index === 1}
+                            className="gap-4 pe-5 min-h-11"
+                          >
+                            {h}
+                          </GuideBeside>
                         </th>
                       ))}
                     </tr>

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LogIn, LogOut, QrCode, KeyRound, MapPin, Delete, Settings, Coffee } from 'lucide-react';
@@ -384,9 +385,11 @@ const ClockInWidget = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--hr-text)' }}>
-            {t('hrAttendance.clockWidget.title')}
-          </span>
+          <GuideBeside guide="hr.attendance.clock" className="gap-4 pe-5 min-h-11">
+            <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--hr-text)' }}>
+              {t('hrAttendance.clockWidget.title')}
+            </span>
+          </GuideBeside>
           <Pill color={isClockedIn ? 'var(--hr-status-active)' : 'var(--hr-status-inactive)'}>
             {activeBreak
               ? t('hrAttendance.clockWidget.onBreak')
@@ -417,16 +420,18 @@ const ClockInWidget = ({
               )}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button
-                variant="secondary"
-                onClick={handleToggleBreak}
-                disabled={startBreak.isPending || endBreak.isPending}
-                icon={<Coffee size={14} />}
-              >
-                {activeBreak
-                  ? t('hrAttendance.clockWidget.endBreakBtn')
-                  : t('hrAttendance.clockWidget.startBreakBtn')}
-              </Button>
+              <GuideBeside guide="hr.attendance.breaks" className="gap-4 pe-5 min-h-11">
+                <Button
+                  variant="secondary"
+                  onClick={handleToggleBreak}
+                  disabled={startBreak.isPending || endBreak.isPending}
+                  icon={<Coffee size={14} />}
+                >
+                  {activeBreak
+                    ? t('hrAttendance.clockWidget.endBreakBtn')
+                    : t('hrAttendance.clockWidget.startBreakBtn')}
+                </Button>
+              </GuideBeside>
               <Button
                 variant="danger"
                 type="button"

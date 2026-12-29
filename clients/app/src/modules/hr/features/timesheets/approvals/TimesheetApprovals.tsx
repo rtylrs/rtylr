@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState } from 'react';
 import { pageTitle } from '../../../shared/lib/pageTitle';
 import { useUserStore } from '../../../../../shared/stores/userStore';
@@ -35,6 +37,7 @@ function formatDuration(minutes: number): string {
 
 const TimesheetApprovals = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
+  const hasGuide = useTopicAvailable('hr.approvals.reject');
   const { data, isLoading, refetch } = useListTimesheets({ status: 'submitted' });
   const approveMutation = useApproveTimesheet();
   const rejectMutation = useRejectTimesheet();
@@ -76,6 +79,7 @@ const TimesheetApprovals = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrCommon.pageTitles.timesheetApprovals'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <SectionHeader
+          guide="hr.approvals"
           title={t('hrTimesheets.approvals.title')}
           subtitle={t('hrTimesheets.approvals.subtitle', { count: timesheets.length })}
         />
@@ -167,15 +171,21 @@ const TimesheetApprovals = (): React.JSX.Element => {
                     </Pill>
                     {canApprove && (
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <Button
-                          variant="primary"
-                          style={{ padding: '6px 12px', fontSize: 11 }}
-                          onClick={() => handleApprove(Number(ts.id ?? 0))}
-                          disabled={approveMutation.isPending}
-                          icon={<CheckCircle size={13} />}
+                        <GuideBeside
+                          guide="hr.approvals.approve"
+                          enabled={idx === 0}
+                          className="gap-4 pe-5 min-h-11"
                         >
-                          {t('hrTimesheets.approvals.approve')}
-                        </Button>
+                          <Button
+                            variant="primary"
+                            style={{ padding: '6px 12px', fontSize: 11 }}
+                            onClick={() => handleApprove(Number(ts.id ?? 0))}
+                            disabled={approveMutation.isPending}
+                            icon={<CheckCircle size={13} />}
+                          >
+                            {t('hrTimesheets.approvals.approve')}
+                          </Button>
+                        </GuideBeside>
                         <Button
                           variant="danger"
                           style={{ padding: '6px 12px', fontSize: 11 }}
@@ -196,6 +206,7 @@ const TimesheetApprovals = (): React.JSX.Element => {
 
         {/* Rejection reason modal */}
         <Modal
+          hasGuide={hasGuide}
           open={!!rejectTarget}
           onClose={() => {
             setRejectTarget(null);
@@ -206,7 +217,7 @@ const TimesheetApprovals = (): React.JSX.Element => {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div>
-              <Label>{t('hrTimesheets.approvals.reasonLabel')}</Label>
+              <Label guide="hr.approvals.reject">{t('hrTimesheets.approvals.reasonLabel')}</Label>
               <Textarea
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}

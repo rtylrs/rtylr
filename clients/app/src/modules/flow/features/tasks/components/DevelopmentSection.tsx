@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -70,13 +71,15 @@ const DevelopmentSection = ({
     <section className="mb-8" aria-labelledby="flow-task-development-heading">
       <div className="flex items-center gap-2 mb-3">
         <Code2 size={12} aria-hidden style={{ color: 'var(--flow-text-muted)' }} />
-        <h3
-          id="flow-task-development-heading"
-          className="text-flow-meta font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          {t('flow.taskDetail.development')}
-        </h3>
+        <GuideBeside guide="flow.task.development" className="min-h-11 gap-4 pe-3.5">
+          <h3
+            id="flow-task-development-heading"
+            className="text-flow-meta font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            {t('flow.taskDetail.development')}
+          </h3>
+        </GuideBeside>
         <span
           className="text-flow-meta px-1.5 rounded-sm"
           style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-dim)' }}

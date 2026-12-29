@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
@@ -26,6 +27,7 @@ import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import { hasQueryFailed } from '../../../../shared/lib/queryFailureUtils';
 import {
   getSegmentRuleOperators,
+  SEGMENT_OPERATOR_LABEL_KEYS,
   SEGMENT_RULE_FIELDS,
   SEGMENT_RULE_VALUES,
   serializeSegmentRule,
@@ -46,19 +48,102 @@ interface Segment {
   trendUp: boolean;
 }
 
-function RuleBuilder({
-  onClose,
-  onSave,
+/** A field of the dialog that has to be filled in: it says so, and says it again when it was not. */
+function RequiredField({
+  id,
+  label,
+  error,
+  children,
 }: {
-  onClose: () => void;
-  onSave: (name: string, rules: SegmentRule[]) => void;
+  id: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <label
+          htmlFor={id}
+          style={{
+            fontSize: '11px',
+            fontWeight: 600,
+            color: 'var(--hub-text-muted)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+          }}
+        >
+          {label}
+        </label>
+        <span style={{ fontSize: '11px', color: 'var(--hub-text-muted)' }}>
+          {t('crm.segmentBuilder.required')}
+        </span>
+      </div>
+      {children}
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function RuleBuilder({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  // Held here, not by the page: an answer that comes after this dialog closed must not reach the next one.
+  const createSegment = useCreateSegment();
+  // `isPending` is a render late, which lets the second click of a double click through.
+  const isCreating = useRef(false);
   const [rules, setRules] = useState<SegmentRule[]>([
     { id: 1, field: 'totalSpent', operator: '>', value: '500' },
   ]);
   const [segmentName, setSegmentName] = useState('');
+  const [description, setDescription] = useState('');
+  const [showMissing, setShowMissing] = useState(false);
   const nameId = useId();
+  const descriptionId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const nameMissing = showMissing && !segmentName.trim();
+  const descriptionMissing = showMissing && !description.trim();
+
+  const create = () => {
+    if (isCreating.current) return;
+    isCreating.current = true;
+    createSegment.mutate(
+      { name: segmentName, description, rules: rules.map(serializeSegmentRule) },
+      {
+        onSuccess: () => {
+          toast.success(t('crm.segments.created'));
+          onClose();
+        },
+        onError: () => {
+          toast.error(t('crm.segments.createFailed'));
+        },
+        onSettled: () => {
+          isCreating.current = false;
+        },
+      }
+    );
+  };
+
+  const save = () => {
+    const firstMissing = !segmentName.trim()
+      ? nameRef.current
+      : !description.trim()
+        ? descriptionRef.current
+        : null;
+    if (!firstMissing) {
+      create();
+      return;
+    }
+    // The message is on the page before the focus arrives, so it is read with the field.
+    flushSync(() => setShowMissing(true));
+    firstMissing.focus();
+    document.getElementById(`${firstMissing.id}-error`)?.scrollIntoView({ block: 'nearest' });
+  };
 
   const addRule = () => {
     setRules((prev) => [...prev, { id: Date.now(), field: 'tier', operator: '=', value: 'Gold' }]);
@@ -95,6 +180,16 @@ function RuleBuilder({
     cursor: 'pointer',
     outline: 'none',
   };
+  const textStyle: React.CSSProperties = {
+    width: '100%',
+    borderRadius: '8px',
+    border: '1px solid var(--hub-border)',
+    background: 'var(--hub-input-bg)',
+    color: 'var(--hub-text)',
+    outline: 'none',
+    boxSizing: 'border-box',
+  };
+  const textSize = "text-left text-[16px] sm:text-[13px] [[dir='rtl']_&]:text-right";
   const selectSize = 'h-11 text-[16px] sm:h-8 sm:text-[12px]';
 
   return (
@@ -107,48 +202,67 @@ function RuleBuilder({
           <Button variant="outline" onClick={onClose}>
             {t('crmCommon.cancel')}
           </Button>
-          <Button onClick={() => onSave(segmentName, rules)}>
-            {t('crm.segmentBuilder.createSegment')}
+          <Button
+            onClick={save}
+            // Not `disabled`, which would drop the focus.
+            aria-disabled={createSegment.isPending}
+            aria-busy={createSegment.isPending}
+            style={createSegment.isPending ? { opacity: 0.6, cursor: 'progress' } : undefined}
+          >
+            {createSegment.isPending
+              ? t('crm.segmentBuilder.creating')
+              : t('crm.segmentBuilder.createSegment')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        {/* Name input */}
-        <div>
-          <label
-            htmlFor={nameId}
-            style={{
-              display: 'block',
-              fontSize: '11px',
-              fontWeight: 600,
-              color: 'var(--hub-text-muted)',
-              marginBottom: '6px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
-            {t('crm.segmentBuilder.nameLabel')}
-          </label>
+        <RequiredField
+          id={nameId}
+          label={t('crm.segmentBuilder.nameLabel')}
+          error={nameMissing ? t('crm.segmentBuilder.nameMissing') : undefined}
+        >
           <input
+            ref={nameRef}
             id={nameId}
             dir="auto"
-            className="h-11 text-left text-[16px] sm:h-9 sm:text-[13px] [[dir='rtl']_&]:text-right"
+            aria-required
+            aria-invalid={nameMissing}
+            aria-describedby={nameMissing ? `${nameId}-error` : undefined}
+            className={`${textSize} h-11 sm:h-9`}
             value={segmentName}
             onChange={(e) => setSegmentName(e.target.value)}
             placeholder="e.g. High-Value Silver Members"
+            style={{ ...textStyle, padding: '0 12px' }}
+          />
+        </RequiredField>
+
+        <RequiredField
+          id={descriptionId}
+          label={t('crm.campaigns.descriptionLabel')}
+          error={descriptionMissing ? t('crm.segmentBuilder.descriptionMissing') : undefined}
+        >
+          <textarea
+            ref={descriptionRef}
+            id={descriptionId}
+            // An empty field has no direction of its own, so its placeholder keeps the page's.
+            dir={description ? 'auto' : undefined}
+            aria-required
+            aria-invalid={descriptionMissing}
+            aria-describedby={descriptionMissing ? `${descriptionId}-error` : undefined}
+            rows={2}
+            className={`${textSize} block`}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder={t('crm.segmentBuilder.descriptionPlaceholder')}
             style={{
-              width: '100%',
-              padding: '0 12px',
-              borderRadius: '8px',
-              border: '1px solid var(--hub-border)',
-              background: 'var(--hub-input-bg)',
-              color: 'var(--hub-text)',
-              outline: 'none',
-              boxSizing: 'border-box',
+              ...textStyle,
+              padding: '10px 12px',
+              fontFamily: 'inherit',
+              resize: 'vertical',
             }}
           />
-        </div>
+        </RequiredField>
 
         {/* Rules */}
         <div>
@@ -189,13 +303,15 @@ function RuleBuilder({
                   ))}
                 </select>
                 <select
-                  className={`${selectSize} min-w-0 flex-1 sm:flex-initial`}
+                  className={`${selectSize} w-full sm:w-auto`}
                   style={selectStyle}
                   value={rule.operator}
                   onChange={(e) => updateRule(rule.id, 'operator', e.target.value)}
                 >
                   {getSegmentRuleOperators(rule.field).map((op) => (
-                    <option key={op}>{op}</option>
+                    <option key={op} value={op}>
+                      {t(SEGMENT_OPERATOR_LABEL_KEYS[op])}
+                    </option>
                   ))}
                 </select>
                 <select
@@ -447,7 +563,6 @@ const Segments: React.FC = () => {
   const segmentsLoading = segmentsQuery.isPending && !segmentsLoadFailed;
   const { data: fetchedSegments } = segmentsQuery;
   const removeSegment = useDeleteSegment();
-  const createSegment = useCreateSegment();
   const [builderOpen, setBuilderOpen] = useState(false);
   const newSegmentRef = useRef<HTMLButtonElement>(null);
   const builderWasOpen = useRef(false);
@@ -476,22 +591,6 @@ const Segments: React.FC = () => {
         setConfirmDeleteId(null);
       },
     });
-  };
-
-  const handleCreate = (name: string, rules: SegmentRule[]): void => {
-    if (createSegment.isPending) return;
-    createSegment.mutate(
-      { name, rules: rules.map(serializeSegmentRule) },
-      {
-        onSuccess: () => {
-          toast.success(t('crm.segments.created'));
-          setBuilderOpen(false);
-        },
-        onError: () => {
-          toast.error(t('crm.segments.createFailed'));
-        },
-      }
-    );
   };
 
   const deleteTarget = segments.find((s) => s.id === confirmDeleteId);
@@ -588,7 +687,7 @@ const Segments: React.FC = () => {
           variant="danger"
         />
 
-        {builderOpen && <RuleBuilder onClose={() => setBuilderOpen(false)} onSave={handleCreate} />}
+        {builderOpen && <RuleBuilder onClose={() => setBuilderOpen(false)} />}
       </div>
     </>
   );

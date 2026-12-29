@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
@@ -189,12 +191,14 @@ const FieldEditorDialog: React.FC<FieldEditorDialogProps> = ({
           </label>
 
           <div>
-            <span
-              className="mb-1 block text-flow-meta font-medium"
-              style={{ color: 'var(--flow-text-muted)' }}
-            >
-              {t('flow.fields.type')}
-            </span>
+            <GuideBeside guide="flow.fields.type" className="min-h-11 gap-4 pe-3.5">
+              <span
+                className="mb-1 block text-flow-meta font-medium"
+                style={{ color: 'var(--flow-text-muted)' }}
+              >
+                {t('flow.fields.type')}
+              </span>
+            </GuideBeside>
             <FlowSelect
               label={t('flow.fields.type')}
               value={type}
@@ -225,6 +229,7 @@ const FieldEditorDialog: React.FC<FieldEditorDialogProps> = ({
                 style={{ color: 'var(--flow-text-muted)' }}
               >
                 {t('flow.fields.options')}
+                <GuideMarker topic="flow.fields.options" className="ms-4 me-3.5 my-3.5" />
               </legend>
               <ul className="space-y-1.5">
                 {options.map((o, i) => (
@@ -296,19 +301,21 @@ const FieldEditorDialog: React.FC<FieldEditorDialogProps> = ({
             </fieldset>
           )}
 
-          <label className="flex items-center justify-between gap-3">
-            <span className="text-flow-meta" style={{ color: 'var(--flow-text)' }}>
-              {t('flow.fields.requiredLabel')}
-              <span className="block text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
-                {t('flow.fields.requiredHint')}
+          <GuideBeside guide="flow.fields.required" className="gap-4 pe-3.5">
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-flow-meta" style={{ color: 'var(--flow-text)' }}>
+                {t('flow.fields.requiredLabel')}
+                <span className="block text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
+                  {t('flow.fields.requiredHint')}
+                </span>
               </span>
-            </span>
-            <Switch
-              checked={required}
-              onCheckedChange={setRequired}
-              aria-label={t('flow.fields.requiredLabel')}
-            />
-          </label>
+              <Switch
+                checked={required}
+                onCheckedChange={setRequired}
+                aria-label={t('flow.fields.requiredLabel')}
+              />
+            </label>
+          </GuideBeside>
 
           <div>
             <span

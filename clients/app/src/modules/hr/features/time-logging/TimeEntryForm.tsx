@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCreateTimeEntry } from '../../shared/hooks/queries/useTimeEntries';
@@ -23,6 +25,7 @@ const TimeEntryForm = ({
   prefill,
 }: TimeEntryFormProps): React.JSX.Element | null => {
   const { t } = useTranslation('hrCommon');
+  const hasGuide = useTopicAvailable('hr.time.duration');
   const createEntry = useCreateTimeEntry();
   const {
     data: myEmployeeId,
@@ -116,7 +119,13 @@ const TimeEntryForm = ({
   if (!open) return null;
 
   return (
-    <Modal open={open} onClose={onClose} title={t('hrTimeLogging.form.title')} width={440}>
+    <Modal
+      hasGuide={hasGuide}
+      open={open}
+      onClose={onClose}
+      title={t('hrTimeLogging.form.title')}
+      width={440}
+    >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {/* Date */}
         <div>
@@ -132,11 +141,13 @@ const TimeEntryForm = ({
         </div>
 
         {/* Duration mode toggle */}
-        <Checkbox
-          checked={useStartEnd}
-          onChange={setUseStartEnd}
-          label={t('hrTimeLogging.form.useStartEnd')}
-        />
+        <GuideBeside guide="hr.time.duration" className="gap-4 pe-5 min-h-11">
+          <Checkbox
+            checked={useStartEnd}
+            onChange={setUseStartEnd}
+            label={t('hrTimeLogging.form.useStartEnd')}
+          />
+        </GuideBeside>
 
         {useStartEnd ? (
           <div style={{ display: 'flex', gap: 10 }}>
@@ -212,11 +223,13 @@ const TimeEntryForm = ({
         </div>
 
         {/* Billable */}
-        <Checkbox
-          checked={isBillable}
-          onChange={setIsBillable}
-          label={t('hrTimeLogging.form.billable')}
-        />
+        <GuideBeside guide="hr.time.billable" className="gap-4 pe-5 min-h-11">
+          <Checkbox
+            checked={isBillable}
+            onChange={setIsBillable}
+            label={t('hrTimeLogging.form.billable')}
+          />
+        </GuideBeside>
 
         {/* Validation errors */}
         {employeeLookupFailed && (
