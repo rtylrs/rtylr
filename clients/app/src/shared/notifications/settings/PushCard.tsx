@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../components/GuideBeside';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -61,7 +62,9 @@ export function PushCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('notifications.settings.push.title')}</CardTitle>
+        <GuideBeside guide="hub.notification-settings.push">
+          <CardTitle>{t('notifications.settings.push.title')}</CardTitle>
+        </GuideBeside>
         <CardDescription>{t('notifications.settings.push.description')}</CardDescription>
       </CardHeader>
       <CardContent className="pt-0">
