@@ -80,6 +80,8 @@ jobs:
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
         run: cargo test --locked -p onion-pos-audit --lib
+      - name: Test the Portal sidebar items
+        run: cargo test --locked -p onion-portal --lib
       - name: Check who can read customer details
         run: cargo test --locked -p onion-support-tickets -p onion-booking-appointments -p onion-store-orders --lib only_business_admins
       - name: POS statement reconciliation

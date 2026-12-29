@@ -85,6 +85,10 @@ pub fn alternate_feature_permissions(method: &Method, path: &str) -> Vec<&'stati
     if path.starts_with("/erp/warehouse") && is_get {
         return vec!["erp:inventory:view", "erp:inventory:transfer"];
     }
+    // The till's gate, or the History permission alone. The handler decides whose lines they see.
+    if is_get && path == "/pos/audit/v1/audit" {
+        return vec!["pos:history:view"];
+    }
     let method_name = method.as_str().to_ascii_uppercase();
     if path == "/recruit/careers" && (method_name == "POST" || method_name == "PUT") {
         return vec!["recruit:jobs:create"];

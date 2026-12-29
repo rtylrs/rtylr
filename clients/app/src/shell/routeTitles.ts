@@ -22,6 +22,7 @@ export const routeKeys: Record<string, string> = {
   '/team/invite': 'addMember',
   '/roles': 'roles',
   '/audit': 'auditLog',
+  '/audit/till': 'tillHistory',
   '/notifications': 'notifications',
   '/account': 'account',
   '/billing': 'billing',
