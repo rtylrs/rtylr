@@ -172,7 +172,7 @@ const MenuSettingsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           {/* Ordering & Fulfillment */}
           {platformOrderingEnabled && (
             <section
@@ -322,18 +322,18 @@ const MenuSettingsPage: React.FC = () => {
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-4 gap-2 pt-1">
+              <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
                 <Input
                   value={newCurCode}
                   onChange={(e) => setNewCurCode(e.target.value.toUpperCase())}
                   placeholder="EUR"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
                 <Input
                   value={newCurSymbol}
                   onChange={(e) => setNewCurSymbol(e.target.value)}
                   placeholder="€"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
                 <Input
                   type="number"
@@ -341,11 +341,12 @@ const MenuSettingsPage: React.FC = () => {
                   value={newCurRate}
                   onChange={(e) => setNewCurRate(e.target.value)}
                   placeholder="0.92"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
                 <Button
                   size="sm"
                   variant="outline"
+                  className="min-h-11 whitespace-normal px-2"
                   disabled={!newCurCode.trim() || !newCurSymbol.trim() || upsertCurrency.isPending}
                   onClick={() => {
                     upsertCurrency.mutate({
@@ -411,7 +412,7 @@ const MenuSettingsPage: React.FC = () => {
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
             <h2 className="text-sm font-semibold">{t('design.sections.payment')}</h2>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {(
                 [
                   { id: 'pos', label: t('design.studio.payAtPos') },
@@ -446,7 +447,7 @@ const MenuSettingsPage: React.FC = () => {
                     patchConfig({ payment: { mode: 'redirect', redirectUrl: e.target.value } })
                   }
                   placeholder="https://pay.example.com/checkout"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
               </div>
             )}
