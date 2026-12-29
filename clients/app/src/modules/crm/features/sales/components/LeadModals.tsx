@@ -4,7 +4,7 @@ import { Button, Modal } from '../../../shared/components/ui';
 import { type Deal, type Lead, leadTitle, openStages } from '../data/model';
 import { useConvertLead, usePipelines, useUpdateLead } from '../data/queries';
 import { RepPicker } from './common';
-import { showRefused } from './FieldError';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 import { leadFieldsOf } from './LeadFormModal';
 import { ReasonPicker } from './ReasonPicker';

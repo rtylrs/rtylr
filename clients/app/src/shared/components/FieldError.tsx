@@ -1,9 +1,21 @@
 import React from 'react';
 import { flushSync } from 'react-dom';
 
-/** Why the field with this id was refused. */
-const FieldError: React.FC<{ field: string; message: string }> = ({ field, message }) => (
-  <span role="alert" data-refuses={field} style={{ fontSize: 12, color: '#ef4444' }}>
+/**
+ * Why the field with this id was refused. With an `id` of its own the field points to it, and
+ * focus reads it out, so an alert would say it twice.
+ */
+const FieldError: React.FC<{ id?: string; field: string; message: string }> = ({
+  id,
+  field,
+  message,
+}) => (
+  <span
+    id={id}
+    role={id ? undefined : 'alert'}
+    data-refuses={field}
+    style={{ fontSize: 12, color: '#ef4444' }}
+  >
     {message}
   </span>
 );

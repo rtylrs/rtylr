@@ -9,7 +9,12 @@ import {
 import { majorToMinor, minorToMajor } from '../utils/money';
 import { useSettings } from '../lib/settings';
 import { inputStyle, invalidStyle } from '../lib/tokens';
-import { amountToNumber, decimalSeparator, needsReading, sanitiseAmount } from '../lib/amountText';
+import {
+  amountToNumber,
+  decimalSeparator,
+  needsReading,
+  sanitiseAmount,
+} from '../../../../shared/lib/amountText';
 
 interface CurrencyInputProps {
   id?: string;

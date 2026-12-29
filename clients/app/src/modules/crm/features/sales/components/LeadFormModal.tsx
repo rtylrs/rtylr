@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { useCreateLead, useUpdateLead } from '../data/queries';
 import type { Lead, LeadFields } from '../data/model';
-import { showRefused } from './FieldError';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import {
   BillingSelect,
   Field,

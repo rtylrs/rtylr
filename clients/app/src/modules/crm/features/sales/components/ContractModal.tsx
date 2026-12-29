@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { type Contract, type Deal, todayISO } from '../data/model';
 import { useCreateContract, useDealList, useUpdateContract } from '../data/queries';
-import { decimalSeparator, readExactAmount } from '../../../../finance/shared/lib/amountText';
-import { showRefused } from './FieldError';
+import { decimalSeparator, readExactAmount } from '../../../../../shared/lib/amountText';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 
 interface Terms {
