@@ -130,9 +130,9 @@ model UpdateMenuItemBody {
   /** Controls whether the item can be sold. */
   is_active: boolean;
 
-  /** Current tracked stock quantity for the menu item. */
+  /** Optional counted stock, which replaces the current count; omitted leaves the stock as sales and deliveries have it. */
   @minValue(0)
-  stock: float64;
+  stock?: float64;
 
   /** Optional customer-facing description; omitted preserves existing description. */
   description?: string;

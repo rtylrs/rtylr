@@ -146,7 +146,9 @@ pub(super) async fn update(
     if let Some(r) = &body {
         let mut fields = ContractChecks::default();
         fields.required_nonnegative("sale_price", Some(r.sale_price));
-        fields.required_nonnegative("stock", Some(r.stock));
+        if r.stock.is_some() {
+            fields.required_nonnegative("stock", r.stock);
+        }
         checks.nested("body", fields);
     }
     checks.finish()?;
