@@ -83,7 +83,7 @@ const QrTargetControls: React.FC<QrTargetControlsProps> = ({
       style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
     >
       {branches.length > 0 && (
-        <label className="flex items-center gap-2 text-xs text-muted">
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
           <span>{t('design.qr.branch', 'Branch')}</span>
           <select
             aria-label={t('design.qr.branch', 'Branch')}
@@ -92,7 +92,7 @@ const QrTargetControls: React.FC<QrTargetControlsProps> = ({
               onBranchChange(e.target.value);
               onTableChange('', '');
             }}
-            className="rounded-lg border px-2.5 py-1.5 text-sm"
+            className="min-h-11 min-w-0 rounded-lg border px-2.5 py-1.5 text-base"
             style={{
               background: 'var(--dash-input-bg)',
               borderColor: 'var(--dash-border)',
@@ -109,7 +109,7 @@ const QrTargetControls: React.FC<QrTargetControlsProps> = ({
         </label>
       )}
       {filteredTables.length > 0 && (
-        <label className="flex items-center gap-2 text-xs text-muted">
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
           <span>{t('design.qr.tableCounter', 'Table / Counter')}</span>
           <select
             aria-label={t('design.qr.tableCounter', 'Table / Counter')}
@@ -118,7 +118,7 @@ const QrTargetControls: React.FC<QrTargetControlsProps> = ({
               const found = filteredTables.find((tb) => tb.id === e.target.value);
               onTableChange(e.target.value, found?.label ?? '');
             }}
-            className="rounded-lg border px-2.5 py-1.5 text-sm"
+            className="min-h-11 min-w-0 rounded-lg border px-2.5 py-1.5 text-base"
             style={{
               background: 'var(--dash-input-bg)',
               borderColor: 'var(--dash-border)',
@@ -135,7 +135,7 @@ const QrTargetControls: React.FC<QrTargetControlsProps> = ({
         </label>
       )}
       {verifiedDomain && (
-        <label className="flex items-center gap-2 text-xs text-muted">
+        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
           <input
             type="checkbox"
             checked={useCustomDomainChecked}
@@ -337,7 +337,7 @@ function QrCode() {
               ))}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Background Color</label>
               <input
                 type="color"
@@ -347,7 +347,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">QR Background Color</label>
               <input
                 type="color"
@@ -357,7 +357,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Color</label>
               <input
                 type="color"
@@ -367,7 +367,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Text Color</label>
               <input
                 type="color"
@@ -377,7 +377,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Logo Width</label>
               <input
                 className="border border-black/10 rounded px-2 py-1 text-sm w-20"
@@ -388,7 +388,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Logo Height</label>
               <input
                 className="border border-black/10 rounded px-2 py-1 text-sm w-20"
@@ -399,7 +399,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Eye Radius</label>
               <input
                 className="border border-black/10 rounded px-2 py-1 text-sm w-20"
@@ -410,7 +410,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Eye Color</label>
               <input
                 type="color"
@@ -420,10 +420,10 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">QR Style</label>
               <select
-                className="border border-black/10 rounded px-2 py-1 text-sm"
+                className="min-h-11 min-w-0 rounded border border-[var(--dash-border)] px-2 py-1 text-base"
                 name="qrStyle"
                 value={qrOptions.qrStyle}
                 onChange={handleInputChange}
@@ -434,10 +434,10 @@ function QrCode() {
               </select>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Title</label>
               <input
-                className="border border-black/10 rounded px-2 py-1 text-sm flex-1"
+                className="min-h-11 min-w-0 basis-40 flex-1 rounded border border-[var(--dash-border)] px-2 py-1 text-base"
                 type="text"
                 name="text"
                 value={qrOptions.text}
@@ -445,10 +445,10 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Description</label>
               <input
-                className="border border-black/10 rounded px-2 py-1 text-sm flex-1"
+                className="min-h-11 min-w-0 basis-40 flex-1 rounded border border-[var(--dash-border)] px-2 py-1 text-base"
                 type="text"
                 name="description"
                 value={qrOptions.description}
@@ -456,7 +456,7 @@ function QrCode() {
               />
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="text-sm font-medium text-primary w-40">Display Logo</label>
               <input
                 type="checkbox"
