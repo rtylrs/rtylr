@@ -8,10 +8,18 @@ import type {
   OrderItem,
 } from '@voxire/voxie/pos/orders/v1/types';
 import type { CartItem } from '../../shared/stores/cartStore';
+import { TranslatableError } from '../../shared/utils/translatableError';
 import {
   extractUnresolvedPricedItemIds,
   UnresolvedPriceError,
 } from './unresolvedPriceError';
+
+/** The server does not carry an order's own discount over to the orders it splits into. */
+export class DiscountedSplitError extends TranslatableError {
+  constructor() {
+    super('A discounted order cannot be split by items.', 'payment.split.discounted');
+  }
+}
 
 export const SPLIT_UNSYNCED_ITEM_ERROR = 'Sync this order before splitting by item.';
 export const SPLIT_GROUP_ERROR = 'Assign items to at least two splits before confirming.';
@@ -160,6 +168,30 @@ export interface ConfirmSplitBillParams {
   onOrderCreated?: (orderId: number) => void;
 }
 
+type SaveOrderParams = Pick<
+  ConfirmSplitBillParams,
+  'routeOrderId' | 'serverOrderId' | 'createOrder' | 'persistExistingOrder' | 'onOrderCreated'
+>;
+
+/** Saves the ticket as one order, an existing one with the changes made to it since. */
+export async function saveOrderToSplit(params: SaveOrderParams): Promise<number> {
+  const existingId = positiveInteger(params.serverOrderId) ?? positiveInteger(params.routeOrderId);
+  try {
+    if (existingId != null) {
+      await params.persistExistingOrder?.(existingId);
+      return existingId;
+    }
+    const createdId = positiveInteger((await params.createOrder()).orderId);
+    if (createdId == null) throw new Error(SPLIT_SAVE_ORDER_ERROR);
+    params.onOrderCreated?.(createdId);
+    return createdId;
+  } catch (error) {
+    const unresolved = extractUnresolvedPricedItemIds(error);
+    if (unresolved) throw new UnresolvedPriceError(unresolved);
+    throw new Error(SPLIT_SAVE_ORDER_ERROR);
+  }
+}
+
 export interface ConfirmSplitBillResult {
   sourceOrderId: number;
   splitOrderIds: string[];
@@ -198,35 +230,7 @@ export async function confirmSplitBillOrder(
   }
 
   if (!payload) {
-    if (persistedOrderId == null) {
-      let created: CreateOrderResponse;
-      try {
-        created = await params.createOrder();
-      } catch (error) {
-        const unresolved = extractUnresolvedPricedItemIds(error);
-        if (unresolved) {
-          throw new UnresolvedPriceError(unresolved);
-        }
-        throw new Error(SPLIT_SAVE_ORDER_ERROR);
-      }
-      const createdId = positiveInteger(created.orderId);
-      if (createdId == null) {
-        throw new Error(SPLIT_SAVE_ORDER_ERROR);
-      }
-      persistedOrderId = createdId;
-      params.onOrderCreated?.(createdId);
-    } else if (params.persistExistingOrder) {
-      try {
-        await params.persistExistingOrder(persistedOrderId);
-      } catch (error) {
-        const unresolved = extractUnresolvedPricedItemIds(error);
-        if (unresolved) {
-          throw new UnresolvedPriceError(unresolved);
-        }
-        throw new Error(SPLIT_SAVE_ORDER_ERROR);
-      }
-    }
-
+    persistedOrderId = await saveOrderToSplit(params);
     const detail = await params.getOrderDetail(persistedOrderId);
     const serverItems = detail.order?.items ?? [];
     const idMap = mapCartLinesToServerItemIds(params.items, serverItems);
