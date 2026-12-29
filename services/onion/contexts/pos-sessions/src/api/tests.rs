@@ -600,6 +600,7 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
     for table in [
         "pos_sessions",
         "pos_locations",
+        "pos_terminals",
         "pos_session_close_counts",
         "pos_cash_movements",
         "pos_orders",
@@ -972,6 +973,7 @@ async fn close_retry_accepts_a_currency_on_the_second_page() -> sqlx::Result<()>
                     currency: "KWD".into(),
                     counted: CurrencyAmount(1235),
                 }],
+                ..Default::default()
             },
         )
         .await
@@ -2162,6 +2164,9 @@ async fn bound_close_rejects_malformed_identity_and_keeps_deliberate_zero() -> s
         ("expected_location_id", json!("0")),
         ("expected_location_id", json!("04")),
         ("expected_location_id", json!(null)),
+        ("terminal_id", json!("0")),
+        ("terminal_id", json!(3)),
+        ("terminal_id", json!(null)),
         ("closing_float", json!(null)),
         ("counts", json!(null)),
         ("counts", json!([null])),
@@ -2478,6 +2483,7 @@ async fn keyed_close_rechecks_access_before_replaying_the_recorded_counts() -> s
 }
 
 mod close_bounds;
+mod close_register;
 mod open_scope;
 
 #[tokio::test]
