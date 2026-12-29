@@ -19,4 +19,4 @@ sources:
   - services/onion/contexts/pos-orders/src/infrastructure/checkout.rs
 ---
 
-Choose at least one mode when taking orders. Leaving every mode off can keep earlier options. Turn ordering off and publish to hide ordering on this menu. Availability also depends on platform settings and the business plan. Minimal layout hides the cart even when ordering is enabled. Check the public menu before accepting orders. Check the public menu before accepting orders.
+Choose at least one mode when taking orders. Leaving every mode off can keep earlier options. Turn ordering off and publish to hide ordering on this menu. Availability also depends on platform settings and the business plan. Minimal layout hides the cart even when ordering is enabled. Check the public menu before accepting orders.

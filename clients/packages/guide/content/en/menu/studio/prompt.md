@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-Try a short request with a keyword such as dark or green. Suggestions apply immediately to the draft. Typing “self service” enables self-service, disables dine-in and turns off calls to staff and requests to bring or split the bill. Words the editor does not recognize may have no effect. A request can also change the preview language. Check the preview before saving.
+Try a short request with a keyword such as dark or green. Suggestions apply immediately to the draft. “minimal” hides the cart. Typing “self service” or choosing the self-service suggestion enables self-service, disables dine-in and turns off calls to staff and requests to bring or split the bill. Words the editor does not recognize may have no effect. A request can also change the preview language. Check the preview before saving.
