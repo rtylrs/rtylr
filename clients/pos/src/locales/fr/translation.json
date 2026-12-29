@@ -924,6 +924,12 @@
       "cashSalesAllRegisters": "Ventes en espèces, toutes les caisses"
     }
   },
+  "drawerCash": {
+    "thisDevice": "Espèces attendues, cet appareil uniquement",
+    "thisDeviceNote": "Le montant du serveur n’a pas pu être lu. Celui-ci ne compte que ce qui a été enregistré sur cet appareil.",
+    "waiting": "Les ventes et mouvements encore en attente sur cet appareil peuvent manquer dans ce montant.",
+    "reading": "Lecture des espèces du tiroir"
+  },
   "cashDrop": {
     "title": "Prélèvements et sorties de caisse",
     "openingFloat": "Fonds de caisse",
