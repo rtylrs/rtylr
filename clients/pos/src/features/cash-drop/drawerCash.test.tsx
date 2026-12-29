@@ -61,6 +61,7 @@ describe.each([
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     cleanup();
     useOfflineQueueStore.setState({ queue: [] });
     resetTradeDrawer();
@@ -147,6 +148,50 @@ describe.each([
     await screen.findByText('$61.00');
     const note = screen.getByText(/still waiting on this device/).textContent;
     expect(note).toBe('Sales and entries still waiting on this device may be missing from this figure.');
+  });
+
+  it("is this device's own count once the server takes longer than 10 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    server.getSessionCash.mockReturnValue(new Promise(() => undefined));
+    render(<Screen />);
+
+    await act(() => vi.advanceTimersByTimeAsync(9_000));
+    expect(screen.getAllByLabelText("Reading the drawer's cash")).toHaveLength(2);
+    expect(screen.queryByText('$55.00')).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText('$55.00')).toBeTruthy();
+    expect(screen.getByText('Expected cash, this device only')).toBeTruthy();
+  });
+
+  it('never shows the figure of the drawer before, when its answer comes late', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    server.getSessionCash.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    render(<Screen />);
+    await waitFor(() => expect(server.getSessionCash).toHaveBeenCalledOnce());
+
+    server.listSessions.mockResolvedValue({ sessions: [{ id: '11', status: 'open', staffId: '1', locationId: '1' }] });
+    server.getSessionCash.mockResolvedValue({ cash: { currency: 'USD', openingFloat: 20, expectedCash: 20 } });
+    act(() => { openTradeDrawer(11); });
+    await act(async () => answer({ cash: { currency: 'USD', openingFloat: 50, expectedCash: 61 } }));
+
+    expect(await screen.findAllByText('$20.00', undefined, slow)).toHaveLength(2);
+    expect(screen.queryByText('$61.00')).toBeNull();
+  });
+
+  it('is read again after a cash refund of a split order, and takes it off the own count', async () => {
+    render(<Screen />);
+    await screen.findByText('$61.00');
+
+    server.getSessionCash.mockResolvedValue({ cash: { currency: 'USD', openingFloat: 50, expectedCash: 63 } });
+    act(() => useCashDrawerStore.getState().recordSplitCash(6, '700'));
+    act(() => useCashDrawerStore.getState().recordCashRefund(4, '700'));
+    expect(await screen.findByText('$63.00', undefined, slow)).toBeTruthy();
+
+    server.getSessionCash.mockRejectedValue(new TypeError('Failed to fetch'));
+    act(() => { window.dispatchEvent(new Event('offline')); });
+    // 50.00, two sales of 2.50, 6.00 in cash of the split order, less 4.00.
+    expect(await screen.findByText('$57.00', undefined, slow)).toBeTruthy();
   });
 
   it('is in lira when the drawer is', async () => {
