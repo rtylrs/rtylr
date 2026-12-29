@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useParams, useNavigate } from '@tanstack/react-router';
@@ -153,11 +154,13 @@ const SegmentDetail: React.FC = () => {
               <PieChart size={20} />
             </div>
             <div className="min-w-0 flex-[1_1_180px] wrap-anywhere">
-              <h2
-                style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
-              >
-                {segment.name}
-              </h2>
+              <GuideBeside guide="crm.segment" className="gap-4 pe-5 min-h-11">
+                <h2
+                  style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
+                >
+                  {segment.name}
+                </h2>
+              </GuideBeside>
               <p style={{ fontSize: '12px', color: 'var(--hub-text-muted)', margin: '2px 0 0' }}>
                 {segment.description}
               </p>
