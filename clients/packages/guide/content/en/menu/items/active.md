@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-Refresh and check the name, price and stock first. Hiding sends all three again and can overwrite newer changes. It deactivates the shared product in the point of sale across branches. The item leaves this list on refresh. Once it disappears, you cannot turn it back on from Menu.
+Avoid Hide when stock has more than one owner. The list does not identify owners. Even after a refresh, hiding the wrong row can replace your business’s stock with another owner’s quantity. For stock owned only by your business, refresh and check the name, price and current quantity first. Hiding sends all three again and can overwrite newer changes. It deactivates the shared product in the point of sale across branches. The item leaves this list on refresh. Once it disappears, you cannot turn it back on from Menu.
