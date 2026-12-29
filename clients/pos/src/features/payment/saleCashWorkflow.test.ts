@@ -113,13 +113,19 @@ describe('planSaleCash', () => {
     ['LBP', '8,50'],
     ['LBP', 'abc'],
     ['LBP', '-5'],
-    ['EUR', '\u0665'],
+    ['EUR', '\u0668\u066b\u0665'],
   ])('stops the sale and names the row when %s %s cannot be read, although another row covers it', (currency, amountInput) => {
     const p = plan({ rows: [{ currency: 'USD', amountInput: '20' }, { currency, amountInput }] });
     expect(p.problem).toBe('unreadable');
     expect(p.problemCurrency).toBe(currency);
     expect(p.covered).toBe(false);
     expect(p.tendered).toEqual([]);
+  });
+
+  it('counts an amount typed in Arabic digits', () => {
+    const p = plan({ rows: [{ currency: 'LBP', amountInput: '\u0661\u0660\u0660\u0660\u0660\u0660\u0660' }] });
+    expect(p.problem).toBeNull();
+    expect(p.tendered).toEqual([{ currency: 'LBP', amount: 1_000_000, exchangeRate: '89500' }]);
   });
 
   it('stops the sale when a row holds cash in a currency the business no longer takes', () => {

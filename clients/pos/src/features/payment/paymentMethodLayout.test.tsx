@@ -174,7 +174,7 @@ describe('cash typed in a way the till cannot read', () => {
 
   it.each([
     ['en', 'The LBP amount cannot be read. Type it without commas, such as 100000 or 8.50.'],
-    ['ar', 'تعذّرت قراءة المبلغ بـ LBP. اكتبه بأرقام 0-9 دون فواصل، مثل 100000 أو 8.50.'],
+    ['ar', 'تعذّرت قراءة المبلغ بـ LBP. اكتبه دون فواصل، مثل 100000 أو 8.50.'],
     ['fr', 'Le montant en LBP est illisible. Saisissez-le sans virgule, par exemple 100000 ou 8.50.'],
   ] as const)('stops the sale and names the row (%s)', async (language, message) => {
     render(<Payment />);

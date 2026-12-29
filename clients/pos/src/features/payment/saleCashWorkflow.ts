@@ -1,6 +1,7 @@
 import type { TillCurrency } from '../../shared/stores/tillCurrencyStore';
 import type { OfflineCashLine } from '../../shared/types/pos';
 import { typedDecimals } from '../../shared/utils/decimals';
+import { normalizeDigits } from '../../shared/utils/digits';
 import {
   ZERO,
   add,
@@ -102,7 +103,7 @@ export function planSaleCash({
 
   const amounts = new Map<string, number>();
   for (const row of rows) {
-    const input = row.amountInput.trim();
+    const input = normalizeDigits(row.amountInput.trim());
     const amount = Number(input);
     if (!input || amount === 0) continue;
     // Passing over cash that was handed over would leave it out of the drawer and the change.
