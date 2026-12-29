@@ -10,6 +10,7 @@ sources:
   - services/onion/contexts/hub-menu/src/api.rs
   - services/onion/contexts/hub-menu/src/application.rs
   - services/onion/contexts/hub-menu/src/infrastructure.rs
+  - clients/app/src/features/menu-app/MenuPromosPage.tsx
 ---
 
-Use a photo suitable for public viewing. The file uploads before the banner is created. If the banner fails to save, the photo may already have uploaded. Check the banner list before trying again.
+Use a photo suitable for public viewing. Saving uploads it before creating the banner. An error can appear after the upload or even after the banner was created. An empty list can also mean banners are still loading or could not load. Verify whether the banner exists before saving again to avoid duplicates.
