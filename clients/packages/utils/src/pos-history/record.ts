@@ -1,9 +1,14 @@
-import { builtInReasonKey, type ReasonKind } from '../../shared/services/reasons/reasonChoice';
-import type { HistoryLine, StaffMember } from './historyApi';
+import type { HistoryLine } from './line';
+
+/** Somebody the History can be narrowed to. */
+export interface StaffMember {
+  userId: string;
+  name: string;
+}
 
 /**
  * The record fields a History line shows, in this order. Each has a label
- * under history.fields; anything else in a line's state stays out of view.
+ * under the app's `fields`; anything else in a line's state stays out of view.
  * Amounts are shown with their currency.
  */
 export const RECORD_FIELDS = [
@@ -66,7 +71,7 @@ export const RECORD_FIELDS = [
 export type RecordField = (typeof RECORD_FIELDS)[number];
 
 /** Fields that store a code rather than words, with the codes the server writes. */
-const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
+export const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   rule: ['voids', 'short_close', 'edit_after_close'],
   type: [
     'drop',
@@ -79,7 +84,7 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
     'customer_deposit',
   ],
   payment_method: ['cash', 'card', 'online', 'split'],
-  review_status: ['none', 'pending', 'approved', 'rejected', 'settled', 'written_off'],
+  review_status: ['none', 'pending', 'approved', 'rejected', 'settled', 'written_off', 'voided'],
   rate_flag: ['gap', 'no_server_rate'],
   flag: ['gap', 'no_server_rate'],
   status: [
@@ -112,38 +117,39 @@ function codeNamespace(field: RecordField): RecordField {
   return field === 'flag' ? 'rate_flag' : field;
 }
 
-/** The i18n key that names a stored code, or null when the value is shown as it is. */
+/** The key, under the app's History strings, that names a stored code, or null when the value is shown as it is. */
 export function valueKey(field: RecordField, value: string): string | null {
-  return CODED_VALUES[field]?.includes(value)
-    ? `history.values.${codeNamespace(field)}.${value}`
-    : null;
+  return CODED_VALUES[field]?.includes(value) ? `values.${codeNamespace(field)}.${value}` : null;
 }
 
-/** Where each setting a line can name has its label. */
-const SETTING_LABELS: Partial<Record<string, string>> = {
-  business_profile: 'settings.experience.workflow',
-  theme: 'settings.experience.defaultTheme',
-  receipt_footer: 'settings.receipt.footer',
-  tables: 'settings.features.tables',
-  kitchen_display: 'settings.features.kitchenDisplay',
-  modifiers: 'settings.features.modifiers',
-  combos: 'settings.features.combos',
-  tips: 'settings.features.tips',
-  gift_cards: 'settings.features.giftCards',
-  customers: 'settings.features.customers',
-  inventory: 'settings.features.inventory',
-  cash_drawer: 'settings.features.cashDrawer',
-  register_types: 'history.settings.register_types',
-  tab_term_days: 'history.settings.tab_term_days',
-  register_reviewers: 'history.settings.register_reviewers',
-  register_flag_limits: 'history.settings.register_flag_limits',
-};
+/** The settings a line can name. */
+export const NAMED_SETTINGS = [
+  'business_profile',
+  'theme',
+  'receipt_footer',
+  'tables',
+  'kitchen_display',
+  'modifiers',
+  'combos',
+  'tips',
+  'gift_cards',
+  'customers',
+  'inventory',
+  'cash_drawer',
+  'register_types',
+  'tab_term_days',
+  'register_reviewers',
+  'register_flag_limits',
+] as const;
+export type NamedSetting = (typeof NAMED_SETTINGS)[number] | 'other';
 
-/** The i18n keys of the settings a line says changed. One this till does not know is "another setting". */
-export function settingKeys(state: Record<string, unknown> | null): string[] {
+/** The settings a line says changed. One this app does not know is `other`. */
+export function changedSettings(state: Record<string, unknown> | null): NamedSetting[] {
   if (!Array.isArray(state?.settings)) return [];
   const names = state.settings.filter((name): name is string => typeof name === 'string');
-  return [...new Set(names.map((name) => SETTING_LABELS[name] ?? 'history.settings.other'))];
+  return [
+    ...new Set(names.map((name) => NAMED_SETTINGS.find((known) => known === name) ?? 'other')),
+  ];
 }
 
 export interface RecordRow {
@@ -170,7 +176,7 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (!state) return null;
   if (field === 'swap_out') return swapLeg(state, 'out');
   if (field === 'swap_in') return swapLeg(state, 'in');
-  if (field === 'settings') return settingKeys(state).join(' ') || null;
+  if (field === 'settings') return changedSettings(state).join(' ') || null;
   const value = state[field];
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
@@ -210,7 +216,6 @@ export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordR
 /** A mark shown on a History line when the record needs attention or differs from usual. */
 export type LineBadge = 'flagged' | 'rate' | 'receipt' | 'foreign' | 'kitchen' | 'override';
 
-/** What a History line says in the list, read from its record. */
 /** What a line about an order says beyond its action. */
 export interface OrderDetail {
   number: string | null;
@@ -247,6 +252,7 @@ function itemCounts(state: Record<string, unknown>, key: string): ItemCount[] {
   return counts;
 }
 
+/** What a History line says in the list, read from its record. */
 export interface LineSummary {
   /** The entry type code (drop, cash_in, cash_out) when the record has one. */
   type: string | null;
@@ -269,8 +275,8 @@ export interface LineSummary {
   order: OrderDetail | null;
   /** Whom or what a people or device line is about, by name. */
   subject: string | null;
-  /** The settings that changed, as i18n keys. */
-  settings: string[];
+  /** The settings that changed. */
+  settings: NamedSetting[];
   /** When the till says it was made, on a line that reached the server late. */
   madeAt: string | null;
   badges: LineBadge[];
@@ -290,10 +296,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A number, or a string that is nothing but one. The server filters by the same rule. */
 function numberIn(state: Record<string, unknown>, key: string): number | null {
   const raw = state[key];
-  const parsed = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
-  return Number.isFinite(parsed) ? parsed : null;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  return typeof raw === 'string' && /^[-+]?\d{1,20}(\.\d+)?$/.test(raw) ? Number(raw) : null;
 }
 
 /**
@@ -386,14 +393,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
     : '';
   const type = word(state, 'type');
   const closing = line.action === 'session.close.counted';
-  const rawAmount = closing ? state.difference : state.amount;
-  const parsed =
-    typeof rawAmount === 'number'
-      ? rawAmount
-      : typeof rawAmount === 'string'
-        ? Number(rawAmount)
-        : NaN;
-  const amount = Number.isFinite(parsed) ? parsed : null;
+  const amount = numberIn(state, closing ? 'difference' : 'amount');
   const currency = word(state, 'currency');
   const baseCurrency = word(state, 'base_currency');
   const swapOut = swapLeg(state, 'out');
@@ -437,7 +437,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
     closeCount: closing && expected !== null ? { expected, counted: word(state, 'counted') } : null,
     order: null,
     subject: word(state, 'person') ?? word(state, 'register_name'),
-    settings: settingKeys(state),
+    settings: changedSettings(state),
     madeAt: word(state, 'made_at'),
     badges,
   };
@@ -455,8 +455,16 @@ export function namesChosenPerson(line: Pick<HistoryLine, 'action'>): boolean {
   return PIN_NOT_ACCEPTED.has(line.action);
 }
 
-/** The reason list each order change, cash entry or stock use picks from. */
-const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
+/** The list each order change, cash entry or stock use picks its reason from. */
+export type ReasonListName =
+  | 'void'
+  | 'refund'
+  | 'discount'
+  | 'cash'
+  | 'waste'
+  | 'staff_meal'
+  | 'correction';
+const REASON_LISTS: Partial<Record<string, ReasonListName>> = {
   'order.voided': 'void',
   'order.refunded': 'refund',
   'order.discounted': 'discount',
@@ -469,7 +477,18 @@ const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
 
 /** A stock entry the server refused, and somebody discarded at the till. Its reason is the entry's. */
 const DISCARDED = 'stock.entry_discarded';
-const USE_REASON_LISTS: Partial<Record<string, ReasonKind>> = { waste: 'waste', staff_meal: 'staff_meal' };
+const USE_REASON_LISTS: Partial<Record<string, ReasonListName>> = {
+  waste: 'waste',
+  staff_meal: 'staff_meal',
+};
+
+/** The list a line's reason was picked from, or null when it was written or coded. */
+export function reasonList(
+  line: Pick<HistoryLine, 'action'> & Partial<Pick<HistoryLine, 'after'>>
+): ReasonListName | null {
+  if (line.action === DISCARDED) return USE_REASON_LISTS[String(line.after?.use_kind)] ?? null;
+  return REASON_LISTS[line.action] ?? null;
+}
 
 /**
  * Who made the change. The server names the location's own people. A manager
@@ -494,23 +513,25 @@ const GOODS_FLAGS = [
   'unit_cost_out_of_range',
 ];
 
+const GOODS_FLAGGED = 'register.entry.goods_flagged';
+const RATE_FLAGGED = new Set(['register.entry.rate_flagged', 'sale.cash.rate_flagged']);
+
+/** The codes in a line's reason: flagged goods carry every flag, comma separated. */
+export function reasonCodes(line: Pick<HistoryLine, 'action'>, reason: string): string[] {
+  return line.action === GOODS_FLAGGED ? reason.split(',') : [reason];
+}
+
 /**
- * A line's reason in words: a flagged rate's line gives its flag code as the
- * reason, flagged goods give one flag code each, a flagged line gives the rule that raised it,
- * and an order change, cash entry or stock use gives a built-in reason's code. Anything else is
- * free text and is shown as written.
+ * The key of a reason the server wrote as a code: a flagged rate's line gives
+ * its flag, flagged goods one flag code each, and a flagged line the rule that
+ * raised it.
  */
-export function reasonKey(
-  line: Pick<HistoryLine, 'action'> & Partial<Pick<HistoryLine, 'after'>>,
-  reason: string
-): string | null {
-  if (line.action === 'register.entry.rate_flagged') return valueKey('rate_flag', reason);
-  if (line.action === 'register.entry.goods_flagged') {
-    return GOODS_FLAGS.includes(reason) ? `history.goodsFlags.${reason}` : null;
-  }
+export function codedReasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
+  if (RATE_FLAGGED.has(line.action)) return valueKey('rate_flag', reason);
+  if (line.action === GOODS_FLAGGED)
+    return GOODS_FLAGS.includes(reason) ? `goodsFlags.${reason}` : null;
   if (line.action === FLAGGED) return valueKey('rule', reason);
-  const kind = line.action === DISCARDED ? USE_REASON_LISTS[String(line.after?.use_kind)] : REASON_LISTS[line.action];
-  return kind ? builtInReasonKey(kind, reason) : null;
+  return null;
 }
 
 /**
