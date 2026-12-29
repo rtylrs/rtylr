@@ -15,6 +15,7 @@ on:
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
       - '.github/workflows/portal.yml'
+      - '.github/workflows/deploy-pages-release.yml'
   pull_request:
     paths:
       - 'clients/app/**'
@@ -25,6 +26,7 @@ on:
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
       - '.github/workflows/portal.yml'
+      - '.github/workflows/deploy-pages-release.yml'
   workflow_dispatch:
 
 concurrency:
@@ -108,6 +110,35 @@ jobs:
 
       - name: Unit tests
         run: pnpm --filter rtylr-pos test
+
+  # Serves the five real builds the way Cloudflare Pages does, without an account.
+  # A missing script answered with the home page locks browsers out for hours.
+  missing-files:
+    name: Missing files answer 404
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      - *contracts
+
+      # The build scripts the release runs, from .github/deploy-targets.json.
+      - name: Build the apps
+        run: |
+          for app in portal auth recruit rennili; do
+            pnpm --filter @rtylr/portal "build:$app"
+          done
+          pnpm --filter rtylr-pos build
+
+      - name: Ask each build for real and missing files
+        run: >-
+          node scripts/check-missing-files.mjs
+          app/dist/portal app/dist/auth app/dist/recruit app/dist/rennili pos/dist
 
   # Pull requests and manual runs only: these are the slowest jobs, and a push to
   # main has already passed them on the PR. The suite keeps one worker, because its
