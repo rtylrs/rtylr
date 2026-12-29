@@ -33,11 +33,11 @@ impl Logs {
     }
     pub async fn page(&self, b: i64, f: Filter, scope: &str) -> sqlx::Result<ListAuditResponse> {
         let r = f.req;
-        // What stock cost is for the people who read the whole History, not for a cashier who reads
-        // their own lines.
+        // What stock cost, and whether the server held an entry that a till gave up, are for the
+        // people who read the whole History, not for a cashier who reads their own lines.
         let state = |column: &str| {
             if scope == "own" {
-                format!("CAST(JSON_REMOVE(l.{column},'$.cost','$.cost_currency') AS CHAR) {column}")
+                format!("CAST(JSON_REMOVE(l.{column},'$.cost','$.cost_currency','$.entry_state','$.stock_use_id') AS CHAR) {column}")
             } else {
                 format!("CAST(l.{column} AS CHAR) {column}")
             }
