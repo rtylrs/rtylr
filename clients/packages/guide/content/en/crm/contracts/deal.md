@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/crm-sales/src/infrastructure/deals.rs
 ---
 
-The list requests the 100 newest won deals. If a deal is missing, open it to check for a contract. Selecting a deal can replace unsaved terms with details from the deal. Clearing the selection keeps the current terms, so review them again. You cannot change this link in the edit form.
+The list requests the 100 newest won deals, including deals with a contract. Check existing contracts first. A second signed contract for the same sale can double the recurring revenue recorded for that sale. Selecting a deal can replace unsaved terms with details from the deal. Clearing the selection keeps the current terms, so review them again. You cannot change this link in the edit form.

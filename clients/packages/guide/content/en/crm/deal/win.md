@@ -21,4 +21,4 @@ sources:
   - services/onion/contexts/crm-sales/src/infrastructure/contracts.rs
 ---
 
-Check the signer and dates before confirming. Clear the signature date if the agreement is unsigned. A blank or zero contract amount can reuse the deal value. Turn off contract creation if you only want to record the win.
+You cannot delete a contract. Even a draft prevents you from deleting the deal. Check the signer and dates before confirming. Clear the signature date if the agreement is unsigned. A blank or zero contract amount can reuse the deal value. Turn off contract creation if you only want to record the win.
