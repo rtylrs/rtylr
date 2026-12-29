@@ -235,7 +235,7 @@ const TeamLeave = ({
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <SectionHeader title={t('hrLeave.team.requestsTitle')} />
+        <SectionHeader guide="hr.leave.approve" title={t('hrLeave.team.requestsTitle')} />
 
         <Tabs
           tabs={FILTER_STATUSES.map((s) => t(`hrLeave.statuses.${s.toLowerCase()}`))}
