@@ -22,7 +22,7 @@ const NumberField: React.FC<NumberFieldProps> = ({ id, onChange, error, style, .
   const field = id ?? ownId;
   const problem = `${field}-problem`;
   return (
-    <div style={{ minWidth: 0 }}>
+    <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <input
         inputMode="decimal"
         autoComplete="off"
