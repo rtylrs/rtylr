@@ -33,7 +33,7 @@ vi.mock('react-router-dom', () => ({
 vi.mock('../../layouts/ScreenLayout', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() } }));
 
 import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import { withPersistenceSuppressed } from '../../shared/services/storage/posTenantStorage';

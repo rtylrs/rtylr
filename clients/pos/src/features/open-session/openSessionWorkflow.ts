@@ -22,6 +22,9 @@ interface OpenRegisterSessionParams {
   mounted?: () => boolean;
 }
 
+/** The message about a drawer that was already open; it speaks to one person. */
+export const ALREADY_OPEN_TOAST = 'drawer-already-open';
+
 export type OpenRegisterSessionResult =
   | { status: 'opened'; openingFloat: number }
   | {

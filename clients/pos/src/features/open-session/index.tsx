@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { formatCurrency } from '../../shared/utils/format';
-import { openRegisterErrorKey, openRegisterSession } from './openSessionWorkflow';
+import { ALREADY_OPEN_TOAST, openRegisterErrorKey, openRegisterSession } from './openSessionWorkflow';
 import { drawerOpenedText } from './useDrawerOpened';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
@@ -47,7 +47,7 @@ const OpenRegisterScreen: React.FC = () => {
         const date = drawerOpenedText(result.openedAt, i18n.language);
         toast.warning(
           date ? t('openSession.alreadyOpenSince', { date }) : t('openSession.alreadyOpenCheck'),
-          { duration: ALREADY_OPEN_TOAST_MS }
+          { id: ALREADY_OPEN_TOAST, duration: ALREADY_OPEN_TOAST_MS }
         );
       } else {
         toast.success(t('openSession.alreadyOpenToast'));

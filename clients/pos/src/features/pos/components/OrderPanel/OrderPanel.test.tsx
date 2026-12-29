@@ -14,7 +14,7 @@ const failure = vi.hoisted(() => vi.fn());
 const put = vi.hoisted(() => vi.fn());
 const post = vi.hoisted(() => vi.fn());
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate, useLocation: () => ({ pathname: '/' }) }));
-vi.mock('sonner', () => ({ toast: { success, error: failure } }));
+vi.mock('sonner', () => ({ toast: { success, error: failure, dismiss: vi.fn() } }));
 vi.mock('../../../../shared/components/OfflineBadge', () => ({ default: () => null }));
 vi.mock('@voxire/api', async original => ({
   ...(await original<typeof import('@voxire/api')>()),

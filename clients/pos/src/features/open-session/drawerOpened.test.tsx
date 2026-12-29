@@ -215,6 +215,15 @@ describe('opening while a drawer is already open', () => {
     expect(said).toMatch(/check its opening float/);
   });
 
+  it('takes the message away when the next person signs in', async () => {
+    await openWith(conflict(), drawer('42', earlier.toISOString()));
+    const { id } = toast.warning.mock.calls[0][1];
+    expect(id).toBeTruthy();
+    toast.dismiss.mockClear();
+    act(() => signIn(9, drawer('43', today.toISOString())));
+    await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith(id));
+  });
+
   it('says it in Arabic', async () => {
     await switchLanguage('ar');
     await openWith(conflict(), drawer('42', earlier.toISOString()));

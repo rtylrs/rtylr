@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
@@ -16,6 +17,7 @@ import {
 } from '../close-session/closeIdentity';
 import { hasUnresolvedClose } from '../close-session/closeSessionWorkflow';
 import { discoverRegister } from './registerDiscovery';
+import { ALREADY_OPEN_TOAST } from './openSessionWorkflow';
 import OpenRegisterScreen from './index';
 
 const SESSION_FREE_PATHS = new Set([
@@ -55,6 +57,9 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
   const form = useRef(false);
   const [checking, setChecking] = useState(true);
   const [attempt, setAttempt] = useState(0);
+
+  // "Your drawer" is not for whoever signs in next.
+  useEffect(() => () => void toast.dismiss(ALREADY_OPEN_TOAST), []);
 
   useEffect(() => {
     const drawer = useCashDrawerStore.getState();
