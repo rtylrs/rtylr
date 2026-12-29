@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useRef, useCallback } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useUserStore } from '../../../../shared/stores/userStore';
@@ -141,6 +142,7 @@ const PayrollRunDetailContent = (): React.JSX.Element => {
       />
 
       <SectionHeader
+        guide="hr.run"
         title={`${run.periodStart}, ${run.periodEnd}`}
         subtitle={t('hrPayroll.runDetail.subtitle', { count: entries.length })}
         right={
@@ -149,29 +151,35 @@ const PayrollRunDetailContent = (): React.JSX.Element => {
               {t(`hrPayroll.statuses.${run.status}`)}
             </Pill>
             {canRunPayroll && run.status === 'in_review' && (
-              <Button
-                variant="primary"
-                icon={<CheckCircle size={13} />}
-                onClick={handleApprove}
-                disabled={approveRun.isPending}
-              >
-                {t('hrPayroll.runDetail.approve')}
-              </Button>
+              <GuideBeside guide="hr.run.approve" className="gap-4 pe-5 min-h-11">
+                <Button
+                  variant="primary"
+                  icon={<CheckCircle size={13} />}
+                  onClick={handleApprove}
+                  disabled={approveRun.isPending}
+                >
+                  {t('hrPayroll.runDetail.approve')}
+                </Button>
+              </GuideBeside>
             )}
             {canRunPayroll && run.status === 'approved' && (
-              <Button
-                variant="primary"
-                icon={<BookUp2 size={13} />}
-                onClick={handlePostToJournal}
-                disabled={exportRun.isPending}
-              >
-                {t('hrPayroll.runDetail.postToJournal')}
-              </Button>
+              <GuideBeside guide="hr.run.journal" className="gap-4 pe-5 min-h-11">
+                <Button
+                  variant="primary"
+                  icon={<BookUp2 size={13} />}
+                  onClick={handlePostToJournal}
+                  disabled={exportRun.isPending}
+                >
+                  {t('hrPayroll.runDetail.postToJournal')}
+                </Button>
+              </GuideBeside>
             )}
             {canRunPayroll && (
-              <Button variant="secondary" icon={<Download size={13} />} onClick={handleExport}>
-                {t('hrPayroll.runDetail.exportCsv')}
-              </Button>
+              <GuideBeside guide="hr.run.export" className="gap-4 pe-5 min-h-11">
+                <Button variant="secondary" icon={<Download size={13} />} onClick={handleExport}>
+                  {t('hrPayroll.runDetail.exportCsv')}
+                </Button>
+              </GuideBeside>
             )}
           </div>
         }
@@ -192,6 +200,7 @@ const PayrollRunDetailContent = (): React.JSX.Element => {
             color: 'var(--accent)',
           },
           {
+            deductions: true,
             label: t('hrPayroll.stats.totalDeductions'),
             value: formatCurrency(totalDeductions, settings?.currency),
             color: 'var(--hr-error)',
@@ -211,17 +220,23 @@ const PayrollRunDetailContent = (): React.JSX.Element => {
               padding: '12px 14px',
             }}
           >
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 600,
-                color: stat.color,
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-              }}
+            <GuideBeside
+              guide="hr.run.deductions"
+              enabled={'deductions' in stat}
+              className="gap-4 pe-5 min-h-11"
             >
-              {stat.label}
-            </div>
+              <div
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: stat.color,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                }}
+              >
+                {stat.label}
+              </div>
+            </GuideBeside>
             <div style={{ fontSize: 18, fontWeight: 700, color: stat.color, marginTop: 4 }}>
               {stat.value}
             </div>
