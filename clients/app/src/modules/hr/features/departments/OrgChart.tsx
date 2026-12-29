@@ -37,6 +37,7 @@ const OrgChart: React.FC = () => {
       <HelmetContainer title={pageTitle(t('hrNav.orgChart'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.org-chart"
           title={t('hrDepartments.orgChart.title')}
           subtitle={t('hrDepartments.orgChart.subtitle')}
         />

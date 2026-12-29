@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trash2, Archive, Download, Edit3, X } from 'lucide-react';
@@ -92,21 +93,23 @@ const BulkActionBar: React.FC<BulkActionBarProps> = ({
             </button>
           )}
           {onDelete && (
-            <button
-              type="button"
-              onClick={onDelete}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs"
-              style={{ color: 'var(--erp-danger)' }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.background =
-                  'color-mix(in srgb, var(--erp-danger) 10%, transparent)';
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.background = 'transparent';
-              }}
-            >
-              <Trash2 size={12} /> Delete
-            </button>
+            <GuideBeside guide="erp.products.selection" className="gap-4 pe-4 min-h-11">
+              <button
+                type="button"
+                onClick={onDelete}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs"
+                style={{ color: 'var(--erp-danger)' }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLElement).style.background =
+                    'color-mix(in srgb, var(--erp-danger) 10%, transparent)';
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLElement).style.background = 'transparent';
+                }}
+              >
+                <Trash2 size={12} /> Delete
+              </button>
+            </GuideBeside>
           )}
           <button
             type="button"

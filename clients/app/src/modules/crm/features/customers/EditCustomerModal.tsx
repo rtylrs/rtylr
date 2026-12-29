@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Modal } from '../../shared/components/ui';
@@ -165,7 +166,9 @@ const EditCustomerModal: React.FC<{
               marginBottom: '6px',
             }}
           >
-            {t('crm.createCustomer.stepConsent')}
+            <GuideBeside guide="crm.customer.consent" className="min-h-11 gap-4">
+              {t('crm.createCustomer.stepConsent')}
+            </GuideBeside>
           </legend>
           {CONSENT_KEYS.map(({ key, label }) => (
             <label

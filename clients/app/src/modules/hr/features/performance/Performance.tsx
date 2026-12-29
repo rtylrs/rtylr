@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useTranslation } from 'react-i18next';
@@ -38,9 +39,16 @@ function CycleCard({ cycle }: { cycle: ReviewCyclePayload }): React.JSX.Element 
     <>
       <Card
         style={{ cursor: 'pointer' }}
-        onClick={() =>
-          navigate({ to: '/hr/performance/cycles/$id', params: { id: String(cycle.id) } })
-        }
+        onClick={(event) => {
+          const target = event.target;
+          if (
+            !(target instanceof Element) ||
+            !event.currentTarget.contains(target) ||
+            target.closest('button')
+          )
+            return;
+          void navigate({ to: '/hr/performance/cycles/$id', params: { id: String(cycle.id) } });
+        }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--hr-text)' }}>
@@ -56,16 +64,18 @@ function CycleCard({ cycle }: { cycle: ReviewCyclePayload }): React.JSX.Element 
         </p>
 
         {cycle.status === 'draft' && (
-          <Button
-            variant="primary"
-            style={{ marginTop: 12 }}
-            onClick={(e) => {
-              e.stopPropagation();
-              setConfirmOpen(true);
-            }}
-          >
-            {t('hrPerformance.openCycle')}
-          </Button>
+          <GuideBeside guide="hr.performance.open" className="gap-4 pe-5 min-h-11">
+            <Button
+              variant="primary"
+              style={{ marginTop: 12 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmOpen(true);
+              }}
+            >
+              {t('hrPerformance.openCycle')}
+            </Button>
+          </GuideBeside>
         )}
       </Card>
 
@@ -92,6 +102,7 @@ const PerformanceInner = (): React.JSX.Element => {
   return (
     <div>
       <SectionHeader
+        guide="hr.performance"
         title={t('hrPerformance.title')}
         subtitle={t('hrPerformance.subtitle')}
         right={

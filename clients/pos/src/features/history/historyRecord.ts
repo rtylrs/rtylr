@@ -36,6 +36,14 @@ export const RECORD_FIELDS = [
   'staff_name',
   'staff_state',
   'actor_state',
+  'claimed_by',
+  'use_kind',
+  'made_by',
+  'made_by_state',
+  'entry_made_at',
+  'discarded_at',
+  'refusal',
+  'entry_state',
   'product_state',
   'stock_state',
   'cost',
@@ -89,7 +97,10 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   discount_type: ['percentage', 'fixed'],
   approval: ['approved', 'override'],
   staff_state: ['left'],
-  actor_state: ['left'],
+  actor_state: ['left', 'unproven'],
+  use_kind: ['waste', 'staff_meal', 'used_in_service'],
+  made_by_state: ['told'],
+  entry_state: ['recorded'],
   product_state: ['inactive'],
   stock_state: ['below_zero', 'not_counted'],
   cost_state: ['partial', 'none', 'other_currency'],
@@ -432,6 +443,11 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   };
 }
 
+/** Whether the line is under the till's account because its PIN sign-in could not be checked. */
+export function isTillAccount(line: Pick<HistoryLine, 'after'>): boolean {
+  return line.after?.actor_state === 'unproven';
+}
+
 const PIN_NOT_ACCEPTED = new Set(['people.pin_wrong', 'people.pin_locked']);
 
 /** Whether the line's person was only chosen on screen: nobody proved it was them. */
@@ -450,6 +466,10 @@ const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
   'stock.staff_meal': 'staff_meal',
   'register.entry.voided': 'correction',
 };
+
+/** A stock entry the server refused, and somebody discarded at the till. Its reason is the entry's. */
+const DISCARDED = 'stock.entry_discarded';
+const USE_REASON_LISTS: Partial<Record<string, ReasonKind>> = { waste: 'waste', staff_meal: 'staff_meal' };
 
 /**
  * Who made the change. The server names the location's own people. A manager
@@ -480,13 +500,16 @@ const GOODS_FLAGS = [
  * and an order change, cash entry or stock use gives a built-in reason's code. Anything else is
  * free text and is shown as written.
  */
-export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
+export function reasonKey(
+  line: Pick<HistoryLine, 'action'> & Partial<Pick<HistoryLine, 'after'>>,
+  reason: string
+): string | null {
   if (line.action === 'register.entry.rate_flagged') return valueKey('rate_flag', reason);
   if (line.action === 'register.entry.goods_flagged') {
     return GOODS_FLAGS.includes(reason) ? `history.goodsFlags.${reason}` : null;
   }
   if (line.action === FLAGGED) return valueKey('rule', reason);
-  const kind = REASON_LISTS[line.action];
+  const kind = line.action === DISCARDED ? USE_REASON_LISTS[String(line.after?.use_kind)] : REASON_LISTS[line.action];
   return kind ? builtInReasonKey(kind, reason) : null;
 }
 

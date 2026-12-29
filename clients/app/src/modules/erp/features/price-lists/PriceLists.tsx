@@ -67,6 +67,7 @@ const PriceLists: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/price-lists'].title))} />
       <PageHeader
+        guide="erp.price-lists"
         title={t(routeLabels['/erp/price-lists'].title)}
         description={t('erp.priceLists.subtitle')}
         actions={
@@ -151,6 +152,7 @@ const PriceLists: React.FC = () => {
       )}
 
       <FormDialog
+        guide="erp.price-lists.default"
         open={showCreate}
         title={t('erp.priceLists.newPriceList')}
         onClose={() => setShowCreate(false)}
