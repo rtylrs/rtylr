@@ -60,6 +60,7 @@ const EmployeeDetail = (): React.JSX.Element => {
   }
 
   const tabStyle = (tab: Tab): React.CSSProperties => ({
+    minHeight: '44px',
     padding: '8px 16px',
     fontSize: '13px',
     fontWeight: 500,
@@ -117,7 +118,10 @@ const EmployeeDetail = (): React.JSX.Element => {
           </div>
         </div>
 
-        <div className="flex gap-1 rounded-lg p-1" style={{ background: 'var(--hr-hover)' }}>
+        <div
+          className="flex flex-wrap gap-1 rounded-lg p-1"
+          style={{ background: 'var(--hr-hover)' }}
+        >
           <button
             type="button"
             onClick={() => setActiveTab('personal')}
