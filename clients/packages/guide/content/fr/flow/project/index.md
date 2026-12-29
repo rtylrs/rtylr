@@ -1,6 +1,6 @@
 ---
 title: Projets dans la corbeille
-summary: Vérifiez la date de suppression avant de compter sur ce projet.
+summary: Restaurez le projet tant qu’il est dans la corbeille.
 ---
 
-La suppression d’un projet est prévue 30 jours après son archivage. Pour le conserver, demandez à un administrateur du projet de le restaurer avant la date indiquée dans l’avis.
+L’archivage place le projet dans la corbeille. La date affichée est indicative. Si vous avez encore besoin du projet, demandez à un administrateur du projet de le restaurer dès maintenant.
