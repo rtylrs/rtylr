@@ -20,6 +20,9 @@ use voxie_contracts::contracts::erp::variant::v1::types::{
 use crate::application::VariantService;
 use crate::domain::{Variant as DomainVariant, VariantChange, VariantError, VariantInput};
 
+#[cfg(test)]
+mod tests;
+
 const MAX_REQUEST_BODY_BYTES: usize = 8 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 
