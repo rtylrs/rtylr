@@ -316,7 +316,8 @@ export const Modal: React.FC<{
   title?: string;
   children?: React.ReactNode;
   width?: number;
-}> = ({ open, onClose, title, children, width = 480 }) => {
+  hasGuide?: boolean;
+}> = ({ open, onClose, title, children, width = 480, hasGuide = false }) => {
   if (!open) return null;
   // Out of the page: an ancestor there can hold `fixed` inside its own box.
   return createPortal(
@@ -330,7 +331,8 @@ export const Modal: React.FC<{
         alignItems: 'center',
         justifyContent: 'center',
         padding: 12,
-        zIndex: 100,
+        // Keep the portalled guide above its parent dialog.
+        zIndex: hasGuide ? 50 : 100,
       }}
       onClick={onClose}
     >
