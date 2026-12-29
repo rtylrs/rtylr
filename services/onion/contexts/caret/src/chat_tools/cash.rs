@@ -210,6 +210,114 @@ mod tests {
         serde_json::to_value(ListCashMovementsResponse { movements }).unwrap()
     }
 
+    #[track_caller]
+    fn check(accepted: bool, questions: &[&str]) {
+        let wrong: Vec<_> = questions
+            .iter()
+            .filter(|question| names_only_session(question, 100_001) != accepted)
+            .collect();
+        assert!(wrong.is_empty(), "accepted should be {accepted}: {wrong:?}");
+    }
+
+    #[test]
+    fn reads_arabic_and_persian_digits() {
+        check(true, &["session ١٠٠٠٠١", "Session #۱۰۰۰۰۱?"]);
+        check(false, &["session ١٠٠٠٠٢", "session ۱۰۰۰۰۱۰"]);
+    }
+
+    #[test]
+    fn accepts_the_arabic_word_for_session() {
+        check(
+            true,
+            &[
+                "كم دفعنا للموردين في الجلسة 100001؟",
+                "كم دفعنا للموردين في الجلسة ١٠٠٠٠١؟",
+                "جلسة #100001",
+                "جلسة: 100001",
+                "الجلسه 100001",
+            ],
+        );
+        check(false, &["كم دفعنا للموردين في الجلسة 100002؟"]);
+    }
+
+    #[test]
+    fn accepts_a_word_for_number_before_the_id() {
+        check(
+            true,
+            &[
+                "session id 100001",
+                "session number 100001",
+                "Session Number: #100001",
+                "session no. 100001",
+                "session no 100001",
+                "الجلسة رقم 100001",
+                "الجلسة رقم ١٠٠٠٠١",
+                "Combien a été payé dans la session numéro 100001 ?",
+                "session numero 100001",
+                "session n° 100001",
+                "Session N° 100001",
+                "session nº 100001",
+            ],
+        );
+        check(
+            false,
+            &[
+                "session number 100002",
+                "session number of orders 100001",
+                "الجلسة رقم 100002",
+                "session numéro 100002",
+            ],
+        );
+    }
+
+    #[test]
+    fn refuses_a_number_without_a_word_for_a_session() {
+        check(
+            false,
+            &[
+                "",
+                "100001",
+                "١٠٠٠٠١",
+                " # 100001 ",
+                "paid 100001 yesterday?",
+                "دفعنا 100001 أمس؟",
+                "order number 100001",
+                "الطلب رقم 100001",
+                "Which session paid the supplier 100001?",
+            ],
+        );
+    }
+
+    #[test]
+    fn refuses_two_sessions() {
+        check(
+            false,
+            &[
+                "session 100001 and session 100002",
+                "session 100002 and session 100001",
+                "session 100001 and session number 100002",
+                "session 100001 and 100002",
+                "session 100001, 100002",
+                "session 100001 to #100005",
+                "session 100001-100005",
+                "session 100001 et 100002",
+                "session numéro 100001 ou numéro 100002",
+                "الجلسة 100001 والجلسة 100002",
+                "الجلسة 100001 و100002",
+                "الجلسة ١٠٠٠٠١ أو رقم ١٠٠٠٠٢",
+                "session 100001 والجلسة ١٠٠٠٠٢",
+            ],
+        );
+        check(
+            true,
+            &[
+                "session 100001 and session 100001",
+                "session 100001, and the 2 suppliers in it?",
+                "الجلسة 100001 ولمن دفعنا؟",
+            ],
+        );
+    }
+
     #[test]
     fn never_clamps_ids_or_accepts_another_scope() {
         for input in [
