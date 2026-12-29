@@ -522,6 +522,7 @@
     "unread_one": "{{count}} amount can't be read",
     "unread_other": "{{count}} amounts can't be read",
     "unreadHint": "These leads are imported without a value. To import the amounts too, write them in the file like 8.50 or 1500.",
+    "unreadRetry": "These leads have no value. Correct the amounts, for example 8.50 or 1500, and import the rows again with “{{option}}”.",
     "unreadLine": "Line {{line}}:",
     "downloadUnread_one": "Download this row",
     "downloadUnread_other": "Download these {{count}} rows",
