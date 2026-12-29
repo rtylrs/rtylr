@@ -181,6 +181,26 @@ describe('Register what arrived', () => {
     expect(sent().items).toEqual([{ product_id: '52', quantity: '1000', unit_cost: '1500' }]);
   });
 
+  it.each([
+    ['en', 'Save', null],
+    ['ar', 'حفظ', null],
+    ['fr', 'Enregistrer', 'Un coût unitaire comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.500 pour un et demi.'],
+  ] as const)('sends a unit cost of 1,500 only when it reads one way (%s)', async (language, saveLabel, refused) => {
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    fireEvent.change(within(lineOf('Sugar')).getByLabelText('Unit cost'), { target: { value: '1,500' } });
+    await switchLanguage(language);
+    fireEvent.click(screen.getByRole('button', { name: saveLabel }));
+
+    if (refused) {
+      expect(toastMock.error).toHaveBeenCalledWith(refused);
+      expect(syncMovement).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+      expect(sent().items).toEqual([{ product_id: '52', quantity: '1', unit_cost: '1500' }]);
+    }
+  });
+
   it('keeps an order quantity with three decimals in French', async () => {
     listOrders.mockResolvedValue({
       purchaseOrders: [{ ...ORDER, items: [{ ...ORDER.items[0], quantityExpected: '10.125' }] }],

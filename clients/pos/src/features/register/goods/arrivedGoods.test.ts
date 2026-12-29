@@ -48,6 +48,21 @@ describe('arrivedGoods', () => {
     expect(typedDecimal('0,125', 'en')).toBe('0.125');
   });
 
+  it.each(['1,500', '\u0661,\u0665\u0660\u0660', '100,000'])('refuses the unit cost %s in French, where it reads two ways', (unitCost) => {
+    expect(goodsProblem({ order: null, lines: [line({ unitCost })] }, 'fr')).toBe('register.goods.errors.unitCostTwoWays');
+    expect(goodsProblem({ order: null, lines: [line({ unitCost })] }, 'en')).toBeNull();
+    expect(goodsProblem({ order: null, lines: [line({ unitCost })] }, 'ar')).toBeNull();
+  });
+
+  it.each([['1500', '1500'], ['1.500', '1.500'], ['8,50', '8.50'], ['0,125', '0.125'], ['1234,500', '1234.500']])(
+    'takes the unit cost %s in French, which reads one way',
+    (unitCost, sent) => {
+      const lines = [line({ quantity: '1,125', unitCost })];
+      expect(goodsProblem({ order: null, lines }, 'fr')).toBeNull();
+      expect(entryGoods({ order: null, lines }, 'fr')?.items[0]).toEqual({ product_id: '51', quantity: '1.125', unit_cost: sent });
+    }
+  );
+
   it('counts typed thousands against the limits and sends them whole', () => {
     const lines = [line({ quantity: '1,000', unitCost: '1,500' })];
     expect(goodsProblem({ order: null, lines }, 'en')).toBeNull();

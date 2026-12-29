@@ -1542,6 +1542,7 @@
       "errors": {
         "quantity": "Indiquez la quantité arrivée de chaque produit, ou retirez la ligne.",
         "tooMuch": "Une opération compte au plus 1 000 000 d’un même produit.",
+        "unitCostTwoWays": "Un coût unitaire comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.500 pour un et demi.",
         "unitCost": "Indiquez un coût unitaire d’au plus 1 000 000 000 avec trois décimales au plus, ou laissez-le vide.",
         "tooManyLines": "Une opération compte au plus 100 lignes."
       }

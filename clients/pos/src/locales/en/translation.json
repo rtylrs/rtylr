@@ -1519,6 +1519,7 @@
       "errors": {
         "quantity": "Enter how much of each product arrived, or remove the line.",
         "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "unitCostTwoWays": "A unit cost such as 1,500 can be read in two ways. Write 1500 for fifteen hundred, or 1.500 for one and a half.",
         "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
         "tooManyLines": "An entry takes at most 100 lines."
       }

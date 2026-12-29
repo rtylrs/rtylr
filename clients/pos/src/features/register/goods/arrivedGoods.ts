@@ -59,6 +59,11 @@ export function typedDecimal(typed: string, locale: string): string | null {
   return plainDecimal(thousands.test(text) ? text.replace(/[,\u066c]/g, '') : text.replace(',', '.'));
 }
 
+/** Whether 1,500 could be one and a half, as the language writes it, or 1500, as the till shows it. */
+function readsTwoWays(typed: string, locale: string): boolean {
+  return hasDecimalComma(locale) && /^[1-9]\d{0,2},\d{3}$/.test(normalizeDigits(typed.trim()));
+}
+
 /** Why the lines cannot be sent yet, as a translation key, or null when they can. */
 export function goodsProblem(goods: ArrivedGoods, locale: string): string | null {
   if (goods.lines.length > MAX_LINES) return 'register.goods.errors.tooManyLines';
@@ -70,6 +75,8 @@ export function goodsProblem(goods: ArrivedGoods, locale: string): string | null
     if (total > MAX_QUANTITY) return 'register.goods.errors.tooMuch';
     totals.set(line.productId, total);
     if (line.unitCost.trim() !== '') {
+      // A wrong guess would be a thousand times out in the value of the stock.
+      if (readsTwoWays(line.unitCost, locale)) return 'register.goods.errors.unitCostTwoWays';
       const cost = typedDecimal(line.unitCost, locale);
       if (cost === null || Number(cost) > MAX_UNIT_COST) return 'register.goods.errors.unitCost';
     }
