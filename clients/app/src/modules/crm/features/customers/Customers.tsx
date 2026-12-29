@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
@@ -244,6 +245,7 @@ const Customers: React.FC = () => {
       <HelmetContainer title={`${t('crm.customers.pageTitle')} · rtylr`} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1280px' }}>
         <PageHeader
+          guide="crm.customers"
           title={t('crm.customers.pageTitle')}
           subtitle={t('crm.customers.loadedCount', { count: customers.length })}
           actions={
@@ -255,9 +257,11 @@ const Customers: React.FC = () => {
                 </Button>
               )}
               {canExport && (
-                <Button variant="outline" onClick={exportCsv}>
-                  {t('crm.customers.exportCsv')}
-                </Button>
+                <GuideBeside guide="crm.customers.export" className="gap-4 pe-4 min-h-11">
+                  <Button variant="outline" onClick={exportCsv}>
+                    {t('crm.customers.exportCsv')}
+                  </Button>
+                </GuideBeside>
               )}
               {canCreate && (
                 <Button variant="primary" onClick={() => navigate({ to: '/crm/customers/new' })}>
@@ -366,9 +370,11 @@ const Customers: React.FC = () => {
               borderRadius: '10px',
             }}
           >
-            <span style={{ fontSize: '12px', color: 'var(--hub-text)', fontWeight: 600 }}>
-              {selected.size} selected
-            </span>
+            <GuideBeside guide="crm.customers.tags" className="gap-4 pe-5 min-h-11">
+              <span style={{ fontSize: '12px', color: 'var(--hub-text)', fontWeight: 600 }}>
+                {selected.size} selected
+              </span>
+            </GuideBeside>
             <div
               style={{
                 display: 'flex',

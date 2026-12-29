@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -79,6 +80,7 @@ const ImportCustomers: React.FC = () => {
           ]}
         />
         <PageHeader
+          guide="crm.customer-import"
           title={t('crm.importCustomers.pageTitle')}
           subtitle={t('crm.importCustomers.subtitle')}
         />
@@ -130,18 +132,20 @@ const ImportCustomers: React.FC = () => {
         {headers.length > 0 && (
           <>
             <Card style={{ marginBottom: '16px' }}>
-              <h4
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text)',
-                  margin: '0 0 12px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                {t('crm.importCustomers.columnMapping')}
-              </h4>
+              <GuideBeside guide="crm.customer-import.mapping" className="gap-4 pe-5 min-h-11">
+                <h4
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text)',
+                    margin: '0 0 12px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  {t('crm.importCustomers.columnMapping')}
+                </h4>
+              </GuideBeside>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {REQUIRED.map((req) => (
                   <div
@@ -173,40 +177,44 @@ const ImportCustomers: React.FC = () => {
                   </div>
                 ))}
               </div>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  marginTop: '14px',
-                  fontSize: '12px',
-                  color: 'var(--hub-text)',
-                  cursor: 'pointer',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={dedupe}
-                  onChange={(e) => setDedupe(e.target.checked)}
-                  style={{ accentColor: '#3b82f6' }}
-                />
-                {t('crm.importCustomers.deduplicate')}
-              </label>
+              <GuideBeside guide="crm.customer-import.duplicates" className="gap-4 pe-5 min-h-11">
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    marginTop: '14px',
+                    fontSize: '12px',
+                    color: 'var(--hub-text)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={dedupe}
+                    onChange={(e) => setDedupe(e.target.checked)}
+                    style={{ accentColor: '#3b82f6' }}
+                  />
+                  {t('crm.importCustomers.deduplicate')}
+                </label>
+              </GuideBeside>
             </Card>
 
             <Card>
-              <h4
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text)',
-                  margin: '0 0 12px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                Preview ({rows.length} rows)
-              </h4>
+              <GuideBeside guide="crm.customer-import.submit" className="gap-4 pe-5 min-h-11">
+                <h4
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text)',
+                    margin: '0 0 12px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  Preview ({rows.length} rows)
+                </h4>
+              </GuideBeside>
               <div style={{ maxHeight: '240px', overflow: 'auto' }}>
                 <table style={{ width: '100%', fontSize: '12px' }}>
                   <thead>
