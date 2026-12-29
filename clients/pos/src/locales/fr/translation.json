@@ -1785,7 +1785,8 @@
         "cash": "Espèces",
         "card": "Carte",
         "online": "En ligne",
-        "split": "Paiement partagé"
+        "split": "Paiement partagé",
+        "on_account": "Sur compte"
       },
       "review_status": {
         "none": "Non requise",
@@ -1885,6 +1886,8 @@
       "device_terminal_removed": "Caisse retirée",
       "device_settings_changed": "Paramètres modifiés",
       "device_synced_late": "Arrivé en retard sur le serveur",
+      "sale_cash_rate_flagged": "Taux de change d’une vente signalé pour vérification",
+      "gift_card_settled": "Payé avec une carte cadeau",
       "order_changed": "Commande modifiée",
       "order_driver_assigned": "Livreur choisi",
       "order_driver_changed": "Livreur changé",
