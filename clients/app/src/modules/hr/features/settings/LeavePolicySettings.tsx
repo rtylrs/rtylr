@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Calendar } from 'lucide-react';
@@ -68,12 +69,13 @@ const LeavePolicySettings = (): React.JSX.Element => {
       <HelmetContainer title={t('hrLeave.policies.pageTitle')} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 680 }}>
         <SectionHeader
+          guide="hr.leave-policy"
           title={t('hrLeave.policies.title')}
           subtitle={t('hrLeave.policies.subtitle')}
         />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <SectionHeader title={t('hrLeave.policies.existingTitle')} />
+          <SectionHeader guide="hr.leave-policy.edit" title={t('hrLeave.policies.existingTitle')} />
 
           {isError ? (
             <QueryError onRetry={() => void refetch()} isRetrying={isFetching} />
@@ -190,7 +192,9 @@ const LeavePolicySettings = (): React.JSX.Element => {
               />
             </div>
             <div>
-              <Label htmlFor="leave-policy-annual">{t('hrLeave.policies.annualAllowance')}</Label>
+              <Label guide="hr.leave-policy.accrual" htmlFor="leave-policy-annual">
+                {t('hrLeave.policies.annualAllowance')}
+              </Label>
               <Input
                 id="leave-policy-annual"
                 type="number"
@@ -201,7 +205,9 @@ const LeavePolicySettings = (): React.JSX.Element => {
               />
             </div>
             <div>
-              <Label htmlFor="leave-policy-carryover">{t('hrLeave.policies.maxCarryover')}</Label>
+              <Label guide="hr.leave-policy.carryover" htmlFor="leave-policy-carryover">
+                {t('hrLeave.policies.maxCarryover')}
+              </Label>
               <Input
                 id="leave-policy-carryover"
                 type="number"
@@ -222,14 +228,16 @@ const LeavePolicySettings = (): React.JSX.Element => {
                 required
               />
             </div>
-            <label>
-              <input
-                type="checkbox"
-                checked={isPaid}
-                onChange={(e) => setIsPaid(e.target.checked)}
-              />{' '}
-              {t('hrLeave.policy.paidLeave')}
-            </label>
+            <GuideBeside guide="hr.leave-policy.approval" className="gap-4 pe-5 min-h-11">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={isPaid}
+                  onChange={(e) => setIsPaid(e.target.checked)}
+                />{' '}
+                {t('hrLeave.policy.paidLeave')}
+              </label>
+            </GuideBeside>
             <label>
               <input
                 type="checkbox"

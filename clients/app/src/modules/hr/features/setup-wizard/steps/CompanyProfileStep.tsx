@@ -65,6 +65,7 @@ const CompanyProfileStep = ({
 
   return (
     <StepContainer
+      guide="hr.setup.company"
       title={t('hrSetup.companyProfile.title')}
       description={t('hrSetup.companyProfile.description')}
       onBack={onBack}
