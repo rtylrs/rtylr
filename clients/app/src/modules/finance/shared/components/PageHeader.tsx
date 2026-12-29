@@ -1,14 +1,23 @@
+import type { GuideTopicId } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import Breadcrumbs, { Crumb } from './Breadcrumbs';
 
 interface PageHeaderProps {
+  guide?: GuideTopicId;
   title: string;
   subtitle?: React.ReactNode;
   breadcrumbs?: Crumb[];
   actions?: React.ReactNode;
 }
 
-const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, breadcrumbs, actions }) => (
+const PageHeader: React.FC<PageHeaderProps> = ({
+  guide,
+  title,
+  subtitle,
+  breadcrumbs,
+  actions,
+}) => (
   <div
     style={{
       display: 'flex',
@@ -25,9 +34,11 @@ const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, breadcrumbs, a
           <Breadcrumbs items={breadcrumbs} />
         </div>
       )}
-      <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hub-text)' }}>
-        {title}
-      </h2>
+      <GuideBeside guide={guide}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hub-text)' }}>
+          {title}
+        </h2>
+      </GuideBeside>
       {subtitle && (
         <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--hub-text-muted)' }}>
           {subtitle}

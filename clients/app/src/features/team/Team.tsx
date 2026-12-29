@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -185,6 +187,7 @@ const Team: React.FC = (): React.JSX.Element => {
       <HelmetContainer title={`${t('common.nav.team')} · rtylr`} />
       <div className="portal-management-page space-y-6">
         <PageHeader
+          guide="hub.team"
           title={t('common.nav.team')}
           description={
             !isLoading && !isError
@@ -210,6 +213,7 @@ const Team: React.FC = (): React.JSX.Element => {
                 {accessRequests.length} pending access{' '}
                 {accessRequests.length === 1 ? 'request' : 'requests'}
               </span>
+              <GuideMarker topic="hub.team.requests" />
             </div>
             {accessRequests.map((req: AccessRequest) => (
               <div
@@ -375,8 +379,12 @@ const Team: React.FC = (): React.JSX.Element => {
                       />
                     </div>
                     <div className="col-span-3">{t('team.list.colMember')}</div>
+                    <GuideMarker topic="hub.team.licenses" className="md:hidden" />
                     <div className="max-md:hidden col-span-2">{t('team.list.colRole')}</div>
-                    <div className="max-md:hidden col-span-4">{t('team.list.colLicenses')}</div>
+                    <div className="max-md:hidden col-span-4">
+                      {t('team.list.colLicenses')}
+                      <GuideMarker topic="hub.team.licenses" className="ms-2" />
+                    </div>
                     <div className="max-md:hidden col-span-1">{t('team.list.colStatus')}</div>
                     <div className="max-md:hidden col-span-1"></div>
                   </div>
@@ -448,7 +456,11 @@ const Team: React.FC = (): React.JSX.Element => {
                         <div className="max-md:col-start-2 max-md:col-end-4 max-md:row-start-3 md:col-span-4 flex items-center gap-1.5 flex-wrap">
                           {apps.length === 0 ? (
                             <span className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
-                              {t('team.list.noLicenses')}
+                              {t(
+                                m.status === 'pending' && m.memberType === 'admin'
+                                  ? 'team.memberDetail.invitationPendingTitle'
+                                  : 'team.list.noLicenses'
+                              )}
                             </span>
                           ) : (
                             apps.map((appId: string) => {
@@ -630,6 +642,7 @@ const Team: React.FC = (): React.JSX.Element => {
             <span className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
               {selected.size} selected
             </span>
+            <GuideMarker topic="hub.team.selection" />
             <div className="w-px h-4" style={{ background: 'var(--dash-border)' }} />
             <button
               type="button"
@@ -678,9 +691,11 @@ const Team: React.FC = (): React.JSX.Element => {
               className="relative rounded-xl p-6 w-full max-w-sm space-y-4 shadow-2xl"
               style={{ background: 'var(--dash-surface)', border: '1px solid var(--dash-border)' }}
             >
-              <h3 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-                {t('team.list.addToGroupTitle', { count: selected.size })}
-              </h3>
+              <GuideBeside guide="hub.team.add-group">
+                <h3 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+                  {t('team.list.addToGroupTitle', { count: selected.size })}
+                </h3>
+              </GuideBeside>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium" style={{ color: 'var(--dash-text-muted)' }}>
                   {t('team.list.selectGroupLabel')}
@@ -727,6 +742,7 @@ const Team: React.FC = (): React.JSX.Element => {
         )}
 
         <ConfirmDialog
+          guide="hub.team.deactivate"
           open={bulkConfirmDeactivate}
           onOpenChange={(o) => !o && setBulkConfirmDeactivate(false)}
           title={t('team.list.bulkDeactivateTitle', { count: selected.size })}
@@ -738,6 +754,7 @@ const Team: React.FC = (): React.JSX.Element => {
         />
 
         <ConfirmDialog
+          guide="hub.team.deactivate"
           open={!!confirm}
           onOpenChange={(o) => !o && setConfirm(null)}
           title={t('team.list.deactivateTitle', {

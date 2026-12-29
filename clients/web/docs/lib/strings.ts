@@ -64,7 +64,7 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     englishDocs: 'Documentation (English)',
     pageNotFound: 'This page could not be found.',
     backToHome: 'Back to home',
-    modules: { hub: 'Hub' },
+    modules: { hub: 'Hub', flow: 'Work', finance: 'Finance' },
   },
   fr: {
     siteTitle: 'Documentation rtylr',
@@ -97,7 +97,7 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     englishDocs: 'Documentation (en anglais)',
     pageNotFound: 'Cette page est introuvable.',
     backToHome: 'Retour à l’accueil',
-    modules: { hub: 'Accueil' },
+    modules: { hub: 'Accueil', flow: 'Work', finance: 'Finance' },
   },
   ar: {
     siteTitle: 'وثائق rtylr',
@@ -129,7 +129,7 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     englishDocs: 'الوثائق (بالإنكليزية)',
     pageNotFound: 'هذه الصفحة غير موجودة.',
     backToHome: 'العودة إلى الرئيسية',
-    modules: { hub: 'الرئيسية' },
+    modules: { hub: 'الرئيسية', flow: 'العمل', finance: 'المالية' },
   },
 };
 

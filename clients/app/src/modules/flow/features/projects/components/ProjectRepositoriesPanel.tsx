@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
@@ -173,14 +174,16 @@ const ProjectRepositoriesPanel = ({
 
   return (
     <section aria-labelledby="flow-project-code-heading" className="space-y-2">
-      <h2
-        id="flow-project-code-heading"
-        className="flex items-center gap-1.5 text-flow-meta font-medium"
-        style={{ color: 'var(--flow-text)' }}
-      >
-        <GitBranch size={14} aria-hidden="true" style={muted} />
-        {t('flow.projectSettings.code.heading')}
-      </h2>
+      <GuideBeside guide="flow.project-settings.repositories" className="gap-4 pe-3.5">
+        <h2
+          id="flow-project-code-heading"
+          className="flex items-center gap-1.5 text-flow-meta font-medium"
+          style={{ color: 'var(--flow-text)' }}
+        >
+          <GitBranch size={14} aria-hidden="true" style={muted} />
+          {t('flow.projectSettings.code.heading')}
+        </h2>
+      </GuideBeside>
       <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
         {t('flow.projectSettings.code.description')}
       </p>

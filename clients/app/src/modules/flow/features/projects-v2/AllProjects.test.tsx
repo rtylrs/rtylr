@@ -31,7 +31,14 @@ vi.mock('./useAllProjects', () => ({
 import AllProjects from './AllProjects';
 
 beforeEach(() => {
-  listState.value = { data: { projects: [], total: 0 }, isLoading: false };
+  listState.value = {
+    isError: false,
+    isPaused: false,
+    failureCount: 0,
+    refetch: refetchAllProjects,
+    data: { projects: [], total: 0 },
+    isLoading: false,
+  };
 });
 
 describe('AllProjects filters', () => {
@@ -64,7 +71,14 @@ describe('AllProjects manager-proxy grouping', () => {
   const report = { id: '2', name: 'Report Project', visibleViaReport: true };
 
   it("groups a report project under its own heading, apart from the caller's", () => {
-    listState.value = { data: { projects: [own, report], total: 2 }, isLoading: false };
+    listState.value = {
+      isError: false,
+      isPaused: false,
+      failureCount: 0,
+      refetch: refetchAllProjects,
+      data: { projects: [own, report], total: 2 },
+      isLoading: false,
+    };
 
     render(<AllProjects />);
 
@@ -77,7 +91,14 @@ describe('AllProjects manager-proxy grouping', () => {
   // The common case. A caller who manages nobody gets no headings at all, so
   // the grouping is invisible rather than an empty section.
   it('renders one ungrouped list when nothing is visible via a report', () => {
-    listState.value = { data: { projects: [own], total: 1 }, isLoading: false };
+    listState.value = {
+      isError: false,
+      isPaused: false,
+      failureCount: 0,
+      refetch: refetchAllProjects,
+      data: { projects: [own], total: 1 },
+      isLoading: false,
+    };
 
     render(<AllProjects />);
 

@@ -126,7 +126,7 @@ describe('the POS waste POST carries its entry key and the PIN employee', () => 
     expect(bodyOn(0).client_key).not.toBe(bodyOn(1).client_key);
   });
 
-  it('names the PIN employee with their token', async () => {
+  it('sends the PIN employee on every stock write and keeps the transfer key', async () => {
     useEmployeeSessionStore.setState({
       employee: {
         id: '7',
@@ -140,7 +140,16 @@ describe('the POS waste POST carries its entry key and the PIN employee', () => 
       isActive: true,
     });
     await recordStockAction(waste());
-
-    expect(new Headers(requests[0].init.headers ?? {}).get('X-POS-Operator-Token')).toBe('signed-pin-token');
+    for (const action of ['receive', 'adjust'] as const) {
+      await recordStockAction(
+        buildStockAction({ itemId: 10, action, quantityInput: '2', reason: 'delivery', branchId: 1, employeeId: 7 }),
+      );
+    }
+    await recordStockAction(transfer(10), 'transfer-with-pin');
+    expect(requests).toHaveLength(4);
+    for (const request of requests) {
+      expect(new Headers(request.init.headers).get('X-POS-Operator-Token')).toBe('signed-pin-token');
+    }
+    expect(headerOn(3)).toBe('transfer-with-pin');
   });
 });

@@ -207,6 +207,10 @@ model UpdateBillBody {
   /** description is the description value for this contract. */
   @Onkt.required
   description: string;
+
+  /** Supply both fields to record settlement of the outstanding balance. */
+  payment_method?: string;
+  paid_on?: string;
 }
 
 model UpdateBillRequest {

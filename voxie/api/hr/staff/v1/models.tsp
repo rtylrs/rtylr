@@ -196,6 +196,13 @@ model GetStaffRequest {
 
 model GetStaffResponse {
   staff: Staff;
+  /** Only for the staff member or readers of sensitive staff details. */
+  assignments?: StaffAssignments;
+}
+
+model StaffAssignments {
+  course_names: string[];
+  benefit_names: string[];
 }
 
 model UpdateStaffBody {

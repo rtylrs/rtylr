@@ -151,6 +151,7 @@ const General: React.FC = () => {
       <HelmetContainer title={t('settings.general.pageTitle')} />
       <div className={cn('portal-management-page space-y-6', hasChanges && 'pb-24')}>
         <PageHeader
+          guide="hub.general"
           title={t('common.nav.general')}
           description={t('common.management.generalDescription')}
         />
@@ -205,7 +206,7 @@ const General: React.FC = () => {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>{t('settings.general.senderEmail')}</Label>
+                <Label guide="hub.general.sender">{t('settings.general.senderEmail')}</Label>
                 <Input
                   type="email"
                   name="senderEmail"
@@ -214,7 +215,7 @@ const General: React.FC = () => {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>{t('settings.general.publicSlug')}</Label>
+                <Label guide="hub.general.slug">{t('settings.general.publicSlug')}</Label>
                 <div dir="ltr" className="flex gap-2 items-center">
                   <span
                     className="text-xs whitespace-nowrap"

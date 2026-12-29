@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../shared/components/Modal';
@@ -105,6 +106,13 @@ const ReviewDecisionModal: React.FC<ReviewDecisionModalProps> = ({
       >
         <p style={{ margin: 0, fontSize: 13, color: 'var(--hub-text-muted)' }}>
           {t(`${text}.intro`, { paid: isolateLtr(formatExact(paid, currency)) })}
+          {settling ? (
+            <GuideMarker topic="finance.expense.settle" className="ms-4 me-5" />
+          ) : action === 'reject' ? (
+            <GuideMarker topic="finance.expense.reject" className="ms-4 me-5" />
+          ) : (
+            <GuideMarker topic="finance.expense.write-off" className="ms-4 me-5" />
+          )}{' '}
         </p>
         {settling && (
           <div>

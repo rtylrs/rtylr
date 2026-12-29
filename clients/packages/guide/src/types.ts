@@ -10,6 +10,7 @@ export type GuideLoader = (language: string, module: string) => Promise<GuideMod
 
 export interface GuideContextValue {
   enabled: boolean;
+  showUnreleased?: boolean;
   dismissed: ReadonlySet<string>;
   /** The header Help button is on: dismissed markers show too. */
   revealAll: boolean;

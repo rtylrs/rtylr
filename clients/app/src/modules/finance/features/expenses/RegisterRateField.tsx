@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveMinorUnits, valueAtRate } from '../../../../shared/lib/minorUnits';
@@ -33,9 +34,11 @@ const RegisterRateField: React.FC<RegisterRateFieldProps> = ({
   const rate = parseRate(value);
   return (
     <div>
-      <label style={labelStyle} htmlFor={id}>
-        {t('financeExpenses.register.rateLabel', { base: baseCurrency, currency })}
-      </label>
+      <GuideBeside guide="finance.expense.rate" className="gap-4 pe-5 min-h-11">
+        <label style={labelStyle} htmlFor={id}>
+          {t('financeExpenses.register.rateLabel', { base: baseCurrency, currency })}
+        </label>
+      </GuideBeside>
       <input
         id={id}
         value={value}

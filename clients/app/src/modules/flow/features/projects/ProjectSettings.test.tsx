@@ -103,8 +103,14 @@ vi.mock('../../../../shared/hooks/queries/useGitHub', () => ({
   useSetProjectRepositories: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+const user = vi.hoisted(() => ({ effectiveAccess: undefined as unknown }));
+vi.mock('../../../../shared/stores/userStore', () => ({
+  useUserStore: (select: (state: { user: typeof user }) => unknown) => select({ user }),
+}));
+
 import ProjectSettings from './ProjectSettings';
 import { useFlowStore } from '../../shared/stores/flowStore';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 
 function renderProjectSettings(description = 'Existing description', ownerId?: string) {
   useFlowStore.setState({
@@ -127,7 +133,6 @@ function renderProjectSettings(description = 'Existing description', ownerId?: s
         ownerId,
       },
     ],
-    workspaces: [{ id: 'w1', name: 'Workspace', color: '#000' }],
   });
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -140,7 +145,7 @@ function renderProjectSettings(description = 'Existing description', ownerId?: s
 
 describe('ProjectSettings integrations tab', () => {
   beforeEach(() => {
-    useFlowStore.setState({ projects: [], workspaces: [] });
+    useFlowStore.setState({ projects: [] });
     updateProjectMutate.mockClear();
     canManageProjectMock.mockReturnValue(true);
     projectMembersData.data = [];
@@ -259,7 +264,7 @@ describe('ProjectSettings integrations tab', () => {
 // non-admin, and stays fully usable for a project admin.
 describe('ProjectSettings role gating (#793)', () => {
   beforeEach(() => {
-    useFlowStore.setState({ projects: [], workspaces: [] });
+    useFlowStore.setState({ projects: [] });
     updateProjectMutate.mockClear();
     deleteProjectMutate.mockClear();
     removeMemberMutate.mockClear();
@@ -439,7 +444,7 @@ describe('ProjectSettings role gating (#793)', () => {
 
 describe('ProjectSettings members empty state', () => {
   beforeEach(() => {
-    useFlowStore.setState({ projects: [], workspaces: [] });
+    useFlowStore.setState({ projects: [] });
     refetchMembersMock.mockClear();
     projectMembersData.data = [];
   });
@@ -469,7 +474,7 @@ describe('ProjectSettings members empty state', () => {
 
 describe('ProjectSettings mutation error toasts (no double-toast on failure)', () => {
   beforeEach(() => {
-    useFlowStore.setState({ projects: [], workspaces: [] });
+    useFlowStore.setState({ projects: [] });
     // A member row has to render for the remove/role/transfer controls to
     // exist at all. Without it these assertions would pass vacuously against
     // a screen that never drew the button they claim to exercise.
@@ -565,7 +570,7 @@ describe('ProjectSettings mutation error toasts (no double-toast on failure)', (
 
 describe('ProjectSettings when the projects request fails', () => {
   beforeEach(() => {
-    useFlowStore.setState({ projects: [], workspaces: [] });
+    useFlowStore.setState({ projects: [] });
   });
 
   afterEach(() => {
@@ -612,7 +617,7 @@ describe('ProjectSettings when the projects request fails', () => {
 
 describe('ProjectSettings general tab layout (#1088)', () => {
   beforeEach(() => {
-    useFlowStore.setState({ projects: [], workspaces: [] });
+    useFlowStore.setState({ projects: [] });
     canManageProjectMock.mockReturnValue(true);
   });
 
@@ -641,11 +646,13 @@ describe('ProjectSettings general tab layout (#1088)', () => {
 
 describe('ProjectSettings labels tab (T-338)', () => {
   beforeEach(() => {
-    useFlowStore.setState({ projects: [], workspaces: [] });
+    useFlowStore.setState({ projects: [] });
     projectMembersData.data = [];
   });
   afterEach(() => {
     flowFlags.labelCreate = false;
+    canManageProjectMock.mockReturnValue(true);
+    user.effectiveAccess = undefined;
   });
 
   it('has no Labels tab while app.flow.labelCreate is off', () => {
@@ -653,12 +660,20 @@ describe('ProjectSettings labels tab (T-338)', () => {
     expect(screen.queryByRole('button', { name: 'flow.projectSettings.tabs.labels' })).toBeNull();
   });
 
-  it('shows business labels, editable only by a project admin', () => {
+  it.each([
+    { who: 'a project admin', projectAdmin: true, permissions: [], canManage: false },
+    {
+      who: 'a Work team manager',
+      projectAdmin: false,
+      permissions: ['flow:team:manage' as const],
+      canManage: true,
+    },
+  ])('labels are editable by $who: $canManage', ({ projectAdmin, permissions, canManage }) => {
     flowFlags.labelCreate = true;
-    canManageProjectMock.mockReturnValue(false);
+    canManageProjectMock.mockReturnValue(projectAdmin);
+    user.effectiveAccess = createEffectiveAccess('flow', { permissions });
     renderProjectSettings();
     fireEvent.click(screen.getByRole('button', { name: 'flow.projectSettings.tabs.labels' }));
-    expect(screen.getByText('labels section, canManage=false')).toBeInTheDocument();
-    canManageProjectMock.mockReturnValue(true);
+    expect(screen.getByText(`labels section, canManage=${canManage}`)).toBeInTheDocument();
   });
 });

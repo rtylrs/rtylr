@@ -29,6 +29,11 @@ pub trait StaffRepository: Send + Sync {
         input: &StaffUpdateInput,
     ) -> Result<(), StaffError>;
     async fn get_staff_by_id(&self, business_id: i64, staff_id: i64) -> Result<Staff, StaffError>;
+    async fn staff_assignments(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<(Vec<String>, Vec<String>), StaffError>;
     async fn delete_staff(&self, business_id: i64, staff_id: i64) -> Result<(), StaffError>;
     async fn clock_in(&self, business_id: i64, staff_id: i64) -> Result<(), StaffError>;
     async fn clock_out(&self, business_id: i64, staff_id: i64) -> Result<(), StaffError>;
@@ -116,6 +121,14 @@ impl StaffService {
         staff_id: i64,
     ) -> Result<Staff, StaffError> {
         self.repository.get_staff_by_id(business_id, staff_id).await
+    }
+
+    pub async fn staff_assignments(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<(Vec<String>, Vec<String>), StaffError> {
+        self.repository.staff_assignments(business_id, staff_id).await
     }
 
     pub async fn delete_staff(&self, business_id: i64, staff_id: i64) -> Result<(), StaffError> {

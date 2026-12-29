@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { CheckCheck, Loader2 } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
@@ -34,29 +35,33 @@ const Inbox: React.FC = () => {
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
-          <h1 className="text-flow-title font-bold" style={{ color: 'var(--flow-text)' }}>
-            {t('flowInbox.title')}
-          </h1>
+          <GuideBeside guide="flow.inbox" className="gap-4 pe-3.5">
+            <h1 className="text-flow-title font-bold" style={{ color: 'var(--flow-text)' }}>
+              {t('flowInbox.title')}
+            </h1>
+          </GuideBeside>
           {unreadCount > 0 && (
             <p className="text-flow-meta mt-0.5" style={{ color: 'var(--flow-text-muted)' }}>
               {t('flowInbox.unreadCount', { count: unreadCount })}
             </p>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => markAll.mutate()}
-          disabled={markAll.isPending || unreadCount === 0}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-flow-meta font-medium transition-colors hover:bg-[var(--flow-hover)] disabled:opacity-40"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          {markAll.isPending ? (
-            <Loader2 size={13} className="animate-spin" />
-          ) : (
-            <CheckCheck size={13} />
-          )}
-          {t('flowInbox.markAllRead')}
-        </button>
+        <GuideBeside guide="flow.inbox.read" className="gap-4 pe-3.5">
+          <button
+            type="button"
+            onClick={() => markAll.mutate()}
+            disabled={markAll.isPending || unreadCount === 0}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-flow-meta font-medium transition-colors hover:bg-[var(--flow-hover)] disabled:opacity-40"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            {markAll.isPending ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <CheckCheck size={13} />
+            )}
+            {t('flowInbox.markAllRead')}
+          </button>
+        </GuideBeside>
       </div>
       <div className="flex-1 overflow-y-auto">
         <NotificationList app="flow" touch={touch} onOpen={open} />

@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures';
 import { stubPortalSession } from './portal-session';
+import { captureForPR } from './support/screenshot';
 
 const RENNILI_URL = process.env.RENNILI_URL ?? 'http://localhost:5198';
 
@@ -273,6 +274,61 @@ async function queueCount(page: Page, name: string) {
 }
 
 test.describe('Pager (staff board)', () => {
+  test('Insights refreshes wait times after Ready @screenshots', async ({ page, context }) => {
+    await stubPortalSession(page, context);
+    const ticket = { id: '1', label: '42', label_kind: 'number', status: 'waiting' };
+    await page.route('**/pager/v1/tickets', (route) =>
+      route.fulfill({ json: { tickets: [ticket], server_time: new Date().toISOString() } })
+    );
+    await page.route('**/pager/v1/settings', (route) =>
+      route.fulfill({ json: { enabled: true, label_mode: 'number' } })
+    );
+    await page.route('**/pager/v1/tickets/1/ready', (route) => {
+      ticket.status = 'ready';
+      return route.fulfill({ json: { ticket } });
+    });
+    await page.route('**/pager/v1/stats**', (route) => {
+      const ready = ticket.status === 'ready';
+      const wait = ready ? 90 : 0;
+      return route.fulfill({
+        json: {
+          orders: 1,
+          ready_orders: ready ? 1 : 0,
+          avg_wait_seconds: wait,
+          median_wait_seconds: wait,
+          longest_wait_seconds: wait,
+          by_hour: Array.from({ length: 24 }, (_, hour) => Number(hour === 9)),
+          timezone: 'Asia/Beirut',
+        },
+      });
+    });
+
+    await page.goto(`${RENNILI_URL}/insights`);
+    await expect(page.getByText(/No orders were marked ready/)).toBeVisible();
+    for (const width of [390, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      await captureForPR(page, `waits-${width}`);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
+    }
+    await page.getByRole('link', { name: 'Back to the board' }).click();
+    await expect(await queueCount(page, 'Waiting')).toHaveText('1');
+    await page.getByRole('button', { name: 'Ready: 42' }).click();
+    await expect(await queueCount(page, 'Ready')).toHaveText('1');
+    await page.getByRole('link', { name: 'Insights' }).click();
+    await expect(page.getByText('1.5 min')).toHaveCount(3);
+    await captureForPR(page, 'waits-ready');
+    await context.addCookies([{ name: 'language', value: 'ar', url: RENNILI_URL }]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    ticket.status = 'waiting';
+    await page.reload();
+    await expect(page.getByText(/لم يُحدَّد أي طلب/)).toBeVisible();
+    await captureForPR(page, 'waits-rtl');
+  });
+
   test('a member who is not an admin labels a new phone and marks it ready', async ({
     page,
     context,

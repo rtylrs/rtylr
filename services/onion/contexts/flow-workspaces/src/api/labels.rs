@@ -1,5 +1,25 @@
 use super::*;
 use voxie_contracts::contracts::flow::label::{v1::types as v1, v2::types as v2};
+fn label_fields(c: &mut ContractChecks, name: &str, color: &str) {
+    c.required("name", name.trim());
+    c.max_chars("name", name, 100);
+    c.required("color", color.trim());
+    color_fits(c, color);
+}
+
+#[test]
+fn label_fields_reject_blank_values_and_limit_names_by_character() {
+    let valid = |name: &str, color: &str| {
+        let mut checks = ContractChecks::default();
+        label_fields(&mut checks, name, color);
+        checks.finish().is_ok()
+    };
+    assert!(valid(&"é".repeat(100), "#123456"));
+    assert!(!valid(&"é".repeat(101), "#123456"));
+    assert!(!valid("  ", "#123456"));
+    assert!(!valid("Print", "  "));
+}
+
 fn modern(l: v1::Label) -> v2::Label {
     v2::Label {
         id: l.id,
@@ -89,11 +109,9 @@ pub async fn create<const V2: bool>(
         c.required_positive("workspace_id", f.workspace_id);
         (f.workspace_id.unwrap_or_default(), f.name, f.color)
     };
-    c.required("name", &name);
-    c.required("color", &color);
-    color_fits(&mut c, &color);
+    label_fields(&mut c, &name, &color);
     c.finish()?;
-    let b = business(&s, &u).await?;
+    let b = statuses::scope(&s, &u, "flow:team:manage").await?;
     let w = if V2 {
         0
     } else {
@@ -145,12 +163,10 @@ async fn mutate<const V2: bool>(
     let mut c = ContractChecks::default();
     let id = c.positive_path_id("id", raw)?;
     if let Some((name, color)) = &fields {
-        c.required("name", name);
-        c.required("color", color);
-        color_fits(&mut c, color)
+        label_fields(&mut c, name, color);
     }
     c.finish()?;
-    let b = business(s, u).await?;
+    let b = statuses::scope(s, u, "flow:team:manage").await?;
     let update = fields.is_some();
     let fail = || {
         failure(if update {
@@ -159,7 +175,9 @@ async fn mutate<const V2: bool>(
             "Failed to delete label"
         })
     };
-    if !V2 {
+    let workspace = if V2 {
+        None
+    } else {
         let w = s
             .store
             .label_workspace(b, id)
@@ -170,14 +188,15 @@ async fn mutate<const V2: bool>(
         if !can_write(u, r.as_deref()) {
             return Err(denied());
         }
-    }
+        Some(w)
+    };
     if !s
         .store
-        .mutate_label(b, u.user_id, id, fields)
+        .mutate_label(b, workspace, id, fields)
         .await
         .map_err(|_| fail())?
     {
-        return Err(if V2 { fail() } else { denied() });
+        return Err(denied());
     }
     Ok(if update {
         json_response(

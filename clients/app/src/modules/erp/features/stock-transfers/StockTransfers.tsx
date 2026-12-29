@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -25,11 +25,16 @@ import {
 } from './stockTransferSchema';
 import { useWarehouses } from '../warehouses/useWarehouses';
 import { useProducts } from '../products/useProducts';
+import { useProductChoices } from '../../shared/hooks/useProductChoices';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import { formatDate } from '../../shared/lib/format';
 import PaginationControls from '../../shared/components/PaginationControls';
 import FormDialog from '../../shared/components/FormDialog';
+import LineProblems, { problemProps } from '../../shared/components/LineProblems';
+import LinesNotice from '../../shared/components/LinesNotice';
+import { useDraftLines } from '../../shared/hooks/useDraftLines';
+import { shownProblems, type LineField, type LineValues } from '../../shared/lib/draftLines';
 import { toast } from 'sonner';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
@@ -51,6 +56,14 @@ const inputStyle: React.CSSProperties = {
 
 const lineInputStyle: React.CSSProperties = { ...inputStyle, width: 'auto' };
 const quantityInputStyle: React.CSSProperties = { ...inputStyle, width: '5rem' };
+
+const PROBLEM_BORDER = '1px solid var(--erp-danger)';
+
+const EMPTY_LINE: StockTransferDraftItem = { productId: '', quantity: '' };
+const transferLineValues = ({ productId, quantity }: StockTransferDraftItem): LineValues => ({
+  productId,
+  quantity,
+});
 
 function statusConfig(status: string): { color: string; bg: string } {
   if (status === 'received')
@@ -132,6 +145,7 @@ const StockTransfers: React.FC = () => {
     search: productSearch,
   });
   const products = productResult?.products ?? [];
+  const productChoices = useProductChoices(products);
   const productsHaveMore = productResult?.hasMore ?? false;
   const productsTotal = productResult?.total;
   const createMut = useCreateStockTransfer();
@@ -140,10 +154,9 @@ const StockTransfers: React.FC = () => {
   const [fromWarehouseId, setFromWarehouseId] = useState('');
   const [toWarehouseId, setToWarehouseId] = useState('');
   const [notes, setNotes] = useState('');
-  const [newItems, setNewItems] = useState<StockTransferDraftItem[]>([
-    { productId: '', quantity: '' },
-  ]);
-  const validItems = toStockTransferItems(newItems);
+  const formId = useId();
+  const draft = useDraftLines([EMPTY_LINE], transferLineValues);
+  const { lines: newItems, setLines: setNewItems } = draft;
 
   const warehouseName = (id: string): string =>
     warehouses.find((w) => String(w.id) === String(id))?.name ?? `Warehouse #${id}`;
@@ -161,7 +174,9 @@ const StockTransfers: React.FC = () => {
       toast.error(t('erp.stockTransfers.warehousesMustDiffer'));
       return;
     }
-    if (validItems.length === 0) {
+    const lines = draft.check();
+    if (!lines) return;
+    if (lines.length === 0) {
       toast.error(t('erp.stockTransfers.itemRequired'));
       return;
     }
@@ -170,14 +185,14 @@ const StockTransfers: React.FC = () => {
         fromWarehouseId,
         toWarehouseId,
         notes: notes.trim(),
-        items: validItems,
+        items: toStockTransferItems(lines),
       });
       toast.success(t('erp.stockTransfers.draftCreated'));
       setShowCreate(false);
       setFromWarehouseId('');
       setToWarehouseId('');
       setNotes('');
-      setNewItems([{ productId: '', quantity: '' }]);
+      setNewItems([EMPTY_LINE]);
     } catch {
       toast.error(t('erp.stockTransfers.createFailed'));
     }
@@ -402,6 +417,7 @@ const StockTransfers: React.FC = () => {
           Items *
         </p>
         <input
+          ref={draft.searchRef}
           value={productSearch}
           onChange={(e) => {
             setProductSearch(e.target.value);
@@ -424,63 +440,84 @@ const StockTransfers: React.FC = () => {
             </button>
           </div>
         ) : null}
-        {newItems.map((item, idx) => (
-          <div key={idx} className="flex flex-wrap gap-1 items-center sm:flex-nowrap">
-            <select
-              value={item.productId}
-              onChange={(e) =>
-                setNewItems((prev) =>
-                  prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
-                )
-              }
-              aria-label={`Product for transfer item ${idx + 1}`}
-              disabled={productsLoading || productsError || products.length === 0}
-              className="min-w-0 basis-full flex-1 sm:basis-auto"
-              style={lineInputStyle}
-            >
-              <option value="">
-                {productsLoading
-                  ? t('erp.stockTransfers.loadingProducts')
-                  : productsError
-                    ? t('erp.stockTransfers.productsUnavailable')
-                    : products.length === 0
-                      ? t('erp.stockTransfers.noProducts')
-                      : t('erp.stockTransfers.selectProduct')}
-              </option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id} dir="auto">
-                  {product.name ?? `Product #${product.id}`}
-                  {product.sku ? ` (${product.sku})` : ''}
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={item.quantity}
-              onChange={(e) =>
-                setNewItems((prev) =>
-                  prev.map((it, i) => (i === idx ? { ...it, quantity: e.target.value } : it))
-                )
-              }
-              aria-label={`Quantity for transfer item ${idx + 1}`}
-              placeholder="Qty"
-              className="min-w-0 flex-1 sm:flex-none"
-              style={quantityInputStyle}
-            />
-            <button
-              type="button"
-              onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
-              disabled={newItems.length === 1}
-              aria-label={`Remove transfer item ${idx + 1}`}
-              className="flex h-11 w-11 items-center justify-center rounded-lg p-2 disabled:opacity-30 sm:h-auto sm:w-auto"
-              style={{ color: 'var(--hub-text-muted)' }}
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ))}
+        <div ref={draft.linesRef} className="space-y-4">
+          {newItems.map((item, idx) => {
+            const id = `${formId}-${idx}`;
+            const problems = shownProblems(transferLineValues(item), item);
+            const field = (name: LineField, style: React.CSSProperties) => {
+              const problem = problemProps(id, problems, name);
+              return {
+                ...problem,
+                style: problem['data-problem'] ? { ...style, border: PROBLEM_BORDER } : style,
+              };
+            };
+            return (
+              <div key={idx}>
+                <div className="flex flex-wrap gap-1 items-center sm:flex-nowrap">
+                  <select
+                    value={item.productId}
+                    onChange={(e) => {
+                      productChoices.remember(e.target.value);
+                      setNewItems((prev) =>
+                        prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
+                      );
+                    }}
+                    aria-label={`Product for transfer item ${idx + 1}`}
+                    disabled={
+                      productsLoading ||
+                      productsError ||
+                      productChoices.optionsFor(item.productId).length === 0
+                    }
+                    className="min-w-0 basis-full flex-1 sm:basis-auto"
+                    {...field('product', lineInputStyle)}
+                  >
+                    <option value="">
+                      {productsLoading
+                        ? t('erp.stockTransfers.loadingProducts')
+                        : productsError
+                          ? t('erp.stockTransfers.productsUnavailable')
+                          : products.length === 0
+                            ? t('erp.stockTransfers.noProducts')
+                            : t('erp.stockTransfers.selectProduct')}
+                    </option>
+                    {productChoices.optionsFor(item.productId).map((product) => (
+                      <option key={product.id} value={product.id} dir="auto">
+                        {product.name ?? `Product #${product.id}`}
+                        {product.sku ? ` (${product.sku})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={item.quantity}
+                    onChange={(e) =>
+                      setNewItems((prev) =>
+                        prev.map((it, i) => (i === idx ? { ...it, quantity: e.target.value } : it))
+                      )
+                    }
+                    aria-label={`Quantity for transfer item ${idx + 1}`}
+                    placeholder="Qty"
+                    className="min-w-0 flex-1 sm:flex-none"
+                    {...field('quantity', quantityInputStyle)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
+                    disabled={newItems.length === 1}
+                    aria-label={`Remove transfer item ${idx + 1}`}
+                    className="flex h-11 w-11 items-center justify-center rounded-lg p-2 disabled:opacity-30 sm:h-auto sm:w-auto"
+                    style={{ color: 'var(--hub-text-muted)' }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+                <LineProblems id={id} problems={problems} />
+              </div>
+            );
+          })}
+        </div>
         {!productsError && (productPage > 1 || productsHaveMore) && (
           <PaginationControls
             page={productPage}
@@ -493,12 +530,13 @@ const StockTransfers: React.FC = () => {
         )}
         <button
           type="button"
-          onClick={() => setNewItems((prev) => [...prev, { productId: '', quantity: '' }])}
+          onClick={() => setNewItems((prev) => [...prev, EMPTY_LINE])}
           className="text-xs"
           style={{ color: 'var(--hub-text-muted)' }}
         >
           + Add item
         </button>
+        <LinesNotice draft={draft} />
         <div className="flex gap-2 justify-end">
           <button
             type="button"
@@ -509,11 +547,10 @@ const StockTransfers: React.FC = () => {
             {t('erpCommon.cancel')}
           </button>
           <button
+            ref={draft.submitRef}
             type="button"
             onClick={handleCreate}
-            disabled={
-              createMut.isPending || !fromWarehouseId || !toWarehouseId || validItems.length === 0
-            }
+            disabled={createMut.isPending || !fromWarehouseId || !toWarehouseId || draft.empty}
             className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
             style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
           >

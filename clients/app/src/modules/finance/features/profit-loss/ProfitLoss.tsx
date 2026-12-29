@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -153,33 +155,37 @@ const ProfitLoss: React.FC = () => {
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hub-text)' }}>
-            {t('finance.profitLoss.title')}
-          </h2>
+          <GuideBeside guide="finance.profit-loss" className="gap-4 pe-5 min-h-11">
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hub-text)' }}>
+              {t('finance.profitLoss.title')}
+            </h2>
+          </GuideBeside>
           <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--hub-text-muted)' }}>
             {t('finance.profitLoss.subtitle')}
           </p>
         </div>
         {canExport && (
-          <button
-            type="button"
-            style={ghostBtn}
-            disabled={loading || isError || isFetching || !plData}
-            onClick={() =>
-              exportProfitLossCsv({
-                period: periodLabel,
-                revenue,
-                cogs,
-                grossProfit,
-                operatingExpenses,
-                netProfit,
-              })
-            }
-            aria-label={t('finance.profitLoss.exportAria')}
-          >
-            <Download size={14} />
-            {t('finance.profitLoss.export')}
-          </button>
+          <GuideBeside guide="finance.profit-loss.export" className="gap-4 pe-5 min-h-11">
+            <button
+              type="button"
+              style={ghostBtn}
+              disabled={loading || isError || isFetching || !plData}
+              onClick={() =>
+                exportProfitLossCsv({
+                  period: periodLabel,
+                  revenue,
+                  cogs,
+                  grossProfit,
+                  operatingExpenses,
+                  netProfit,
+                })
+              }
+              aria-label={t('finance.profitLoss.exportAria')}
+            >
+              <Download size={14} />
+              {t('finance.profitLoss.export')}
+            </button>
+          </GuideBeside>
         )}
       </div>
 
@@ -290,6 +296,9 @@ const ProfitLoss: React.FC = () => {
               <div key={id} style={{ ...cardStyle, padding: 18 }}>
                 <div style={{ fontSize: 12, color: 'var(--hub-text-muted)', marginBottom: 8 }}>
                   {label}
+                  {id === 'netMargin' && (
+                    <GuideMarker topic="finance.profit-loss.margin" className="ms-4 me-5" />
+                  )}
                 </div>
                 <div
                   style={{
@@ -345,7 +354,11 @@ const ProfitLoss: React.FC = () => {
             )}
 
             <PLRow
-              label={t('finance.profitLoss.grossProfit')}
+              label={
+                <GuideBeside guide="finance.profit-loss.costs" className="gap-4 pe-5 min-h-11">
+                  {t('finance.profitLoss.grossProfit')}
+                </GuideBeside>
+              }
               value={grossProfit}
               currency={currency}
               total

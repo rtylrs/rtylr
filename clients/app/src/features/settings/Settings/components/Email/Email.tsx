@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -181,6 +182,7 @@ const Email: React.FC = () => {
       <HelmetContainer title={t('settings.email.pageTitle')} />
       <div className="portal-management-page space-y-6">
         <PageHeader
+          guide="hub.email"
           title={t('common.nav.emailSettings')}
           description={t('common.management.emailDescription')}
         />
@@ -190,7 +192,9 @@ const Email: React.FC = () => {
           <CardHeader>
             <div className="flex items-center gap-2">
               <Mail size={15} style={{ color: 'var(--dash-text-dim)' }} />
-              <CardTitle>{t('settings.email.senderTitle')}</CardTitle>
+              <GuideBeside guide="hub.email.sender">
+                <CardTitle>{t('settings.email.senderTitle')}</CardTitle>
+              </GuideBeside>
             </div>
             <CardDescription>{t('settings.email.senderDescription')}</CardDescription>
           </CardHeader>
@@ -240,7 +244,9 @@ const Email: React.FC = () => {
           <CardHeader>
             <div className="flex items-center gap-2">
               <Server size={15} style={{ color: 'var(--dash-text-dim)' }} />
-              <CardTitle>{t('settings.email.smtpTitle')}</CardTitle>
+              <GuideBeside guide="hub.email.smtp">
+                <CardTitle>{t('settings.email.smtpTitle')}</CardTitle>
+              </GuideBeside>
             </div>
             <CardDescription>{t('settings.email.smtpDescription')}</CardDescription>
           </CardHeader>

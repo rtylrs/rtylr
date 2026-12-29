@@ -45,7 +45,9 @@ const {
   toastMock,
   useErpReceivedPurchaseOrdersMock,
   useUserStoreMock,
+  timezoneMock,
 } = vi.hoisted(() => ({
+  timezoneMock: vi.fn(),
   useBillsMock: vi.fn(),
   mutateAsyncMock: vi.fn(),
   toastMock: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -64,6 +66,9 @@ vi.mock('sonner', () => ({ toast: toastMock }));
 vi.mock('@voxire/ui', () => ({ EmptyState: () => null }));
 
 vi.mock('./useBills', () => ({ useBills: useBillsMock, BILLS_PAGE_SIZE: 50 }));
+vi.mock('../../../../shared/hooks/queries/useBusinesses', () => ({
+  useBusinessTimezone: timezoneMock,
+}));
 vi.mock('../../shared/hooks/queries/useBills', () => ({
   useCreateBill: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateBill: () => ({ mutateAsync: mutateAsyncMock, isPending: false }),
@@ -92,8 +97,17 @@ vi.mock('../../shared/components/MoneyDisplay', () => ({
 }));
 vi.mock('../../shared/components/Skeleton', () => ({ SkeletonRow: () => null }));
 vi.mock('../../shared/components/Modal', () => ({
-  default: ({ open, footer }: { open?: boolean; footer?: React.ReactNode }) =>
-    open ? <div role="dialog">{footer}</div> : null,
+  default: ({
+    open,
+    footer,
+    children,
+  }: React.PropsWithChildren<{ open?: boolean; footer?: React.ReactNode }>) =>
+    open ? (
+      <div role="dialog">
+        {children}
+        {footer}
+      </div>
+    ) : null,
 }));
 vi.mock('../../shared/components/CurrencyInput', () => ({ default: () => null }));
 
@@ -103,11 +117,19 @@ async function selectAllAndPay(): Promise<void> {
   for (const box of boxes) fireEvent.click(box);
   const payButton = await screen.findByRole('button', { name: /bills\.paySelected|Pay selected/i });
   fireEvent.click(payButton);
+  const confirm = screen.getByRole('button', { name: 'financeBills.recordPayment' });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'bank_transfer' } });
+  fireEvent.change(screen.getByLabelText('financeBills.paidOn'), {
+    target: { value: '2025-04-12' },
+  });
+  fireEvent.click(confirm);
 }
 
 describe('Bills bulk mark-as-paid (rtylr#944)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    timezoneMock.mockReturnValue({ data: 'UTC', isLoading: false });
     const access = createEffectiveAccess('finance', {
       permissions: ['finance:bills:view', 'finance:bills:manage'],
     });
@@ -120,6 +142,33 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
     useBillsMock.mockReturnValue({ data: [bill], isLoading: false });
   });
 
+  it.each([
+    ['America/New_York', '2026-04-11', '2026-04-12'],
+    ['invalid', '2026-04-12', '2026-04-13'],
+    ['', '2026-04-12', '2026-04-13'],
+  ])('limits payment dates to the business day in %s', (zone, today, tomorrow) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-04-12T01:00:00Z'));
+      timezoneMock.mockReturnValue({ data: zone, isLoading: false });
+      render(<Bills />);
+      fireEvent.click(screen.getAllByRole('checkbox')[0]);
+      fireEvent.click(screen.getByRole('button', { name: /paySelected/i }));
+      const date = screen.getByLabelText('financeBills.paidOn');
+      expect(date).toHaveValue(today);
+      expect(date).toHaveAttribute('max', today);
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'cash' } });
+      const confirm = screen.getByRole('button', { name: 'financeBills.recordPayment' });
+      expect(confirm).toBeEnabled();
+      fireEvent.change(date, { target: { value: tomorrow } });
+      expect(confirm).toBeDisabled();
+      fireEvent.click(confirm);
+      expect(mutateAsyncMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('round-trips the stored description instead of blanking it', async () => {
     render(<Bills />);
     await selectAllAndPay();
@@ -129,6 +178,7 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
     // The field is @required, and it carries the vendor name. An empty string
     // both fails validation and destroys data.
     expect(sent.body.description).toBe(bill.description);
+    expect(sent.body).toMatchObject({ paymentMethod: 'bank_transfer', paidOn: '2025-04-12' });
   });
 
   it('shows each bill in its own currency', () => {

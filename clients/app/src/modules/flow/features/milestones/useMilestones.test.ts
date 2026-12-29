@@ -48,10 +48,10 @@ describe('useMilestones (remote mode)', () => {
     const data = [{ id: 'm-1', name: 'Launch' }];
     (flowApi.getMilestones as unknown as Mock).mockResolvedValue(data);
     const { wrapper } = createWrapper();
-    const { result } = renderHook(() => useMilestones({ projectId: 'p-1' }), { wrapper });
+    const { result } = renderHook(() => useMilestones('p-1'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(data);
-    expect(flowApi.getMilestones).toHaveBeenCalledWith({ projectId: 'p-1' });
+    expect(flowApi.getMilestones).toHaveBeenCalledWith('p-1');
   });
 
   it('unwraps the enveloped { milestones: [...] } shape', async () => {
@@ -94,7 +94,7 @@ describe('useCreateMilestone', () => {
     const spy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useCreateMilestone(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ name: 'Launch' }).catch(() => {});
+      await result.current.mutateAsync({ projectId: 'p-1', name: 'Launch' }).catch(() => {});
     });
     expect(toast.error).toHaveBeenCalledWith('flowToasts.milestone.createFailed');
     expect(spy).not.toHaveBeenCalled();

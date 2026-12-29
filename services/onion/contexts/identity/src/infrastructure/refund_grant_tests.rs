@@ -6,7 +6,11 @@ use onion_platform::{
 use sqlx::MySqlPool;
 
 /// The access the API builds for a request, read from the migrated roles.
-async fn signed_in(repository: &IdentityRepository, business: i64, user: i64) -> AuthUser {
+pub(super) async fn signed_in(
+    repository: &IdentityRepository,
+    business: i64,
+    user: i64,
+) -> AuthUser {
     let member = repository
         .get_authorization_snapshot(business, user)
         .await

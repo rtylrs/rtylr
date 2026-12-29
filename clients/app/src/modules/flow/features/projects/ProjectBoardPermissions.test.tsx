@@ -164,7 +164,7 @@ describe('Project board permissions', () => {
       'Actions for Release review',
       'Statuses',
     ]) {
-      expect(screen.queryByRole('button', { name, exact: true })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: 'Release review' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /Open task.*Review the release/ }));
@@ -182,7 +182,7 @@ describe('Project board permissions', () => {
       'Actions for Release review',
       'Statuses',
     ]) {
-      expect(screen.getByRole('button', { name, exact: true })).toBeEnabled();
+      expect(screen.getByRole('button', { name })).toBeEnabled();
     }
     expect(screen.getByRole('button', { name: 'Release review' })).toBeEnabled();
   });
@@ -193,7 +193,7 @@ describe('Project board permissions', () => {
     renderBoard();
     bin.archivedAt = undefined;
     for (const name of ['Add status', 'Actions for Release review', 'Statuses']) {
-      expect(screen.queryByRole('button', { name, exact: true })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: 'Release review' })).toBeDisabled();
   });
