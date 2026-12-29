@@ -121,6 +121,9 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
 }
 
 #[cfg(test)]
+mod refund_tests;
+
+#[cfg(test)]
 #[tokio::test]
 #[ignore = "requires migrated MySQL"]
 async fn gift_breakdown_preserves_paid_orders_and_legacy_totals() -> sqlx::Result<()> {
