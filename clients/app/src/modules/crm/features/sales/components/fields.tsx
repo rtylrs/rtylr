@@ -1,14 +1,18 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BILLINGS } from '../data/model';
 
 export const Field: React.FC<{
+  guide?: GuideTopicId;
+  guideEnabled?: boolean;
   label: string;
   children: (id: string) => React.ReactNode;
   hint?: string;
   error?: string;
   wide?: boolean;
-}> = ({ label, children, hint, error, wide }) => {
+}> = ({ guide, guideEnabled, label, children, hint, error, wide }) => {
   const id = useId();
   return (
     <div
@@ -20,9 +24,14 @@ export const Field: React.FC<{
         minWidth: 0,
       }}
     >
-      <label htmlFor={id} style={{ fontSize: 12, fontWeight: 600, color: 'var(--hub-text-muted)' }}>
-        {label}
-      </label>
+      <GuideBeside guide={guide} enabled={guideEnabled} className="min-h-11 mb-2 gap-4">
+        <label
+          htmlFor={id}
+          style={{ fontSize: 12, fontWeight: 600, color: 'var(--hub-text-muted)' }}
+        >
+          {label}
+        </label>
+      </GuideBeside>
       {children(id)}
       {error ? (
         <span role="alert" style={{ fontSize: 12, color: '#ef4444' }}>
