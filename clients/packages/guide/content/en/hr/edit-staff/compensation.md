@@ -1,6 +1,6 @@
 ---
 title: Changing pay rates
-summary: A blank amount can replace an existing rate with zero.
+summary: Enter 0 to remove a rate. A cleared field is not accepted.
 sources:
   - clients/app/src/modules/hr/routes.tsx
   - clients/app/src/modules/hr/shared/lib/hrPermissions.ts
