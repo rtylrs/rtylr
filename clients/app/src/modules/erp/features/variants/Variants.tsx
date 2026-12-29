@@ -17,6 +17,9 @@ import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
 import PaginationControls from '../../shared/components/PaginationControls';
 import FormDialog from '../../shared/components/FormDialog';
+import NumberField from '../../../../shared/components/NumberField';
+import { showRefused } from '../../../../shared/components/FieldError';
+import { useTypedNumber } from '../../../../shared/hooks/useTypedNumber';
 
 const ACCENT = 'var(--erp-accent)';
 const PRODUCT_PAGE_SIZE = 50;
@@ -44,6 +47,8 @@ const Variants: React.FC = () => {
   const [newSku, setNewSku] = useState('');
   const [newPrice, setNewPrice] = useState('');
   const [asksPrice, setAsksPrice] = useState(false);
+  const [priceProblem, setPriceProblem] = useState('');
+  const readNumber = useTypedNumber();
   const priceRef = useRef<HTMLInputElement>(null);
   const createRef = useRef<HTMLButtonElement>(null);
   const [productSearch, setProductSearch] = useState('');
@@ -69,14 +74,14 @@ const Variants: React.FC = () => {
       toast.error(t('erp.variants.nameRequired'));
       return;
     }
-    if (newPrice.trim() === '') {
-      setAsksPrice(true);
-      priceRef.current?.focus();
+    const price = readNumber(newPrice, { decimals: 2 });
+    if ('problem' in price) {
+      showRefused(() => setPriceProblem(price.problem));
       return;
     }
-    const price = Number(newPrice);
-    if (!Number.isFinite(price) || price < 0) {
-      toast.error(t('erp.variants.priceNegative'));
+    if (price.value === undefined) {
+      setAsksPrice(true);
+      priceRef.current?.focus();
       return;
     }
     try {
@@ -86,7 +91,7 @@ const Variants: React.FC = () => {
         sku: newSku.trim(),
         barcode: '',
         costPrice: 0,
-        salePrice: price,
+        salePrice: price.value,
         stockQuantity: 0,
         attributes: '{}',
         isActive: true,
@@ -287,16 +292,15 @@ const Variants: React.FC = () => {
           style={inputStyle}
         />
         <div>
-          <input
+          <NumberField
             ref={priceRef}
-            type="number"
-            min="0"
-            step="0.01"
             value={newPrice}
-            onChange={(e) => {
-              setNewPrice(e.target.value);
+            onChange={(text) => {
+              setNewPrice(text);
               setAsksPrice(false);
+              setPriceProblem('');
             }}
+            error={priceProblem}
             placeholder={t('erpCommon.price')}
             aria-label={t('erpCommon.price')}
             aria-invalid={asksPrice || undefined}
