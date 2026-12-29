@@ -71,6 +71,7 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
       hr: 'Human Resources',
       erp: 'Operations',
       crm: 'CRM',
+      insights: 'Insights',
     },
   },
   fr: {
@@ -111,6 +112,7 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
       hr: 'Ressources humaines',
       erp: 'Opérations',
       crm: 'CRM',
+      insights: 'Insights',
     },
   },
   ar: {
@@ -150,6 +152,7 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
       hr: 'الموارد البشرية',
       erp: 'العمليات',
       crm: 'CRM',
+      insights: 'التحليلات',
     },
   },
 };
