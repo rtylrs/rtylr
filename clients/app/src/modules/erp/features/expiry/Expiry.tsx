@@ -27,6 +27,7 @@ const Expiry: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/expiry'].title))} />
       <PageHeader
+        guide="erp.expiry"
         title={t(routeLabels['/erp/expiry'].title)}
         description={`${items.length} batches with expiry dates`}
       />

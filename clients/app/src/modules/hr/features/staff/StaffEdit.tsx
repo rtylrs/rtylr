@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -297,9 +298,11 @@ const StaffEdit: React.FC = () => {
             <ArrowLeft size={16} aria-hidden="true" />
           </button>
           <div>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--hr-text)' }}>
-              {t('hrStaff.edit.title')}
-            </h1>
+            <GuideBeside guide="hr.edit-staff" className="gap-4 pe-5 min-h-11">
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--hr-text)' }}>
+                {t('hrStaff.edit.title')}
+              </h1>
+            </GuideBeside>
             <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--hr-text-muted)' }}>
               {displayName}
             </p>
@@ -435,9 +438,11 @@ const StaffEdit: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="staff-manager" style={labelStyle}>
-                  {t('hrStaff.edit.manager')}
-                </label>
+                <GuideBeside guide="hr.edit-staff.manager" className="gap-4 pe-5 min-h-11">
+                  <label htmlFor="staff-manager" style={labelStyle}>
+                    {t('hrStaff.edit.manager')}
+                  </label>
+                </GuideBeside>
                 <select
                   id="staff-manager"
                   value={form.managerStaffId}
@@ -492,9 +497,11 @@ const StaffEdit: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="staff-end-date" style={labelStyle}>
-                  {t('hrStaff.edit.endDate')}
-                </label>
+                <GuideBeside guide="hr.edit-staff.end" className="gap-4 pe-5 min-h-11">
+                  <label htmlFor="staff-end-date" style={labelStyle}>
+                    {t('hrStaff.edit.endDate')}
+                  </label>
+                </GuideBeside>
                 <input
                   id="staff-end-date"
                   type="date"
@@ -508,7 +515,10 @@ const StaffEdit: React.FC = () => {
 
           {canEditSensitive && (
             <Card>
-              <SectionHeader title={t('hrStaff.edit.sensitiveSection')} />
+              <SectionHeader
+                guide="hr.edit-staff.compensation"
+                title={t('hrStaff.edit.sensitiveSection')}
+              />
               <div style={gridCols}>
                 <div>
                   <label htmlFor="staff-salary" style={labelStyle}>

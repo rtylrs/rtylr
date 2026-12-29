@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
@@ -71,12 +72,14 @@ const DeleteStatusDialog = ({
     <Dialog open={status !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="portal-flow-dialog max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle size={16} style={{ color: 'var(--flow-danger-fg)' }} aria-hidden />
-            {t('flow.status.deleteTitle', {
-              name: status ? displayStatusName(status.name, t) : '',
-            })}
-          </DialogTitle>
+          <GuideBeside guide="flow.board.remove" className="gap-4 pe-3.5">
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle size={16} style={{ color: 'var(--flow-danger-fg)' }} aria-hidden />
+              {t('flow.status.deleteTitle', {
+                name: status ? displayStatusName(status.name, t) : '',
+              })}
+            </DialogTitle>
+          </GuideBeside>
           <DialogDescription>
             {protectedDone
               ? t('flow.status.lastDoneProtected')

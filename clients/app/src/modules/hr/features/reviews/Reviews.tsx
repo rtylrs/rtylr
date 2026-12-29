@@ -24,6 +24,7 @@ const Reviews: React.FC = () => {
       <HelmetContainer title={t('hrReviews.page.metaTitle')} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.reviews"
           title={t('hrReviews.page.title')}
           subtitle={t('hrReviews.page.subtitle')}
           right={

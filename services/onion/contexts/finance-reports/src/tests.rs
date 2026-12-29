@@ -69,3 +69,48 @@ async fn reports_use_paid_dates_and_skip_unvalued_till_amounts() -> sqlx::Result
     ));
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn lifetime_totals_read_two_and_three_decimals() -> sqlx::Result<()> {
+    let url = "mysql://root:fixture@127.0.0.1:33306/reports";
+    let source = sqlx::MySqlPool::connect(url).await?;
+    sqlx::raw_sql(
+        "DROP DATABASE IF EXISTS threedecimalreports; CREATE DATABASE threedecimalreports;
+        CREATE TABLE threedecimalreports.finance_invoices LIKE finance_invoices;
+        CREATE TABLE threedecimalreports.finance_expenses LIKE finance_expenses;
+        INSERT INTO threedecimalreports.finance_invoices(owner_id,business_id,invoice_number,client_name,issue_date,due_date,status,total,project_id) VALUES
+        (1,1,'1','A','2026-01-01','2026-01-01','paid',100,7),(1,1,'2','A','2026-01-01','2026-01-01','paid',0.10,7),(1,2,'1','B','2026-01-01','2026-01-01','paid',9,7);
+        INSERT INTO threedecimalreports.finance_expenses(owner_id,business_id,description,amount,expense_date,status) VALUES(1,1,'Fuel',40.5,'2026-01-01','approved')",
+    )
+    .execute(&source)
+    .await?;
+    let options: sqlx::mysql::MySqlConnectOptions = url.parse()?;
+    let pool = sqlx::MySqlPool::connect_with(options.database("threedecimalreports")).await?;
+    let store = Store(pool.clone());
+    for scale in [2, 3] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE finance_invoices MODIFY total decimal(19,{scale}), MODIFY amount_paid decimal(19,{scale}), MODIFY amount_due decimal(19,{scale})"
+        )))
+        .execute(&pool)
+        .await?;
+        let report = store.lifetime(1).await?;
+        assert_eq!(
+            (
+                report.total_revenue,
+                report.total_expenses,
+                report.net_profit
+            ),
+            (100.1, 40.5, 59.6),
+            "scale {scale}"
+        );
+        assert_eq!(store.project_invoices(1, 7).await?.1, 10_010);
+    }
+    sqlx::query("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,issue_date,due_date,status,total) VALUES(1,1,'3','A','2026-01-01','2026-01-01','paid',1.235)")
+        .execute(&pool).await?;
+    assert_eq!(store.lifetime(1).await?.total_revenue, 101.335);
+    sqlx::raw_sql("DROP DATABASE threedecimalreports")
+        .execute(&pool)
+        .await?;
+    Ok(())
+}

@@ -112,7 +112,7 @@
     "visibilityFailed": "Failed to update visibility",
     "followUpsClosed": "This project holds the CRM follow-ups, so it cannot be moved, transferred or shared.",
     "archived": "Project archived.",
-    "archivedUntil": "Project archived. It will be permanently deleted on {{date}}.",
+    "archivedUntil": "Project archived. The date {{date}} is a reminder.",
     "archiveFailed": "Failed to archive project",
     "developerModeFailed": "Failed to change developer features",
     "pointsScaleFailed": "Failed to change the points scale"

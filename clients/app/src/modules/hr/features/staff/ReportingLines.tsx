@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -48,12 +49,16 @@ const ReportingLines: React.FC = () => {
     <div className="h-full overflow-y-auto">
       <HelmetContainer title={t('hrStaff.reportingLines.title')} />
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
-        <h1 className="text-xl font-bold" style={{ color: 'var(--hr-text)' }}>
-          {t('hrStaff.reportingLines.title')}
-        </h1>
-        <p className="mt-1 mb-6 text-sm" style={{ color: 'var(--hr-text-muted)' }}>
-          {t('hrStaff.reportingLines.flowNotice')}
-        </p>
+        <GuideBeside guide="hr.reporting" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-bold" style={{ color: 'var(--hr-text)' }}>
+            {t('hrStaff.reportingLines.title')}
+          </h1>
+        </GuideBeside>
+        <GuideBeside guide="hr.reporting.manager" className="gap-4 pe-5 min-h-11">
+          <p className="mt-1 mb-6 text-sm" style={{ color: 'var(--hr-text-muted)' }}>
+            {t('hrStaff.reportingLines.flowNotice')}
+          </p>
+        </GuideBeside>
 
         {isLoading ? (
           <p className="text-sm" style={{ color: 'var(--hr-text-muted)' }}>
