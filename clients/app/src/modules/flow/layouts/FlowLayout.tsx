@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../shared/components/GuideBeside';
 import { GuideHelpButton } from '../../../shell/GuideHelpButton';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
@@ -321,8 +322,12 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
                 rows={3}
                 className="w-full rounded-lg border border-[var(--flow-border-control)] bg-[var(--flow-input-bg)] px-3 py-2 text-flow-body"
               />
-              <fieldset>
-                <legend className="mb-2 text-flow-meta">{t('flow.visibility.label')}</legend>
+              <fieldset aria-labelledby="flow-new-visibility">
+                <GuideBeside guide="flow.projects.visibility" className="gap-4 pb-2">
+                  <span id="flow-new-visibility" className="block mb-2 text-flow-meta">
+                    {t('flow.visibility.label')}
+                  </span>
+                </GuideBeside>
                 <div className="flex gap-3">
                   {(['private', 'public'] as const).map((value) => (
                     <label key={value} className="flex items-center gap-2 text-flow-body">
@@ -343,24 +348,26 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
                   </p>
                 )}
               </fieldset>
-              <label className="flex items-start gap-2 text-flow-body">
-                <input
-                  type="checkbox"
-                  checked={developerMode}
-                  onChange={(event) => setDeveloperMode(event.target.checked)}
-                  aria-describedby="flow-new-project-software-hint"
-                  className="mt-1"
-                />
-                <span>
-                  {t('flow.shell.softwareProject')}
-                  <span
-                    id="flow-new-project-software-hint"
-                    className="block text-flow-meta text-[var(--flow-text-muted)]"
-                  >
-                    {t('flow.shell.softwareProjectHint')}
+              <GuideBeside guide="flow.projects.software" className="gap-4 pe-3.5 items-start">
+                <label className="flex items-start gap-2 text-flow-body">
+                  <input
+                    type="checkbox"
+                    checked={developerMode}
+                    onChange={(event) => setDeveloperMode(event.target.checked)}
+                    aria-describedby="flow-new-project-software-hint"
+                    className="mt-1"
+                  />
+                  <span>
+                    {t('flow.shell.softwareProject')}
+                    <span
+                      id="flow-new-project-software-hint"
+                      className="block text-flow-meta text-[var(--flow-text-muted)]"
+                    >
+                      {t('flow.shell.softwareProjectHint')}
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+              </GuideBeside>
               <GateNotice id="flow-new-project-gate" reason={gateReason} />
             </div>
             <DialogFooter>

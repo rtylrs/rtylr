@@ -1,7 +1,10 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface StepContainerProps {
+  guide?: GuideTopicId;
   title: string;
   description: string;
   children: React.ReactNode;
@@ -13,6 +16,7 @@ interface StepContainerProps {
 }
 
 const StepContainer = ({
+  guide,
   title,
   description,
   children,
@@ -33,9 +37,11 @@ const StepContainer = ({
       }}
     >
       <div className="mb-6">
-        <h2 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
-          {title}
-        </h2>
+        <GuideBeside guide={guide} className="gap-4 pe-5 min-h-11">
+          <h2 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
+            {title}
+          </h2>
+        </GuideBeside>
         <p className="mt-1 text-sm" style={{ color: 'var(--hr-text-muted)' }}>
           {description}
         </p>

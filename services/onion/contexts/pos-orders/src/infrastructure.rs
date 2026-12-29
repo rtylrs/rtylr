@@ -211,17 +211,34 @@ impl Repository for SqlOrders {
         })
     }
     async fn set_status(&self, business: i64, id: i64, status: &str) -> Result<(), OrderError> {
-        let result = sqlx::query("UPDATE pos_orders SET status=? WHERE business_id=? AND id=?")
-            .bind(status)
-            .bind(business)
-            .bind(id)
-            .execute(&self.0)
-            .await
-            .map_err(|_| OrderError::Internal)?;
+        // The rule sits in the UPDATE, so a payment that commits first is always seen.
+        // A refund that closed the order stays visible as "refunded".
+        let result = sqlx::query(
+            "UPDATE pos_orders SET status=? WHERE business_id=? AND id=?
+            AND (?<>'cancelled' OR status='cancelled' OR COALESCE(payment_status,'unpaid')='unpaid'
+                OR (payment_status='refunded' AND status<>'refunded'))",
+        )
+        .bind(status)
+        .bind(business)
+        .bind(id)
+        .bind(status)
+        .execute(&self.0)
+        .await
+        .map_err(|_| OrderError::Internal)?;
         // SQLx uses CLIENT_FOUND_ROWS, so resending the same status still matches.
-        if result.rows_affected() == 0 {
-            return Err(OrderError::Missing);
+        if result.rows_affected() > 0 {
+            return Ok(());
         }
-        Ok(())
+        let known =
+            sqlx::query_scalar::<_, i64>("SELECT id FROM pos_orders WHERE business_id=? AND id=?")
+                .bind(business)
+                .bind(id)
+                .fetch_optional(&self.0)
+                .await
+                .map_err(|_| OrderError::Internal)?;
+        Err(match known {
+            Some(_) => OrderError::RequiresWorkflow,
+            None => OrderError::Missing,
+        })
     }
 }

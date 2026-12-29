@@ -88,6 +88,7 @@ const CalendarScreen: React.FC = () => {
       <HelmetContainer title={pageTitle(t('hrNav.calendar'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.calendar"
           title={t('hrTimeOff.calendar.title')}
           subtitle={t('hrTimeOff.calendar.subtitle')}
           right={

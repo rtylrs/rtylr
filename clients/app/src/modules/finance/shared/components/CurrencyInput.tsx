@@ -4,6 +4,7 @@ import { getCurrencySymbol, type Currency } from '../lib/money';
 import { majorToMinor, minorToMajor } from '../utils/money';
 import { useSettings } from '../lib/settings';
 import { inputStyle } from '../lib/tokens';
+import { amountToNumber, decimalSeparator, sanitiseAmount } from '../lib/amountText';
 
 interface CurrencyInputProps {
   id?: string;
@@ -17,70 +18,8 @@ interface CurrencyInputProps {
   style?: React.CSSProperties;
 }
 
-/** The active locale's own decimal separator, read from Intl rather than guessed. */
-function decimalSeparator(locale: string): string {
-  try {
-    const part = new Intl.NumberFormat(locale).formatToParts(1.1).find((p) => p.type === 'decimal');
-    return part?.value ?? '.';
-  } catch {
-    return '.';
-  }
-}
-
-/**
- * Keeps what an amount can be typed with: digits, one sign, and at most one of
- * each separator. A repeated `.` or `,` is dropped rather than stacked, so the
- * text left in the field always reads one way.
- */
-function sanitiseAmount(raw: string): string {
-  let out = '';
-  let seenDot = false;
-  let seenComma = false;
-  for (const ch of raw.replace(/[\u2012\u2013\u2014\u2212]/g, '-').replace(/[^\d.,\-\s]/g, '')) {
-    if (ch === '.') {
-      if (seenDot) continue;
-      seenDot = true;
-    } else if (ch === ',') {
-      if (seenComma) continue;
-      seenComma = true;
-    } else if (ch === '-' && out.trim() !== '') {
-      continue;
-    }
-    out += ch;
-  }
-  return out;
-}
-
-/**
- * Reads the typed text as a decimal number.
- *
- * The locale's own separator is always the decimal point. The other one is a
- * decimal point only when it is not followed by exactly three digits, because
- * three digits after a separator is a thousands group, not a fraction. That is
- * what settles the two spellings both conventions share: "1.234" is one
- * thousand two hundred and thirty-four in de and 1.234 in en, and "12,5" is
- * twelve and a half rather than a hundred and twenty-five. Treating the
- * foreign separator as a group when it is not one is how "12,50" became 1250,
- * a hundred-fold overstatement of a real amount. Spaces, including the
- * non-breaking and narrow ones a copy carries, group everywhere.
- */
-function amountToNumber(text: string, decimal: string): number {
-  const sign = text.startsWith('-') ? -1 : 1;
-  const body = text.replace(/-/g, '').replace(/\s/g, '');
-  if (body === '') return 0;
-  const at = Math.max(body.lastIndexOf('.'), body.lastIndexOf(','));
-  let whole = body;
-  let fraction = '';
-  if (at !== -1) {
-    const isGrouping = body[at] !== decimal && /^\d{3}$/.test(body.slice(at + 1));
-    if (!isGrouping) {
-      whole = body.slice(0, at);
-      fraction = body.slice(at + 1);
-    }
-  }
-  const n = Number(`${whole.replace(/[.,]/g, '')}.${fraction}`);
-  return Number.isFinite(n) ? sign * n : 0;
-}
+/** Room for the symbol: a sign fits in 28px, a code such as KWD needs more per letter. */
+const symbolRoom = (symbol: string): number => (symbol.length === 1 ? 28 : 18 + symbol.length * 11);
 
 const CurrencyInput: React.FC<CurrencyInputProps> = ({
   id,
@@ -105,7 +44,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
   const [draft, setDraft] = React.useState<string | null>(null);
 
   const handle = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = sanitiseAmount(e.target.value);
+    const raw = sanitiseAmount(e.target.value, decimal);
     setDraft(raw);
     onChange(majorToMinor(amountToNumber(raw, decimal), c));
   };
@@ -140,7 +79,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
         disabled={disabled}
         style={{
           ...inputStyle,
-          paddingInlineStart: 28,
+          paddingInlineStart: symbolRoom(symbol),
           fontVariantNumeric: 'tabular-nums',
           ...style,
         }}

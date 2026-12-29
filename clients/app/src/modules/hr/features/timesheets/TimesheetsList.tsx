@@ -55,7 +55,11 @@ const TimesheetsList = (): React.JSX.Element => {
     <>
       <HelmetContainer title={pageTitle(t('hrNav.timesheets'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <SectionHeader title={t('hrTimesheets.title')} subtitle={t('hrTimesheets.subtitle')} />
+        <SectionHeader
+          guide="hr.timesheets"
+          title={t('hrTimesheets.title')}
+          subtitle={t('hrTimesheets.subtitle')}
+        />
 
         <Tabs
           tabs={STATUS_TABS.map((s) => t(`hrTimesheets.filters.${s}`))}
