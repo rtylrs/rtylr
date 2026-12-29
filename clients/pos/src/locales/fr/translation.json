@@ -1054,7 +1054,7 @@
       "swap": "change de devises",
       "void": "annulation"
     },
-    "confirmTitle": "Effacer les ventes ci-dessous\u00a0?",
+    "confirmTitle": "Effacer les ventes ci-dessous ?",
     "confirmMessage": "Les ventes en attente de confirmation seront définitivement supprimées de cet appareil. Les mouvements d’espèces et les demandes de clôture restent dans la file.",
     "clearOrders_one": "{{count}} vente, {{amount}}",
     "clearOrders_many": "{{count}} ventes, {{amount}}",
@@ -1325,31 +1325,12 @@
   },
   "staff": {
     "title": "Personnel",
-    "subtitle": "Gérez les codes PIN et les autorisations de cet établissement",
+    "subtitle": "Gérez les codes PIN de cet établissement",
     "managerAction": "gérer le personnel",
     "loadFailed": "Impossible de charger le personnel",
     "empty": "Aucun membre du personnel ne s’est encore connecté dans cet établissement. Affectez des membres de l’équipe à cet établissement depuis le tableau de bord ; ils définiront leur code PIN à la première connexion.",
     "inactive": "(inactif)",
-    "editorSubtitle": "Rôle et autorisations dans cet établissement",
-    "role": "Rôle",
-    "roles": {
-      "manager": "Responsable",
-      "cashier": "Caissier",
-      "server": "Serveur",
-      "bartender": "Barman",
-      "kitchen": "Cuisine"
-    },
-    "capabilities": {
-      "canVoid": "Invalider des commandes",
-      "canRefund": "Effectuer des remboursements",
-      "canApplyDiscount": "Appliquer des remises",
-      "canOpenDrawer": "Ouvrir le tiroir-caisse"
-    },
-    "on": "Activé",
-    "off": "Désactivé",
-    "maxDiscount": "Remise maximale (%)",
-    "maxDiscountHint": "0 signifie aucune remise.",
-    "zeroLimitWarning": "Les remises sont activées, mais la limite est de 0\u00a0: cette personne ne peut en accorder aucune. Fixez une limite supérieure à 0.",
+    "teamHint": "Ce que cette personne peut faire, comme les remboursements et les annulations, dépend de son rôle dans la page Équipe.",
     "resetPin": "Réinitialiser le code PIN (facultatif)",
     "resetPinPlaceholder": "Laissez vide pour conserver le code actuel",
     "pinHint": "De {{min}} à {{max}} chiffres",
@@ -1987,6 +1968,6 @@
     "overLimit": "Cette remise dépasse votre limite autorisée. Demandez à un responsable.",
     "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici.",
     "signInAgain": "Votre connexion par code PIN a pris fin. Saisissez à nouveau votre code PIN.",
-    "zeroLimit": "Votre limite de remise est de 0\u00a0: vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
+    "zeroLimit": "Votre limite de remise est de 0 : vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
   }
 }

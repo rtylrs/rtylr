@@ -75,8 +75,8 @@ async fn expense_approval_and_till_protection() -> sqlx::Result<()> {
     };
     sqlx::raw_sql("CREATE TABLE businesses(id BIGINT PRIMARY KEY,currency VARCHAR(3));
         INSERT INTO businesses VALUES(1,'USD');
-        CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,type TEXT,amount DECIMAL(19,3),currency VARCHAR(3),review_version INT,base_amount DECIMAL(19,3),base_currency VARCHAR(3),exchange_rate DECIMAL(24,10),category_id BIGINT,review_status TEXT,reviewed_by BIGINT,reviewed_at TIMESTAMP NULL);
-        CREATE TABLE pos_audit_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,employee_id BIGINT,recorded_by_user_id BIGINT,action TEXT,entity_type TEXT,entity_id BIGINT,details JSON,reason TEXT NOT NULL,before_state JSON,after_state JSON,history_key VARCHAR(191),corrects_id BIGINT,UNIQUE(business_id,history_key));
+        CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,terminal_id BIGINT,type TEXT,amount DECIMAL(19,3),currency VARCHAR(3),review_version INT,base_amount DECIMAL(19,3),base_currency VARCHAR(3),exchange_rate DECIMAL(24,10),category_id BIGINT,review_status TEXT,reviewed_by BIGINT,reviewed_at TIMESTAMP NULL);
+        CREATE TABLE pos_audit_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,terminal_id BIGINT,employee_id BIGINT,recorded_by_user_id BIGINT,action TEXT,entity_type TEXT,entity_id BIGINT,details JSON,reason TEXT NOT NULL,before_state JSON,after_state JSON,history_key VARCHAR(191),corrects_id BIGINT,UNIQUE(business_id,history_key));
         UPDATE finance_expenses SET review_status='pending',original_currency='KWD',original_amount=amount WHERE source_id=4").execute(&pool).await?;
     let confirm = ReviewRegisterExpenseBody {
         review_version: Some(0),
