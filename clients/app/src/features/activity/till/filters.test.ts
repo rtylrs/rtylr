@@ -37,6 +37,7 @@ describe('till History filters', () => {
       toRequest({
         ...base,
         locationId: '3',
+        registerId: '7',
         kind: 'people',
         person: ' ريم ',
         minAmount: '١٢٫٥',
@@ -44,6 +45,7 @@ describe('till History filters', () => {
       })
     ).toMatchObject({
       locationId: '3',
+      terminalId: '7',
       group: 'people',
       person: 'ريم',
       minAmount: '12.5',
@@ -60,13 +62,20 @@ describe('till History filters', () => {
     expect(filterProblem({ ...base, toDay: '2026-12-13' })).toBe('days');
     for (const minAmount of ['-5', '+5', '1e3', '5.0001', 'five', '1,000.5', '1234567890123456'])
       expect(filterProblem({ ...base, minAmount })).toBe('amount');
-    // A comma before three digits may be a thousands one, or not.
-    for (const maxAmount of ['1,000', '900,000', '1,000,000', '٩٠٠,٠٠٠ '])
-      expect(filterProblem({ ...base, maxAmount })).toBe('amount');
-    for (const minAmount of ['12,5', '12,50', '١٢٫٥', '1.000', '900000'])
+    expect(filterProblem({ ...base, maxAmount: '1,000,000' })).toBe('amount');
+    for (const minAmount of ['12,5', '12,50', '١٢٫٥', '12.5', '900000'])
       expect(filterProblem({ ...base, minAmount })).toBeNull();
     expect(filterProblem({ ...base, minAmount: '5.01', maxAmount: '5' })).toBe('range');
     expect(filterProblem({ ...base, minAmount: '5', maxAmount: '5.0' })).toBeNull();
     expect(filterProblem({ ...base, minAmount: '0' })).toBeNull();
+  });
+
+  it('never guesses whether three digits after a mark are thousands', () => {
+    for (const maxAmount of ['1,000', '900,000', '٩٠٠,٠٠٠ ', '900.000', '٩٠٠.٠٠٠', '1.000 '])
+      for (const currency of ['USD', 'LBP', 'JPY'])
+        expect(filterProblem({ ...base, currency, maxAmount })).toBe('thousands');
+    // A dinar has a thousand fils, so there three decimals are how an amount is written.
+    expect(filterProblem({ ...base, currency: 'KWD', maxAmount: '12.500' })).toBeNull();
+    expect(filterProblem({ ...base, currency: 'KWD', maxAmount: '12,500' })).toBe('thousands');
   });
 });

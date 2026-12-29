@@ -2,6 +2,7 @@ import type { ListAuditRequest } from '@voxire/voxie/pos/audit/v1/types';
 import type { HistoryGroup } from '@voxire/utils/pos-history';
 import { plainDecimal } from '../../../shared/lib/decimalInput';
 import { toLocalIso } from '../../../shared/lib/dateUtils';
+import { resolveMinorUnits } from '../../../shared/lib/minorUnits';
 
 /** The kinds the server groups, and the lines it flagged itself. */
 export type HistoryKind = HistoryGroup | 'flagged';
@@ -12,6 +13,8 @@ export interface TillHistoryFilters {
   toDay: string;
   /** A location id, or '' for every one the person may read. */
   locationId: string;
+  /** A register id, or '' for every one. */
+  registerId: string;
   kind: HistoryKind | '';
   person: string;
   minAmount: string;
@@ -28,6 +31,7 @@ export function defaultFilters(currency = '', now = new Date()): TillHistoryFilt
     fromDay: toLocalIso(first),
     toDay: toLocalIso(now),
     locationId: '',
+    registerId: '',
     kind: '',
     person: '',
     minAmount: '',
@@ -42,20 +46,29 @@ function midnight(day: string, daysLater = 0): string {
   return new Date(year, month - 1, date + daysLater).toISOString();
 }
 
-export type FilterProblem = 'days' | 'amount' | 'range';
+export type FilterProblem = 'days' | 'amount' | 'thousands' | 'range';
 
 // What the server accepts: no sign, at most 15 digits and 3 decimals.
 const AMOUNT = /^\d{1,15}(\.\d{1,3})?$/;
 
 // "900,000" is no more 900 than it is 900000, so nobody guesses which was meant.
 const THOUSANDS_COMMA = /,[\d٠-٩۰-۹]{3}\s*$/;
+// Nor is "900.000", unless the currency's own amounts are written with three decimals.
+const THREE_AFTER_A_DOT = /\.[\d٠-٩۰-۹]{3}\s*$/;
+
+function mayBeThousands(amount: string, currency: string): boolean {
+  return (
+    THOUSANDS_COMMA.test(amount) ||
+    (THREE_AFTER_A_DOT.test(amount) && resolveMinorUnits(currency) !== 3)
+  );
+}
 
 export function filterProblem(filters: TillHistoryFilters): FilterProblem | null {
   if (filters.toDay < filters.fromDay) return 'days';
   const typed = [filters.minAmount, filters.maxAmount];
-  if (typed.some((amount) => THOUSANDS_COMMA.test(amount))) return 'amount';
   const [min, max] = typed.map(plainDecimal);
   if ([min, max].some((amount) => amount !== '' && !AMOUNT.test(amount))) return 'amount';
+  if (typed.some((amount) => mayBeThousands(amount, filters.currency))) return 'thousands';
   if (min !== '' && max !== '' && Number(max) < Number(min)) return 'range';
   return null;
 }
@@ -72,6 +85,7 @@ export function toRequest(filters: TillHistoryFilters): HistoryRequest {
     from: midnight(filters.fromDay),
     to: midnight(filters.toDay, 1),
     ...(filters.locationId && { locationId: filters.locationId }),
+    ...(filters.registerId && { terminalId: filters.registerId }),
     ...(filters.kind === 'flagged' && { action: 'history.flagged' }),
     ...(filters.kind && filters.kind !== 'flagged' && { group: filters.kind }),
     ...(person && { person }),
@@ -85,6 +99,7 @@ export function toRequest(filters: TillHistoryFilters): HistoryRequest {
 export function isNarrowed(filters: TillHistoryFilters): boolean {
   return Boolean(
     filters.locationId ||
+    filters.registerId ||
     filters.kind ||
     filters.person.trim() ||
     filters.minAmount ||
