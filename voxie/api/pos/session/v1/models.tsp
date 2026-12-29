@@ -41,6 +41,9 @@ model CurrentSession {
 
   @encode(string)
   location_id?: int64;
+
+  /** opened_at is when the drawer was opened, so a till that finds it open can say how old it is. */
+  opened_at?: string;
 }
 
 model GetSessionRequest {

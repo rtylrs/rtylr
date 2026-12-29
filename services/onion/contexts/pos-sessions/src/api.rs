@@ -553,6 +553,7 @@ async fn get_current_session(
             session: session.map(|row| CurrentSession {
                 id: row.id,
                 location_id: row.location_id,
+                opened_at: format_optional_time(row.opened_at),
             }),
         },
     );

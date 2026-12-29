@@ -4,6 +4,7 @@
 use super::stock_use_tests::*;
 use super::waste_tests::*;
 use super::*;
+use onion_pos_orders::application::resume::Gate;
 use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
@@ -241,6 +242,64 @@ async fn stock_discard_is_kept_under_the_account_when_the_person_is_not_proven()
     }
     assert_eq!(history(&pool, A).await.len(), kept);
     assert!(history(&pool, B).await.is_empty());
+}
+
+/// A sign-in that was signed out proves nobody any more, as for every other PIN request.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn stock_discard_after_the_sign_out_is_kept_under_the_account() {
+    let _serial = SERIAL.lock().await;
+    let pool = shop(true).await;
+    let s = service(&pool, SECRET);
+    let issue = || s.gate.issue(A, TILL, CASHIER, ROSTER, DEVICE).unwrap().0;
+    let (left, stayed) = (issue(), issue());
+    let sign_in = s.gate.sign_in(&left, A, DEVICE).ok().unwrap();
+    let sign_out = |business: i64| {
+        sqlx::query(
+            "INSERT INTO pos_audit_log(business_id,branch_id,employee_id,action,entity_type,details,history_key)
+             VALUES(?,?,?,'people.signed_out','pos_user','{}',?)",
+        )
+        .bind(business)
+        .bind(TILL)
+        .bind(CASHIER)
+        .bind(sign_in.history_key("people.signed_out", DEVICE))
+        .execute(&pool)
+    };
+    // The same key in another business ends nothing here.
+    sign_out(B).await.unwrap();
+    let send = |token: String, key: &'static str| {
+        let s = s.clone();
+        async move { discard(&s, till(), Some(&token), discarded(key)).await }
+    };
+    assert_eq!(send(left.clone(), "signed-in-01").await.0, StatusCode::OK);
+    assert_eq!(last(&pool).await.1, CASHIER);
+
+    sign_out(A).await.unwrap();
+    let (status, answer) = send(left, "signed-out-01").await;
+    assert_eq!(
+        (status, &answer["recorded"]),
+        (StatusCode::OK, &json!(true))
+    );
+    let (_, who, _, _, state) = last(&pool).await;
+    assert_eq!(who, DEVICE);
+    assert_eq!(state["actor_state"], "unproven");
+    assert_eq!(state["claimed_by"], "Cashier");
+    // Another sign-in of the same person still counts.
+    assert_eq!(send(stayed.clone(), "signed-in-02").await.0, StatusCode::OK);
+    let (_, who, _, _, state) = last(&pool).await;
+    assert_eq!((who, state.get("actor_state")), (CASHIER, None));
+
+    // Whether it was signed out cannot be read: the line is kept, and claims no proof.
+    let unreadable =
+        MySqlPool::connect_lazy(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).unwrap();
+    unreadable.close().await;
+    let mut s = service(&pool, SECRET);
+    Arc::get_mut(&mut s).unwrap().gate =
+        Arc::new(Gate::new(SECRET, Arc::new(Access)).with_history(unreadable));
+    let (status, _) = discard(&s, till(), Some(&stayed), discarded("unreadable-01")).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, who, _, _, state) = last(&pool).await;
+    assert_eq!((who, &state["actor_state"]), (DEVICE, &json!("unproven")));
 }
 
 #[tokio::test]
