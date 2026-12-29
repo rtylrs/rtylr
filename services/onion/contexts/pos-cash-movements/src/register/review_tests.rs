@@ -9,6 +9,8 @@ const NORTH: i64 = 99_352_001;
 const SOUTH: i64 = 99_352_002;
 /// The account the tills are signed in with.
 const DEVICE: i64 = 7;
+/// The register the entries were recorded at.
+const REGISTER: i64 = 40;
 const CASHIER: i64 = 21;
 /// Approves cash at the first location of the business, and works at both.
 const MANAGER: i64 = 22;
@@ -185,7 +187,7 @@ impl Shop {
     /// An entry of 12.5 USD from the drawer, by the cashier with their PIN.
     async fn entry(&self, business: i64, location: i64, kind: &str) -> i64 {
         let by = roster(business, location, CASHIER);
-        self.run(format!("INSERT INTO pos_cash_movements (business_id,branch_id,session_id,employee_id,recorded_by_user_id,pos_user_id,type,amount,currency,base_amount,base_currency,from_place,to_place,description,review_status) VALUES ({business},{location},1,{CASHIER},{DEVICE},{by},'{kind}',12.5,'USD',12.5,'USD','drawer','outside','Ice','pending')")).await
+        self.run(format!("INSERT INTO pos_cash_movements (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,type,amount,currency,base_amount,base_currency,from_place,to_place,description,review_status) VALUES ({business},{location},{REGISTER},1,{CASHIER},{DEVICE},{by},'{kind}',12.5,'USD',12.5,'USD','drawer','outside','Ice','pending')")).await
     }
 
     async fn set(&self, id: i64, change: &str) {
@@ -542,7 +544,7 @@ async fn a_manager_reviews_expenses_at_the_till() {
     for entry in [first, nobody] {
         for table in [
             format!("finance_expense_review_events v JOIN finance_expenses e ON e.id=v.expense_id WHERE e.business_id={NORTH} AND e.source_id={entry}"),
-            format!("pos_audit_log WHERE business_id={NORTH} AND action='register.entry.reviewed' AND entity_id={entry}"),
+            format!("pos_audit_log WHERE business_id={NORTH} AND action='register.entry.reviewed' AND entity_id={entry} AND terminal_id={REGISTER}"),
         ] {
             assert_eq!(shop.count(format!("SELECT COUNT(*) FROM {table}")).await, 1, "{table}");
         }
@@ -821,8 +823,9 @@ async fn other_entries(shop: &Shop) {
             shop.count(format!("SELECT COUNT(*) FROM pos_register_entry_reviews WHERE business_id={b} AND entry_id={entry} AND actor_id={MANAGER} AND amount IS NULL")).await,
             1
         );
-        // One History line, whose states differ in the decision alone.
-        let (was, is, session, corrects, by): (String, String, Option<i64>, Option<i64>, i64) = sqlx::query_as("SELECT CAST(before_state AS CHAR),CAST(after_state AS CHAR),session_id,corrects_id,recorded_by_user_id FROM pos_audit_log WHERE business_id=? AND action='register.entry.reviewed' AND entity_id=?")
+        // One History line at the entry's register, whose states differ in the
+        // decision alone.
+        let (was, is, register, session, corrects, by): (String, String, Option<i64>, Option<i64>, Option<i64>, i64) = sqlx::query_as("SELECT CAST(before_state AS CHAR),CAST(after_state AS CHAR),terminal_id,session_id,corrects_id,recorded_by_user_id FROM pos_audit_log WHERE business_id=? AND action='register.entry.reviewed' AND entity_id=?")
             .bind(b).bind(entry).fetch_one(&shop.pool).await.unwrap();
         let mut was: Value = serde_json::from_str(&was).unwrap();
         let is: Value = serde_json::from_str(&is).unwrap();
@@ -834,7 +837,10 @@ async fn other_entries(shop: &Shop) {
         was["review_status"] = json!(end);
         was["reviewed_by"] = is["reviewed_by"].clone();
         assert_eq!(was, is);
-        assert_eq!((session, corrects, by), (Some(1), None, DEVICE));
+        assert_eq!(
+            (register, session, corrects, by),
+            (Some(REGISTER), Some(1), None, DEVICE)
+        );
     }
     assert_eq!(
         shop.status(incoming).await,
