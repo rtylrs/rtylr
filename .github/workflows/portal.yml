@@ -109,11 +109,17 @@ jobs:
       - name: Unit tests
         run: pnpm --filter rtylr-pos test
 
-  # Pull requests and manual runs only: it is the slowest job, and a push to main
-  # has already passed it on the PR.
-  e2e:
-    name: End-to-end tests
+  # Pull requests and manual runs only: these are the slowest jobs, and a push to
+  # main has already passed them on the PR. The suite keeps one worker, because its
+  # specs share dev servers, so it is split over machines that each start their own.
+  # To change the number of parts, change only this list.
+  e2e-part:
+    name: Browser tests, part ${{ matrix.part }} of ${{ strategy.job-total }}
     if: github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -130,19 +136,42 @@ jobs:
 
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
-        run: pnpm --filter @rtylr/portal test:e2e
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/browser-tests.json
+          PLAYWRIGHT_HTML_OPEN: never
+        run: >-
+          pnpm --filter @rtylr/portal test:e2e
+          --shard=${{ matrix.part }}/${{ strategy.job-total }}
+          --reporter=github,html,json
 
-      - name: Collect deal task review screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crm-deal-task-review
-          path: clients/app/e2e/__screenshots__/crm-deal-task-*.png
-          retention-days: 7
+      # Playwright passes a part that has no tests, so count what really ran.
+      - name: Tests ran in this part
+        env:
+          RESULTS: ${{ runner.temp }}/browser-tests.json
+        run: |
+          ran=$(jq '.stats | .expected + .flaky + .unexpected' "$RESULTS")
+          echo "Tests that ran: $ran, skipped: $(jq '.stats.skipped' "$RESULTS")"
+          [ "$ran" -gt 0 ]
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: portal-playwright-report
+          name: portal-playwright-report-${{ matrix.part }}
           path: clients/app/playwright-report
+          overwrite: true
+
+  # The one check that pull requests are merged on. Without always() it would be
+  # skipped after a failed part, and a skipped check does not block a merge.
+  e2e:
+    name: End-to-end tests
+    needs: e2e-part
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.e2e-part.result }}
+        run: |
+          echo "Result of all parts together: $RESULT"
+          [ "$RESULT" = success ]

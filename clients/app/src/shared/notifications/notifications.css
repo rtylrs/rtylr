@@ -583,7 +583,7 @@
 .notif-bulk-spacer {
   flex: 1;
 }
-.notif-bulk button {
+.notif-bulk > button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -597,10 +597,10 @@
   font-size: 13px;
   cursor: pointer;
 }
-.notif-bulk button:hover {
+.notif-bulk > button:hover {
   background: var(--dash-hover);
 }
-.notif-bulk button:disabled {
+.notif-bulk > button:disabled {
   opacity: 0.5;
   cursor: default;
 }

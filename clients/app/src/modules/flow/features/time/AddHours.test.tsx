@@ -224,6 +224,18 @@ describe('AddHours: state 2, per-field validation on blur', () => {
 });
 
 describe('AddHours: submitting and outcomes', () => {
+  it('leaves Enter on a button to that button without logging a line', () => {
+    render(<AddHours date="2026-11-12" onDateChange={onDateChange} />);
+    const hours = screen.getByLabelText('flow.time.add.hours');
+    fireEvent.change(hours, { target: { value: '1' } });
+    fillProjectAndTask();
+    const discard = screen.getByRole('button', { name: 'flow.time.add.discard' });
+    expect(fireEvent.keyDown(discard, { key: 'Enter' })).toBe(true);
+    expect(createLineMutateAsync).not.toHaveBeenCalled();
+    fireEvent.keyDown(hours, { key: 'Enter' });
+    expect(createLineMutateAsync).toHaveBeenCalledTimes(1);
+  });
+
   it('creates the line against the existing work day and shows the success banner', async () => {
     render(<AddHours date="2026-11-12" onDateChange={onDateChange} />);
     fireEvent.change(screen.getByLabelText('flow.time.add.hours'), { target: { value: '1' } });

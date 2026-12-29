@@ -1,3 +1,5 @@
+import { useTopicAvailable } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useRef, useCallback, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
@@ -144,6 +146,7 @@ const ReportTable = ({
   dateTo,
   onRefresh,
 }: ReportTableProps): React.JSX.Element => {
+  const showExportGuide = useTopicAvailable('hr.reports.export');
   const { t } = useTranslation('hrCommon');
   const parentRef = useRef<HTMLDivElement>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -204,10 +207,15 @@ const ReportTable = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Actions bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 12, color: 'var(--hr-text-muted)' }}>
-          {t('hrReports.rowCount', { count: report.rows.length })}
-        </span>
+      <div
+        className={showExportGuide ? 'flex-wrap gap-4' : undefined}
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+      >
+        <GuideBeside guide="hr.reports.export" className="gap-4 pe-5 min-h-11">
+          <span style={{ fontSize: 12, color: 'var(--hr-text-muted)' }}>
+            {t('hrReports.rowCount', { count: report.rows.length })}
+          </span>
+        </GuideBeside>
         <div style={{ display: 'flex', gap: 8 }}>
           <Button variant="secondary" icon={<Download size={12} />} onClick={handleExportCsv}>
             {t('hrReports.exportCsv')}

@@ -149,6 +149,7 @@ export function canAccessPortalPath(user: StoredUser | null, pathname: string): 
     pathname === '/pager' ||
     pathname === '/pager/poster' ||
     pathname === '/pager/display' ||
+    pathname === '/pager/insights' ||
     pathname === '/pager/setup'
   ) {
     return true;

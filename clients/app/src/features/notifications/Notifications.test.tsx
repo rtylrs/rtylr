@@ -43,6 +43,8 @@ const makeNotification = (overrides: Partial<Notification>): Notification => ({
   app: 'pos',
   createdAt: new Date().toISOString(),
   eventType: '',
+  actorId: undefined,
+  subjectId: undefined,
   actorName: '',
   subjectType: '',
   subjectTitle: '',
@@ -352,7 +354,7 @@ describe('Notifications', () => {
   });
 });
 
-const key = (k: string, target: EventTarget = document.body) =>
+const key = (k: string, target: Element | Document | Window = document.body) =>
   fireEvent.keyDown(target, { key: k });
 
 const rowOf = (id: string) =>

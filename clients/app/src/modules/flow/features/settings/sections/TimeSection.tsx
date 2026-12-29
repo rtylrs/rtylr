@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Switch } from '@voxire/ui';
@@ -51,12 +52,14 @@ const TimeSection = (): React.JSX.Element => {
       </Alert>
 
       <section>
-        <h2
-          className="mb-3 text-flow-meta font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          {t('flow.settings.time.weekAndTargets')}
-        </h2>
+        <GuideBeside guide="flow.time-settings" className="gap-4 pe-3.5">
+          <h2
+            className="mb-3 text-flow-meta font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            {t('flow.settings.time.weekAndTargets')}
+          </h2>
+        </GuideBeside>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -80,13 +83,15 @@ const TimeSection = (): React.JSX.Element => {
           </div>
 
           <div>
-            <label
-              htmlFor="time-rounding"
-              className={labelClass}
-              style={{ color: 'var(--flow-text-muted)' }}
-            >
-              {t('flow.settings.time.rounding')}
-            </label>
+            <GuideBeside guide="flow.time-settings.rounding" className="min-h-11 gap-4 pe-3.5">
+              <label
+                htmlFor="time-rounding"
+                className={labelClass}
+                style={{ color: 'var(--flow-text-muted)' }}
+              >
+                {t('flow.settings.time.rounding')}
+              </label>
+            </GuideBeside>
             <select
               id="time-rounding"
               value={settings.roundingMinutes}
@@ -111,13 +116,15 @@ const TimeSection = (): React.JSX.Element => {
          * evenly - a 4-day week, a short Friday, or a non-working Sunday are
          * real shapes a business has, not deviations from a uniform one. */}
         <div className="mt-6">
-          <label
-            className={labelClass}
-            style={{ color: 'var(--flow-text-muted)' }}
-            id="time-daily-targets-label"
-          >
-            {t('flow.settings.time.dailyTargets')}
-          </label>
+          <GuideBeside guide="flow.time-settings.targets" className="gap-4 pe-3.5">
+            <label
+              className={labelClass}
+              style={{ color: 'var(--flow-text-muted)' }}
+              id="time-daily-targets-label"
+            >
+              {t('flow.settings.time.dailyTargets')}
+            </label>
+          </GuideBeside>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             {DAY_KEYS.map((day) => (
               <div key={day}>
@@ -195,12 +202,14 @@ const TimeSection = (): React.JSX.Element => {
       </section>
 
       <section>
-        <h2
-          className="mb-3 text-flow-meta font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          {t('flow.settings.time.attendance')}
-        </h2>
+        <GuideBeside guide="flow.time-settings.attendance" className="gap-4 pe-3.5">
+          <h2
+            className="mb-3 text-flow-meta font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            {t('flow.settings.time.attendance')}
+          </h2>
+        </GuideBeside>
 
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">

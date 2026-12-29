@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -586,9 +587,11 @@ const SidebarSettingsSection: React.FC = () => {
     );
   const heading = (
     <div>
-      <h2 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-        {t('flow.sidebar.title')}
-      </h2>
+      <GuideBeside guide="flow.settings.sidebar" className="gap-4 pe-3.5">
+        <h2 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+          {t('flow.sidebar.title')}
+        </h2>
+      </GuideBeside>
       <p className="mt-1 max-w-2xl text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
         {t('flow.sidebar.subtitle')}
       </p>

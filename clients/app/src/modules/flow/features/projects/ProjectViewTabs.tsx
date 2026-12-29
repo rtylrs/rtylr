@@ -1,3 +1,5 @@
+import type { GuideTopicId } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useRef } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 import {
@@ -23,6 +25,7 @@ import { useProject } from '../projects-v2/useAllProjects';
 import RecycleBinNotice from './components/RecycleBinNotice';
 
 interface ProjectViewTabsProps {
+  guide?: GuideTopicId;
   project: { name: string; color: string; icon?: string; taskCount?: number };
   projectId: string;
   taskCount: number;
@@ -137,6 +140,7 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
   taskCount,
   onNewTask,
   rightSlot,
+  guide,
 }) => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
@@ -246,13 +250,15 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
             className="shrink-0"
             style={{ color: project.color }}
           />
-          <h1
-            dir="auto"
-            className="portal-flow-project-title line-clamp-2 min-w-0 font-semibold wrap-anywhere sm:block sm:truncate"
-            style={{ color: 'var(--flow-text)' }}
-          >
-            {project.name}
-          </h1>
+          <GuideBeside guide={guide} className="gap-4 pe-3.5">
+            <h1
+              dir="auto"
+              className="portal-flow-project-title line-clamp-2 min-w-0 font-semibold wrap-anywhere sm:block sm:truncate"
+              style={{ color: 'var(--flow-text)' }}
+            >
+              {project.name}
+            </h1>
+          </GuideBeside>
           <span
             className="text-flow-meta px-1.5 py-0.5 rounded-full font-semibold shrink-0"
             style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-dim)' }}

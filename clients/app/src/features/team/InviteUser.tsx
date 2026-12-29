@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import { PermissionProfilePicker } from './PermissionProfilePicker';
 import React, { useState } from 'react';
@@ -290,9 +292,11 @@ const InviteUser: React.FC = (): React.JSX.Element => {
   ): React.JSX.Element => (
     <div className="space-y-3">
       <div>
-        <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-          {t('team.inviteUser.permissionProfilesTitle')}
-        </p>
+        <GuideBeside guide="hub.invite.profiles">
+          <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+            {t('team.inviteUser.permissionProfilesTitle')}
+          </p>
+        </GuideBeside>
         <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
           {t('team.inviteUser.permissionProfilesDescription')}
         </p>
@@ -439,9 +443,11 @@ const InviteUser: React.FC = (): React.JSX.Element => {
   ): React.JSX.Element => (
     <div className="space-y-2 pt-1">
       <div>
-        <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-          {t('team.inviteUser.posLocationsTitle')}
-        </p>
+        <GuideBeside guide="hub.invite.locations">
+          <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+            {t('team.inviteUser.posLocationsTitle')}
+          </p>
+        </GuideBeside>
         <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
           {t('team.inviteUser.posLocationsMemberHint')}
         </p>
@@ -511,12 +517,14 @@ const InviteUser: React.FC = (): React.JSX.Element => {
       style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
     >
       <div>
-        <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-          {t('team.inviteUser.groupTitle')}{' '}
-          <span style={{ color: 'var(--dash-text-dim)', fontWeight: 400 }}>
-            {t('team.inviteUser.groupOptional')}
-          </span>
-        </p>
+        <GuideBeside guide="hub.invite.group">
+          <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+            {t('team.inviteUser.groupTitle')}{' '}
+            <span style={{ color: 'var(--dash-text-dim)', fontWeight: 400 }}>
+              {t('team.inviteUser.groupOptional')}
+            </span>
+          </p>
+        </GuideBeside>
         <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
           {t('team.inviteUser.groupHint')}
         </p>
@@ -545,7 +553,11 @@ const InviteUser: React.FC = (): React.JSX.Element => {
     <>
       <HelmetContainer title={`${t('common.nav.addMember')} · rtylr`} />
       <div className="portal-management-page space-y-6 max-w-3xl">
-        <PageHeader title={t('common.nav.addMember')} description={t('team.inviteUser.subtitle')} />
+        <PageHeader
+          guide="hub.invite"
+          title={t('common.nav.addMember')}
+          description={t('team.inviteUser.subtitle')}
+        />
 
         {/* Tabs */}
         <div
@@ -658,9 +670,11 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                   className="rounded-xl p-6 space-y-4"
                   style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
                 >
-                  <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-                    {t('team.inviteUser.authenticationTitle')}
-                  </p>
+                  <GuideBeside guide="hub.invite.method">
+                    <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+                      {t('team.inviteUser.authenticationTitle')}
+                    </p>
+                  </GuideBeside>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -782,9 +796,11 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                   style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
                 >
                   <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-                      {t('team.inviteUser.roleTitle')}
-                    </p>
+                    <GuideBeside guide="hub.invite.member-type">
+                      <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+                        {t('team.inviteUser.roleTitle')}
+                      </p>
+                    </GuideBeside>
                     <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
                       {t('team.inviteUser.roleHint')}
                     </p>
@@ -800,6 +816,9 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                   <div>
                     <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
                       {t('team.inviteUser.licensesTitle')}
+                      {memberType === 'member' && (
+                        <GuideMarker topic="hub.invite.licenses" className="ms-2" />
+                      )}
                     </p>
                     <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
                       {t('team.inviteUser.licensesHint')}
@@ -853,6 +872,7 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                             </span>{' '}
                             from {nextMonthName} 1st.
                           </p>
+                          <GuideMarker topic="hub.invite.seat-cost" />
                         </div>
                       );
                     })()}
@@ -962,9 +982,11 @@ const InviteUser: React.FC = (): React.JSX.Element => {
               style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
             >
               <div>
-                <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-                  {t('team.inviteUser.bulkEmailsTitle')}
-                </p>
+                <GuideBeside guide="hub.invite.bulk">
+                  <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+                    {t('team.inviteUser.bulkEmailsTitle')}
+                  </p>
+                </GuideBeside>
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
                   {t('team.inviteUser.bulkEmailsHint')}
                 </p>
@@ -995,9 +1017,11 @@ const InviteUser: React.FC = (): React.JSX.Element => {
               style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
             >
               <div>
-                <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-                  {t('team.inviteUser.roleTitle')}
-                </p>
+                <GuideBeside guide="hub.invite.member-type">
+                  <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+                    {t('team.inviteUser.roleTitle')}
+                  </p>
+                </GuideBeside>
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
                   {t('team.inviteUser.appliedToAllInvited')}
                 </p>
@@ -1013,6 +1037,9 @@ const InviteUser: React.FC = (): React.JSX.Element => {
               <div>
                 <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
                   {t('team.inviteUser.licensesTitle')}
+                  {bulkMemberType === 'member' && (
+                    <GuideMarker topic="hub.invite.licenses" className="ms-2" />
+                  )}
                 </p>
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
                   {t('team.inviteUser.appliedToAllInvited')}

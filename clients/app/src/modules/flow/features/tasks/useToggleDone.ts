@@ -1,8 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
+import type { ApiStatus } from '../../shared/services/flowApi';
 import type { Task } from '../../shared/stores/flowStore';
 import { useProjectStatuses, useSetTaskStatus } from '../projects/useStatuses';
-import { defaultStatus, firstDoneStatus, statusIdOf } from '../projects/statusUtils';
+import {
+  defaultStatus,
+  firstDoneStatus,
+  isClosedBucket,
+  projectStatusesKey,
+  statusIdOf,
+} from '../projects/statusUtils';
 
 const UNDO_MS = 5000;
 
@@ -26,29 +34,41 @@ export function useToggleDone(
   task: Pick<Task, 'id' | 'projectId' | 'title' | 'statusId' | 'sectionId'>
 ) {
   const { t } = useTranslation();
+  const client = useQueryClient();
   const { data: statuses = [] } = useProjectStatuses(task.projectId);
   const setTaskStatus = useSetTaskStatus();
 
-  const reopenTarget = (): string | undefined =>
-    previousStatus.get(task.id) ?? defaultStatus(statuses)?.id;
+  const reopenTarget = (): string | undefined => {
+    // The task may have moved projects, or its previous column may have been deleted.
+    const previous = previousStatus.get(task.id);
+    // Undo can outlive its row, so read the latest columns at click time.
+    const latest = client.getQueryData<ApiStatus[]>(projectStatusesKey(task.projectId)) ?? statuses;
+    const open = latest.filter((status) => !isClosedBucket(status.bucket));
+    return open.find((status) => status.id === previous)?.id ?? defaultStatus(open)?.id;
+  };
 
   const reopen = (onError?: () => void): void => {
     const target = reopenTarget();
-    if (!target) return;
-    previousStatus.delete(task.id);
-    setTaskStatus.mutate({ taskId: task.id, statusId: target }, { onError });
+    if (!target) {
+      onError?.();
+      return;
+    }
+    setTaskStatus.mutate(
+      { taskId: task.id, statusId: target },
+      { onError, onSuccess: () => previousStatus.delete(task.id) }
+    );
   };
 
   const complete = (onError?: () => void): void => {
     const done = firstDoneStatus(statuses);
     if (!done) return;
     const current = statusIdOf(task);
-    if (current && current !== done.id) previousStatus.set(task.id, current);
     setTaskStatus.mutate(
       { taskId: task.id, statusId: done.id },
       {
         onError,
         onSuccess: () => {
+          if (current && current !== done.id) previousStatus.set(task.id, current);
           toast.success(t('flow.projectList.markedDone', { title: task.title }), {
             duration: UNDO_MS,
             action: { label: t('flow.projectList.undo'), onClick: () => reopen() },

@@ -2,6 +2,8 @@ use crate::{application::Register, domain::Page};
 mod menu;
 mod stock;
 #[cfg(test)]
+mod stock_actor_tests;
+#[cfg(test)]
 mod stock_use_tests;
 #[cfg(test)]
 mod waste_tests;

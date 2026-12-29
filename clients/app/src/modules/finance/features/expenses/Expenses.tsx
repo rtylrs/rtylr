@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -90,7 +92,7 @@ const tdStyle: React.CSSProperties = { padding: '12px 16px', fontSize: 13 };
 const smallBtn: React.CSSProperties = { ...ghostBtn, padding: '4px 8px', fontSize: 12 };
 
 const SummaryCard: React.FC<{
-  label: string;
+  label: React.ReactNode;
   value: string;
   hint: string;
   onClick?: () => void;
@@ -525,14 +527,16 @@ const Expenses: React.FC = () => {
               ))}
             </select>
           )}
-          <button
-            type="button"
-            style={ghostBtn}
-            onClick={exportMonth}
-            disabled={visibleRows.length === 0}
-          >
-            <Download size={13} /> {t('financeExpenses.exportCsv')}
-          </button>
+          <GuideBeside guide="finance.expenses.export" className="gap-4 pe-5 min-h-11">
+            <button
+              type="button"
+              style={ghostBtn}
+              onClick={exportMonth}
+              disabled={visibleRows.length === 0}
+            >
+              <Download size={13} /> {t('financeExpenses.exportCsv')}
+            </button>
+          </GuideBeside>
         </div>
       )}
     </div>
@@ -547,6 +551,7 @@ const Expenses: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeNav.expenses'))} />
       <PageHeader
+        guide="finance.expenses"
         title={t('financeExpenses.title')}
         subtitle={t('financeExpenses.subtitle')}
         actions={
@@ -625,7 +630,11 @@ const Expenses: React.FC = () => {
                   }}
                 >
                   <SummaryCard
-                    label={t('financeExpenses.spent')}
+                    label={
+                      <GuideBeside guide="finance.expenses.totals" className="gap-4 pe-5 min-h-11">
+                        {t('financeExpenses.spent')}
+                      </GuideBeside>
+                    }
                     value={formatTotal(counted, homeCurrency)}
                     hint={t('financeExpenses.expenseCount', { count: counted.length })}
                   />
@@ -682,7 +691,15 @@ const Expenses: React.FC = () => {
                           <th style={thStyle}>{t('financeCommon.description')}</th>
                           <th style={thStyle}>{t('financeCommon.category')}</th>
                           <th style={thStyle}>{t('financeExpenses.supplier')}</th>
-                          <th style={thStyle}>{t('financeCommon.status')}</th>
+                          <th style={thStyle}>
+                            {t('financeCommon.status')}
+                            {canApprove && (
+                              <GuideMarker
+                                topic="finance.expenses.approval"
+                                className="ms-4 me-5"
+                              />
+                            )}
+                          </th>
                           <th style={{ ...thStyle, textAlign: 'end' }}>
                             {t('financeCommon.amount')}
                           </th>

@@ -231,6 +231,7 @@
     "ringtonePlay": "Play {{tone}}",
     "orderForbidden": "Only staff who can manage orders can change orders.",
     "orderRefused": "The POS didn't accept this change. Check the order in the POS.",
+    "orderPaid": "This order is already paid, so it can't be cancelled. Refund it at the till first.",
     "orderGone": "This order no longer exists in the POS.",
     "invalidOrderSettings": "That setting wasn't accepted. Pick one of the options and try again.",
     "order": {
@@ -319,6 +320,7 @@
     "avgWait": "Average wait",
     "medianWait": "Typical wait",
     "longestWait": "Longest wait",
+    "noWaits": "No orders were marked ready in this period. Mark an order ready on the board to record its wait time.",
     "readyOf_one": "{{ready}} of {{count}} order marked ready. Waits run from the scan to Ready.",
     "readyOf_other": "{{ready}} of {{count}} orders marked ready. Waits run from the scan to Ready.",
     "busiestHours": "Busiest hours",

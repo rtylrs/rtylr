@@ -87,7 +87,7 @@ describe('when the team list does not cover the uploader', () => {
 describe('the attachment button', () => {
   it('speaks the language of the app, also while a file uploads', async () => {
     vi.mocked(uploadAsset).mockReturnValue(new Promise(() => {}));
-    const { container } = render(<AttachmentUpload attachments={[]} />);
+    const { container } = render(<AttachmentUpload attachments={[]} onAdd={vi.fn()} />);
     expect(
       screen.getByRole('button', { name: 'flow.taskDetail.addAttachment' })
     ).toBeInTheDocument();

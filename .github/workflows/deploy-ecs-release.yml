@@ -10,6 +10,9 @@ name: Deploy a promoted ECS release
 on:
   workflow_call:
     inputs:
+      allow_rollback:
+        type: boolean
+        default: false
       source_ref:
         description: GitHub release tag being deployed
         required: true
@@ -73,6 +76,10 @@ jobs:
     runs-on: ${{ inputs.runs_on }}
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - name: Require AWS credentials
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -100,6 +107,8 @@ jobs:
           CLUSTER: ${{ inputs.cluster }}
           SERVICE: ${{ inputs.service }}
           CONTAINERS: ${{ inputs.containers }}
+          ALLOW_ROLLBACK: ${{ inputs.allow_rollback }}
+          SOURCE_REF: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
           CURRENT_TASK_DEFINITION="$(aws ecs describe-services \
@@ -174,6 +183,13 @@ jobs:
             "$RUNNER_TEMP/task-definition.json" > "$RUNNER_TEMP/rendered-task-definition.json"
           jq -r '.containerDefinitions[] | "\(.name): \(.image)"' "$RUNNER_TEMP/rendered-task-definition.json"
 
+          # Re-read under the service lock. An in-flight desired revision may
+          # already be newer than the last completed deployment.
+          aws ecs describe-task-definition --task-definition "$CURRENT_TASK_DEFINITION" \
+            --query taskDefinition > "$RUNNER_TEMP/desired.json"
+          python3 .github/scripts/release_guard.py ecs "$RUNNER_TEMP/desired.json" \
+            "$RUNNER_TEMP/running-task-definition.json"
+          echo "expected=$CURRENT_TASK_DEFINITION" >> "$GITHUB_OUTPUT"
           NEW_TASK_DEFINITION_ARN="$(aws ecs register-task-definition \
             --cli-input-json "file://$RUNNER_TEMP/rendered-task-definition.json" \
             --region "$AWS_REGION" \
@@ -188,8 +204,15 @@ jobs:
           SERVICE: ${{ inputs.service }}
           DESIRED_COUNT: ${{ inputs.desired_count }}
           TASK_DEFINITION_ARN: ${{ steps.task-definition.outputs.arn }}
+          EXPECTED: ${{ steps.task-definition.outputs.expected }}
         run: |
           set -euo pipefail
+          actual="$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0].taskDefinition' --output text)"
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "::error::ECS revision changed during promotion; replan before deploying"
+            exit 1
+          fi
           DEPLOYMENT_ID="$(aws ecs update-service \
             --cluster "$CLUSTER" \
             --service "$SERVICE" \

@@ -103,7 +103,7 @@ function transport(
   return {
     sent,
     start: vi.fn(async () => ({ id: '9' })),
-    send: vi.fn(async (_id, body) => {
+    send: vi.fn<ImportTransport['send']>(async (_id, body) => {
       sent.push((body.rows ?? []).map((row) => row.row ?? 0));
       return {
         results: (body.rows ?? []).map((row) =>
@@ -152,7 +152,7 @@ describe('runLeadImport', () => {
     try {
       let calls = 0;
       const flaky = transport({
-        send: vi.fn(async (_id, body) => {
+        send: vi.fn<ImportTransport['send']>(async (_id, body) => {
           calls += 1;
           if (calls === 1) throw Object.assign(new Error('bad gateway'), { statusCode: 502 });
           return {

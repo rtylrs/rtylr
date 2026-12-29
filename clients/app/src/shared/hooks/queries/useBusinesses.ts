@@ -41,6 +41,19 @@ export const useListMyBusinesses = () =>
     staleTime: 30_000,
   });
 
+export function useBusinessTimezone(enabled: boolean) {
+  const businessId = useUserStore((state) => state.user?.businessId);
+  return useQuery({
+    queryKey: ['businesses', businessId, 'timezone'],
+    queryFn: async () => {
+      const response = await businessClient.getBusiness({ businessId: String(businessId) });
+      return response.business?.timezone?.trim() || 'UTC';
+    },
+    enabled: enabled && Boolean(businessId),
+    retry: false,
+  });
+}
+
 export const useCreateSubBusiness = () => {
   const queryClient = useQueryClient();
   return useMutation({

@@ -1,3 +1,5 @@
+import type { GuideTopicId } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
@@ -23,6 +25,7 @@ export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  guide?: GuideTopicId;
   description: React.ReactNode;
   /**
    * When set, the user has to retype this exact string (whitespace-trimmed)
@@ -40,6 +43,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   open,
   onOpenChange,
   title,
+  guide,
   description,
   requireText,
   confirmLabel,
@@ -64,10 +68,12 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="portal-flow-dialog max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle size={16} style={{ color: 'var(--flow-danger-fg)' }} aria-hidden />
-            {title}
-          </DialogTitle>
+          <GuideBeside guide={guide} className="gap-4 pe-3.5">
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle size={16} style={{ color: 'var(--flow-danger-fg)' }} aria-hidden />
+              {title}
+            </DialogTitle>
+          </GuideBeside>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 

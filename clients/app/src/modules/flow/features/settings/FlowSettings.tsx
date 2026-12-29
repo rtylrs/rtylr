@@ -1,5 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
-import { motion } from 'motion/react';
 import { getFlowSettingsSections } from '../../settingsNavigation';
 import { HelmetContainer } from '@voxire/components';
 
@@ -10,7 +10,6 @@ import ModeToggle from '../../shared/components/ModeToggle';
 import { useLifePreferences } from '../../shared/lib/lifePreferences';
 import { useUserStore as useAuthUserStore } from '../../../../shared/stores/userStore';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import GateNotice from '../../shared/components/GateNotice';
 import TimeSection from './sections/TimeSection';
 import BinSection from './sections/BinSection';
 import SidebarSettingsSection from './sections/SidebarSettingsSection';
@@ -18,7 +17,6 @@ import StatusTemplateSection from './sections/StatusTemplateSection';
 import AccountsSection from './sections/AccountsSection';
 import LabelsSection from './sections/LabelsSection';
 import ProjectLevels from './ProjectLevels';
-import { canFlowPermission } from '../../shared/lib/roleUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 import {
   useNotificationPreferences,
@@ -39,9 +37,11 @@ export const NotificationsSection: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flowCommon.settings.notifications')}
-        </h2>
+        <GuideBeside guide="flow.settings.notifications" className="gap-4 pe-3.5">
+          <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flowCommon.settings.notifications')}
+          </h2>
+        </GuideBeside>
         <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
           {t('flow.settings.notifications.shared')}{' '}
           <Link to="/settings/notifications" className="underline underline-offset-2">
@@ -78,9 +78,11 @@ const LifeRhythmSection: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flowCommon.settings.life')}
-        </h2>
+        <GuideBeside guide="flow.settings.life" className="gap-4 pe-3.5">
+          <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flowCommon.settings.life')}
+          </h2>
+        </GuideBeside>
         <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
           {t('flowCommon.settings.quietHoursNote')}
         </p>
@@ -159,7 +161,9 @@ export const AppearanceSection = (): React.JSX.Element => {
   const { t } = useTranslation();
   return (
     <section className="space-y-3">
-      <h2 className="text-flow-title font-semibold">{t('flowCommon.settings.appearance')}</h2>
+      <GuideBeside guide="flow.settings" className="gap-4 pe-3.5">
+        <h2 className="text-flow-title font-semibold">{t('flowCommon.settings.appearance')}</h2>
+      </GuideBeside>
       <ModeToggle />
     </section>
   );
@@ -196,9 +200,11 @@ const ShortcutsSection: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flowCommon.settings.shortcuts')}
-        </h2>
+        <GuideBeside guide="flow.settings" className="gap-4 pe-3.5">
+          <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flowCommon.settings.shortcuts')}
+          </h2>
+        </GuideBeside>
         <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
           {t('flow.settings.shortcuts.subtitle')}
         </p>
