@@ -58,6 +58,13 @@ function cartSnapshot(businessId: string, locationId: number | null, cart: Retur
   throw new DrawerTradeError();
 }
 
+/** What was paid for. A screen the cashier goes to may still change the rest, such as the table. */
+function saleOf(cart: ReturnType<typeof useCartStore.getState>): string {
+  return JSON.stringify([
+    cart.serverOrderId, cart.localOrderId, cart.items, cart.orderDiscount, cart.tipAmount,
+  ]);
+}
+
 /** A persisted ticket or refund is independent of the till's live cart. */
 export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 'cart', ticketId?: string) {
   const origin = useCloseIdentity();
@@ -97,6 +104,11 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
     const checkOwner = () => {
       if (!(posted ? sameDrawer() : current()) || linked() !== !!renderedCart || (renderedCart && trustedSessionId() !== sessionId)) {
         throw new DrawerTradeError();
+      }
+      const now = useCartStore.getState();
+      if (posted && renderedCart && now !== cart && saleOf(now) === saleOf(cart)) {
+        cart = now;
+        snapshot = readCart();
       }
       if ((mode === 'cart' || renderedCart) && (cart !== useCartStore.getState() ||
           (cart.branchId && cart.branchId !== locationId) || readCart() !== snapshot)) throw new DrawerTradeError();
