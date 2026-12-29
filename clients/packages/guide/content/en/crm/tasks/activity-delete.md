@@ -22,4 +22,4 @@ sources:
   - services/onion/crates/follow-ups/src/work.rs
 ---
 
-Check the date and details first. Deleting a call from the timeline does not reduce the lead’s attempt count or reset its last activity date or status. You cannot remove stage changes here.
+The delete button removes the entry immediately. Check the date and details first. Deleting a call from the timeline does not reduce the lead’s attempt count or reset its last activity date or status. You cannot remove stage changes here.
