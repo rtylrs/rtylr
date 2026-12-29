@@ -95,7 +95,7 @@ impl Shop {
         let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
             .await
             .unwrap();
-        let gate = Arc::new(Gate::new("fixture", Arc::new(Staff)));
+        let gate = Arc::new(Gate::new("fixture", Arc::new(Staff)).with_history(pool.clone()));
         let backplane = Arc::new(onion_platform::backplane::Backplane::from_env().unwrap());
         let files = || onion_cdn::file_links::FileLinks {
             base: String::new(),
@@ -139,6 +139,7 @@ impl Shop {
             "pos_audit_log",
             "pos_outbox",
             "pos_register_entry_items",
+            "pos_register_entry_links",
             "pos_register_entry_reviews",
             "pos_cash_movements",
             "finance_expense_review_events",
@@ -437,6 +438,19 @@ async fn a_manager_reviews_expenses_at_the_till() {
     );
     assert_eq!(shop.status(first).await.0, "pending");
 
+    // Once the manager signs out, the PIN they gave opens and decides nothing.
+    let ended = shop.token(NORTH, a, MANAGER);
+    let sign_in = shop.gate.sign_in(&ended, NORTH, DEVICE).ok().unwrap();
+    let key = sign_in.history_key("people.signed_out", DEVICE);
+    shop.run(format!("INSERT INTO pos_audit_log (business_id,branch_id,employee_id,action,entity_type,details,history_key) VALUES ({NORTH},{a},{MANAGER},'people.signed_out','person','{{}}','{key}')")).await;
+    let late = json!({"action": "confirm", "operator_token": ended});
+    assert_eq!(shop.decide(NORTH, a, MANAGER, first, late).await.0, 401);
+    let late = Request::builder()
+        .uri(format!("/pos/register-review/v1/entries?location_id={a}"))
+        .header(onion_platform::posoperator::HEADER, ended);
+    assert_eq!(shop.send(NORTH, late, Body::empty()).await.0, 401);
+    assert_eq!(shop.status(first).await.0, "pending");
+
     // The same people decide, and only on what is at their location.
     assert_eq!(
         shop.decide(NORTH, a, CASHIER, first, confirm()).await.0,
@@ -672,7 +686,8 @@ async fn undos_race_decisions(shop: &Shop, location: i64) {
     }
 }
 
-const ALL: &str = "&types=expense,cash_in,cash_out,drop,swap_out,customer_payment,customer_deposit";
+const ALL: &str =
+    "&types=expense,cash_in,cash_out,drop,swap_out,customer_payment,customer_deposit,delivery_on_account";
 
 /// The entries that are not expenses: a decision marks them and moves nothing.
 async fn other_entries(shop: &Shop) {
@@ -697,6 +712,10 @@ async fn other_entries(shop: &Shop) {
     let payment = shop.entry(b, a, "customer_payment").await;
     shop.set(payment, &format!("customer_id={customer}")).await;
     let deposit = shop.entry(b, a, "customer_deposit").await;
+    // Goods left on credit: no money moved, and the bill is not goods.
+    let delivery = shop.entry(b, a, "delivery_on_account").await;
+    shop.set(delivery, "currency='EUR',base_amount=NULL,base_currency='',payment_method='on_account',from_place='payable'").await;
+    shop.run(format!("INSERT INTO pos_register_entry_links (business_id,entry_id,kind,record_id) VALUES ({b},{delivery},'finance_bill',77)")).await;
     shop.entry(b, a, "bill_payment").await;
     let old = shop.entry(b, a, "drop").await;
     shop.set(old, "review_status='none'").await;
@@ -716,7 +735,9 @@ async fn other_entries(shop: &Shop) {
         let waiting = page["waiting"].as_u64().unwrap_or_default();
         assert_eq!(waiting, shown.len() as u64, "{types}");
     }
-    let all = [expense, cash_in, cash_out, drop, out, payment, deposit];
+    let all = [
+        expense, cash_in, cash_out, drop, out, payment, deposit, delivery,
+    ];
     let (_, page) = shop.typed(b, a, OWNER, 0, ALL).await;
     assert_eq!(ids(&page), all);
     assert_eq!(page["waiting"], all.len(), "a swap counts once");
@@ -728,9 +749,11 @@ async fn other_entries(shop: &Shop) {
     };
     assert_eq!(
         flag("can_reject"),
-        [true, true, false, true, true, false, false]
+        [true, true, false, true, true, false, false, false]
     );
-    assert_eq!(flag("needs_rate"), [false; 7]);
+    assert_eq!(flag("needs_rate"), [false; 8]);
+    assert_eq!(flag("has_goods"), [false; 8]);
+    assert_eq!(rows[7]["entry"]["bill_id"], "77");
     assert_eq!(rows[4]["swap_in"]["id"], incoming.to_string());
     assert_eq!(rows[4]["swap_in"]["currency"], "EUR");
     assert!(rows[3]["swap_in"].is_null());
@@ -745,6 +768,11 @@ async fn other_entries(shop: &Shop) {
         ),
         (payment, reject("Why"), (409, "register_entry_confirm_only")),
         (deposit, reject("Why"), (409, "register_entry_confirm_only")),
+        (
+            delivery,
+            reject("Why"),
+            (409, "register_entry_confirm_only"),
+        ),
         (old, confirm(), (409, "register_entry_not_reviewable")),
         (old, reject("Why"), (409, "register_entry_not_reviewable")),
         (
@@ -773,6 +801,7 @@ async fn other_entries(shop: &Shop) {
         (out, reject("Wrong rate"), "rejected"),
         (payment, confirm(), "approved"),
         (deposit, confirm(), "approved"),
+        (delivery, confirm(), "approved"),
     ] {
         let before = shop.money(entry).await;
         for _ in 0..2 {
