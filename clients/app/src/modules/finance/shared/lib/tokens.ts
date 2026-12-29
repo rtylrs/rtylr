@@ -19,6 +19,11 @@ export const inputStyle: CSSProperties = {
   boxSizing: 'border-box',
 };
 
+/** Laid over an input's own style while its value has to be corrected. */
+export const invalidStyle: CSSProperties = {
+  border: '1px solid var(--finance-danger)',
+};
+
 export const primaryBtn: CSSProperties = {
   display: 'flex',
   alignItems: 'center',

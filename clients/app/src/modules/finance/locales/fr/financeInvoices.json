@@ -30,6 +30,7 @@
   "new": {
     "title": "Nouvelle facture",
     "selectClientFirst": "Choisissez d'abord un client",
+    "linesIncomplete": "Complétez les lignes signalées avant d'enregistrer la facture.",
     "client": "Client",
     "issued": "Date d'émission",
     "due": "Échéance",
@@ -80,6 +81,9 @@
   "lineItem": {
     "remove": "Supprimer la ligne",
     "removeNumber": "Supprimer la ligne {{number}}",
+    "descriptionMissing": "Ajoutez une description",
+    "quantityMissing": "Saisissez une quantité supérieure à 0",
+    "priceMissing": "Saisissez un prix supérieur à 0",
     "tax": "TVA %"
   },
   "send": {

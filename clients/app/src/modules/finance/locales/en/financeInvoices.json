@@ -30,6 +30,7 @@
   "new": {
     "title": "New Invoice",
     "selectClientFirst": "Select a client first",
+    "linesIncomplete": "Complete the marked lines before saving the invoice.",
     "client": "Client",
     "issued": "Issued",
     "due": "Due",
@@ -80,6 +81,9 @@
   "lineItem": {
     "remove": "Remove line",
     "removeNumber": "Remove line {{number}}",
+    "descriptionMissing": "Add a description",
+    "quantityMissing": "Enter a quantity above 0",
+    "priceMissing": "Enter a price above 0",
     "tax": "Tax %"
   },
   "send": {
