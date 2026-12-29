@@ -27,7 +27,7 @@ export const Field: React.FC<{
       </label>
       {children(id)}
       {error ? (
-        <FieldError message={error} />
+        <FieldError field={id} message={error} />
       ) : (
         hint && <span style={{ fontSize: 12, color: 'var(--hub-text-dim)' }}>{hint}</span>
       )}

@@ -4,6 +4,7 @@ import { Button, Modal } from '../../../shared/components/ui';
 import { type Contract, type Deal, todayISO } from '../data/model';
 import { useCreateContract, useDealList, useUpdateContract } from '../data/queries';
 import { decimalSeparator, readExactAmount } from '../../../../finance/shared/lib/amountText';
+import { showRefused } from './FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 
 interface Terms {
@@ -81,7 +82,7 @@ const ContractModal: React.FC<{
     if (seats === null) next.seats = t('crmSales.contracts.badSeats');
     if (terms.endDate && terms.startDate && terms.endDate < terms.startDate)
       next.endDate = t('crmSales.contracts.endBeforeStart');
-    setErrors(next);
+    showRefused(() => setErrors(next));
     if (Object.keys(next).length > 0 || !value || seats === null) return;
     const body = {
       plan: terms.plan.trim(),

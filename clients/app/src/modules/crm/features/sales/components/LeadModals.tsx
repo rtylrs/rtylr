@@ -4,6 +4,7 @@ import { Button, Modal } from '../../../shared/components/ui';
 import { type Deal, type Lead, leadTitle, openStages } from '../data/model';
 import { useConvertLead, usePipelines, useUpdateLead } from '../data/queries';
 import { RepPicker } from './common';
+import { showRefused } from './FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 import { leadFieldsOf } from './LeadFormModal';
 import { ReasonPicker } from './ReasonPicker';
@@ -56,9 +57,10 @@ export const ConvertLeadModal: React.FC<{
   const submit = (): void => {
     const amount = parseAmountInput(value, i18n.language);
     if (createDeal && amount === null) {
-      setError(t('crmSales.leadForm.badAmount'));
+      showRefused(() => setError(t('crmSales.leadForm.badAmount')));
       return;
     }
+    setError('');
     convert.mutate(
       {
         id: lead.id ?? '',

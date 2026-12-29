@@ -1,14 +1,22 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
+import { flushSync } from 'react-dom';
 
-/** Why a field was refused. A phone shows only part of a form, so it scrolls into view. */
-const FieldError: React.FC<{ message: string }> = ({ message }) => {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [message]);
-  return (
-    <span ref={ref} role="alert" style={{ fontSize: 12, color: '#ef4444' }}>
-      {message}
-    </span>
-  );
-};
+/** Why the field with this id was refused. */
+const FieldError: React.FC<{ field: string; message: string }> = ({ field, message }) => (
+  <span role="alert" data-refuses={field} style={{ fontSize: 12, color: '#ef4444' }}>
+    {message}
+  </span>
+);
+
+/**
+ * Shows what was refused, if anything, and goes to the first refused field. A phone shows only
+ * part of a form, so without this Save seems to do nothing.
+ */
+export function showRefused(show: () => void): void {
+  flushSync(show);
+  const message = document.querySelector<HTMLElement>('[data-refuses]');
+  document.getElementById(message?.dataset.refuses ?? '')?.focus();
+  message?.scrollIntoView?.({ block: 'nearest' });
+}
 
 export default FieldError;

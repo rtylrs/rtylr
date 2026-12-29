@@ -12,6 +12,7 @@ import {
   useWinDeal,
 } from '../data/queries';
 import { RepPicker } from './common';
+import { showRefused } from './FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 import { ReasonPicker } from './ReasonPicker';
 
@@ -104,7 +105,7 @@ export const DealFormModal: React.FC<{
       )
     )
       next.products = t('crmSales.dealForm.badProducts');
-    setError(next);
+    showRefused(() => setError(next));
     if (Object.keys(next).length > 0) return;
     const fields = {
       ...(products.length || deal?.products
@@ -361,9 +362,10 @@ export const WinDealModal: React.FC<{
   const submit = (): void => {
     const value = parseAmountInput(terms.value, i18n.language);
     if (draft && value === null) {
-      setError(t('crmSales.leadForm.badAmount'));
+      showRefused(() => setError(t('crmSales.leadForm.badAmount')));
       return;
     }
+    setError('');
     win.mutate(
       {
         id: deal.id ?? '',

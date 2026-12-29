@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { useCreateLead, useUpdateLead } from '../data/queries';
 import type { Lead, LeadFields } from '../data/model';
+import { showRefused } from './FieldError';
 import {
   BillingSelect,
   Field,
@@ -69,7 +70,7 @@ const LeadFormModal: React.FC<{
       next.email = t('crmSales.leadForm.badEmail');
     const value = parseAmountInput(form.value ?? '', i18n.language);
     if (value === null) next.value = t('crmSales.leadForm.badAmount');
-    setErrors(next);
+    showRefused(() => setErrors(next));
     if (Object.keys(next).length > 0) return;
 
     const payload: LeadFields = { ...form, value: value || undefined };
