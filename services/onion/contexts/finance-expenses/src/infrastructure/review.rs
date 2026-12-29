@@ -159,7 +159,7 @@ impl Store {
             return Ok(());
         }
         let mut tx = self.0.begin().await?;
-        let Some((version,branch,amount,currency))=sqlx::query_as::<_,(i32,i64,String,String)>("SELECT review_version,branch_id,CAST(amount AS CHAR),currency FROM pos_cash_movements WHERE business_id=? AND id=? AND type='expense' FOR UPDATE").bind(b).bind(entry).fetch_optional(&mut *tx).await? else{return Ok(())};
+        let Some((version,branch,terminal,amount,currency))=sqlx::query_as::<_,(i32,i64,Option<i64>,String,String)>("SELECT review_version,branch_id,terminal_id,CAST(amount AS CHAR),currency FROM pos_cash_movements WHERE business_id=? AND id=? AND type='expense' FOR UPDATE").bind(b).bind(entry).fetch_optional(&mut *tx).await? else{return Ok(())};
         let amount = CurrencyAmount::parse(&amount)
             .map_err(|_| sqlx::Error::Protocol("invalid till amount".into()))?
             .format(minor_units(&currency));
@@ -205,8 +205,9 @@ impl Store {
             .bind(previous)
             .fetch_optional(&mut *tx)
             .await?;
-            sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,employee_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,before_state,after_state,history_key,corrects_id) VALUES(?,?,?,?,'register.entry.reviewed','register_entry',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
-                .bind(b).bind(branch).bind(actor).bind(actor).bind(entry).bind(fact["reason"].as_str().unwrap_or_default()).bind(snapshot(&fact["before"],None).to_string()).bind(snapshot(after,fact["reviewer_name"].as_str()).to_string()).bind(format!("register.entry.reviewed:{entry}:v{v}")).bind(corrects).execute(&mut *tx).await?;
+            // The line belongs to the register of its entry, wherever it was reviewed.
+            sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,employee_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,before_state,after_state,history_key,corrects_id) VALUES(?,?,?,?,?,'register.entry.reviewed','register_entry',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
+                .bind(b).bind(branch).bind(terminal).bind(actor).bind(actor).bind(entry).bind(fact["reason"].as_str().unwrap_or_default()).bind(snapshot(&fact["before"],None).to_string()).bind(snapshot(after,fact["reviewer_name"].as_str()).to_string()).bind(format!("register.entry.reviewed:{entry}:v{v}")).bind(corrects).execute(&mut *tx).await?;
             sqlx::query("UPDATE pos_cash_movements SET base_amount=COALESCE(?,base_amount),base_currency=COALESCE(?,base_currency),exchange_rate=COALESCE(?,exchange_rate),category_id=?,review_status=IF(review_status='voided',review_status,?),reviewed_by=?,reviewed_at=?,review_version=? WHERE business_id=? AND id=? AND review_version=?")
                 .bind(after["base_amount"].as_str()).bind(after["base_currency"].as_str()).bind(after["exchange_rate"].as_str()).bind(after["category_id"].as_i64()).bind(status).bind(actor).bind(stamp).bind(v).bind(b).bind(entry).bind(n).execute(&mut *tx).await?;
         }
