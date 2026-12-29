@@ -53,6 +53,11 @@ export const useListInvoices = (params: ListInvoicesParams) => {
 
 export interface SendInvoiceRequest {
   invoiceId: string;
+  /**
+   * The address on the invoice. Without one the server marks the invoice as
+   * sent and emails nothing, so the message must not say it was sent.
+   */
+  clientEmail: string | null | undefined;
 }
 
 export interface SendInvoiceResponse {
@@ -109,7 +114,8 @@ export const useSendInvoice = () => {
     onSuccess: (_data: SendInvoiceResponse, variables: Keyed<SendInvoiceRequest>) => {
       queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
       queryClient.invalidateQueries({ queryKey: ['finance', 'invoice', variables.invoiceId] });
-      toast.success(t('financeInvoices.sent'));
+      const to = variables.clientEmail?.trim();
+      toast.success(to ? t('financeInvoices.sent', { to }) : t('financeInvoices.send.markedSent'));
     },
     onError: (error) => {
       toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));

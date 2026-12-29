@@ -46,7 +46,9 @@ describe('CurrencyInput with an Arabic or Persian keyboard', () => {
       await user.type(screen.getByRole('textbox'), text);
       expect(minor).toBe(Math.round(major * 100));
       await user.tab();
-      expect(screen.getByRole('textbox')).toHaveValue(String(major));
+      expect(screen.getByRole('textbox')).toHaveValue(
+        locale === 'fr' ? String(major).replace('.', ',') : String(major)
+      );
       unmount();
 
       render(<Harness />);

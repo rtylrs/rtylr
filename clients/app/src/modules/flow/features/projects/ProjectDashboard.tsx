@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useMemo } from 'react';
 import { useParams } from '@tanstack/react-router';
@@ -155,6 +156,7 @@ const ProjectDashboard: React.FC = () => {
     <div className="flex flex-col h-full">
       <HelmetContainer title={t('flow.projectDashboard.pageTitle')} />
       <ProjectViewTabs
+        guide="flow.dashboard"
         project={project}
         projectId={projectId}
         taskCount={activeTasks(apiTasks).length}
@@ -197,16 +199,18 @@ const ProjectDashboard: React.FC = () => {
 
         {labourCost && Number(labourCost.costMinorUnits ?? 0) > 0 && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <StatTile
-              label={t('flow.projectDashboard.labourCost')}
-              value={Number(labourCost.costMinorUnits ?? 0) / 100}
-              tint={STATUS_COLORS.in_progress}
-              hint={
-                Number(labourCost.uncostedMinutes ?? 0) > 0
-                  ? t('flow.projectDashboard.partialCost')
-                  : undefined
-              }
-            />
+            <GuideBeside guide="flow.dashboard.cost" className="gap-4 pe-3.5 col-span-2">
+              <StatTile
+                label={t('flow.projectDashboard.labourCost')}
+                value={Number(labourCost.costMinorUnits ?? 0) / 100}
+                tint={STATUS_COLORS.in_progress}
+                hint={
+                  Number(labourCost.uncostedMinutes ?? 0) > 0
+                    ? t('flow.projectDashboard.partialCost')
+                    : undefined
+                }
+              />
+            </GuideBeside>
           </div>
         )}
 

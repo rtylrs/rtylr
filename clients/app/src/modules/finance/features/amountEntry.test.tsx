@@ -1,7 +1,8 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18next } from '@voxire/i18n';
 import NewInvoice from './invoices/NewInvoice';
 import NewExpense from './expenses/NewExpense';
 import Bills from './bills/Bills';
@@ -167,7 +168,7 @@ const FORMS: Form[] = [
     'Record payment',
     async (text) => {
       render(
-        <RecordPaymentModal open onClose={vi.fn()} invoiceId="1" amount={2000} currency="USD" />
+        <RecordPaymentModal open onClose={vi.fn()} invoiceId="1" amount={2000000} currency="USD" />
       );
       await enter(screen.getByPlaceholderText('Transaction ID or receipt number'), 'TXN-1');
       await enter(amountField(), text);
@@ -182,6 +183,8 @@ describe.each(FORMS)('%s', (_name, submit, sent) => {
     ['٢٥٫٥٠', 25.5],
     ['25.50', 25.5],
     ['1,234.50', 1234.5],
+    ['1,500,000', 1500000],
+    ['1.234.567,89', 1234567.89],
   ])('sends %s as %d', async (text, amount) => {
     await submit(text);
     expect(sent()).toEqual([amount]);
@@ -222,6 +225,24 @@ describe('New invoice with a quantity left empty', () => {
       expect(quantities()).toEqual([12]);
     }
   );
+});
+
+describe('Record payment for an amount with three decimals', () => {
+  afterEach(async () => {
+    await i18next.changeLanguage('en');
+  });
+
+  it('sends the prefilled amount after it is typed over in French', async () => {
+    await i18next.changeLanguage('fr');
+    render(
+      <RecordPaymentModal open onClose={vi.fn()} invoiceId="1" amount={12.345} currency="TND" />
+    );
+    expect(amountField()).toHaveValue('12,345');
+    await userEvent.setup().type(amountField(), '{Backspace}4');
+    fireEvent.change(screen.getAllByRole('textbox')[1], { target: { value: 'TXN-1' } });
+    press(/Record Payment/);
+    expect(amountsOf(mocks.payment)()).toEqual([12.344]);
+  });
 });
 
 describe('the room for the currency symbol', () => {

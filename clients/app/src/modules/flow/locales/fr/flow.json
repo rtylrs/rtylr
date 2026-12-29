@@ -625,12 +625,12 @@
       "selectAll": "Tout sélectionner ({{count}})",
       "purgeSelected": "Supprimer définitivement ({{count}})",
       "selectProject": "Sélectionner {{name}}",
-      "purgesOn": "Suppression le {{date}}",
+      "purgesOn": "Date indicative : {{date}}",
       "truncated": "{{shown}} sur {{total}} affichés. Restaurez ou supprimez-en pour voir le reste.",
       "purgeTitle": "Suppression définitive",
       "purgeConfirm": "Cette action supprime définitivement les projets sélectionnés ({{count}}) et tout leur contenu. Elle est irréversible.",
       "purgeKeyword": "supprimer",
-      "retentionNote": "Les projets sont supprimés automatiquement à la fin de leur période de conservation."
+      "retentionNote": "Les dates sont indicatives. Les projets ne sont pas supprimés automatiquement."
     },
     "statuses": {
       "section": "Statuts",
@@ -1215,7 +1215,7 @@
     "addMemberHeading": "Ajouter un membre à ce projet",
     "archiveAction": "Archiver",
     "archiveConfirm": "Archiver le projet",
-    "archiveNotice": "L'archivage déplace le projet vers la corbeille. Il reste restaurable jusqu'à l'expiration de la rétention.",
+    "archiveNotice": "Le projet archivé reste dans la corbeille et peut être restauré tant qu’il n’a pas été supprimé définitivement.",
     "deleteDialogPrefix": "Cette action déplace",
     "deleteDialogSuffix": " et toutes ses tâches vers la corbeille. Vous pouvez le restaurer à partir de là. Pour confirmer, saisissez à nouveau le nom du projet ci-dessous.",
     "deleteGateReason": "Seuls les administrateurs du projet peuvent supprimer ce projet.",
@@ -1344,12 +1344,12 @@
     "restore": "Restaurer {{name}}",
     "restored": "Projet restauré",
     "projectNotice": "Ce projet est dans la corbeille.",
-    "projectDeletedOn": "Il sera définitivement supprimé le {{date}}.",
+    "projectDeletedOn": "La date du {{date}} est indicative. La suppression n’est pas automatique.",
     "projectAskAdmin": "Un administrateur du projet peut le restaurer.",
     "restoreProject": "Restaurer le projet",
     "purged": "Projet définitivement supprimé",
     "purgeConfirm": "Ceci supprime définitivement {{name}} et tout son contenu. Cette action est irréversible.",
-    "retention": "Les projets restent dans la corbeille pendant {{days}} jours avant suppression automatique.",
+    "retention": "La date indicative correspond à {{days}} jours après l’archivage. La suppression n’est pas automatique.",
     "purge": "Supprimer définitivement {{name}}",
     "purgeTitle": "Suppression définitive",
     "purgeCta": "Supprimer définitivement"
