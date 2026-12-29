@@ -107,6 +107,7 @@
     "draftReviewError": "Could not verify the saved count. Check the queue and your access, then retry and recount the drawer.",
     "title": "Close Session",
     "openedOn": "Opened {{date}}",
+    "openedEarlier": "This is your own drawer, open since {{date}}. Its expected cash counts everything since then. Another person's drawer is closed with their own sign-in.",
     "expectedCash": "Expected cash in drawer",
     "expectedCashOffline": "Expected cash in drawer (this device, offline)",
     "cashSales": "Cash sales, this register",
