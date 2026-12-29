@@ -1,6 +1,6 @@
 ---
 title: Supprimer un statut
-summary: Choisissez où déplacer les tâches qui ont encore ce statut.
+summary: Vérifiez les tâches et les sous-tâches avant de supprimer un statut.
 ---
 
-S’il reste des tâches, choisissez d’abord un autre statut du même projet. Toutes ces tâches changeront de statut ensemble. Un statut de fin peut faire passer des tâches ouvertes à l’état terminé. Gardez au moins un statut pour les tâches terminées.
+Choisissez une destination si le tableau vous le demande. Si aucune tâche ne s’affiche pour ce statut, le tableau peut choisir la destination des tâches ou sous-tâches masquées. Vérifiez-les avant de continuer. Un statut terminé peut clôturer les tâches déplacées. Gardez au moins un statut terminé.
