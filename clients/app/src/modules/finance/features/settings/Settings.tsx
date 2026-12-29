@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker } from '@voxire/guide';
 import React, { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -95,9 +97,11 @@ const FinanceSettings: React.FC = () => {
   return (
     <form className="w-full min-w-0 space-y-5" onSubmit={submit} noValidate>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm" style={{ color: 'var(--hub-text-muted)' }}>
-          {canManage ? t('financeSettings.sharedNote') : t('financeSettings.readOnly')}
-        </p>
+        <GuideBeside guide="finance.settings" className="gap-4 pe-5 min-h-11">
+          <p className="text-sm" style={{ color: 'var(--hub-text-muted)' }}>
+            {canManage ? t('financeSettings.sharedNote') : t('financeSettings.readOnly')}
+          </p>
+        </GuideBeside>
         {canManage && (
           <button
             type="submit"
@@ -122,7 +126,14 @@ const FinanceSettings: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Card title={t('financeSettings.company.heading')}>
+        <Card
+          title={
+            <>
+              {t('financeSettings.company.heading')}
+              {canManage && <GuideMarker topic="finance.settings.identity" className="ms-4 me-5" />}
+            </>
+          }
+        >
           <Field id={fieldId('companyName')} label={t('financeSettings.company.name')}>
             <input
               id={fieldId('companyName')}
@@ -174,7 +185,14 @@ const FinanceSettings: React.FC = () => {
           </Field>
         </Card>
 
-        <Card title={t('financeSettings.invoicing.heading')}>
+        <Card
+          title={
+            <>
+              {t('financeSettings.invoicing.heading')}
+              {canManage && <GuideMarker topic="finance.settings.prefix" className="ms-4 me-5" />}
+            </>
+          }
+        >
           <Field id={fieldId('invoicePrefix')} label={t('financeSettings.invoicing.prefix')}>
             <input
               id={fieldId('invoicePrefix')}
@@ -251,7 +269,10 @@ const FinanceSettings: React.FC = () => {
 
 export default FinanceSettings;
 
-const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+const Card: React.FC<{ title: React.ReactNode; children: React.ReactNode }> = ({
+  title,
+  children,
+}) => (
   <section className="min-w-0 p-4 sm:p-5" style={cardStyle}>
     <h3 className="mb-3.5 text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
       {title}

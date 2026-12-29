@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch } from '@voxire/ui';
@@ -25,9 +26,11 @@ const CompanyDirectorySetting: React.FC = () => {
     <Card>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 600, color: 'var(--hr-text)' }}>
-            {t('hrSetup.hrSettings.directoryTitle')}
-          </div>
+          <GuideBeside guide="hr.settings.directory" className="gap-4 pe-5 min-h-11">
+            <div style={{ fontWeight: 600, color: 'var(--hr-text)' }}>
+              {t('hrSetup.hrSettings.directoryTitle')}
+            </div>
+          </GuideBeside>
           <p style={{ marginTop: 4, fontSize: 12, color: 'var(--hr-text-muted)' }}>
             {t('hrSetup.hrSettings.directoryDescription')}
           </p>

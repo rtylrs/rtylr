@@ -8,6 +8,7 @@ import EmptyState from '../../shared/components/EmptyState';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useDaySummary } from './useDaySummary';
+import MovementTotals from '../close-session/MovementTotals';
 import { localDate } from './cashDrawerSummary';
 import { formatCurrency } from '../../shared/utils/format';
 
@@ -133,6 +134,7 @@ const DaySummaryScreen: React.FC = () => {
                   }
                   value={formatCurrency(summary.closingCash, summary.currency)}
                 />
+                <MovementTotals rows={summary.movementTotals} device={summary.expectedCashSource === 'device'} />
               </>
             )}
           </div>

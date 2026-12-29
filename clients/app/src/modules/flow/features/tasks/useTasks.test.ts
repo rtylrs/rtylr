@@ -4,12 +4,13 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 
+const getTasks = vi.hoisted(() => vi.fn());
 const updateTask = vi.hoisted(() => vi.fn());
 const listTaskRelations = vi.hoisted(() => vi.fn());
 
 vi.mock('../../shared/services/flowApi', () => ({
   flowApi: {
-    getTasks: vi.fn(),
+    getTasks,
     getMyTasks: vi.fn(),
     getTaskDetail: vi.fn(),
     createTask: vi.fn(),
@@ -72,7 +73,7 @@ describe('useTasks (remote mode)', () => {
 
   it('fetches tasks on mount', async () => {
     const data = [{ id: 't-1', title: 'Fix bug' }];
-    (flowApi.getTasks as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(data);
+    getTasks.mockResolvedValue(data);
     const params = { projectId: 'p-1' };
     const { result } = renderHook(() => useTasks(params), {
       wrapper: createWrapper(),
@@ -83,7 +84,7 @@ describe('useTasks (remote mode)', () => {
   });
 
   it('loads all project task pages and preserves failures on later pages', async () => {
-    vi.mocked(flowApi.getTasks)
+    getTasks
       .mockResolvedValueOnce({ tasks: [{ id: '1' }], pagination: { hasNext: true } })
       .mockResolvedValueOnce({ tasks: [{ id: '2' }], pagination: { hasNext: false } });
     const { result } = renderHook(() => useTasks({ projectId: '7' }), { wrapper: createWrapper() });
@@ -92,7 +93,7 @@ describe('useTasks (remote mode)', () => {
     expect(flowApi.getTasks).toHaveBeenNthCalledWith(2, { projectId: '7', page: 2, limit: 500 });
   });
   it('shows a task once when a new task shifts it onto the next page between reads', async () => {
-    vi.mocked(flowApi.getTasks)
+    getTasks
       .mockResolvedValueOnce({ tasks: [{ id: '1' }, { id: '2' }], pagination: { hasNext: true } })
       .mockResolvedValueOnce({ tasks: [{ id: '2' }, { id: '3' }], pagination: { hasNext: false } });
     const { result } = renderHook(() => useTasks({ projectId: '7' }), { wrapper: createWrapper() });
@@ -100,7 +101,7 @@ describe('useTasks (remote mode)', () => {
     expect(result.current.data).toEqual([{ id: '1' }, { id: '2' }, { id: '3' }]);
   });
   it('does not report a partial task list as successful when a later page fails', async () => {
-    vi.mocked(flowApi.getTasks)
+    getTasks
       .mockResolvedValueOnce({ tasks: [{ id: '1' }], pagination: { hasNext: true } })
       .mockRejectedValueOnce(new Error('API unavailable'));
     const { result } = renderHook(() => useTasks({ projectId: '7' }), { wrapper: createWrapper() });
@@ -109,9 +110,7 @@ describe('useTasks (remote mode)', () => {
   });
 
   it('starts in loading state when projectId provided', () => {
-    (flowApi.getTasks as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-      new Promise(() => {})
-    );
+    getTasks.mockReturnValue(new Promise(() => {}));
     const { result } = renderHook(() => useTasks({ projectId: 'p-1' }), {
       wrapper: createWrapper(),
     });
@@ -377,7 +376,7 @@ describe('useTasks without a projectId', () => {
 
   it('queries the business-scoped list when no projectId is given', async () => {
     const data = [{ id: 't-1', title: 'Backlog item' }];
-    (flowApi.getTasks as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(data);
+    getTasks.mockResolvedValue(data);
 
     const { result } = renderHook(() => useTasks({}), { wrapper: createWrapper() });
 
@@ -386,17 +385,17 @@ describe('useTasks without a projectId', () => {
   });
 
   it('does not send a workspaceId, which the list endpoint has no parameter for', async () => {
-    (flowApi.getTasks as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    getTasks.mockResolvedValue([]);
 
     renderHook(() => useTasks({}), { wrapper: createWrapper() });
 
     await waitFor(() => expect(flowApi.getTasks).toHaveBeenCalledTimes(1));
-    const sent = (flowApi.getTasks as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const sent = getTasks.mock.calls[0][0];
     expect(sent).not.toHaveProperty('workspaceId');
   });
 
   it('queries for the archive shape too, which passes activeOnly and no project', async () => {
-    (flowApi.getTasks as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    getTasks.mockResolvedValue([]);
 
     renderHook(() => useTasks({ activeOnly: false }), { wrapper: createWrapper() });
 
@@ -404,7 +403,7 @@ describe('useTasks without a projectId', () => {
   });
 
   it('still passes a projectId through when one is given', async () => {
-    (flowApi.getTasks as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    getTasks.mockResolvedValue([]);
 
     renderHook(() => useTasks({ projectId: 'p-9' }), { wrapper: createWrapper() });
 

@@ -1,0 +1,267 @@
+use super::{ApiGateway, Caller, Param, ReadTool, MAX_MODEL_OUTPUT_BYTES};
+use onion_pos_sessions::domain::{is_cash_currency, minor_units, CurrencyAmount};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use voxie_contracts::contracts::pos::cash::v1::types::ListCashMovementsResponse;
+
+pub(crate) const PATH: &str = "/pos/cash/v1/movements";
+pub(crate) const TOOL: ReadTool = ReadTool {
+    name: "pos.list_cash_movements",
+    description: "Fresh visible Register movements grouped by supplier, branch, type, method, direction, review status and currency. Ask for the till session ID if missing. Do not use day totals or historical replies.",
+    path: PATH,
+    params: &[Param {
+        name: "session_id",
+        kind: "string",
+        description: "Exact positive decimal till session ID in the current question.",
+        choices: &[],
+        required: true,
+    }],
+};
+
+pub(super) fn uri(input: &Map<String, Value>) -> Result<String, String> {
+    let invalid = "Supply only the exact positive till session ID.";
+    if input.len() != 1 {
+        return Err(invalid.into());
+    }
+    let raw = input.get("session_id").ok_or(invalid)?;
+    let id = match raw {
+        Value::Number(n) => n.as_i64(),
+        Value::String(s) if s.bytes().all(|b| b.is_ascii_digit()) => s.parse().ok(),
+        _ => None,
+    }
+    .filter(|n| *n > 0)
+    .ok_or(invalid)?;
+    Ok(format!("{PATH}?session_id={id}"))
+}
+
+pub(crate) async fn read(
+    gateway: &ApiGateway,
+    caller: &Caller,
+    uri: &str,
+    business: i64,
+    question: &str,
+) -> Result<Value, String> {
+    let id = uri
+        .split_once('=')
+        .and_then(|(_, raw)| raw.parse::<i64>().ok())
+        .ok_or("Invalid till session ID.")?;
+    let question = question.to_lowercase();
+    let mut ids = question.split("session").skip(1).filter_map(|suffix| {
+        let suffix = suffix.trim_start_matches([' ', ':', '#']);
+        let suffix = suffix
+            .strip_prefix("id")
+            .unwrap_or(suffix)
+            .trim_start_matches([' ', ':', '#']);
+        let end = suffix
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(suffix.len());
+        suffix[..end].parse::<i64>().ok()
+    });
+    if ids.next() != Some(id) || ids.any(|other| other != id) {
+        return Err("Ask the person for the till session ID in this question.".into());
+    }
+    let data = gateway.read(caller, uri).await?;
+    summarize(data, business, id)
+}
+
+const INVALID: &str = "The session movements could not be verified. Do not report a total.";
+
+fn summarize(data: Value, business: i64, session: i64) -> Result<Value, String> {
+    let rows: ListCashMovementsResponse = serde_json::from_value(data).map_err(|_| INVALID)?;
+    // The authorized POS read stops at 200 after applying location scope, without a cursor.
+    if rows.movements.len() >= 200 {
+        return Err(
+            "The session reached the movement limit. No complete total is available.".into(),
+        );
+    }
+    if rows.movements.is_empty() {
+        return Err("No visible movements for this session. Do not infer a zero balance.".into());
+    }
+    let mut groups = BTreeMap::new();
+    for row in rows.movements {
+        let code = row.currency.trim().to_ascii_uppercase();
+        if row.business_id != business
+            || row.session_id != session
+            || !is_cash_currency(&code)
+            || row.minor_units != minor_units(&code)
+            || row.r#type.is_empty()
+        {
+            return Err(INVALID.into());
+        }
+        if row.r#type == "void" || row.review_status == "voided" {
+            continue;
+        }
+        let amount = CurrencyAmount::from_float64(row.amount).map_err(|_| INVALID)?;
+        if !amount.fits(row.minor_units) {
+            return Err(INVALID.into());
+        }
+        let key = (
+            row.branch_id,
+            row.supplier_id,
+            row.supplier_name,
+            row.r#type,
+            row.payment_method,
+            row.from_place,
+            row.to_place,
+            row.review_status,
+            code,
+        );
+        let (sum, count) = groups.entry(key).or_insert((0_i64, 0));
+        *sum = sum.checked_add(amount.0).ok_or(INVALID)?;
+        *count += 1;
+    }
+    let mut totals = Vec::new();
+    for ((branch, supplier, name, kind, method, from, to, review, code), (sum, count)) in groups {
+        let amount = CurrencyAmount::from_thousandths(sum).map_err(|_| INVALID)?;
+        totals.push(json!({
+            "branch_id":branch.to_string(), "supplier_id":supplier.map(|id| id.to_string()),
+            "supplier_name":name, "type":kind, "payment_method":method,
+            "from":from, "to":to, "review_status":review, "currency":code,
+            "amount":amount.format(minor_units(&code)), "count":count,
+        }));
+    }
+    let result = json!({"session_id":session.to_string(), "visible_nonvoid_groups":totals});
+    if result.to_string().len() > MAX_MODEL_OUTPUT_BYTES {
+        return Err("Too many movement groups to report a complete total.".into());
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        http::{HeaderMap, StatusCode, Uri},
+        routing::get,
+        Json, Router,
+    };
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    use voxie_contracts::contracts::pos::cash::v1::types::CashMovement;
+
+    fn movement(code: &str, amount: f64) -> CashMovement {
+        CashMovement {
+            id: 1,
+            business_id: 7,
+            session_id: 100_001,
+            branch_id: 4,
+            currency: code.into(),
+            minor_units: minor_units(code),
+            amount,
+            r#type: "expense".into(),
+            payment_method: "cash".into(),
+            from_place: Some("drawer".into()),
+            to_place: Some("outside".into()),
+            supplier_name: Some("Fixture Supplies".into()),
+            supplier_id: Some(13),
+            attachment_url: Some("private-photo".into()),
+            note: Some("private-note".into()),
+            review_status: "pending".into(),
+            ..Default::default()
+        }
+    }
+
+    fn response(movements: Vec<CashMovement>) -> Value {
+        serde_json::to_value(ListCashMovementsResponse { movements }).unwrap()
+    }
+
+    #[test]
+    fn never_clamps_ids_or_accepts_another_scope() {
+        for input in [
+            json!({}),
+            json!({"session_id":0}),
+            json!({"session_id":-1}),
+            json!({"session_id":"1&business_id=3"}),
+            json!({"session_id":"9223372036854775808"}),
+            json!({"session_id":1,"branch_id":4}),
+            json!({"session_id":1,"page":2}),
+        ] {
+            assert!(TOOL.uri(input.as_object().unwrap()).is_err());
+        }
+        let path = TOOL
+            .uri(
+                json!({"session_id":"9007199254740993"})
+                    .as_object()
+                    .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(path, "/pos/cash/v1/movements?session_id=9007199254740993");
+    }
+
+    #[test]
+    fn keeps_original_units_and_excludes_voids_and_private_fields() {
+        let mut undone = movement("USD", 50.0);
+        undone.review_status = "voided".into();
+        let mut reversal = movement("USD", 50.0);
+        reversal.r#type = "void".into();
+        let mut second = movement("USD", 0.2);
+        second.id = 2;
+        let result = summarize(
+            response(vec![
+                movement("USD", 0.1),
+                second,
+                movement("KWD", 3.125),
+                movement("JPY", 12.0),
+                undone,
+                reversal,
+            ]),
+            7,
+            100_001,
+        )
+        .unwrap();
+        let groups = result["visible_nonvoid_groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 3);
+        for (code, amount) in [("USD", "0.30"), ("KWD", "3.125"), ("JPY", "12")] {
+            let row = groups.iter().find(|g| g["currency"] == code).unwrap();
+            assert_eq!(row["amount"], amount);
+        }
+        assert!(!result.to_string().contains("private-"));
+    }
+
+    #[test]
+    fn refuses_incomplete_or_mismatched_reads() {
+        let row = movement("USD", 1.0);
+        assert!(summarize(response(vec![row.clone(); 200]), 7, 100_001).is_err());
+        assert!(summarize(response(vec![]), 7, 100_001).is_err());
+        assert!(summarize(response(vec![row.clone()]), 8, 100_001).is_err());
+        assert!(summarize(response(vec![row]), 7, 10).is_err());
+        assert!(summarize(response(vec![movement("USD", 1.001)]), 7, 100_001).is_err());
+    }
+
+    #[tokio::test]
+    async fn reauthorizes_each_read_and_requires_the_current_question() {
+        let gateway = ApiGateway::default();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = hits.clone();
+        gateway.connect(Router::new().route(
+            PATH,
+            get(move |headers: HeaderMap, uri: Uri| {
+                let count = counter.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    assert_eq!(uri.query(), Some("session_id=100001"));
+                    if headers["authorization"] != "Bearer fixture" || count > 0 {
+                        return Err(StatusCode::FORBIDDEN);
+                    }
+                    Ok(Json(response(vec![movement("USD", 10.0)])))
+                }
+            }),
+        ));
+        let mut headers = HeaderMap::new();
+        headers.insert("authorization", "Bearer fixture".parse().unwrap());
+        let caller = Caller::new(&headers, None);
+        let path = uri(json!({"session_id":100001}).as_object().unwrap()).unwrap();
+        assert!(read(&gateway, &caller, &path, 7, "paid 100001 yesterday?")
+            .await
+            .is_err());
+        assert!(read(&gateway, &caller, &path, 7, "session 1000010")
+            .await
+            .is_err());
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+        let ask = || read(&gateway, &caller, &path, 7, "Till session #100001?");
+        assert!(ask().await.is_ok());
+        assert!(ask().await.unwrap_err().contains("permission"));
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+    }
+}

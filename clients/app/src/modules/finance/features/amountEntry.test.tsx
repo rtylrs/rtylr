@@ -49,6 +49,9 @@ vi.mock('../shared/hooks/useExpenseCategories', () => ({
 vi.mock('../shared/hooks/queries/useErpSuppliers', () => ({
   useErpSuppliers: () => ({ data: [], isLoading: false }),
 }));
+vi.mock('../../../shared/hooks/queries/useBusinesses', () => ({
+  useBusinessTimezone: () => ({ data: 'UTC', isLoading: false }),
+}));
 vi.mock('../shared/hooks/queries/useErpReceivedPurchaseOrders', () => ({
   useErpReceivedPurchaseOrders: () => ({ data: [] }),
 }));

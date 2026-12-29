@@ -29,6 +29,7 @@ const Categories: React.FC = () => {
   const access = useUserStore((state) => state.user?.effectiveAccess);
   const canDelete =
     canEffectiveAccess(access, 'erp:products:delete') ||
+    canEffectiveAccess(access, 'menu:categories:edit') ||
     canEffectiveAccess(access, 'menu:menus:edit');
   const updateMut = useUpdateCategory();
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);

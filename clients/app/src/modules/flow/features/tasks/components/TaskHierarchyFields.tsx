@@ -1,3 +1,4 @@
+import type { GuideTopicId } from '@voxire/guide';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -15,6 +16,7 @@ interface TaskHierarchyFieldsProps {
   canEdit: boolean;
   /** Renders one labelled row of the properties rail. */
   Field: React.FC<{
+    guide?: GuideTopicId;
     icon: React.ComponentType<{ size?: number }>;
     label: string;
     children: React.ReactNode;
@@ -70,7 +72,7 @@ const TaskHierarchyFields: React.FC<TaskHierarchyFieldsProps> = ({
 
   return (
     <>
-      <Field icon={Shapes} label={t('flow.taskType.label')}>
+      <Field guide="flow.task.hierarchy" icon={Shapes} label={t('flow.taskType.label')}>
         <FlowSelect
           label={t('flow.taskType.label')}
           value={task.taskType ?? 'task'}

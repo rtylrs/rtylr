@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker, type GuideTopicId } from '@voxire/guide';
 import React, { useEffect, useRef, useState } from 'react';
 import { useOpenTask } from '../lib/useOpenTask';
 import { toast } from 'sonner';
@@ -15,6 +17,7 @@ import {
   Hash,
   SlidersHorizontal,
   Shapes,
+  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DatePicker } from '@voxire/ui';
@@ -42,7 +45,8 @@ import { cn, getInitials } from '../lib/utils';
 import { getCurrentUserId } from '../lib/currentUser';
 import { displayUserName } from '../lib/userDisplay';
 import EffortPicker from './EffortPicker';
-import { useCreateTask } from '../../features/tasks/useTasks';
+import { useAddAttachment, useCreateTask } from '../../features/tasks/useTasks';
+import AttachmentUpload, { attachmentErrorMessage, uploadTaskFile } from './AttachmentUpload';
 import { newClientKey } from '../../features/time/useWorkDay';
 import { useLabels } from '../../features/tasks/useLabels';
 import { LabelChip } from './LabelChip';
@@ -76,10 +80,12 @@ const NO_TEMPLATES: ApiTaskTemplate[] = [];
 const NO_FIELDS: ApiField[] = [];
 
 function FieldRow({
+  guide,
   label,
   icon: Icon,
   children,
 }: {
+  guide?: GuideTopicId;
   label: string;
   icon?: React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties }>;
   children: React.ReactNode;
@@ -97,6 +103,7 @@ function FieldRow({
         <span className="text-flow-meta font-medium">{label}</span>
       </div>
       <div className="flex-1 min-w-0 text-flow-body">{children}</div>
+      {guide && <GuideMarker topic={guide} className="mx-3.5 my-2 self-center shrink-0" />}
     </div>
   );
 }
@@ -149,6 +156,9 @@ export const QuickCreate: React.FC = () => {
       useFlowStore.getState().setProjects(availableProjects.map(apiProjectToProject));
   }, [availableProjects]);
   const createTaskMutation = useCreateTask();
+  const addAttachment = useAddAttachment();
+  const canAttach = canCreate && canFlowPermission('flow:tasks:edit', user?.effectiveAccess);
+  const [files, setFiles] = useState<File[]>([]);
   const { data: labels = [] } = useLabels();
 
   const [title, setTitle] = useState('');
@@ -202,6 +212,7 @@ export const QuickCreate: React.FC = () => {
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    setFiles([]);
     if (quickCreateOpen) {
       setTitle('');
       setDescription('');
@@ -307,7 +318,21 @@ export const QuickCreate: React.FC = () => {
       toast.success(t('flowToasts.task.createdWithId', { id: task.identifier ?? taskId }), {
         description: task.title,
       });
-      if (createMore) {
+      // The task is already saved. An attachment failure must not resubmit it.
+      let failed = false;
+      if (canAttach) {
+        for (const file of files) {
+          try {
+            const uploaded = await uploadTaskFile(file);
+            await addAttachment.mutateAsync({ taskId, ...uploaded });
+          } catch (error) {
+            failed = true;
+            toast.error(`${file.name}: ${attachmentErrorMessage(error, t)}`);
+          }
+        }
+      }
+      setFiles([]);
+      if (createMore && !failed) {
         // Keep project, status, type and the other picks; start the next title fresh.
         setTitle('');
         if (!templated) setDescription('');
@@ -337,6 +362,7 @@ export const QuickCreate: React.FC = () => {
   // Picks that "Create more" carries over to the next task do not count.
   const { requestClose, discardPrompt } = useDiscardGuard({
     hasInput: () =>
+      files.length > 0 ||
       title.trim() !== '' ||
       (description.trim() !== '' && !templated) ||
       fieldTypedRef.current ||
@@ -349,7 +375,7 @@ export const QuickCreate: React.FC = () => {
   const assigneeName = displayUserName(user);
 
   return (
-    <Dialog open={quickCreateOpen} onOpenChange={requestClose}>
+    <Dialog open={quickCreateOpen} onOpenChange={sending ? undefined : requestClose}>
       <DialogContent
         className="portal-flow-dialog flex flex-col sm:max-w-lg"
         dir={i18n.dir()}
@@ -372,12 +398,14 @@ export const QuickCreate: React.FC = () => {
         }}
       >
         <DialogHeader className="shrink-0">
-          <DialogTitle>{t('flow.quickCreate.title')}</DialogTitle>
+          <GuideBeside guide="flow.new-task" className="min-h-11 gap-4 pe-3.5">
+            <DialogTitle>{t('flow.quickCreate.title')}</DialogTitle>
+          </GuideBeside>
           <DialogDescription>{t('flow.quickCreate.subtitle')}</DialogDescription>
         </DialogHeader>
 
         {/* Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6" inert={sending}>
           <textarea
             ref={titleRef}
             value={title}
@@ -442,7 +470,7 @@ export const QuickCreate: React.FC = () => {
               </div>
             </FieldRow>
 
-            <FieldRow label={t('flow.taskDetail.effort')} icon={Gauge}>
+            <FieldRow guide="flow.new-task.effort" label={t('flow.taskDetail.effort')} icon={Gauge}>
               <EffortPicker value={effortMinutes} onChange={setEffortMinutes} />
             </FieldRow>
 
@@ -462,7 +490,7 @@ export const QuickCreate: React.FC = () => {
               />
             </FieldRow>
 
-            <FieldRow label={t('flow.taskType.label')} icon={Shapes}>
+            <FieldRow guide="flow.new-task.template" label={t('flow.taskType.label')} icon={Shapes}>
               <div className="max-w-[240px]">
                 <FlowSelect
                   label={t('flow.taskType.label')}
@@ -476,7 +504,11 @@ export const QuickCreate: React.FC = () => {
               </div>
             </FieldRow>
 
-            <FieldRow label={t('flow.time.project')} icon={FolderInput}>
+            <FieldRow
+              guide="flow.new-task.project"
+              label={t('flow.time.project')}
+              icon={FolderInput}
+            >
               <div className="-ml-1">
                 <ProjectSelect
                   value={projectId}
@@ -553,7 +585,7 @@ export const QuickCreate: React.FC = () => {
             )}
 
             {openCycles.length > 0 && (
-              <FieldRow label={t('flow.taskDetail.cycle')} icon={Timer}>
+              <FieldRow guide="flow.new-task.cycle" label={t('flow.taskDetail.cycle')} icon={Timer}>
                 <div className="max-w-[240px]">
                   <FlowSelect
                     label={t('flow.taskDetail.cycle')}
@@ -683,24 +715,51 @@ export const QuickCreate: React.FC = () => {
               }}
             />
           </div>
+          {canAttach && (
+            <div className="mt-4">
+              {files.map((file, index) => (
+                <div key={index} className="flex items-center gap-2 text-flow-meta">
+                  <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    className="p-2"
+                    aria-label={`${t('flow.taskDetail.removeAttachmentLabel')}: ${file.name}`}
+                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ))}
+              <GuideBeside guide="flow.new-task.attachments" className="min-h-11 gap-4 pe-3.5">
+                <AttachmentUpload
+                  attachments={[]}
+                  disabled={sending}
+                  onQueue={(file) => setFiles((prev) => [...prev, file])}
+                />
+              </GuideBeside>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="shrink-0 sm:items-center">
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-flow-meta sm:me-auto">
-            <input
-              type="checkbox"
-              checked={createMore}
-              onChange={(e) => {
-                setCreateMore(e.target.checked);
-                writeCreateMore(e.target.checked);
-              }}
-              className="size-4 accent-[var(--accent)]"
-            />
-            <span style={{ color: 'var(--flow-text-muted)' }}>
-              {t('flow.quickCreate.createMore')}
-            </span>
-          </label>
-          <Button variant="outline" onClick={() => setQuickCreateOpen(false)}>
+          <GuideBeside guide="flow.new-task.more" className="gap-4 pe-3.5 sm:me-auto">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-flow-meta sm:me-auto">
+              <input
+                type="checkbox"
+                checked={createMore}
+                disabled={sending}
+                onChange={(e) => {
+                  setCreateMore(e.target.checked);
+                  writeCreateMore(e.target.checked);
+                }}
+                className="size-4 accent-[var(--accent)]"
+              />
+              <span style={{ color: 'var(--flow-text-muted)' }}>
+                {t('flow.quickCreate.createMore')}
+              </span>
+            </label>
+          </GuideBeside>
+          <Button variant="outline" disabled={sending} onClick={requestClose}>
             {t('flowCommon.cancel')}
           </Button>
           <Button

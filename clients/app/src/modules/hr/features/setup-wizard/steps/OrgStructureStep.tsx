@@ -56,6 +56,7 @@ const OrgStructureStep = ({
 
   return (
     <StepContainer
+      guide="hr.setup.departments"
       title={t('hrSetup.orgStructure.title')}
       description={t('hrSetup.orgStructure.description')}
       onBack={onBack}

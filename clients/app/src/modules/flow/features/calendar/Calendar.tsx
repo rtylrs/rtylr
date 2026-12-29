@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useRef, useState } from 'react';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
 import { motion, AnimatePresence } from 'motion/react';
@@ -198,14 +199,17 @@ const Calendar: React.FC = () => {
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
-          <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.calendar.heading')}
-          </h1>
+          <GuideBeside guide="flow.calendar" className="gap-4 pe-3.5">
+            <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.calendar.heading')}
+            </h1>
+          </GuideBeside>
           <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
             {t('flow.calendar.subtitle')}
           </p>
         </div>
         <CalendarControls
+          canSchedule={isWide && tasks.some(canEdit)}
           view={view}
           onView={calendar.setView}
           label={calendar.label}

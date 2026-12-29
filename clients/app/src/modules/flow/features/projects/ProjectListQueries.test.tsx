@@ -217,6 +217,29 @@ describe('Project list server data', () => {
       expect.any(Object)
     );
   });
+  it('uses the default on Undo if the previous column was deleted', () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectList />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
+    client.setQueryData(
+      ['statuses', '7'],
+      STATUSES.filter((s) => s.id !== '9')
+    );
+    const action = vi.mocked(toast.success).mock.calls[0][1]?.action;
+    if (!action || typeof action !== 'object' || !('onClick' in action))
+      throw new Error('Missing Undo');
+    render(<button onClick={action.onClick}>Undo</button>);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(remote.setStatus).toHaveBeenLastCalledWith(
+      { taskId: '1', statusId: '8' },
+      expect.any(Object)
+    );
+  });
+
   it('unticks a done task back to the project default when its earlier status is unknown', () => {
     remote.tasks = [{ ...remote.tasks[0], statusId: '11', sectionId: '11', status: 'done' }];
     renderList();

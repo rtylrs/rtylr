@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, Trash2, Archive, Flag, Timer } from 'lucide-react';
@@ -130,7 +131,7 @@ export const BulkEditBar: React.FC = () => {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: isPending ? 0.7 : 1, y: 0 }}
         exit={{ opacity: 0, y: 20 }}
-        className="fixed left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl px-3 py-2"
+        className="fixed left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl px-3 py-2 has-[.selection-guide]:whitespace-nowrap has-[.selection-guide]:[&>button]:min-h-11 has-[.selection-guide]:[&>button]:min-w-11 has-[.selection-guide]:[&>button]:shrink-0 has-[.selection-guide]:[&_.flow-select-trigger]:min-h-11"
         style={{
           bottom: 'max(1.5rem, env(safe-area-inset-bottom))',
           background: 'var(--flow-card)',
@@ -138,9 +139,11 @@ export const BulkEditBar: React.FC = () => {
           boxShadow: 'var(--flow-shadow)',
         }}
       >
-        <span className="text-flow-meta font-semibold px-2" style={{ color: 'var(--flow-text)' }}>
-          {t('flow.bulkEdit.selectedCount', { count: selectedTaskIds.length })}
-        </span>
+        <GuideBeside guide="flow.selection" className="selection-guide shrink-0 gap-4 pe-3.5">
+          <span className="text-flow-meta font-semibold px-2" style={{ color: 'var(--flow-text)' }}>
+            {t('flow.bulkEdit.selectedCount', { count: selectedTaskIds.length })}
+          </span>
+        </GuideBeside>
         <div className="h-4 w-px mx-1" style={{ background: 'var(--flow-border)' }} />
         <button
           type="button"

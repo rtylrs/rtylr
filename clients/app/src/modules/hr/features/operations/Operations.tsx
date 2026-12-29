@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState, useMemo, useCallback } from 'react';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { toast } from 'sonner';
@@ -69,6 +71,7 @@ const Operations: React.FC = () => {
   const resolveSwap = useResolveSwap();
   const canManageShifts = canHrPermission('hr:schedules:manage');
   const visibleTabs = showCompensation ? TABS : TABS.filter((name) => name !== 'Labor Cost');
+  const showAlertGuide = useTopicAvailable('hr.operations.alerts');
   const activeTab = !showCompensation && tab === 'Labor Cost' ? 'Swap Shifts' : tab;
   const { data: availability = [], refetch: refetchAvailability } = useAvailability();
 
@@ -149,7 +152,11 @@ const Operations: React.FC = () => {
     <>
       <HelmetContainer title={t('hrOperations.metaTitle')} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <SectionHeader title={t('hrOperations.title')} subtitle={t('hrOperations.subtitle')} />
+        <SectionHeader
+          guide="hr.operations"
+          title={t('hrOperations.title')}
+          subtitle={t('hrOperations.subtitle')}
+        />
         <Tabs
           tabs={[...visibleTabs]}
           active={activeTab}
@@ -185,16 +192,18 @@ const Operations: React.FC = () => {
               <Card>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                   <Calculator size={13} style={{ color: ACCENT }} />
-                  <span
-                    style={{
-                      fontSize: 11,
-                      color: 'var(--hr-text-muted)',
-                      textTransform: 'uppercase',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {t('hrOperations.weeklyLabor')}
-                  </span>
+                  <GuideBeside guide="hr.operations.labor" className="gap-4 pe-5 min-h-11">
+                    <span
+                      style={{
+                        fontSize: 11,
+                        color: 'var(--hr-text-muted)',
+                        textTransform: 'uppercase',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {t('hrOperations.weeklyLabor')}
+                    </span>
+                  </GuideBeside>
                 </div>
                 <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--hr-text)' }}>
                   {formatCurrency(weeklyCost, settings?.currency)}
@@ -269,9 +278,11 @@ const Operations: React.FC = () => {
             >
               <MapPin size={14} style={{ color: ACCENT }} />
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--hr-text)' }}>
-                  {t('hrOperations.gpsTitle')}
-                </div>
+                <GuideBeside guide="hr.operations.gps" className="gap-4 pe-5 min-h-11">
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--hr-text)' }}>
+                    {t('hrOperations.gpsTitle')}
+                  </div>
+                </GuideBeside>
                 <div style={{ fontSize: 11, color: 'var(--hr-text-muted)' }}>
                   Status: {gpsStatus}
                 </div>
@@ -286,7 +297,10 @@ const Operations: React.FC = () => {
         {activeTab === 'Swap Shifts' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <Card>
-              <SectionHeader title={t('hrOperations.requestSwapTitle')} />
+              <SectionHeader
+                guide="hr.operations.swap"
+                title={t('hrOperations.requestSwapTitle')}
+              />
               <div
                 style={{
                   marginTop: 10,
@@ -551,16 +565,18 @@ const Operations: React.FC = () => {
             <Card>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <Coffee size={14} style={{ color: ACCENT }} />
-                <div
-                  style={{
-                    flex: '1 1 180px',
-                    minWidth: 0,
-                    fontSize: 12,
-                    color: 'var(--hr-text-muted)',
-                  }}
-                >
-                  {t('hrOperations.breaksSubtitle')}
-                </div>
+                <GuideBeside guide="hr.operations.breaks" className="gap-4 pe-5 min-h-11">
+                  <div
+                    style={{
+                      flex: '1 1 180px',
+                      minWidth: 0,
+                      fontSize: 12,
+                      color: 'var(--hr-text-muted)',
+                    }}
+                  >
+                    {t('hrOperations.breaksSubtitle')}
+                  </div>
+                </GuideBeside>
                 <Button
                   variant="primary"
                   onClick={handleStartLunchBreak}
@@ -682,6 +698,9 @@ const Operations: React.FC = () => {
 
         {activeTab === 'Overtime' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {showAlertGuide && (
+              <SectionHeader guide="hr.operations.alerts" title={t('hrNav.overtime')} />
+            )}
             {overtimeAlerts.length === 0 ? (
               <EmptyState
                 icon={AlertTriangle}
