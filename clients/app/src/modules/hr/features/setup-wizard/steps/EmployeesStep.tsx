@@ -31,6 +31,7 @@ const EmployeesStep = ({
 
   return (
     <StepContainer
+      guide="hr.setup.employees"
       title={t('hrSetup.employees.title')}
       description={t('hrSetup.employees.description')}
       onBack={onBack}

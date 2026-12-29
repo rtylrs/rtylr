@@ -479,6 +479,43 @@ describe('Cancelling an order', () => {
     expect(order.queryByRole('button', { name: 'Cancel Order' })).not.toBeInTheDocument();
   });
 
+  it('shows why it cannot be cancelled once the order turns out to be paid', async () => {
+    cancelOrder.mockResolvedValue({ status: 'ready', paymentStatus: 'paid' });
+    await openAndAsk();
+    press('orders.cancel.confirm');
+    await wait(0);
+    await wait(0);
+
+    const order = within(screen.getByRole('dialog', { name: 'Order #14' }));
+    expect(order.getByText('orders.cancel.refundFirst')).toBeInTheDocument();
+    expect(order.queryByRole('button', { name: 'Cancel Order' })).not.toBeInTheDocument();
+    expect(order.getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+
+  it.each([
+    ['paid', false],
+    ['partial', false],
+    ['unpaid', true],
+    ['refunded', true],
+    ['', true],
+  ])('says before asking whether an order that is "%s" can be cancelled', (payment, can) => {
+    setOrders([
+      {
+        id: '14',
+        status: 'ready',
+        paymentStatus: payment,
+        subtotal: 10,
+        total: 11,
+        createdAt: '2026-03-11T11:40:00Z',
+      },
+    ]);
+    render(<Orders />);
+    press('View');
+
+    expect(screen.queryAllByRole('button', { name: 'Cancel Order' })).toHaveLength(can ? 1 : 0);
+    expect(screen.queryAllByText('orders.cancel.refundFirst')).toHaveLength(can ? 0 : 1);
+  });
+
   it('keeps the order as it was after a failure', async () => {
     cancelOrder.mockRejectedValue(new Error('no'));
     await openAndAsk();

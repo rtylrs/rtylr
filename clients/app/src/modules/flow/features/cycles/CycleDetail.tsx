@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -119,12 +120,14 @@ const CycleDetail: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <Timer size={16} className="shrink-0" style={{ color: 'var(--flow-text-muted)' }} />
-            <h1
-              className="min-w-0 text-flow-title font-semibold break-words sm:truncate"
-              style={{ color: 'var(--flow-text)' }}
-            >
-              {cycle.name}
-            </h1>
+            <GuideBeside guide="flow.cycle" className="gap-4 pe-3.5">
+              <h1
+                className="min-w-0 text-flow-title font-semibold break-words sm:truncate"
+                style={{ color: 'var(--flow-text)' }}
+              >
+                {cycle.name}
+              </h1>
+            </GuideBeside>
             <CycleBadge cycle={cycle} compact showState />
           </div>
           <div className="flex items-center gap-2">
@@ -222,12 +225,14 @@ const CycleDetail: React.FC = () => {
         )}
 
         <section>
-          <h2
-            className="text-flow-meta font-semibold uppercase tracking-wider mb-3"
-            style={{ color: 'var(--flow-text-muted)' }}
-          >
-            {t('flow.cycles.detail.burndown')}
-          </h2>
+          <GuideBeside guide="flow.cycle.burndown" className="gap-4 pe-3.5 pb-2">
+            <h2
+              className="text-flow-meta font-semibold uppercase tracking-wider mb-3"
+              style={{ color: 'var(--flow-text-muted)' }}
+            >
+              {t('flow.cycles.detail.burndown')}
+            </h2>
+          </GuideBeside>
           {hasPoints && (
             <div
               className="mb-3 inline-flex rounded-md p-0.5"
@@ -266,12 +271,14 @@ const CycleDetail: React.FC = () => {
 
         {carriedOver.length > 0 && (
           <section>
-            <h2
-              className="text-flow-meta font-semibold uppercase tracking-wider mb-2"
-              style={{ color: 'var(--flow-text-muted)' }}
-            >
-              {t('flow.cycles.detail.carriedOver')}
-            </h2>
+            <GuideBeside guide="flow.cycle.carry" className="gap-4 pe-3.5">
+              <h2
+                className="text-flow-meta font-semibold uppercase tracking-wider mb-2"
+                style={{ color: 'var(--flow-text-muted)' }}
+              >
+                {t('flow.cycles.detail.carriedOver')}
+              </h2>
+            </GuideBeside>
             <ul className="space-y-1 text-flow-meta" style={{ color: 'var(--flow-text)' }}>
               {carriedOver.map((c) => (
                 <li key={c.fromCycleId}>
@@ -321,6 +328,7 @@ const CycleDetail: React.FC = () => {
         }
       />
       <ConfirmDialog
+        guide="flow.cycle.delete"
         open={confirmingDelete}
         onOpenChange={setConfirmingDelete}
         title={t('flow.cycles.detail.deleteTitle')}

@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -116,6 +118,7 @@ const ExpenseDetail: React.FC = () => {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <PageHeader
+          guide="finance.expense"
           title={t('financeExpenses.detailTitle')}
           breadcrumbs={[
             { label: t('financeNav.expenses'), to: '/finance/expenses' },
@@ -146,6 +149,7 @@ const ExpenseDetail: React.FC = () => {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <PageHeader
+          guide="finance.expense"
           title={t('financeExpenses.detailTitle')}
           breadcrumbs={[
             { label: t('financeNav.expenses'), to: '/finance/expenses' },
@@ -180,6 +184,7 @@ const ExpenseDetail: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.expenseDetail'))} />
       <PageHeader
+        guide="finance.expense"
         title={title}
         subtitle={
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -245,16 +250,18 @@ const ExpenseDetail: React.FC = () => {
                   <Pencil size={13} /> {t('financeExpenses.register.correct')}
                 </button>
                 {toReview && !register.needsRate && (
-                  <button
-                    type="button"
-                    style={primaryBtn}
-                    disabled={reviewMut.isPending}
-                    onClick={() =>
-                      reviewMut.mutate({ id: expense.id, version: expense.reviewVersion ?? 0 })
-                    }
-                  >
-                    <CheckCircle size={13} /> {t('financeExpenses.register.confirm')}
-                  </button>
+                  <GuideBeside guide="finance.expense.confirm" className="gap-4 pe-5 min-h-11">
+                    <button
+                      type="button"
+                      style={primaryBtn}
+                      disabled={reviewMut.isPending}
+                      onClick={() =>
+                        reviewMut.mutate({ id: expense.id, version: expense.reviewVersion ?? 0 })
+                      }
+                    >
+                      <CheckCircle size={13} /> {t('financeExpenses.register.confirm')}
+                    </button>
+                  </GuideBeside>
                 )}
               </>
             )}
@@ -278,14 +285,16 @@ const ExpenseDetail: React.FC = () => {
                 >
                   <XCircle size={13} /> {t('financeExpenses.reject')}
                 </button>
-                <button
-                  type="button"
-                  style={primaryBtn}
-                  disabled={approveMut.isPending || rejectMut.isPending}
-                  onClick={() => approveMut.mutate(expense.id)}
-                >
-                  <CheckCircle size={13} /> {t('financeExpenses.approve')}
-                </button>
+                <GuideBeside guide="finance.expense.approval" className="gap-4 pe-5 min-h-11">
+                  <button
+                    type="button"
+                    style={primaryBtn}
+                    disabled={approveMut.isPending || rejectMut.isPending}
+                    onClick={() => approveMut.mutate(expense.id)}
+                  >
+                    <CheckCircle size={13} /> {t('financeExpenses.approve')}
+                  </button>
+                </GuideBeside>
               </>
             )}
           </>
@@ -381,6 +390,9 @@ const ExpenseDetail: React.FC = () => {
             }}
           >
             {t('financeCommon.receipt')}
+            {!isApproved && !fromRegister && canChangeExpense && (
+              <GuideMarker topic="finance.expense.receipt" className="ms-4 me-5" />
+            )}
           </div>
           {isApproved || fromRegister || !canChangeExpense ? (
             // Locked, so the receipt can be viewed but not changed.
@@ -445,6 +457,7 @@ const ExpenseDetail: React.FC = () => {
       )}
 
       <ConfirmDialog
+        guide="finance.expense.delete"
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() =>

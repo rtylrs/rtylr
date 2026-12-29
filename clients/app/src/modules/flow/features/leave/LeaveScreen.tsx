@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -57,9 +58,11 @@ const LeaveScreen = (): React.JSX.Element => {
       <HelmetContainer title={`${t('flow.leave.heading')} · Flow`} />
       <div className="mx-auto max-w-2xl p-4 sm:p-6">
         <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-lg font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.leave.heading')}
-          </h1>
+          <GuideBeside guide="flow.leave" className="gap-4 pe-5">
+            <h1 className="text-lg font-semibold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.leave.heading')}
+            </h1>
+          </GuideBeside>
           <button
             type="button"
             onClick={() => setDialogOpen(true)}
@@ -72,9 +75,11 @@ const LeaveScreen = (): React.JSX.Element => {
         </div>
 
         <section className="mb-4 rounded-lg p-4" style={cardStyle}>
-          <h2 className={sectionHeadingClass} style={{ color: 'var(--flow-text-muted)' }}>
-            {t('flow.leave.balanceHeading')}
-          </h2>
+          <GuideBeside guide="flow.leave.balances" className="gap-4 pe-3.5">
+            <h2 className={sectionHeadingClass} style={{ color: 'var(--flow-text-muted)' }}>
+              {t('flow.leave.balanceHeading')}
+            </h2>
+          </GuideBeside>
           {balancesFailed ? (
             <EmptyState
               icon={AlertCircle}

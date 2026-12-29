@@ -1,6 +1,6 @@
 # Work guide inventory
 
-The English topics in the first group (start, projects, selection, team tasks, my tasks, today, triage, archive, views and inbox), project views, imports, releases, project settings, fields and Work settings were checked against `origin/main` at `7a3da407d784d8987e6f4d81210250c55f749bbe`. The remaining sections describe planned coverage.
+The English topics were checked against `origin/main` at `7a3da407d784d8987e6f4d81210250c55f749bbe`.
 
 Routes come from `clients/app/src/modules/flow/routes.tsx` and `clients/app/src/features/settings/settingsRoutes.tsx`. Sources below are relative to the Work module. Page topics sit beside titles. Keep control markers within the same access and feature conditions. Numbers mean product term (1), effect elsewhere (2), difficult to undo (3), hidden rule (4), or easily confused choices (5).
 
@@ -51,11 +51,11 @@ Source `features/projects/ProjectList.tsx`, `features/projects/list/ListHeader.t
 
 - Omit columns, resize, group, export icon, spreadsheet cells and subtask toggles. Cover inline edits in the page topic.
 
-### `flow.overview` at `/flow/p/$projectId/overview`
+### Deferred `/flow/p/$projectId/overview`
 
 Source `features/projects/ProjectOverview.tsx`.
 
-- Omit milestone, member and activity links, recent comments and summary counts.
+- No topics or markers until launch (app.flow.previewRoutes).
 
 ### `flow.project-timeline` at `/flow/p/$projectId/timeline`
 
@@ -64,15 +64,11 @@ Source `features/projects/ProjectTimeline.tsx`.
 - Omit dependency warnings because the timeline receives counts without the task IDs needed to compare dates.
 - Omit zoom, group, bars, date navigation, unscheduled list and board link.
 
-### `flow.releases` at `/flow/p/$projectId/releases`
+### Deferred `/flow/p/$projectId/releases`
 
 Source `features/projects/ProjectReleases.tsx`, `features/projects/releases/MarkReleasedDialog.tsx`, `features/projects/releases/ChangelogDialog.tsx`.
 
-- `flow.releases.mark` (2,4) version and eligible tasks.
-- `flow.releases.undo` (2,3) release reversal.
-- `flow.releases.audience` (2,5) client versus internal notes.
-- `flow.releases.regenerate` (3) replacing edited notes.
-- Omit history, show older, language, download and copy. Keep releases inside the software project and releases gates and notes inside the changelog gate.
+- No topics or markers until launch (app.flow.releases and app.flow.changelog).
 
 ### `flow.project-calendar` at `/flow/p/$projectId/calendar`
 
@@ -109,7 +105,7 @@ Source `features/projects/ProjectSettings.tsx`, `features/projects/components/Ad
 - `flow.project-settings.templates` (2) new task defaults.
 - `flow.project-settings.repositories` (2) integration scope.
 - `flow.project-settings.archive` (2,3) removal and recovery.
-- Omit duplicate label topics. Reuse `flow.settings.labels` under the label gate. Omit member search, role rows, repository filter and name. Fields use their own dialog topics.
+- Defer the project labels tab and renaming or recoloring labels until app.flow.labelCreate launches. Keep help on the shared Work labels list. Omit member search, role rows, repository filter and name. Fields use their own dialog topics.
 
 ### `flow.fields` at `/flow/p/$projectId/settings (fields)`
 
@@ -149,7 +145,7 @@ Source `features/tasks/TaskDetail.tsx`, `shared/components/TaskDrawer.tsx`, `fea
 - `flow.task.relations` (1,2) blockers versus links.
 - `flow.task.follow` (2) task updates.
 - `flow.task.pin` (2) Today list.
-- `flow.task.development` (1,2) branch and pull request details.
+- `flow.task.development` (1,2) branch and pull request details. Omit preview actions until app.flow.previews launches.
 - `flow.task.time` (2,4) duration and rounding.
 - `flow.task.estimate` (1,5) hours versus effort and points.
 - `flow.task.mentions` (2) group mentions.
@@ -175,11 +171,11 @@ Source `features/focus-today/FocusToday.tsx`.
 
 - Omit triage shortcut and empty state. Explain pins versus deadlines in the page topic.
 
-### `flow.timeline` at `/flow/timeline`
+### Deferred `/flow/timeline`
 
 Source `features/timeline/Timeline.tsx`.
 
-- Omit project rows and date headings.
+- No topics or markers until launch (app.flow.previewRoutes).
 
 ### `flow.calendar` at `/flow/calendar`
 
@@ -220,24 +216,23 @@ Source `features/views/Views.tsx`, `shared/filters/FilterBar.tsx`, `shared/filte
 - `flow.views.filters` (2,4) automatic saving versus temporary search.
 - Omit clear, search, project and milestone selectors, individual view icons. Cover sharing in the page topic.
 
-### `flow.roadmap` at `/flow/roadmap`
+### Deferred `/flow/roadmap`
 
 Source `features/roadmap/Roadmap.tsx`.
 
-- Omit date and task counts and project links.
+- No topics or markers until launch (app.flow.previewRoutes).
 
-### `flow.insights` at `/flow/insights`
+### Deferred `/flow/insights`
 
 Source `features/insights/Insights.tsx`, `shared/components/BurndownChart.tsx`.
 
-- `flow.insights.metrics` (1,5) cycle time versus throughput.
-- Omit charts, time rows and no-data link.
+- No topics or markers until launch (app.flow.previewRoutes).
 
-### `flow.team` at `/flow/team`
+### Deferred `/flow/team`
 
 Source `features/team/Team.tsx`.
 
-- Omit member cards, counts and navigation.
+- No topics or markers until launch (app.flow.previewRoutes).
 
 ### `flow.triage` at `/flow/triage`
 

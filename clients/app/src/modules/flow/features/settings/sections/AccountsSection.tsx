@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { GitBranch } from 'lucide-react';
@@ -45,9 +46,11 @@ const AccountsSection = (): React.JSX.Element => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flow.settings.accounts.section')}
-        </h2>
+        <GuideBeside guide="flow.settings.accounts" className="gap-4 pe-3.5">
+          <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flow.settings.accounts.section')}
+          </h2>
+        </GuideBeside>
         <p className="text-flow-meta" style={muted}>
           {t('flow.settings.accounts.subtitle')}
         </p>
