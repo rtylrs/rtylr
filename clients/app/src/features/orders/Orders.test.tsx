@@ -20,6 +20,7 @@ vi.mock('@voxire/components', () => ({
 type Order = {
   id: string;
   status: string;
+  paymentStatus?: string;
   subtotal: number;
   total: number;
   createdAt: string;
