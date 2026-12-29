@@ -24,7 +24,8 @@ interface Fields {
 function fieldsOf(item: MenuItem, over?: Partial<Fields>): Fields {
   return {
     price: item.salePrice ?? 0,
-    stock: item.stock,
+    // The server leaves a stock of 0 out of its answer.
+    stock: item.stock ?? (item.trackInventory === true ? 0 : undefined),
     available: item.isActive !== false,
     ...over,
   };
