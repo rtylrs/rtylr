@@ -6,12 +6,13 @@ import { BILLINGS } from '../data/model';
 
 export const Field: React.FC<{
   guide?: GuideTopicId;
+  guideEnabled?: boolean;
   label: string;
   children: (id: string) => React.ReactNode;
   hint?: string;
   error?: string;
   wide?: boolean;
-}> = ({ guide, label, children, hint, error, wide }) => {
+}> = ({ guide, guideEnabled, label, children, hint, error, wide }) => {
   const id = useId();
   return (
     <div
@@ -23,7 +24,7 @@ export const Field: React.FC<{
         minWidth: 0,
       }}
     >
-      <GuideBeside guide={guide} className="min-h-11 mb-2 gap-4">
+      <GuideBeside guide={guide} enabled={guideEnabled} className="min-h-11 mb-2 gap-4">
         <label
           htmlFor={id}
           style={{ fontSize: 12, fontWeight: 600, color: 'var(--hub-text-muted)' }}
