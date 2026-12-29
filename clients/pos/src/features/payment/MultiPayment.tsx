@@ -20,7 +20,7 @@ import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/
 import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from './giftSettlement';
 import { useGiftVerification } from './useGiftVerification';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
-import { parseSplitTicketsRouteState } from './splitBillWorkflow';
+import { nextAmountPart, parseAmountParts, parseSplitTicketsRouteState, partsMakeTotal } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
@@ -60,6 +60,7 @@ const MultiPaymentScreen: React.FC = () => {
     () => parseSplitTicketsRouteState(location?.state),
     [location?.state],
   );
+  const amountParts = useMemo(() => parseAmountParts(location?.state), [location?.state]);
   // MultiPayment pays a PERSISTED order (route /payment/:orderId), so totals
   // come from that order — never the live cart, which is unrelated.
   const [order, setOrder] = useState<Order | null>(null);
@@ -136,6 +137,11 @@ const MultiPaymentScreen: React.FC = () => {
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = useMemo(() => Math.max(0, total - paid), [total, paid]);
 
+  // Saving the order can change its total, and then the parts typed before no longer make it.
+  const partsFit = amountParts !== null && order !== null && partsMakeTotal(amountParts, order.total ?? 0);
+  const part = partsFit ? nextAmountPart(amountParts, payments.map((p) => p.amount), remaining) : null;
+  const due = part?.amount ?? remaining;
+
   const verifyGiftCard = async () => {
     try {
       if (!loadedScope.current) throw new GiftOrderUnconfirmed();
@@ -157,7 +163,7 @@ const MultiPaymentScreen: React.FC = () => {
   };
 
   const addPayment = () => {
-    const value = Math.min(Number(amount || remaining), remaining);
+    const value = Math.min(Number(amount || due), remaining);
     if (!Number.isFinite(value) || value <= 0) return;
     if (method === 'gift_card') {
       if (appliedTip > 0 || !verifiedCard || !gift.isCurrent() || (!recoveringGift && !verifiedCard.active)) {
@@ -581,11 +587,21 @@ const MultiPaymentScreen: React.FC = () => {
               )}
             </div>
           )}
+          {part && amountParts && (
+            <p role="status" className="text-sm font-semibold text-pos-text">
+              {t('payment.multi.part', { n: part.n, total: amountParts.length, amount: formatCurrency(part.amount) })}
+            </p>
+          )}
+          {amountParts && !partsFit && (
+            <p role="alert" className="text-sm text-amber-300">
+              {t('payment.multi.partsChanged', { total: formatCurrency(order.total ?? 0) })}
+            </p>
+          )}
           <div className="flex gap-2">
             <input
               type="number"
               inputMode="decimal"
-              placeholder={remaining.toFixed(2)}
+              placeholder={due.toFixed(2)}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className="flex-1 h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
