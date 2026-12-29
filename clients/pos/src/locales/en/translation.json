@@ -85,6 +85,8 @@
     "alreadyOpenToast": "Register is already open",
     "alreadyOpenSince": "Your drawer has been open since {{date}}. Opening it again changed nothing: check its opening float on Day Summary, or ask a manager, before you add cash.",
     "alreadyOpenCheck": "Your drawer was already open. Opening it again changed nothing: check its opening float on Day Summary, or ask a manager, before you add cash.",
+    "openAt": "Your drawer is still open at {{location}}. Close it there before you open one here.",
+    "openElsewhere": "Your drawer is still open at another location. Close it there before you open one here.",
     "checking": "Checking register session",
     "errors": {
       "invalidFloat": "Enter a valid opening float.",

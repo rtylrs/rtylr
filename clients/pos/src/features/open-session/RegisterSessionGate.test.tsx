@@ -14,20 +14,21 @@ const api = vi.hoisted(() => ({
   getCurrentSession: vi.fn(),
   openSession: vi.fn(),
   boundCloseSession: vi.fn(),
+  getMyLocations: vi.fn(),
   listSessions: async () => ({
     sessions: [{ id: '42', staffId: '7', locationId: '4', status: 'open' }],
   }),
   getSessionCash: vi.fn(),
   daySummary: async () => ({ totalSales: 12 }),
 }));
-const route = vi.hoisted(() => ({ pathname: '/' }));
+const route = vi.hoisted(() => ({ pathname: '/', navigate: vi.fn() }));
 
 vi.mock('@voxire/api', async (original) => ({
   ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => api,
 }));
 vi.mock('react-router-dom', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => route.navigate,
   useLocation: () => ({ pathname: route.pathname }),
 }));
 vi.mock('../../layouts/ScreenLayout', () => ({
@@ -44,6 +45,8 @@ import { useQueueWarningStore } from '../../shared/stores/queueWarningStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { signInForClose } from '../close-session/closeTestIdentity';
 import { useUserStore } from '../../shared/stores/userStore';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 
 const renderGate = () =>
   render(
@@ -59,8 +62,10 @@ beforeEach(() => {
   api.getCurrentSession.mockReset();
   api.openSession.mockReset();
   api.boundCloseSession.mockReset();
+  api.getMyLocations.mockReset().mockResolvedValue({ locations: [{ locationId: '4', name: 'Hamra' }] });
   api.getSessionCash.mockReset().mockResolvedValue({ cash: { currency: 'USD', expectedCash: 12 } });
   route.pathname = '/';
+  route.navigate.mockReset();
   signInForClose(42, '8', 7);
   useCashDrawerStore.setState({
     sessionId: null,
@@ -76,6 +81,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useQueueWarningStore.setState({ notStored: {} });
+  useOfflineQueueStore.setState({ queue: [] });
 });
 
 describe('RegisterSessionGate', () => {
@@ -157,6 +163,114 @@ describe('RegisterSessionGate', () => {
       expect(useRegisterSessionStore.getState().status).toBe('unknown');
     }
   );
+
+  describe('when the drawer is open at another location', () => {
+    const elsewhere = { hasOpenSession: true, session: { id: '9', locationId: '7' } };
+    const both = { locations: [{ locationId: '4', name: 'Hamra' }, { locationId: '7', name: 'Jounieh' }] };
+
+    it('names the location for someone who works there', async () => {
+      api.getMyLocations.mockResolvedValue(both);
+      api.getCurrentSession.mockResolvedValue(elsewhere);
+      renderGate();
+      expect(
+        await screen.findByText('Your drawer is still open at Jounieh. Close it there before you open one here.')
+      ).toBeTruthy();
+      expect(screen.queryByText(/connection/)).toBeNull();
+    });
+
+    it.each([
+      ['does not work there', () => api.getMyLocations.mockResolvedValue({ locations: [{ locationId: '4', name: 'Hamra' }] })],
+      ['cannot read the names', () => api.getMyLocations.mockRejectedValue(new TypeError('Failed to fetch'))],
+    ])('does not name it for someone who %s', async (_who, answer) => {
+      answer();
+      api.getCurrentSession.mockResolvedValue(elsewhere);
+      renderGate();
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        'Your drawer is still open at another location. Close it there before you open one here.'
+      );
+      await waitFor(() => expect(api.getMyLocations).toHaveBeenCalled());
+      await act(async () => undefined);
+      expect(screen.getByRole('alert').textContent).toContain('at another location');
+    });
+
+    it('says so too when it is found only while opening, and opens here once it is closed there', async () => {
+      api.getCurrentSession.mockResolvedValueOnce({ hasOpenSession: false }).mockResolvedValue(elsewhere);
+      api.openSession.mockRejectedValue(Object.assign(new Error('conflict'), { statusCode: 409 }));
+      renderGate();
+      fireEvent.click(await screen.findByRole('button', { name: 'Open register' }));
+      expect(await screen.findByText(/still open at another location/)).toBeTruthy();
+      expect(screen.queryByText(/connection/)).toBeNull();
+
+      api.getCurrentSession.mockResolvedValue({ hasOpenSession: false });
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByRole('button', { name: 'Open register' })).toBeTruthy();
+      expect(screen.queryByText(/still open at/)).toBeNull();
+    });
+
+    it.each([
+      ['the server fails', { statusCode: 503 }],
+      ['the connection is lost', new TypeError('Failed to fetch')],
+    ])('shows the connection message, not the location, once %s', async (_when, error) => {
+      api.getCurrentSession.mockResolvedValueOnce(elsewhere).mockRejectedValue(error);
+      renderGate();
+      await screen.findByText(/still open at another location/);
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByText(/Could not verify this drawer. Check your connection/)).toBeTruthy();
+      expect(screen.queryByText(/still open at/)).toBeNull();
+    });
+
+    it('keeps the connection message on the open form when the connection is lost there', async () => {
+      api.getCurrentSession
+        .mockResolvedValueOnce({ hasOpenSession: false })
+        .mockRejectedValue(new TypeError('Failed to fetch'));
+      api.openSession.mockRejectedValue(new TypeError('Failed to fetch'));
+      renderGate();
+      fireEvent.click(await screen.findByRole('button', { name: 'Open register' }));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/Check your connection/);
+      expect(screen.getByRole('button', { name: 'Open register' })).toBeTruthy();
+      expect(screen.queryByText(/still open at/)).toBeNull();
+    });
+
+    it('lets the next person open a drawer after Switch employee', async () => {
+      api.getCurrentSession.mockResolvedValue(elsewhere);
+      renderGate();
+      await screen.findByText(/still open at another location/);
+      fireEvent.click(screen.getByRole('button', { name: 'Switch employee' }));
+      expect(useEmployeeSessionStore.getState().employee).toBeNull();
+
+      let answer!: (value: unknown) => void;
+      api.getCurrentSession.mockReset().mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      act(() => {
+        signInForClose(24, '9', 11);
+        useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
+      });
+      await waitFor(() => expect(api.getCurrentSession).toHaveBeenCalled());
+      // Not even while their own drawer is being looked up.
+      expect(screen.queryByText(/still open at/)).toBeNull();
+      await act(async () => answer({ hasOpenSession: false }));
+      expect(await screen.findByRole('button', { name: 'Open register' })).toBeTruthy();
+      expect(screen.queryByText(/still open at/)).toBeNull();
+      expect(useRegisterSessionStore.getState().openElsewhere).toBeNull();
+    });
+
+    it('keeps the sales waiting on this till within reach', async () => {
+      const store = useOfflineQueueStore.getState();
+      const sale = store.enqueue({ sessionId: '42', locationId: '4' } as Parameters<typeof store.enqueue>[0], {
+        businessId: '101', sessionId: 42, locationId: 4,
+      });
+      api.getCurrentSession.mockResolvedValue(elsewhere);
+      const view = renderGate();
+      await screen.findByText(/still open at another location/);
+      fireEvent.click(screen.getByRole('button', { name: 'Offline Queue' }));
+      expect(route.navigate).toHaveBeenCalledWith('/offline');
+
+      route.pathname = '/offline';
+      view.unmount();
+      renderGate();
+      expect(await screen.findByText('POS screen')).toBeTruthy();
+      expect(useOfflineQueueStore.getState().queue.map(({ id }) => id)).toEqual([sale.id]);
+    });
+  });
 
   it('keeps only the latest check across a device account change', async () => {
     let respond!: (response: unknown) => void;

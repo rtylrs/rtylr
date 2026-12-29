@@ -14,6 +14,8 @@ interface RegisterSessionState {
   status: RegisterSessionStatus;
   submittingOrigin?: string;
   cashRevision: number;
+  /** The other location where this person's drawer is still open, while that blocks this till. */
+  openElsewhere: number | null;
   activeSession: ActiveRegisterSession | null;
   setStatus: (status: RegisterSessionStatus) => void;
   setActiveSession: (session: ActiveRegisterSession | null) => void;
@@ -24,15 +26,18 @@ interface RegisterSessionState {
 export const useRegisterSessionStore = create<RegisterSessionState>()((set) => ({
   status: 'unknown',
   cashRevision: 0,
+  openElsewhere: null,
   activeSession: null,
   setStatus: (status) =>
     set((state) => ({
       status,
+      openElsewhere: null,
       activeSession: status === 'none' ? null : state.activeSession,
     })),
   setActiveSession: (activeSession) =>
     set({
       activeSession,
+      openElsewhere: null,
       status: activeSession ? 'open' : 'none',
     }),
 }));

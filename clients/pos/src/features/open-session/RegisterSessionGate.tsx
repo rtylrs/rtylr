@@ -18,6 +18,7 @@ import {
 import { hasUnresolvedClose } from '../close-session/closeSessionWorkflow';
 import { discoverRegister } from './registerDiscovery';
 import { ALREADY_OPEN_TOAST } from './openSessionWorkflow';
+import DrawerElsewhere from './DrawerElsewhere';
 import OpenRegisterScreen from './index';
 
 const SESSION_FREE_PATHS = new Set([
@@ -46,6 +47,7 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
   const { t } = useTranslation();
   const status = useRegisterSessionStore((s) => s.status);
   const active = useRegisterSessionStore((s) => s.activeSession);
+  const openElsewhere = useRegisterSessionStore((s) => s.openElsewhere);
   const endSession = useEmployeeSessionStore((s) => s.endSession);
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -133,7 +135,13 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
       <NotStoredBanner />
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-pos-bg text-pos-text">
         <h1 className="text-lg font-bold">{t('register.title')}</h1>
-        <p role="alert">{t(outstanding ? 'offlineQueue.sessionCloseEntry' : 'closeSession.verifyDrawer')}</p>
+        <p role="alert" className="max-w-sm px-4 text-center">
+          {!outstanding && openElsewhere ? (
+            <DrawerElsewhere key={openElsewhere} locationId={openElsewhere} />
+          ) : (
+            t(outstanding ? 'offlineQueue.sessionCloseEntry' : 'closeSession.verifyDrawer')
+          )}
+        </p>
         <button
           type="button"
           className="min-h-11 px-4 rounded-lg bg-pos-text text-pos-bg"

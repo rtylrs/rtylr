@@ -110,10 +110,11 @@ export function adoptDrawer(
   useRegisterSessionStore.getState().setActiveSession({ id, scope, openingFloat, openedAt });
 }
 
-function blockDrawer() {
+/** Stops selling on this till; `openElsewhere` is the location where the drawer is open, when that is why. */
+export function blockDrawer(openElsewhere: number | null = null) {
   forgetDrawer(useCashDrawerStore.getState().scope);
   useCashDrawerStore.setState({ opened: false, cashReadable: false });
-  useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
+  useRegisterSessionStore.setState({ status: 'unknown', activeSession: null, openElsewhere });
 }
 
 export async function discoverRegister(mounted: () => boolean) {
@@ -134,7 +135,7 @@ export async function discoverRegister(mounted: () => boolean) {
     } else if (session.locationId === owner.locationId) {
       adoptDrawer({ ...owner, sessionId: session.id }, undefined, false, session.openedAt);
     } else {
-      blockDrawer();
+      blockDrawer(session.locationId);
     }
   } catch (error) {
     if (!current() || !mounted()) return;

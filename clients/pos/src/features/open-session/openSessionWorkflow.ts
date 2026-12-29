@@ -3,7 +3,7 @@ import { useRegisterSessionStore } from '../../shared/stores/registerSessionStor
 import {
   CloseIdentityError, hasUnresolvedClose, lostDrawerConnection, positiveInteger, readCurrentSession,
 } from '../close-session/closeSessionWorkflow';
-import { adoptDrawer, beginRegisterRequest } from './registerDiscovery';
+import { adoptDrawer, beginRegisterRequest, blockDrawer } from './registerDiscovery';
 
 // The message stays English for logs; `key` is what the screen shows.
 export class OpenRegisterInputError extends Error {
@@ -89,7 +89,11 @@ export async function openRegisterSession({
     }
     const recovered = await readCurrentSession();
     verify();
-    if (!recovered || recovered.locationId !== owner.locationId) throw new CloseIdentityError();
+    if (!recovered || recovered.locationId !== owner.locationId) {
+      // The register gate then says where the drawer is; no retry from here can open one.
+      if (recovered?.locationId) blockDrawer(recovered.locationId);
+      throw new CloseIdentityError();
+    }
     adoptDrawer({ ...owner, sessionId: recovered.id }, undefined, false, recovered.openedAt);
     return { status: 'already_open', refused, openedAt: recovered.openedAt };
   } finally {
