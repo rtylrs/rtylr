@@ -258,22 +258,28 @@ async fn open_drawers(
     staff_id: i64,
     lock: bool,
 ) -> Result<Vec<CurrentSession>, SessionError> {
-    let select = "SELECT id, location_id FROM pos_sessions
+    let select = "SELECT id, location_id, CAST(opened_at AS DATETIME) FROM pos_sessions
         WHERE business_id = ? AND staff_id = ? AND status = 'open' ORDER BY id LIMIT 2";
     let query = if lock {
         format!("{select} FOR UPDATE")
     } else {
         select.to_owned()
     };
-    let rows = sqlx::query_as::<_, (i64, Option<i64>)>(sqlx::AssertSqlSafe(query.as_str()))
-        .bind(business_id)
-        .bind(staff_id)
-        .fetch_all(conn)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
+    let rows = sqlx::query_as::<_, (i64, Option<i64>, Option<chrono::NaiveDateTime>)>(
+        sqlx::AssertSqlSafe(query.as_str()),
+    )
+    .bind(business_id)
+    .bind(staff_id)
+    .fetch_all(conn)
+    .await
+    .map_err(|error| SessionError::Other(error.to_string()))?;
     Ok(rows
         .into_iter()
-        .map(|(id, location_id)| CurrentSession { id, location_id })
+        .map(|(id, location_id, opened_at)| CurrentSession {
+            id,
+            location_id,
+            opened_at,
+        })
         .collect())
 }
 
