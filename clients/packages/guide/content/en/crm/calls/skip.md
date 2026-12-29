@@ -23,4 +23,4 @@ sources:
   - services/onion/crates/follow-ups/src/lib.rs
 ---
 
-If you made a call, record what happened even when nobody answered. Saving the activity advances to the next lead when there is one. You can go back if you skipped someone by mistake.
+Skipping advances the queue without logging a call. If you made a call, record what happened even when nobody answered. Saving the activity advances to the next lead when there is one. You can go back if you skipped someone by mistake.
