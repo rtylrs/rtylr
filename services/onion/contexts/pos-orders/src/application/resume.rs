@@ -2,7 +2,10 @@ use super::{AuthUser, OrderObserver, Orders, Repository, APP_POS};
 use crate::domain::resume::{Edit, Failure, Refusal};
 use hmac::{Hmac, Mac};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
-use onion_platform::posoperator::{SignIn, SignIns};
+use onion_platform::{
+    auth::PosLocationScope,
+    posoperator::{SignIn, SignIns},
+};
 use std::sync::Arc;
 
 #[async_trait::async_trait]
@@ -515,6 +518,17 @@ impl<T> Change<'_, T> {
         ))
     }
 }
+/// Whether this person's Team role allows the action at the location. The till
+/// asks it of whoever signed in with a PIN, not of the account it runs on.
+pub fn person_may(person: &AuthUser, permission: &str, location: i64) -> bool {
+    match person.pos_location_scope(permission) {
+        Some(PosLocationScope::BusinessWide) => true,
+        Some(PosLocationScope::Restricted(ids)) => ids.contains(&location),
+        None => false,
+    }
+}
+pub const VOID: &str = "pos:orders:void";
+pub const REFUND: &str = "pos:orders:refund";
 pub fn device_at(user: &AuthUser, location: i64) -> bool {
     if !user.has_app_access(APP_POS) {
         return false;
