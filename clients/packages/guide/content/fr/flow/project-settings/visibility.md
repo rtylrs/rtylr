@@ -1,6 +1,6 @@
 ---
 title: Visibilité du projet
-summary: Choisissez si le projet apparaît sur le profil de la personne qui l’a créé.
+summary: Choisissez si les données du profil de la personne qui a créé le projet peuvent inclure ce projet.
 ---
 
-Pour un projet public, vos collègues peuvent consulter le nom, la description et le nombre de tâches sur ce profil. Si vous rendez le projet privé, il disparaît de cette liste. Les membres conservent leur accès.
+Ces données peuvent inclure le nom, la description et le nombre de tâches des 24 projets publics les plus récents de cette personne. Les projets personnels et archivés sont exclus. Si vous rendez un projet privé, il disparaît de ces résultats. Ses membres conservent leur accès.
