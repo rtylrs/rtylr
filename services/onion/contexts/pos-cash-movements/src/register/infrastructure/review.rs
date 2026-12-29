@@ -81,7 +81,7 @@ pub(in crate::register) async fn waiting(
              AND COALESCE(e.currency,IF(m.base_amount IS NULL,m.currency,m.base_currency))
                 <>COALESCE(NULLIF(UPPER(TRIM(b.currency)),''),'USD')) needs_rate,
             (EXISTS(SELECT 1 FROM pos_register_entry_items i WHERE i.business_id=m.business_id AND i.entry_id=m.id)
-             OR EXISTS(SELECT 1 FROM pos_register_entry_links l WHERE l.business_id=m.business_id AND l.entry_id=m.id)) has_goods
+             OR EXISTS(SELECT 1 FROM pos_register_entry_links l WHERE l.business_id=m.business_id AND l.entry_id=m.id AND l.kind<>'finance_bill')) has_goods
          {from} AND m.id>? ORDER BY m.id LIMIT ?"
     );
     let mut query = sqlx::query(sqlx::AssertSqlSafe(sql))
