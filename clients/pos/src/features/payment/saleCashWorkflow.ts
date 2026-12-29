@@ -60,6 +60,12 @@ export interface SaleCashPlan {
   orderExchangeRate?: string;
 }
 
+/** The cash typed in a row, or null when it is not an amount. */
+export function readCash(typed: string): number | null {
+  const amount = Number(normalizeDigits(typed.trim()));
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
 function rateOf(currency: TillCurrency, baseCode: string): Fraction | null {
   return parseDecimal(currency.code === baseCode ? '1' : currency.rate ?? '');
 }
@@ -104,10 +110,10 @@ export function planSaleCash({
   const amounts = new Map<string, number>();
   for (const row of rows) {
     const input = normalizeDigits(row.amountInput.trim());
-    const amount = Number(input);
+    const amount = readCash(input);
     if (!input || amount === 0) continue;
     // Passing over cash that was handed over would leave it out of the drawer and the change.
-    if (!Number.isFinite(amount) || amount < 0) return { ...empty, problem: 'unreadable', problemCurrency: row.currency };
+    if (amount === null) return { ...empty, problem: 'unreadable', problemCurrency: row.currency };
     const currency = find(row.currency);
     if (!currency) return { ...empty, problem: 'notTaken', problemCurrency: row.currency };
     if (typedDecimals(input) > currency.minorUnits) return { ...empty, problem: 'decimals' };

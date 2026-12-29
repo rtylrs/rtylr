@@ -221,6 +221,33 @@ describe('Register what arrived', () => {
     }
   });
 
+  it('shows each typed value as the till reads it, once it holds a comma or a point', () => {
+    useTillCurrencyStore.setState({ drawerCurrency: 'KWD' });
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    const sugar = lineOf('Sugar');
+    const quantity = within(sugar).getByLabelText('Quantity');
+    const cost = within(sugar).getByLabelText('Unit cost');
+    const readAs = (field: HTMLElement) =>
+      (field.getAttribute('aria-describedby') ?? '').split(' ')
+        .map((id) => document.getElementById(id)).find((el) => el?.getAttribute('role') === 'status')
+        ?.textContent?.replace(/\u00a0/g, ' ');
+    expect(readAs(quantity)).toBe('');
+
+    for (const [typed, shown] of [
+      ['1.125', '= 1.125 kg'], ['1,125', '= 1125 kg'], ['2,5', '= 2.5 kg'], ['12', ''], ['1,50,000', ''],
+    ]) {
+      fireEvent.change(quantity, { target: { value: typed } });
+      expect(readAs(quantity)).toBe(shown);
+    }
+    for (const [typed, shown] of [
+      ['1,500', '= 1500 KWD'], ['1.500', '= 1.5 KWD'], ['89,500,000', '= 89 500 000 KWD'], ['', ''],
+    ]) {
+      fireEvent.change(cost, { target: { value: typed } });
+      expect(readAs(cost)).toBe(shown);
+    }
+  });
+
   it('keeps an order quantity with three decimals in French', async () => {
     listOrders.mockResolvedValue({
       purchaseOrders: [{ ...ORDER, items: [{ ...ORDER.items[0], quantityExpected: '10.125' }] }],

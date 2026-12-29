@@ -216,4 +216,17 @@ describe('cash typed in a way the till cannot read', () => {
     await switchLanguage(language);
     expect(await screen.findByText((text) => text.replace(/[\u2068\u2069]/g, '') === message)).toBeTruthy();
   });
+
+  it('shows a cash amount as the till reads it, once it holds a point', () => {
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add another currency' }));
+    const lira = screen.getByLabelText('Amount in LBP');
+    const shown = () => document.getElementById(lira.getAttribute('aria-describedby') ?? '');
+    for (const [typed, text] of [['100.000', '= 100 LBP'], ['100000', ''], ['100,000', ''], ['1000000.5', '= 1 000 000.5 LBP']]) {
+      fireEvent.change(lira, { target: { value: typed } });
+      expect(shown()?.getAttribute('role')).toBe('status');
+      expect(shown()?.textContent?.replace(/\u00a0/g, ' ')).toBe(text);
+    }
+  });
 });

@@ -60,7 +60,7 @@ export function typedDecimal(typed: string, locale: string): string | null {
 }
 
 /** Whether 1,500 could be one and a half, as the language writes it, or 1500, as the till shows it. */
-function readsTwoWays(typed: string, locale: string): boolean {
+export function readsTwoWays(typed: string, locale: string): boolean {
   return hasDecimalComma(locale) && /^[1-9]\d{0,2},\d{3}$/.test(normalizeDigits(typed.trim()));
 }
 

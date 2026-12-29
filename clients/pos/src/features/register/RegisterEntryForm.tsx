@@ -342,6 +342,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
           onChange={setGoods}
           supplier={supplier}
           locationId={branchId}
+          currency={entryCurrency?.code ?? drawerCurrency ?? ''}
           disabled={submitting}
         />
       )}
