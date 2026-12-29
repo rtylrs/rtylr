@@ -117,7 +117,7 @@ const CampaignDetail: React.FC = () => {
         </button>
 
         <Card style={{ marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
             <div
               style={{
                 width: '48px',
@@ -132,7 +132,7 @@ const CampaignDetail: React.FC = () => {
             >
               <Mail size={20} />
             </div>
-            <div style={{ flex: 1 }}>
+            <div className="min-w-0 flex-[1_1_180px] wrap-anywhere">
               <h2
                 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
               >
@@ -182,7 +182,7 @@ const CampaignDetail: React.FC = () => {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(6, 1fr)',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
                 gap: '12px',
                 marginBottom: '20px',
               }}
@@ -240,7 +240,13 @@ const CampaignDetail: React.FC = () => {
                 {t('crm.campaignDetail.engagementByDay')}
               </h4>
               <div
-                style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', height: '160px' }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-end',
+                  gap: '10px',
+                  height: '160px',
+                  overflowX: 'auto',
+                }}
               >
                 {stats.timeline.map((t) => {
                   const max = Math.max(1, ...stats.timeline.map((x) => x.opens));

@@ -258,7 +258,13 @@ function CampaignCard({
       </div>
 
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))',
+          gap: '12px',
+        }}
+      >
         {[
           {
             id: 'audience',
@@ -316,11 +322,22 @@ function CampaignCard({
       </div>
 
       {/* Footer */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '16px',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
         <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)' }}>
           Updated {campaign.updatedAt}
         </span>
-        <div style={{ display: 'flex', gap: '8px' }} onClick={(e) => e.stopPropagation()}>
+        <div
+          style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}
+          onClick={(e) => e.stopPropagation()}
+        >
           {campaign.status === 'Draft' && canSend && (
             <button
               type="button"
@@ -529,7 +546,15 @@ const Campaigns: React.FC = () => {
       <HelmetContainer title={`${t('crm.campaigns.pageTitle')} · rtylr`} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1280px' }}>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '16px',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
           <div>
             <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
               {t('crm.campaigns.pageTitle')}
@@ -541,7 +566,7 @@ const Campaigns: React.FC = () => {
             </p>
           </div>
           {canCreateCampaigns && (
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {/* SMS campaigns return once an SMS provider is connected;
                   until then nothing could deliver them. */}
               <button
@@ -576,7 +601,8 @@ const Campaigns: React.FC = () => {
             border: '1px solid var(--hub-border)',
             borderRadius: '10px',
             padding: '4px',
-            width: 'fit-content',
+            alignSelf: 'flex-start',
+            flexWrap: 'wrap',
           }}
         >
           {statusFilters.map((f) => (
