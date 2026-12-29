@@ -95,6 +95,10 @@ export function useDialogBehavior<T extends HTMLElement>(
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
+      // A dialog in a portal handles its own keyboard events.
+      const owner =
+        event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
+      if (owner && owner !== panel?.closest('[role="dialog"]')) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
         closeRef.current();

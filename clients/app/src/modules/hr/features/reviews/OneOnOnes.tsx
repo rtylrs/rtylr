@@ -1,3 +1,4 @@
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,7 @@ import {
 } from '../../shared/components/ui';
 
 const OneOnOnes: React.FC = () => {
+  const hasGuide = useTopicAvailable('hr.meetings.schedule');
   const { t } = useTranslation('hrCommon');
   const isMobile = useIsMobile(900);
   const { data, isLoading } = useOneOnOnes();
@@ -71,6 +73,7 @@ const OneOnOnes: React.FC = () => {
       <HelmetContainer title={t('hrReviews.oneOnOnes.pageTitle')} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.meetings"
           title={t('hrReviews.oneOnOnes.title')}
           subtitle={t('hrReviews.oneOnOnes.subtitle')}
           right={
@@ -158,7 +161,12 @@ const OneOnOnes: React.FC = () => {
           </div>
         )}
 
-        <Modal open={open} onClose={() => setOpen(false)} title={t('hrReviews.oneOnOnes.schedule')}>
+        <Modal
+          hasGuide={hasGuide}
+          open={open}
+          onClose={() => setOpen(false)}
+          title={t('hrReviews.oneOnOnes.schedule')}
+        >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div
               style={{
@@ -168,7 +176,7 @@ const OneOnOnes: React.FC = () => {
               }}
             >
               <div>
-                <Label>{t('hrReviews.oneOnOnes.manager')}</Label>
+                <Label guide="hr.meetings.schedule">{t('hrReviews.oneOnOnes.manager')}</Label>
                 <Select
                   value={form.managerId}
                   onChange={(e) => setForm({ ...form, managerId: Number(e.target.value) })}

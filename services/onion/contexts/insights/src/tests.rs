@@ -371,17 +371,18 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
         ALTER TABLE businesses ADD timezone VARCHAR(64) DEFAULT 'America/New_York';
         CREATE TABLE pos_locations(id BIGINT,business_id BIGINT,name VARCHAR(64),currency VARCHAR(3),is_active BOOLEAN);
         INSERT INTO pos_locations VALUES(1,1,'A','USD',NULL),(2,2,'B','USD',TRUE);
-        CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY AUTO_INCREMENT,void_of_id BIGINT,business_id BIGINT,branch_id BIGINT,type VARCHAR(32),currency VARCHAR(3),amount DECIMAL(12,3),base_amount DECIMAL(12,3),base_currency VARCHAR(3),occurred_at DATETIME,created_at DATETIME,to_place VARCHAR(20),review_status VARCHAR(20));
-        INSERT INTO pos_cash_movements(business_id,branch_id,type,currency,amount,base_amount,base_currency,occurred_at,created_at,to_place,review_status) VALUES
-        (1,1,'cash_out','',3.25,1.025,'KWD',NULL,'2024-03-10 05:00:00','','approved'),
-        (1,1,'bill','JPY',500,NULL,NULL,'2024-03-11 03:59:59',NULL,'outside','approved'),
-        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-11 04:00:00',NULL,'outside','approved'),
-        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected'),
-        (1,1,'bill','JPY',70,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','settled'),
-        (1,1,'bill','JPY',40,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','written_off'),
-        (1,1,'cash_out','JPY',30,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','voided'),
-        (1,1,'expense','JPY',25,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','approved'),
-        (1,1,'void','JPY',25,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','none');
+        CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY AUTO_INCREMENT,void_of_id BIGINT,business_id BIGINT,branch_id BIGINT,type VARCHAR(32),currency VARCHAR(3),amount DECIMAL(12,3),base_amount DECIMAL(12,3),base_currency VARCHAR(3),occurred_at DATETIME,created_at DATETIME,to_place VARCHAR(20),review_status VARCHAR(20),from_place VARCHAR(20));
+        INSERT INTO pos_cash_movements(business_id,branch_id,type,currency,amount,base_amount,base_currency,occurred_at,created_at,to_place,review_status,from_place) VALUES
+        (1,1,'cash_out','',3.25,1.025,'KWD',NULL,'2024-03-10 05:00:00','','approved',''),
+        (1,1,'bill','JPY',500,NULL,NULL,'2024-03-11 03:59:59',NULL,'outside','approved','drawer'),
+        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-11 04:00:00',NULL,'outside','approved','drawer'),
+        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected','drawer'),
+        (1,1,'bill','JPY',70,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','settled','drawer'),
+        (1,1,'bill','JPY',40,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','written_off','drawer'),
+        (1,1,'cash_out','JPY',30,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','voided','drawer'),
+        (1,1,'expense','JPY',25,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','approved','drawer'),
+        (1,1,'void','JPY',25,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','none','drawer'),
+        (1,1,'delivery_on_account','JPY',900,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','pending','payable');
         UPDATE pos_cash_movements v JOIN pos_cash_movements e ON e.type='expense' SET v.void_of_id=e.id WHERE v.type='void'").execute(&s.0).await?;
     assert!(s.register_access(1, 12).await?);
     assert!(!s.register_access(1, 13).await?);
@@ -409,6 +410,7 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
         (report.entry_count, report.missing_base_amount_count),
         (3, 2)
     );
+    // Goods taken on account left no cash, so they never count as cash out.
     assert_eq!(report.groups[0].key, "cash_out");
     assert_eq!(report.pagination.unwrap().total, 2);
     // The written off one still cost the business its cash. The rejected and

@@ -1,5 +1,5 @@
 import type { GuideTopicId } from '@voxire/guide';
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal';
 import { ghostBtn, primaryBtn } from '../lib/tokens';
@@ -16,6 +16,8 @@ interface ConfirmDialogProps {
   destructive?: boolean;
   closeOnConfirm?: boolean;
   pending?: boolean;
+  /** Puts the first focus on Cancel. */
+  focusCancel?: boolean;
 }
 
 const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -29,7 +31,9 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   destructive,
   closeOnConfirm = true,
   pending = false,
+  focusCancel = false,
 }) => {
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const { t } = useTranslation('financeCommon');
   return (
     <Modal
@@ -38,13 +42,21 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       onClose={onClose}
       title={title}
       width={400}
+      initialFocus={focusCancel ? cancelRef : undefined}
       footer={
         <>
-          <button type="button" style={ghostBtn} onClick={onClose}>
+          <button
+            ref={cancelRef}
+            type="button"
+            className="min-h-[44px] sm:min-h-0"
+            style={ghostBtn}
+            onClick={onClose}
+          >
             {t('financeCommon.cancel')}
           </button>
           <button
             type="button"
+            className="min-h-[44px] sm:min-h-0"
             disabled={pending}
             style={{
               ...primaryBtn,

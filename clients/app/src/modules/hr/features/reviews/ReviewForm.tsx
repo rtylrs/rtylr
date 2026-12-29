@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, Link } from '@tanstack/react-router';
@@ -78,7 +79,11 @@ const ReviewForm: React.FC = () => {
             { label: t('hrReviews.page.newReview') },
           ]}
         />
-        <SectionHeader title={t('hrReviews.formTitle')} subtitle={t('hrReviews.formSubtitle')} />
+        <SectionHeader
+          guide="hr.new-review"
+          title={t('hrReviews.formTitle')}
+          subtitle={t('hrReviews.formSubtitle')}
+        />
         <Card>
           <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div
@@ -89,7 +94,7 @@ const ReviewForm: React.FC = () => {
               }}
             >
               <div>
-                <Label>{t('hrReviews.employee')}</Label>
+                <Label guide="hr.new-review.participants">{t('hrReviews.employee')}</Label>
                 <Select value={staffId} onChange={(e) => setStaffId(Number(e.target.value))}>
                   <option value={0}>{t('hrReviews.select')}</option>
                   {staff.map((s) => (
@@ -158,7 +163,11 @@ const ReviewForm: React.FC = () => {
                 justifyContent: 'space-between',
               }}
             >
-              <span style={{ color: 'var(--hr-text-muted)' }}>{t('hrReviews.overallRating')}</span>
+              <GuideBeside guide="hr.new-review.rating" className="gap-4 pe-5 min-h-11">
+                <span style={{ color: 'var(--hr-text-muted)' }}>
+                  {t('hrReviews.overallRating')}
+                </span>
+              </GuideBeside>
               <RatingStars value={overall} readOnly />
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>

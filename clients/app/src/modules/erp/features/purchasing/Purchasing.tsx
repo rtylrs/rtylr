@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useCallback, useMemo, useState } from 'react';
 import { motion, type Variants } from 'motion/react';
 import { Plus } from 'lucide-react';
@@ -247,11 +248,16 @@ const Purchasing: React.FC = () => {
       className="w-full min-w-0 space-y-5"
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/purchasing'].title))} />
-      <motion.div variants={itemVariants} className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t(routeLabels['/erp/purchasing'].title)}
-        </h2>
-        <div className="flex items-center gap-2">
+      <motion.div
+        variants={itemVariants}
+        className="flex flex-wrap items-center justify-between gap-4"
+      >
+        <GuideBeside guide="erp.purchasing" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t(routeLabels['/erp/purchasing'].title)}
+          </h2>
+        </GuideBeside>
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
           <ExportButton data={[]} getData={getAllExportable} filename="purchase-orders.csv" />
           <button
             type="button"
@@ -409,6 +415,7 @@ const Purchasing: React.FC = () => {
       </motion.div>
 
       <FormDialog
+        guide="erp.purchasing.draft"
         open={showCreate}
         title={t('erp.purchasing.newPurchaseOrder')}
         onClose={() => setShowCreate(false)}

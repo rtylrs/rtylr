@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { GuideProvider } from '@voxire/guide';
+import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -237,6 +240,45 @@ describe('a project in the recycle bin', () => {
     fireEvent.click(screen.getByRole('button', { name: restore }));
     expect(state.restore).toHaveBeenCalledWith('2');
   });
+
+  it.each([true, false])(
+    'limits restore help to people who can restore (admin %s)',
+    async (canRestore) => {
+      await initTestI18nFrom(path.resolve(import.meta.dirname, '../../locales'), 'en', [
+        path.resolve(import.meta.dirname, '../../../../locales'),
+      ]);
+      state.canAdminister = canRestore;
+      const tabs = (showUnreleased: boolean) => (
+        <GuideProvider
+          value={{
+            enabled: true,
+            showUnreleased,
+            language: 'en',
+            dismissed: new Set(),
+            revealAll: false,
+            dismiss: vi.fn(),
+            restore: vi.fn(),
+          }}
+        >
+          <ProjectViewTabs
+            project={{ name: 'Sample', color: 'currentColor' }}
+            projectId="2"
+            taskCount={3}
+            onNewTask={vi.fn()}
+            guide="flow.board"
+          />
+        </GuideProvider>
+      );
+      const view = render(tabs(false));
+      expect(screen.queryByRole('button', { name: /^Help: / })).toBeNull();
+      view.rerender(tabs(true));
+      await screen.findByRole('button', { name: 'Help: Projects in the recycle bin' });
+      expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleName('Sample');
+      expect(screen.getByRole('button', { name: 'Help: Project board' }).closest('h1')).toBeNull();
+      expect(!!screen.queryByRole('button', { name: 'Help: Restore a project' })).toBe(canRestore);
+      expect(state.restore).not.toHaveBeenCalled();
+    }
+  );
 
   it('tells someone who may not restore it who can', () => {
     state.canAdminister = false;

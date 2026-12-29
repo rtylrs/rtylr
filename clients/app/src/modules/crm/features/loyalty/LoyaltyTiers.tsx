@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -53,19 +54,21 @@ const TierEditForm: React.FC<TierEditFormProps> = ({ tier, allTiers, onClose }) 
       }}
     >
       <div>
-        <label
-          style={{
-            display: 'block',
-            fontSize: '10px',
-            fontWeight: 600,
-            color: 'var(--hub-text-dim)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            marginBottom: '4px',
-          }}
-        >
-          Threshold (points)
-        </label>
+        <GuideBeside guide="crm.tiers.threshold" className="gap-4 min-h-11 mb-3">
+          <label
+            style={{
+              display: 'block',
+              fontSize: '10px',
+              fontWeight: 600,
+              color: 'var(--hub-text-dim)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              marginBottom: '4px',
+            }}
+          >
+            Threshold (points)
+          </label>
+        </GuideBeside>
         <input
           type="number"
           value={threshold}
@@ -86,19 +89,21 @@ const TierEditForm: React.FC<TierEditFormProps> = ({ tier, allTiers, onClose }) 
         />
       </div>
       <div>
-        <label
-          style={{
-            display: 'block',
-            fontSize: '10px',
-            fontWeight: 600,
-            color: 'var(--hub-text-dim)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            marginBottom: '4px',
-          }}
-        >
-          Discount (%)
-        </label>
+        <GuideBeside guide="crm.tiers.discount" className="gap-4 min-h-11 mb-3">
+          <label
+            style={{
+              display: 'block',
+              fontSize: '10px',
+              fontWeight: 600,
+              color: 'var(--hub-text-dim)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              marginBottom: '4px',
+            }}
+          >
+            Discount (%)
+          </label>
+        </GuideBeside>
         <input
           type="number"
           value={multiplier}
@@ -178,6 +183,7 @@ const LoyaltyTiers: React.FC = () => {
       <HelmetContainer title={`${t('crm.loyaltyTiers.pageTitle')} · rtylr`} />
       <div style={{ maxWidth: '1100px' }}>
         <PageHeader
+          guide="crm.tiers"
           title={t('crm.loyaltyTiers.pageTitle')}
           subtitle={t('crm.loyaltyTiers.subtitle')}
         />
@@ -333,7 +339,7 @@ const LoyaltyTiers: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                {editingId === t.id && (
+                {canConfigureLoyalty && editingId === t.id && (
                   <TierEditForm tier={t} allTiers={tiers} onClose={() => setEditingId(null)} />
                 )}
               </div>
