@@ -3,4 +3,4 @@ title: Vérifier l’aperçu
 summary: Vérifiez le nombre de lignes et corrigez les erreurs avant l’import.
 ---
 
-L’aperçu affiche au plus 50 lignes, mais l’import peut en traiter 500. Si le serveur refuse des lignes lors de la validation, corrigez le fichier avant de réessayer. Si l’import s’arrête après avoir créé des tâches, vérifiez la liste et retirez du fichier les lignes correspondantes pour éviter les doublons.
+L’aperçu affiche jusqu’à 50 lignes. Vous pouvez en importer jusqu’à 500. Corrigez les erreurs de validation. Si l’import s’arrête en cours de route, vérifiez la dernière tâche et ajoutez les sous-tâches manquantes. Pour éviter les doublons, retirez uniquement les lignes entièrement importées avant de réessayer.
