@@ -61,6 +61,7 @@ const Categories: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/categories'].title))} />
       <PageHeader
+        guide="erp.categories"
         title={t(routeLabels['/erp/categories'].title)}
         description={t('erp.categories.subtitle')}
       />
@@ -267,6 +268,7 @@ const Categories: React.FC = () => {
       </div>
 
       <ConfirmModal
+        guide="erp.categories.delete"
         open={canDelete && confirmDelete !== null}
         title={t('erp.categories.confirmDeleteTitle')}
         description={t('erp.categories.confirmDeleteBody')}
