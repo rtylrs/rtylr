@@ -92,7 +92,7 @@ describe.each(['en', 'ar', 'fr'])('typing an amount in %s', (lang) => {
 
     it.each([
       ['8,50', '8.50'],
-      ['1,500', '1500.00'],
+      ['1,500,000', '1500000.00'],
       ['1.500,50', '1500.50'],
       ['1\u202f500,50', '1500.50'],
       ['٨٫٥٠', '8.50'],
@@ -102,13 +102,32 @@ describe.each(['en', 'ar', 'fr'])('typing an amount in %s', (lang) => {
       expect(saved()).toBe(read);
     });
 
+    it(`${lang === 'fr' ? 'refuses' : 'saves'} 1,500, which French reads two ways`, () => {
+      type('1,500');
+      if (lang === 'fr') {
+        expect(screen.getByRole('alert')).toHaveTextContent(words.leadForm.badAmount);
+        expect(save).not.toHaveBeenCalled();
+      } else {
+        expect(saved()).toBe('1500.00');
+      }
+    });
+
     it.each(['1.500', '8,5000', '2k'])('says so and saves nothing for %s', (typed) => {
       type(typed);
       expect(screen.getByRole('alert')).toHaveTextContent(words.leadForm.badAmount);
       expect(save).not.toHaveBeenCalled();
     });
 
-    it('brings the message into view, since a phone shows only part of the window', () => {
+    it('takes the message away once the amount is corrected', () => {
+      type('1.500');
+      const input = screen.getByLabelText(field(words));
+      fireEvent.change(input, { target: { value: '1500' } });
+      fireEvent.click(screen.getByRole('button', { name: button(words) }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(saved()).toBe('1500.00');
+    });
+
+    it('goes to the refused field, each time Save is pressed', () => {
       const shown = vi.fn();
       // The test browser has no scrolling of its own.
       Element.prototype.scrollIntoView = function (this: Element) {
@@ -118,7 +137,14 @@ describe.each(['en', 'ar', 'fr'])('typing an amount in %s', (lang) => {
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
       });
       type('1.500');
-      expect(shown).toHaveBeenCalledWith(words.leadForm.badAmount);
+      const input = screen.getByLabelText(field(words));
+      expect(input).toHaveFocus();
+      expect(shown).toHaveBeenLastCalledWith(words.leadForm.badAmount);
+      const saveButton = screen.getByRole('button', { name: button(words) });
+      saveButton.focus();
+      fireEvent.click(saveButton);
+      expect(input).toHaveFocus();
+      expect(shown).toHaveBeenCalledTimes(2);
     });
   });
 });

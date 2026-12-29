@@ -35,12 +35,22 @@ describe.each(['en', 'ar', 'fr'])('typing the seats of a contract in %s', (lang)
 
   it.each([
     ['12', 12],
-    ['1,500', 1500],
+    ['1,500,000', 1500000],
     ['٥', 5],
     ['', 1],
   ])('saves "%s" as %i', (typed, seats) => {
     type(typed);
     expect(create.mock.calls[0][0].seats).toBe(seats);
+  });
+
+  it(`${lang === 'fr' ? 'refuses' : 'saves'} 1,500, which French reads two ways`, () => {
+    type('1,500');
+    if (lang === 'fr') {
+      expect(screen.getByRole('alert')).toHaveTextContent(words.contracts.badSeats);
+      expect(create).not.toHaveBeenCalled();
+    } else {
+      expect(create.mock.calls[0][0].seats).toBe(1500);
+    }
   });
 
   it.each(['0', '2,5', '2.5', '-3', 'ten', '2147483648'])(

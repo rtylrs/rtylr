@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseAmountInput } from './fields';
+import { parseAmountInput as parse } from './fields';
+
+const parseAmountInput = (typed: string, language = 'en') => parse(typed, language);
 
 describe('reading a typed CRM amount', () => {
   it.each([
@@ -18,6 +20,25 @@ describe('reading a typed CRM amount', () => {
     ['1.500.000', '1500000.00'],
   ])('takes a mark before every three digits as thousands: %s', (typed, read) => {
     expect(parseAmountInput(typed)).toBe(read);
+  });
+
+  it.each([
+    ['fr', null],
+    ['de', null],
+    ['en', '1500.00'],
+    ['ar', '1500.00'],
+  ])('reads 1,500 as thousands only where a comma is never the decimal mark: %s', (lang, read) => {
+    expect(parseAmountInput('1,500', lang)).toBe(read);
+  });
+
+  it.each([
+    ['8,50', '8.50'],
+    ['1,500,000', '1500000.00'],
+    ['1\u202f500', '1500.00'],
+    ['1.500,50', '1500.50'],
+    ['1500.50', '1500.50'],
+  ])('reads what is clear in French: %s', (typed, read) => {
+    expect(parseAmountInput(typed, 'fr')).toBe(read);
   });
 
   it.each([
