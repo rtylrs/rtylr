@@ -14,6 +14,7 @@ on:
       - 'clients/web/docs/**'
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
+      - 'services/onion/contexts/pos-audit/src/amounts.json'
       - '.github/workflows/portal.yml'
   pull_request:
     paths:
@@ -24,6 +25,7 @@ on:
       - 'clients/web/docs/**'
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
+      - 'services/onion/contexts/pos-audit/src/amounts.json'
       - '.github/workflows/portal.yml'
   workflow_dispatch:
 
