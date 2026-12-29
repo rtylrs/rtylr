@@ -100,6 +100,7 @@ describe('paying an order split by amount', () => {
     { total: 10, parts: ['3.34', '3.33', '3.33'] },
     { total: 100_000, parts: ['33334.00', '33333.00', '33333.00'] },
     { total: 0.3, parts: ['0.10', '0.20'] },
+    { total: 1.14, parts: ['0.13', '1.01'] },
   ])('takes the exact total of $total in $parts', async ({ total, parts }) => {
     ticket(total, parts);
     render(<MultiPayment />);
@@ -108,8 +109,8 @@ describe('paying an order split by amount', () => {
 
     await waitFor(() => expect(server.processPayment).toHaveBeenCalledOnce());
     const { amountPaid, cashAmount } = server.processPayment.mock.calls[0][0];
-    expect(amountPaid).toBeCloseTo(total, 6);
-    expect(cashAmount).toBeCloseTo(total, 6);
+    expect(amountPaid).toBe(total);
+    expect(cashAmount).toBe(total);
   });
 
   it('drops the parts, and says so, when the order total is no longer theirs', async () => {
