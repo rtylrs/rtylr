@@ -264,9 +264,9 @@ const InvoiceDetail: React.FC = () => {
     );
   }
 
-  // The server refuses to send a paid or cancelled invoice. A draft is sent
-  // for the first time; anything else goes to the client again.
-  const sendable = invoice.status !== 'Paid' && invoice.status !== 'Cancelled';
+  // The server neither sends a paid or cancelled invoice nor takes a payment on
+  // it. A draft is sent for the first time; anything else goes to the client again.
+  const isOpen = invoice.status !== 'Paid' && invoice.status !== 'Cancelled';
   const balanceDue = Math.max(0, invoice.amount - (invoice.paid ?? 0));
   const invoiceNumber = invoice.number?.trim() || invoice.id;
 
@@ -320,12 +320,12 @@ const InvoiceDetail: React.FC = () => {
                 <Copy size={13} /> Clone
               </button>
             </GuideBeside>
-            {invoice.status !== 'Paid' && (
+            {isOpen && (
               <button type="button" style={ghostBtn} onClick={() => setShowPayment(true)}>
                 <CreditCard size={13} /> Record Payment
               </button>
             )}
-            {canSendInvoice && sendable && (
+            {canSendInvoice && isOpen && (
               <button type="button" style={primaryBtn} onClick={() => setShowSend(true)}>
                 <Send size={13} />{' '}
                 {invoice.status === 'Draft'
@@ -333,7 +333,7 @@ const InvoiceDetail: React.FC = () => {
                   : t('financeInvoices.detail.sendAgain')}
               </button>
             )}
-            {canSendInvoice && invoice.status !== 'Paid' && invoice.status !== 'Cancelled' && (
+            {canSendInvoice && isOpen && (
               <button
                 type="button"
                 style={{
