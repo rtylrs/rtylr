@@ -83,7 +83,8 @@ export const SectionHeader: React.FC<{
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
-}> = ({ title, subtitle, right }) => {
+  guide?: GuideTopicId;
+}> = ({ title, subtitle, right, guide }) => {
   const stacked = useIsMobile(720);
 
   return (
@@ -98,9 +99,11 @@ export const SectionHeader: React.FC<{
       }}
     >
       <div>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hr-text)' }}>
-          {title}
-        </h2>
+        <GuideBeside guide={guide} className="gap-4 pe-5 min-h-11">
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hr-text)' }}>
+            {title}
+          </h2>
+        </GuideBeside>
         {subtitle && (
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--hr-text-muted)' }}>
             {subtitle}
@@ -313,7 +316,8 @@ export const Modal: React.FC<{
   title?: string;
   children?: React.ReactNode;
   width?: number;
-}> = ({ open, onClose, title, children, width = 480 }) => {
+  hasGuide?: boolean;
+}> = ({ open, onClose, title, children, width = 480, hasGuide = false }) => {
   if (!open) return null;
   // Out of the page: an ancestor there can hold `fixed` inside its own box.
   return createPortal(
@@ -327,7 +331,8 @@ export const Modal: React.FC<{
         alignItems: 'center',
         justifyContent: 'center',
         padding: 12,
-        zIndex: 100,
+        // Keep the portalled guide above its parent dialog.
+        zIndex: hasGuide ? 50 : 100,
       }}
       onClick={onClose}
     >
