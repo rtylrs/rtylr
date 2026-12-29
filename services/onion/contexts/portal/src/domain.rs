@@ -128,7 +128,7 @@ const WORKSPACE_ITEMS: &[Item] = &[
     },
     Item {
         id: "roles",
-        label: "Permissions",
+        label: "Roles",
         required: false,
         bottom: false,
     },
