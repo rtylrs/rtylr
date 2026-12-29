@@ -66,6 +66,12 @@ export function isSignedOutError(error: unknown): boolean {
   return !PIN_REFUSALS.has(getOneKitErrorMessage(error, '').trim().toLowerCase());
 }
 
+/** The server answered, but that it could not serve the request, not that it refuses it. */
+export function isServerFault(error: unknown): boolean {
+  const status = statusOf(error);
+  return status !== null && (status >= 500 || RETRYABLE_HTTP_STATUS.has(status));
+}
+
 /**
  * True when a failure looks transport-related: no HTTP response at all
  * (network down, DNS, timeout - oneKit clients throw plain TypeErrors), or a
@@ -76,6 +82,5 @@ export function isSignedOutError(error: unknown): boolean {
  */
 export function isRetryableTransportError(error: unknown): boolean {
   if (error instanceof UnsendableEntryError) return false;
-  const status = statusOf(error);
-  return status === null || status >= 500 || RETRYABLE_HTTP_STATUS.has(status) || isStillProcessing(error);
+  return statusOf(error) === null || isServerFault(error) || isStillProcessing(error);
 }
