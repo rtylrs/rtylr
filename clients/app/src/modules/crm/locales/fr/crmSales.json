@@ -538,6 +538,7 @@
     "unread_many": "{{count}} montants ne peuvent pas être lus",
     "unread_other": "{{count}} montants ne peuvent pas être lus",
     "unreadHint": "Ces prospects sont importés sans valeur. Pour importer aussi les montants, écrivez-les dans le fichier comme 8,50 ou 1500.",
+    "unreadRetry": "Ces prospects n’ont pas de valeur. Corrigez les montants, par exemple 8,50 ou 1500, puis importez à nouveau ces lignes avec « {{option}} ».",
     "unreadLine": "Ligne {{line}} :",
     "downloadUnread_one": "Télécharger cette ligne",
     "downloadUnread_many": "Télécharger ces {{count}} lignes",
