@@ -1,6 +1,6 @@
 ---
 title: Create a segment
-summary: The first rule starts with spending above 500.
+summary: Enter a name and description. The first rule starts with spending above 500.
 sources:
   - clients/app/src/modules/crm/routes.tsx
   - clients/app/src/modules/crm/shared/lib/clients.ts
