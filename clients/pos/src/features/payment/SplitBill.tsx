@@ -23,7 +23,7 @@ import {
 } from '../orders/orderCompatWorkflow';
 import { buildCreateOrderPayload } from './checkoutWorkflow';
 import { resetAfterCheckout } from './checkoutState';
-import { exactAmountParts } from './amountParts';
+import { exactAmountParts, isTooFine } from './amountParts';
 import {
   confirmSplitBillOrder,
   DiscountedSplitError,
@@ -95,7 +95,9 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
   );
 
   const amounts = useMemo(
-    () => amountSplits.map((raw) => parseLocalizedAmount(raw, locale)),
+    // A number field hands over a plain decimal with a dot in every language,
+    // where French would read 8.335 as 8335.
+    () => amountSplits.map((raw) => (/^\d+\.\d+$/.test(raw) ? Number(raw) : parseLocalizedAmount(raw, locale))),
     [amountSplits, locale],
   );
   const amountSum = amounts.reduce((sum, amount) => sum + amount, 0);
@@ -382,6 +384,9 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
                 })}
                 {amountMatchesTotal ? '' : ` ${t('payment.split.mustMatch')}`}
               </p>
+              {amounts.some(isTooFine) && (
+                <p className="text-xs text-amber-300">{t('payment.split.twoDecimals')}</p>
+              )}
               {hasEmptyPart && <p className="text-xs text-amber-300">{t('payment.split.emptyPart')}</p>}
             </div>
           )}
