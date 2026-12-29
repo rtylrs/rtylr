@@ -1,0 +1,111 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initTestI18nFrom } from '../../../../../../test/i18nTestInstance';
+
+const save = vi.hoisted(() => vi.fn());
+vi.mock('../data/queries', async (importOriginal) => {
+  const mutation = () => ({ mutate: save, isPending: false });
+  return {
+    ...(await importOriginal<typeof import('../data/queries')>()),
+    usePipelines: () => ({ data: [], isPending: false }),
+    useReps: () => ({ data: [] }),
+    useDealList: () => ({ data: undefined }),
+    useCreateDeal: mutation,
+    useUpdateDeal: mutation,
+    useWinDeal: mutation,
+    useCreateContract: mutation,
+    useUpdateContract: mutation,
+    useCreateLead: mutation,
+    useUpdateLead: mutation,
+    useConvertLead: mutation,
+  };
+});
+vi.mock('./common', () => ({ RepPicker: () => null }));
+
+import ContractModal from './ContractModal';
+import { DealFormModal, WinDealModal } from './DealModals';
+import LeadFormModal from './LeadFormModal';
+import { ConvertLeadModal } from './LeadModals';
+
+const locales = path.resolve(__dirname, '../../../locales');
+const wordsOf = (lang: string) =>
+  JSON.parse(fs.readFileSync(path.join(locales, lang, 'crmSales.json'), 'utf8'));
+type Words = ReturnType<typeof wordsOf>;
+
+const deal = { id: '7', title: 'Care plan', value: '120.00', billing: 'monthly' };
+const lead = { id: '3', companyName: 'Cedar', value: '120.00' };
+const onClose = vi.fn();
+
+const windows = [
+  {
+    name: 'the deal form',
+    open: () => render(<DealFormModal open deal={deal} onClose={onClose} />),
+    field: (words: Words) => words.dealForm.monthlyValue,
+    button: (words: Words) => words.common.save,
+    saved: () => save.mock.calls[0][0].deal.value,
+  },
+  {
+    name: 'winning a deal',
+    open: () => render(<WinDealModal open deal={deal} onClose={onClose} />),
+    field: (words: Words) => words.fields.value,
+    button: (words: Words) => words.win.action,
+    saved: () => save.mock.calls[0][0].contract.value,
+  },
+  {
+    name: 'the contract form',
+    open: () => render(<ContractModal open deal={deal} onClose={onClose} />),
+    field: (words: Words) => words.fields.value,
+    button: (words: Words) => words.common.save,
+    saved: () => save.mock.calls[0][0].value,
+  },
+  {
+    name: 'the lead form',
+    open: () => render(<LeadFormModal open lead={lead} onClose={onClose} />),
+    field: (words: Words) => words.fields.estimatedValue,
+    button: (words: Words) => words.common.save,
+    saved: () => save.mock.calls[0][0].lead.value,
+  },
+  {
+    name: 'converting a lead',
+    open: () =>
+      render(<ConvertLeadModal open lead={lead} onClose={onClose} onConverted={vi.fn()} />),
+    field: (words: Words) => words.fields.value,
+    button: (words: Words) => words.convert.title,
+    saved: () => save.mock.calls[0][0].deal.value,
+  },
+];
+
+describe.each(['en', 'ar', 'fr'])('typing an amount in %s', (lang) => {
+  const words = wordsOf(lang);
+  beforeAll(() => initTestI18nFrom(locales, lang));
+  beforeEach(() => save.mockClear());
+  afterEach(cleanup);
+
+  describe.each(windows)('in $name', ({ open, field, button, saved }) => {
+    const type = (value: string) => {
+      open();
+      fireEvent.change(screen.getByLabelText(field(words)), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: button(words) }));
+    };
+
+    it.each([
+      ['8,50', '8.50'],
+      ['1,500', '1500.00'],
+      ['1.500,50', '1500.50'],
+      ['1\u202f500,50', '1500.50'],
+      ['٨٫٥٠', '8.50'],
+    ])('saves %s as %s', (typed, read) => {
+      type(typed);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(saved()).toBe(read);
+    });
+
+    it.each(['1.500', '8,5000', '2k'])('says so and saves nothing for %s', (typed) => {
+      type(typed);
+      expect(screen.getByRole('alert')).toHaveTextContent(words.leadForm.badAmount);
+      expect(save).not.toHaveBeenCalled();
+    });
+  });
+});
