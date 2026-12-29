@@ -15,6 +15,8 @@ import { useSettingsStore } from "../../shared/stores/settingsStore";
 import { useBusinessName } from "../../shared/hooks/useBusinessName";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
 import { useOrderTrade } from "../orders/useOrderTrade";
+import { closePaidCart, isPaidOrder, type PaidCart } from "../orders/paidCart";
+import { PaidCartNotice } from "../orders/PaidCartNotice";
 import { errorText } from "../../shared/utils/translatableError";
 import {
   buildCashTender,
@@ -26,7 +28,7 @@ import {
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
 import { roundCents } from "../../shared/utils/orderCalc";
-import { giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from "./giftSettlement";
+import { giftScope, GiftOrderUnconfirmed, hasPendingGift, pendingGiftForMutation, priorGift, settleGift } from "./giftSettlement";
 import { useGiftVerification } from "./useGiftVerification";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
@@ -125,6 +127,7 @@ const Payment: React.FC = () => {
   const [method, setMethod] = useState<CheckoutPaymentMethod>("card");
   const [processing, setProcessing] = useState(false);
   const [paidGiftOrder, setPaidGiftOrder] = useState<number | null>(null);
+  const [paidCart, setPaidCart] = useState<PaidCart | null>(null);
   const [cashAmount, setCashAmount] = useState("");
   const [cardAttested, setCardAttested] = useState(false);
   const [qrAttested, setQrAttested] = useState(false);
@@ -306,7 +309,7 @@ const Payment: React.FC = () => {
 
       const verifiedScope = method === "gift_card" ? giftScope(verifiedGiftCard?.scope) : undefined;
       const completed = await trade.run(async ({
-        sessionId, locationId, businessId, settle, write, detail, rememberOrder, check,
+        sessionId, locationId, businessId, settle, write, detail, saved: readSaved, rememberOrder, check, paymentTaken,
       }) => {
         if (verifiedScope) giftScope(verifiedScope);
         const prior = verifiedScope && serverOrderId
@@ -322,11 +325,18 @@ const Payment: React.FC = () => {
               check();
               if (!gift.isCurrent()) throw new GiftOrderUnconfirmed();
               await post();
+              paymentTaken();
             },
           );
           return null;
         }
-        const saved = serverOrderId ? await detail(serverOrderId, prior?.order) : undefined;
+        const read = serverOrderId ? await readSaved(serverOrderId, prior?.order) : undefined;
+        // Read before anything is saved or charged: the answer to an earlier
+        // charge may have been lost. An open gift card payment is resumed instead.
+        if (serverOrderId && read && isPaidOrder(read) && !pendingGiftForMutation(serverOrderId)) {
+          return { paid: closePaidCart(read, check) };
+        }
+        const saved = serverOrderId ? await detail(serverOrderId, read) : undefined;
         const input = {
           items, locationId, tableId: tablesEnabled ? tableId : null,
           orderType, customerId, customerName, notes, kitchenNotes,
@@ -398,7 +408,7 @@ const Payment: React.FC = () => {
           : receipt);
         check();
         resetAfterCheckout({ newOrder, clearCart });
-        return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
+        return { paid: null, result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
       }, !serverOrderId && queuesOffline(method));
 
       if (!completed) {
@@ -409,14 +419,16 @@ const Payment: React.FC = () => {
         }
         return;
       }
-      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = completed;
-      if (!current()) return;
-      const isCash = method === "cash";
-      const renniliUrl = counterTicketOrderId ? openCounterTicket(counterTicketOrderId) : Promise.resolve(null);
-      if (result.status === "queued") {
-        toast.warning(t("payment.checkout.savedOffline"));
+      if (completed.paid) {
+        setPaidCart(completed.paid);
+        if (completed.paid.closed) {
+          toast.success(t("payment.alreadyPaid.closed", { number: completed.paid.number }));
+        }
+        return;
       }
-
+      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = completed;
+      // Someone else took over the till meanwhile: nothing more is sent for them.
+      if (!trade.current() && !trade.left()) return;
       // Earn loyalty points for attached customer (fire-and-forget, non-blocking)
       if (result.status === "online") {
         void earnPointsAfterPayment({
@@ -435,6 +447,19 @@ const Payment: React.FC = () => {
             // Points are non-critical; never surface an unhandled rejection
             // after a successful checkout.
           });
+      }
+      if (!current()) {
+        if (result.status === "online" && trade.left()) {
+          toast.success(
+            t("payment.alreadyPaid.finished", { number: posOrderNumber ?? String(result.orderId) }),
+          );
+        }
+        return;
+      }
+      const isCash = method === "cash";
+      const renniliUrl = counterTicketOrderId ? openCounterTicket(counterTicketOrderId) : Promise.resolve(null);
+      if (result.status === "queued") {
+        toast.warning(t("payment.checkout.savedOffline"));
       }
 
       // Print receipt + open drawer via configured hardware
@@ -603,6 +628,8 @@ const Payment: React.FC = () => {
               )}
             </div>
           </div>
+
+          <PaidCartNotice paid={paidCart} />
 
           {/* Summary */}
           {unresolvedCartItems.length > 0 && (
