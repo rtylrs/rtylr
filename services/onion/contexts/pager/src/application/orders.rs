@@ -142,19 +142,17 @@ impl Pager {
         ) {
             return Err(PagerError::InvalidOrderStatus);
         }
-        let mut ticket = self
+        let ticket = self
             .staff_ticket(business, id, Utc::now().naive_utc())
             .await?;
         let order = ticket.order.ok_or(PagerError::NotOrder)?;
         if !matches!(ticket.status.as_str(), "waiting" | "ready") {
             return Err(PagerError::InvalidTransition);
         }
-        if action == "cancelled" {
-            ticket.cancel_reason = reason.trim().chars().take(120).collect();
-            self.venues.save_step(&ticket).await?;
-        }
         self.orders.set_status(business, order, action).await?;
-        if self.sync_order(business, order).await.is_err() {
+        // The reason is saved with the cancelled step: a refused cancel must leave none.
+        let reason: String = reason.trim().chars().take(120).collect();
+        if self.sync_step(business, order, &reason).await.is_err() {
             eprintln!("Pager order sync failed")
         }
         self.staff_ticket(business, id, Utc::now().naive_utc())
@@ -162,6 +160,15 @@ impl Pager {
     }
 
     pub async fn sync_order(&self, business: i64, id: i64) -> Result<(), PagerError> {
+        self.sync_step(business, id, "").await
+    }
+
+    async fn sync_step(
+        &self,
+        business: i64,
+        id: i64,
+        cancel_reason: &str,
+    ) -> Result<(), PagerError> {
         let Some(mut t) = self.venues.order_ticket(business, id).await? else {
             return Ok(());
         };
@@ -181,6 +188,9 @@ impl Pager {
         }
         t.order_status = stage.into();
         t.status = status(stage).into();
+        if stage == "cancelled" && !cancel_reason.is_empty() {
+            t.cancel_reason = cancel_reason.into();
+        }
         let alert = matches!(stage, "confirmed" | "preparing" | "ready" | "cancelled");
         if alert {
             t.alert = Some(now);

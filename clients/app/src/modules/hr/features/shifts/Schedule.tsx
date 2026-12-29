@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -36,6 +38,7 @@ function addDays(d: Date, n: number) {
 const ROLE_COLORS = ['#8b5cf6', '#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
 
 const Schedule: React.FC = () => {
+  const hasGuide = useTopicAvailable('hr.schedule.shift');
   const { t, i18n } = useTranslation('hrCommon');
   const settings = useHrSettings();
   const defaults = useDefaultWorkSchedule(settings.data?.defaultWorkScheduleId);
@@ -130,6 +133,7 @@ const Schedule: React.FC = () => {
       <HelmetContainer title={t('hrShifts.schedule.metaTitle')} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.schedule"
           title={t('hrShifts.schedule.title')}
           subtitle={t('hrShifts.schedule.subtitle')}
           right={
@@ -145,21 +149,25 @@ const Schedule: React.FC = () => {
                 icon={<ChevronRight size={13} />}
                 onClick={() => setAnchor(addDays(anchor, 7))}
               />
-              <Button
-                variant="primary"
-                icon={<Send size={13} />}
-                onClick={() =>
-                  publish.mutate(dayStr(weekStart), {
-                    onSuccess: () => toast.success(t('hrShifts.schedule.weekPublished')),
-                  })
-                }
-              >
-                {t('hrShifts.schedule.publishWeek')}
-              </Button>
+              <GuideBeside guide="hr.schedule.publish" className="gap-4 pe-5 min-h-11">
+                <Button
+                  variant="primary"
+                  icon={<Send size={13} />}
+                  onClick={() =>
+                    publish.mutate(dayStr(weekStart), {
+                      onSuccess: () => toast.success(t('hrShifts.schedule.weekPublished')),
+                    })
+                  }
+                >
+                  {t('hrShifts.schedule.publishWeek')}
+                </Button>
+              </GuideBeside>
             </div>
           }
         />
-        <p style={{ margin: 0, fontSize: 12, color: 'var(--hr-text-muted)' }}>{weekLabel}</p>
+        <GuideBeside guide="hr.schedule.delete" className="gap-4 pe-5 min-h-11">
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--hr-text-muted)' }}>{weekLabel}</p>
+        </GuideBeside>
 
         {defaults.isError && (
           <QueryError onRetry={() => void defaults.refetch()} isRetrying={defaults.isFetching} />
@@ -259,6 +267,7 @@ const Schedule: React.FC = () => {
         </Card>
 
         <Modal
+          hasGuide={hasGuide}
           open={modalOpen}
           onClose={() => setModalOpen(false)}
           title={t('hrShifts.schedule.newShift')}
@@ -287,7 +296,7 @@ const Schedule: React.FC = () => {
                 }}
               >
                 <div>
-                  <Label>{t('hrShifts.schedule.start')}</Label>
+                  <Label guide="hr.schedule.shift">{t('hrShifts.schedule.start')}</Label>
                   <Input
                     type="time"
                     value={editing.start ?? ''}

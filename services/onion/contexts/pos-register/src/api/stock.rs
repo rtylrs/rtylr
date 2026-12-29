@@ -43,13 +43,41 @@ async fn changed(s: &Register, b: i64) {
 async fn change(
     s: &Register,
     u: &AuthUser,
-    input: StockChange,
+    token: &str,
+    mut input: StockChange,
     fallback: &'static str,
 ) -> Result<i64, Response> {
-    if !u.has_app_permission(APP_POS, "pos:employees:manage") {
+    let allowed = |user: &AuthUser| {
+        let at = |location: i64| {
+            has_scoped_app_permission(
+                user,
+                APP_POS,
+                "pos:employees:manage",
+                "pos_location",
+                &location.to_string(),
+            )
+        };
+        at(input.branch) && !matches!(input.action, StockAction::Transfer(to) if !at(to))
+    };
+    if !allowed(u) {
         return Err(ApiError::permission_denied().into_response());
     }
     let b = business(s, u).await?;
+    let (actor, employee) = Change {
+        business: b,
+        user: u,
+        id: 0,
+        edit: (),
+        token,
+        gate: &s.gate,
+    }
+    .identify_at(s.orders.repository.as_ref(), input.branch)
+    .await
+    .map_err(refused)?;
+    if !allowed(&employee) {
+        return Err(ApiError::permission_denied().into_response());
+    }
+    input.employee = actor.employee;
     let id = record(&s.catalog.0, b, input)
         .await
         .map_err(|e| failure(e, fallback))?;
@@ -63,6 +91,7 @@ macro_rules! action {
             Extension(u): Extension<AuthUser>,
             req: Request,
         ) -> Result<Response, Response> {
+            let token = operator_header(&req);
             let r: $req = contract_body(req).await?;
             let mut checks = ContractChecks::default();
             checks.required_positive("branch_id", r.branch_id);
@@ -71,7 +100,6 @@ macro_rules! action {
             if StockAction::$kind != StockAction::Adjust {
                 checks.required("note", &r.note)
             }
-            checks.required_positive("employee_id", r.employee_id);
             checks.finish()?;
             let input = StockChange {
                 action: StockAction::$kind,
@@ -79,9 +107,9 @@ macro_rules! action {
                 product: r.product_id.unwrap_or_default(),
                 quantity: r.quantity.unwrap_or_default(),
                 note: r.note,
-                employee: r.employee_id.unwrap_or_default(),
+                employee: u.user_id,
             };
-            let movement_id = change(&s, &u, input, $fallback).await?;
+            let movement_id = change(&s, &u, &token, input, $fallback).await?;
             Ok(json_response(
                 StatusCode::OK,
                 &$res {
@@ -108,7 +136,7 @@ action!(
     "Stock adjusted successfully",
     "Failed to adjust stock"
 );
-fn may_waste(user: &AuthUser, location: i64) -> bool {
+pub(super) fn may_waste(user: &AuthUser, location: i64) -> bool {
     user.has_app_permission(APP_POS, "pos:employees:manage")
         || has_scoped_app_permission(
             user,
@@ -118,7 +146,7 @@ fn may_waste(user: &AuthUser, location: i64) -> bool {
             &location.to_string(),
         )
 }
-fn refused(reason: Refusal) -> Response {
+pub(super) fn refused(reason: Refusal) -> Response {
     match reason {
         Refusal::Expired => ApiError::unauthorized("PIN sign-in has expired: enter your PIN again"),
         Refusal::Invalid => ApiError::unauthorized("Invalid PIN sign-in"),
@@ -190,13 +218,15 @@ async fn waste_actor(
         Err(reason) => Err(refused(reason)),
     }
 }
-/// When a till says the entry was made.
-fn made_at(raw: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
+/// A time a till sent.
+pub(super) fn made_at(field: &str, raw: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
     let Some(raw) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
     let at = DateTime::parse_from_rfc3339(raw)
-        .map_err(|_| ApiError::bad_request("occurred_at must be an RFC 3339 time").into_response())?
+        .map_err(|_| {
+            ApiError::bad_request(format!("{field} must be an RFC 3339 time")).into_response()
+        })?
         .with_timezone(&Utc);
     Ok(Some(at))
 }
@@ -206,7 +236,7 @@ fn acceptable(at: DateTime<Utc>) -> bool {
     let now = Utc::now();
     at <= now + chrono::Duration::minutes(10) && at >= now - chrono::Duration::days(7)
 }
-fn use_kind(raw: Option<&str>) -> Option<&'static str> {
+pub(super) fn use_kind(raw: Option<&str>) -> Option<&'static str> {
     match raw.map(str::trim).unwrap_or_default() {
         "" | "waste" => Some("waste"),
         "staff_meal" => Some("staff_meal"),
@@ -272,7 +302,7 @@ pub(super) async fn waste(
     let kind =
         kind.ok_or_else(|| refuse("use_kind must be waste, staff_meal or used_in_service"))?;
     use_fits(&r, kind, reason, note).map_err(refuse)?;
-    let occurred = made_at(r.occurred_at.as_deref())?;
+    let occurred = made_at("occurred_at", r.occurred_at.as_deref())?;
     if key.is_some_and(|key| !key.bytes().all(|c| c.is_ascii_graphic())) {
         return Err(refuse("client_key must be printable ASCII without spaces"));
     }
@@ -332,9 +362,11 @@ pub(super) async fn waste(
     } else {
         // Too late for a new entry, and for its PIN sign-in.
         let repeated = if may_ask_again {
-            repeated_use(&s.catalog.0, b, &input, &stock_use)
-                .await
-                .map_err(failed)?
+            match repeated_use(&s.catalog.0, b, &input, &stock_use).await {
+                // Only somebody who may record waste here hears that the key is taken.
+                Err(StockError::KeyReused) if !may_waste(&u, location) => None,
+                repeated => repeated.map_err(failed)?,
+            }
         } else {
             None
         };
@@ -362,6 +394,7 @@ pub(super) async fn transfer(
     Extension(u): Extension<AuthUser>,
     req: Request,
 ) -> Result<Response, Response> {
+    let token = operator_header(&req);
     let r: TransferStockRequest = contract_body(req).await?;
     let mut checks = ContractChecks::default();
     checks.required_positive("from_branch_id", r.from_branch_id);
@@ -369,7 +402,6 @@ pub(super) async fn transfer(
     checks.required_positive("product_id", r.product_id);
     checks.required_positive_amount("quantity", r.quantity);
     checks.required("note", &r.note);
-    checks.required_positive("employee_id", r.employee_id);
     checks.finish()?;
     let input = StockChange {
         action: StockAction::Transfer(r.to_branch_id.unwrap_or_default()),
@@ -377,9 +409,9 @@ pub(super) async fn transfer(
         product: r.product_id.unwrap_or_default(),
         quantity: r.quantity.unwrap_or_default(),
         note: r.note,
-        employee: r.employee_id.unwrap_or_default(),
+        employee: u.user_id,
     };
-    let movement_id = change(&s, &u, input, "Failed to transfer stock").await?;
+    let movement_id = change(&s, &u, &token, input, "Failed to transfer stock").await?;
     Ok(json_response(
         StatusCode::OK,
         &TransferStockResponse {

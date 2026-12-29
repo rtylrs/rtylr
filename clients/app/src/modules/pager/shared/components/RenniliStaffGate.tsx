@@ -1,3 +1,5 @@
+import { PortalGuide } from '../../../../shell/PortalGuide';
+import { GuideHelpButton } from '../../../../shell/GuideHelpButton';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
@@ -30,6 +32,7 @@ function StaffShell({ page }: { page: React.ReactNode }): React.JSX.Element {
         </Link>
         <ByRtylr />
         <StaffVenue />
+        <GuideHelpButton className="relative flex size-9 shrink-0 items-center justify-center" />
         <a
           className="rennili-staff-portal"
           href={resolveAppUrl('dash')}
@@ -46,7 +49,11 @@ function StaffShell({ page }: { page: React.ReactNode }): React.JSX.Element {
 // Module level, so the surface keeps one identity across renders.
 const STAFF_SURFACE: StandaloneSurface = {
   portalPath: portalPathForStaffPage,
-  shell: (page) => <StaffShell page={page} />,
+  shell: (page) => (
+    <PortalGuide>
+      <StaffShell page={page} />
+    </PortalGuide>
+  ),
   signedOutUrl: pagerSignedOutUrl,
 };
 

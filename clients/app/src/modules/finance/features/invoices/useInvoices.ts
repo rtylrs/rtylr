@@ -116,16 +116,41 @@ export function useInvoices(params: UseInvoicesParams = {}) {
   };
 }
 
+async function readInvoice(id: string, notFound: string): Promise<Invoice> {
+  const res = await invoicesClient.getInvoice({ id });
+  if (!res.invoice) throw new Error(notFound);
+  return fromApiDetail(res.invoice, res.payments ?? []);
+}
+
 export function useInvoiceDetail(id: string | undefined) {
   const { t } = useTranslation('financeCommon');
   return useQuery<Invoice>({
     queryKey: ['finance', 'invoice', id],
-    queryFn: async (): Promise<Invoice> => {
-      const res = await invoicesClient.getInvoice({ id: id ?? '' });
-      if (!res.invoice) throw new Error(t('financeInvoices.notFound'));
-      return fromApiDetail(res.invoice, res.payments ?? []);
-    },
+    queryFn: () => readInvoice(id ?? '', t('financeInvoices.notFound')),
     enabled: !!id,
+  });
+}
+
+const READS_AT_ONCE = 5;
+
+/**
+ * Reads invoices with their lines before they are sent. The list response has
+ * no lines, so this is one request per invoice, a few at a time.
+ */
+export function useReadInvoices() {
+  const { t } = useTranslation('financeCommon');
+  return useMutation({
+    mutationFn: async (ids: string[]): Promise<Invoice[]> => {
+      const read: Invoice[] = [];
+      for (let start = 0; start < ids.length; start += READS_AT_ONCE) {
+        const batch = ids.slice(start, start + READS_AT_ONCE);
+        read.push(
+          ...(await Promise.all(batch.map((id) => readInvoice(id, t('financeInvoices.notFound')))))
+        );
+      }
+      return read;
+    },
+    onError: () => toast.error(t('financeInvoices.send.checkFailed')),
   });
 }
 

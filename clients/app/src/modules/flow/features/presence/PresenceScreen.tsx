@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -73,9 +74,11 @@ const PresenceScreen = (): React.JSX.Element => {
     <>
       <HelmetContainer title={`${t('flow.presence.heading')} · Flow`} />
       <div className="mx-auto max-w-2xl p-4 sm:p-6">
-        <h1 className="mb-4 text-lg font-semibold" style={{ color: 'var(--flow-text)' }}>
-          {t('flow.presence.heading')}
-        </h1>
+        <GuideBeside guide="flow.presence" className="gap-4 pe-3.5">
+          <h1 className="mb-4 text-lg font-semibold" style={{ color: 'var(--flow-text)' }}>
+            {t('flow.presence.heading')}
+          </h1>
+        </GuideBeside>
 
         {isLoading && <CardSkeleton />}
 

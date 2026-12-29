@@ -273,6 +273,10 @@ describe('MyDay: entry list labels', () => {
   it("shows the task's identifier and title for a line logged against a task", () => {
     tasksState.value = { data: [task({ identifier: 'T-1' })] };
     workDayState.value = {
+      isError: false,
+      isPaused: false,
+      failureCount: 0,
+      refetch: vi.fn(),
       data: {
         workDay: {
           id: '9',
@@ -314,6 +318,10 @@ describe('MyDay: entry list labels', () => {
 
   it('falls back to the project name for a line logged with no task', () => {
     workDayState.value = {
+      isError: false,
+      isPaused: false,
+      failureCount: 0,
+      refetch: vi.fn(),
       data: {
         workDay: {
           id: '9',

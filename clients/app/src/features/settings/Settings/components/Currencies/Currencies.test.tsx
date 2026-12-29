@@ -53,7 +53,7 @@ function signInPosManager(
     dashPermissions: ['hub:business:settings:view'],
   });
   if (scope === 'one location') {
-    access.apps[0]!.permissionScopes[permission] = [{ scopeType: 'location', scopeId: '3' }];
+    access.apps[0]!.permissionScopes[permission] = [{ scopeType: 'pos_location', scopeId: '3' }];
   }
   useUserStore.setState({ user: { effectiveAccess: access } });
 }

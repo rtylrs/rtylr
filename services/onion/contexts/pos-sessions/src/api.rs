@@ -13,7 +13,7 @@ use voxie_contracts::contracts::pos::session::v1::types::{
     CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse, CurrencyCount, CurrentSession,
     DrawerCurrencyCash, GetSessionCashRequest, GetSessionCashResponse, ListSessionsResponse,
     OpenSessionRequest, OpenSessionResponse, Session as ContractSession,
-    SessionCash as ContractSessionCash,
+    SessionCash as ContractSessionCash, SessionMovementTotal,
 };
 
 use crate::application::{CloseTarget, SessionsService};
@@ -238,6 +238,8 @@ impl From<DrawerCurrencyCash> for JsonDrawerCurrencyCash {
 
 #[derive(Serialize)]
 struct JsonSessionCash {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    movement_totals: Vec<SessionMovementTotal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     currency: Option<String>,
     #[serde(skip_serializing_if = "is_zero_f64")]
@@ -265,6 +267,7 @@ struct JsonSessionCash {
 impl From<ContractSessionCash> for JsonSessionCash {
     fn from(cash: ContractSessionCash) -> Self {
         Self {
+            movement_totals: cash.movement_totals,
             currency: cash.currency,
             opening_float: cash.opening_float,
             cash_sales: cash.cash_sales,
@@ -327,6 +330,16 @@ fn session_cash_payload(cash: SessionCash) -> ContractSessionCash {
         })
         .collect();
     ContractSessionCash {
+        movement_totals: cash
+            .movement_totals
+            .into_iter()
+            .map(|row| SessionMovementTotal {
+                currency: row.currency,
+                kind: row.kind,
+                payment_method: row.payment_method,
+                amount: row.amount,
+            })
+            .collect(),
         currency: Some(cash.currency),
         opening_float: cash.opening_float as f64 / 100.0,
         cash_sales: cash.cash_sales as f64 / 100.0,

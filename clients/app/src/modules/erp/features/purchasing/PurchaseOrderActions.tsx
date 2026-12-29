@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -51,32 +52,36 @@ const PurchaseOrderActions: React.FC<{ order: PurchaseOrder; large?: boolean }> 
   return (
     <>
       {status === 'Sent' && canApprove && (
-        <button
-          type="button"
-          onClick={approve}
-          disabled={approveMut.isPending}
-          className={`${size} font-semibold disabled:opacity-50`}
-          style={{
-            background: 'color-mix(in srgb, var(--erp-info) 15%, transparent)',
-            color: 'var(--erp-info)',
-          }}
-        >
-          {t('erp.purchasing.approve')}
-        </button>
+        <GuideBeside guide="erp.order.approve" enabled={large} className="gap-4 pe-5 min-h-11">
+          <button
+            type="button"
+            onClick={approve}
+            disabled={approveMut.isPending}
+            className={`${size} font-semibold disabled:opacity-50`}
+            style={{
+              background: 'color-mix(in srgb, var(--erp-info) 15%, transparent)',
+              color: 'var(--erp-info)',
+            }}
+          >
+            {t('erp.purchasing.approve')}
+          </button>
+        </GuideBeside>
       )}
       {status === 'Draft' && canSend && (
-        <button
-          type="button"
-          onClick={send}
-          disabled={updateStatusMut.isPending}
-          className={`${size} font-semibold disabled:opacity-50`}
-          style={{
-            background: 'color-mix(in srgb, var(--erp-accent) 15%, transparent)',
-            color: 'var(--erp-accent)',
-          }}
-        >
-          {t('erp.purchasing.send')}
-        </button>
+        <GuideBeside guide="erp.order.send" enabled={large} className="gap-4 pe-5 min-h-11">
+          <button
+            type="button"
+            onClick={send}
+            disabled={updateStatusMut.isPending}
+            className={`${size} font-semibold disabled:opacity-50`}
+            style={{
+              background: 'color-mix(in srgb, var(--erp-accent) 15%, transparent)',
+              color: 'var(--erp-accent)',
+            }}
+          >
+            {t('erp.purchasing.send')}
+          </button>
+        </GuideBeside>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
@@ -73,7 +74,11 @@ const Tax: React.FC = () => {
       style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
     >
       <HelmetContainer title={pageTitle(t('financeTax.ratesTitle'))} />
-      <PageHeader title={t('financeTax.ratesTitle')} subtitle={t('financeTax.ratesSubtitle')} />
+      <PageHeader
+        guide="finance.tax"
+        title={t('financeTax.ratesTitle')}
+        subtitle={t('financeTax.ratesSubtitle')}
+      />
 
       {!isLoading && !isError && rates.length > 0 && !hasDefault && (
         <div
@@ -208,9 +213,11 @@ const Tax: React.FC = () => {
             />
           </div>
           <div style={{ width: 120 }}>
-            <label style={labelStyle} htmlFor="tax-rate-value">
-              {t('financeTax.rateValue')}
-            </label>
+            <GuideBeside guide="finance.tax.rate" className="gap-4 pe-5 min-h-11">
+              <label style={labelStyle} htmlFor="tax-rate-value">
+                {t('financeTax.rateValue')}
+              </label>
+            </GuideBeside>
             <input
               id="tax-rate-value"
               type="number"
@@ -223,26 +230,28 @@ const Tax: React.FC = () => {
               style={{ ...inputStyle, marginTop: 6, textAlign: 'end' }}
             />
           </div>
-          <label
-            htmlFor="tax-rate-default"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              minHeight: 36,
-              fontSize: 13,
-              color: 'var(--hub-text)',
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              id="tax-rate-default"
-              type="checkbox"
-              checked={asDefault}
-              onChange={(e) => setAsDefault(e.target.checked)}
-            />
-            {t('financeTax.addAsDefault')}
-          </label>
+          <GuideBeside guide="finance.tax.default" className="gap-4 pe-5 min-h-11">
+            <label
+              htmlFor="tax-rate-default"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                minHeight: 36,
+                fontSize: 13,
+                color: 'var(--hub-text)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                id="tax-rate-default"
+                type="checkbox"
+                checked={asDefault}
+                onChange={(e) => setAsDefault(e.target.checked)}
+              />
+              {t('financeTax.addAsDefault')}
+            </label>
+          </GuideBeside>
           <button type="submit" style={primaryBtn} disabled={createRate.isPending}>
             <Plus size={13} /> {t('financeTax.ratesEmptyCta')}
           </button>

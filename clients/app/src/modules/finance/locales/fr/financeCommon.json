@@ -14,6 +14,7 @@
   "status": "Statut",
   "date": "Date",
   "amount": "Montant",
+  "amountRead": "Lu comme <amount>{{amount}}</amount>",
   "total": "Total",
   "currency": "Devise",
   "saving": "Enregistrement…",

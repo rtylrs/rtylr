@@ -130,6 +130,7 @@ const Products: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('erpNav.products'))} />
       <PageHeader
+        guide="erp.products"
         title={t('erp.products.title')}
         description={`${totalProducts} product${totalProducts === 1 ? '' : 's'} in your catalog`}
         actions={

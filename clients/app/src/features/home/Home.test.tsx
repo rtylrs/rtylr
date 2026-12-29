@@ -56,11 +56,8 @@ describe('Portal Home', () => {
       'href',
       '/settings/account'
     );
-    expect(screen.getByRole('link', { name: 'Work', exact: true })).toHaveAttribute(
-      'href',
-      '/flow'
-    );
-    expect(screen.getByRole('link', { name: 'Work', exact: true })).not.toHaveAttribute('target');
+    expect(screen.getByRole('link', { name: 'Work' })).toHaveAttribute('href', '/flow');
+    expect(screen.getByRole('link', { name: 'Work' })).not.toHaveAttribute('target');
   });
   it('launches POS at its own origin while keeping other apps in Portal', () => {
     useUserStore.setState({ user: { effectiveAccess: createEffectiveAccess('pos') } });
@@ -80,7 +77,7 @@ describe('Portal Home', () => {
     });
     render(<Home />);
     expect(screen.queryByRole('link', { name: /Members and access/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Work', exact: true })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Work' })).toBeNull();
     const rennili = screen.getByRole('link', { name: /Open Rennili/ });
     expect(rennili).toHaveAttribute('href', new URL('/board', RENNILI_URL).href);
     expect(rennili).toHaveAttribute('target', '_blank');

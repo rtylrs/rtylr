@@ -117,8 +117,8 @@
     {
       "type": "ul",
       "items": [
-        "Month-end close: from 1-2 days of exporting, matching, and re-keying down to a few hours of reviewing a P&L that's already current.",
-        "Tip reconciliation: from a recurring 30-60 minute per-pay-period chore (plus the inevitable correction) to zero manual steps.",
+        "Month-end close: from days of exporting, matching, and re-keying down to reviewing a P&L that's already current.",
+        "Tip reconciliation: from a recurring chore every pay period (plus the inevitable correction) to no manual steps.",
         "86'd items: from 'we find out at the next sync or when a guest complains' to 'the register stops offering it the moment stock hits zero.'",
         "Inventory variance from theft or miscounts: easier to spot because counts move in real time against sales, not against a stale snapshot.",
         "New-app onboarding: one login and one permission model instead of provisioning every hire across four tools."
@@ -134,7 +134,7 @@
     },
     {
       "type": "p",
-      "text": "Here's the objection every operator should raise about an all-in-one cloud platform: what happens when the internet drops mid-service? On a naive cloud POS, you stop taking money, which on a Saturday night is a five-figure problem. A platform built for floors that lose connectivity keeps selling offline, queues the transactions, and reconciles inventory and the books the moment it's back online. That's the difference between a consolidation that helps you and one that adds a single point of failure. Ask any vendor this question first."
+      "text": "Here's the objection every operator should raise about an all-in-one cloud platform: what happens when the internet drops mid-service? On a naive cloud POS, you stop taking money, which on a Saturday night is an expensive problem. A platform built for floors that lose connectivity keeps taking cash offline, queues the transactions, and updates stock and records the moment it's back online. That's the difference between a consolidation that helps you and one that adds a single point of failure. Ask any vendor this question first."
     },
     {
       "type": "h2",

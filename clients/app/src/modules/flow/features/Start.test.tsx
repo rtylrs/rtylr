@@ -21,9 +21,9 @@ describe('Flow access without read permission', () => {
     expect(getFlowHomePath(user)).toBe('/flow/start');
     expect(canAccessPortalPath(user, '/flow/my-issues')).toBe(false);
     render(<Start />);
-    fireEvent.click(screen.getByRole('button', { name: 'New task', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'New task' }));
     expect(useFlowStore.getState().quickCreateOpen).toBe(true);
-    expect(screen.queryByRole('button', { name: 'New project', exact: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
   });
   it('offers project creation independently from tasks', () => {
     useUserStore.setState({
@@ -32,9 +32,9 @@ describe('Flow access without read permission', () => {
       },
     });
     render(<Start />);
-    fireEvent.click(screen.getByRole('button', { name: 'New project', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'New project' }));
     expect(useFlowStore.getState().projectCreateOpen).toBe(true);
-    expect(screen.queryByRole('button', { name: 'New task', exact: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New task' })).toBeNull();
   });
   it('explains missing grants without a fake action', () => {
     useUserStore.setState({ user: { effectiveAccess: createEffectiveAccess('flow') } });

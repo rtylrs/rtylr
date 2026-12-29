@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useMemo, useRef, useState } from 'react';
 import { ClipboardList, Trash2 } from 'lucide-react';
@@ -82,9 +83,11 @@ const MyDay = (): React.JSX.Element => {
       <HelmetContainer title={`${t('flow.time.myDay')} · Flow`} />
       <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6">
         <header className="mb-6">
-          <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.time.myDay')}
-          </h1>
+          <GuideBeside guide="flow.time" className="gap-4 pe-3.5">
+            <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.time.myDay')}
+            </h1>
+          </GuideBeside>
           {/* S-19: the day total belongs where the eye lands, at 20px. It was
               12px inside a pill at the top right of the Add-hours card, which
               is the last place you look on this screen. */}

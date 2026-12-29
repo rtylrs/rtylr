@@ -86,7 +86,7 @@ describe('DueDatePicker clear control', () => {
     renderPicker(<DueDatePicker onChange={onChange} />);
     const trigger = screen.getByRole('button', { name: enCommon.datePicker.setDate });
     await user.click(trigger);
-    await user.click(screen.getByRole('button', { name: enCommon.datePicker.today, exact: true }));
+    await user.click(screen.getByRole('button', { name: enCommon.datePicker.today }));
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     expect(onChange).toHaveBeenCalledWith(today);

@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
@@ -10,33 +12,39 @@ import { canErpPermission } from '../../shared/lib/erpPermissions';
 
 const Section: React.FC<{
   title: string;
+  guide?: GuideTopicId;
   icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
   children: React.ReactNode;
-}> = ({ title, icon: Icon, children }) => (
+}> = ({ title, guide, icon: Icon, children }) => (
   <div
     className="rounded-xl p-5 space-y-4"
     style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
   >
     <div className="flex items-center gap-2">
       <Icon size={14} style={{ color: 'var(--erp-accent)' }} />
-      <h3 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
-        {title}
-      </h3>
+      <GuideBeside guide={guide} className="gap-4 pe-5 min-h-11">
+        <h3 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
+          {title}
+        </h3>
+      </GuideBeside>
     </div>
     <div className="space-y-3">{children}</div>
   </div>
 );
 
-const ConfigField: React.FC<{ label: string; description?: string; children: React.ReactNode }> = ({
-  label,
-  description,
-  children,
-}) => (
+const ConfigField: React.FC<{
+  label: string;
+  guide?: GuideTopicId;
+  description?: string;
+  children: React.ReactNode;
+}> = ({ label, guide, description, children }) => (
   <div className="flex items-center justify-between gap-4">
     <div className="flex-1">
-      <p className="text-xs font-medium" style={{ color: 'var(--hub-text)' }}>
-        {label}
-      </p>
+      <GuideBeside guide={guide} className="gap-4 pe-5 min-h-11">
+        <p className="text-xs font-medium" style={{ color: 'var(--hub-text)' }}>
+          {label}
+        </p>
+      </GuideBeside>
       {description && (
         <p className="text-[11px]" style={{ color: 'var(--hub-text-dim)' }}>
           {description}
@@ -138,8 +146,12 @@ const GeneralTab: React.FC = () => {
       animate={{ opacity: 1, y: 0 }}
       className="w-full min-w-0 space-y-5"
     >
-      <Section title="General" icon={SettingsIcon}>
-        <ConfigField label="Currency" description="Default currency for pricing and reports">
+      <Section guide="erp.settings" title="General" icon={SettingsIcon}>
+        <ConfigField
+          guide="erp.settings.defaults"
+          label="Currency"
+          description="Default currency for pricing and reports"
+        >
           <select
             value={form.currency}
             disabled={!canManageSettings}
@@ -177,6 +189,7 @@ const GeneralTab: React.FC = () => {
           />
         </ConfigField>
         <ConfigField
+          guide="erp.settings.warehouse"
           label={t('erp.settings.defaultWarehouse.label')}
           description={t('erp.settings.defaultWarehouse.description')}
         >
@@ -200,7 +213,7 @@ const GeneralTab: React.FC = () => {
         </ConfigField>
       </Section>
 
-      <Section title="Inventory" icon={Database}>
+      <Section guide="erp.settings.threshold" title="Inventory" icon={Database}>
         <ConfigField
           label="Default Low Stock Threshold"
           description="Used when a product does not specify one"
@@ -223,7 +236,7 @@ const GeneralTab: React.FC = () => {
         </ConfigField>
       </Section>
 
-      <Section title="Notifications" icon={Bell}>
+      <Section guide="erp.settings.notifications" title="Notifications" icon={Bell}>
         <ConfigField
           label="Low Stock Alerts"
           description="Get notified when products fall below threshold"

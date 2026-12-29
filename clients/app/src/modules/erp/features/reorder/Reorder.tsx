@@ -25,6 +25,7 @@ const Reorder: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/reorder'].title))} />
       <PageHeader
+        guide="erp.reorder"
         title={t(routeLabels['/erp/reorder'].title)}
         description={t('erp.reorder.subtitle')}
       />

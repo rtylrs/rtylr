@@ -116,7 +116,7 @@ body {
 // primary and a flat-outline secondary (see --btn-cream-*/--btn-glass-* in
 // _variables.scss). Excludes a handful of hand-styled local controls.
 :where(
-    button,
+    button:not([data-language-trigger]),
     a[class*='Btn'],
     a[class*='btn'],
     a[class*='Button'],
@@ -134,7 +134,7 @@ body {
 }
 
 :where(
-    button,
+    button:not([data-language-trigger]),
     a[class*='Btn'],
     a[class*='btn'],
     a[class*='Button'],
@@ -150,7 +150,7 @@ body {
 }
 
 :where(
-    button,
+    button:not([data-language-trigger]),
     a[class*='Btn'],
     a[class*='btn'],
     a[class*='Button'],

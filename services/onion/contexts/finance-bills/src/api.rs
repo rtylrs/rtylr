@@ -345,6 +345,22 @@ fn merge_bill_update_input(
     body: &UpdateBillBody,
 ) -> Result<BillInput, String> {
     let mut input = BillInput {
+        payment: match (&body.payment_method, &body.paid_on) {
+            (None, None) => None,
+            (Some(method), Some(date))
+                if body.status == "paid"
+                    && matches!(
+                        method.as_str(),
+                        "cash" | "card" | "bank_transfer" | "whish" | "omt" | "other"
+                    ) =>
+            {
+                let day = crate::domain::parse_date_strict(date)
+                    .filter(|day| day.to_string() == *date && date.as_str() >= "1000-01-01")
+                    .ok_or("Invalid payment date")?;
+                Some((method.clone(), day))
+            }
+            _ => return Err("A bill payment requires a method, date and paid status".into()),
+        },
         supplier_id: current.supplier_id,
         supplier_name: current.supplier_name.clone(),
         purchase_order_id: current.purchase_order_id,
@@ -485,6 +501,7 @@ async fn create_bill(
         }
     };
     let input = BillInput {
+        payment: None,
         supplier_id: req.supplier_id.unwrap_or(0),
         supplier_name: req.supplier_name,
         purchase_order_id: req.purchase_order_id,
@@ -571,6 +588,10 @@ async fn update_bill(
             }),
         ),
         Err(BillError::NotFound) => onekit_error_response(StatusCode::NOT_FOUND, "Bill not found"),
+        Err(BillError::FuturePaymentDate) => onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Payment date must not be in the future",
+        ),
         Err(BillError::InvalidStatusTransition) | Err(BillError::PaidBillImmutable) => {
             onekit_error_response(
                 StatusCode::CONFLICT,
@@ -580,6 +601,14 @@ async fn update_bill(
         Err(BillError::ReferenceNotFound) => onekit_error_response(
             StatusCode::BAD_REQUEST,
             "Purchase order is not available in this business",
+        ),
+        Err(BillError::FromTill) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "This bill came from the till and is already in the journal, so its amount, currency and supplier cannot change",
+        ),
+        Err(BillError::BelowPaid) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "The amount cannot be less than what is already paid",
         ),
         Err(_) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update bill"),
     }
@@ -648,6 +677,14 @@ async fn delete_bill(
         Err(BillError::PaidBillImmutable) => {
             onekit_error_response(StatusCode::CONFLICT, "Paid bills cannot be deleted")
         }
+        Err(BillError::FromTill) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "This bill came from the till and is already in the journal, so it cannot be deleted",
+        ),
+        Err(BillError::PartPaid) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "Part of this bill is paid, so it cannot be deleted",
+        ),
         Err(_) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to delete bill"),
     }
 }

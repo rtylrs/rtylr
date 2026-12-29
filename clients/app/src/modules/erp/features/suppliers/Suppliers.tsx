@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { motion, type Variants } from 'motion/react';
 import { Plus, Mail, Phone, MapPin, BarChart3 } from 'lucide-react';
@@ -199,11 +200,16 @@ const Suppliers: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/suppliers'].title))} />
       {/* Header */}
-      <motion.div variants={itemVariants} className="flex items-center justify-between">
+      <motion.div
+        variants={itemVariants}
+        className="flex flex-wrap items-center justify-between gap-4"
+      >
         <div>
-          <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-            {t(routeLabels['/erp/suppliers'].title)}
-          </h2>
+          <GuideBeside guide="erp.suppliers" className="gap-4 pe-5 min-h-11">
+            <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+              {t(routeLabels['/erp/suppliers'].title)}
+            </h2>
+          </GuideBeside>
           <p className="text-sm mt-0.5" style={{ color: 'var(--hub-text-muted)' }}>
             {isLoading
               ? '…'
@@ -212,21 +218,27 @@ const Suppliers: React.FC = () => {
                 : t('erp.suppliers.activeCount', { count: activeCount })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowScorecards((v) => !v)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium"
-            style={{
-              background: showScorecards
-                ? 'color-mix(in srgb, var(--erp-accent) 12%, transparent)'
-                : 'var(--hub-hover)',
-              color: showScorecards ? ACCENT : 'var(--hub-text-muted)',
-              border: '1px solid var(--hub-border)',
-            }}
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <GuideBeside
+            guide="erp.suppliers.history"
+            enabled={showScorecards && !loadFailed && suppliers.length > 0}
+            className="gap-4 pe-5 min-h-11"
           >
-            <BarChart3 size={12} /> Scorecards
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowScorecards((v) => !v)}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium"
+              style={{
+                background: showScorecards
+                  ? 'color-mix(in srgb, var(--erp-accent) 12%, transparent)'
+                  : 'var(--hub-hover)',
+                color: showScorecards ? ACCENT : 'var(--hub-text-muted)',
+                border: '1px solid var(--hub-border)',
+              }}
+            >
+              <BarChart3 size={12} /> Scorecards
+            </button>
+          </GuideBeside>
           <ExportButton
             data={toExportRows(allSuppliers)}
             getData={async () => {

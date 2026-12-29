@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -27,6 +28,7 @@ import {
   labelStyle,
   primaryBtn,
 } from '../../shared/lib/tokens';
+import { linesToAskAbout } from '../../shared/lib/sendChecks';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { useWorkProjects, type WorkProject } from '../../shared/hooks/queries/useWorkProjects';
 
@@ -48,6 +50,7 @@ const VoidInvoiceDialog: React.FC<VoidInvoiceDialogProps> = ({
 
   return (
     <ConfirmDialog
+      guide="finance.invoice.void"
       open
       closeOnConfirm={false}
       pending={updateStatus.isPending}
@@ -131,9 +134,11 @@ const InvoiceProjectCard: React.FC<InvoiceProjectCardProps> = ({
       <div style={cardHeadingStyle}>{t('financeInvoices.detail.project')}</div>
       {editing ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <label htmlFor={selectId} style={labelStyle}>
-            {t('financeInvoices.detail.changeProject')}
-          </label>
+          <GuideBeside guide="finance.invoice.project" className="gap-4 pe-5 min-h-11">
+            <label htmlFor={selectId} style={labelStyle}>
+              {t('financeInvoices.detail.changeProject')}
+            </label>
+          </GuideBeside>
           <select
             id={selectId}
             value={projectId}
@@ -214,6 +219,7 @@ const InvoiceDetail: React.FC = () => {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <PageHeader
+          guide="finance.invoice"
           title={t('financeInvoices.detail.title')}
           breadcrumbs={[
             { label: t('financeNav.invoices'), to: '/finance/invoices' },
@@ -244,6 +250,7 @@ const InvoiceDetail: React.FC = () => {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <PageHeader
+          guide="finance.invoice"
           title={t('financeInvoices.detail.title')}
           breadcrumbs={[
             { label: t('financeNav.invoices'), to: '/finance/invoices' },
@@ -283,6 +290,7 @@ const InvoiceDetail: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.invoiceDetail'))} />
       <PageHeader
+        guide="finance.invoice"
         title={`Invoice ${invoiceNumber}`}
         subtitle={
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -300,16 +308,18 @@ const InvoiceDetail: React.FC = () => {
               <Printer size={13} /> Print
             </button>
             <DownloadPdfButton invoiceId={invoice.id} />
-            <button
-              type="button"
-              style={ghostBtn}
-              onClick={() => {
-                navigate({ to: '/finance/invoices/new', search: { clone: invoice.id } });
-                toast.success(t('financeInvoices.detail.cloning'));
-              }}
-            >
-              <Copy size={13} /> Clone
-            </button>
+            <GuideBeside guide="finance.invoice.clone" className="gap-4 pe-5 min-h-11">
+              <button
+                type="button"
+                style={ghostBtn}
+                onClick={() => {
+                  navigate({ to: '/finance/invoices/new', search: { clone: invoice.id } });
+                  toast.success(t('financeInvoices.detail.cloning'));
+                }}
+              >
+                <Copy size={13} /> Clone
+              </button>
+            </GuideBeside>
             {invoice.status !== 'Paid' && (
               <button type="button" style={ghostBtn} onClick={() => setShowPayment(true)}>
                 <CreditCard size={13} /> Record Payment
@@ -340,7 +350,7 @@ const InvoiceDetail: React.FC = () => {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <InvoicePreview
           invoiceNumber={invoiceNumber}
           client={clientObj}
@@ -363,7 +373,10 @@ const InvoiceDetail: React.FC = () => {
           currency={invoice.currency || undefined}
         />
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div
+          className="min-w-0 [overflow-wrap:anywhere]"
+          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+        >
           <div style={{ ...cardStyle, padding: 16 }}>
             <div
               style={{
@@ -476,7 +489,13 @@ const InvoiceDetail: React.FC = () => {
         </div>
       </div>
 
-      <SendInvoiceModal open={showSend} onClose={() => setShowSend(false)} invoiceId={invoice.id} />
+      <SendInvoiceModal
+        open={showSend}
+        onClose={() => setShowSend(false)}
+        invoiceId={invoice.id}
+        clientEmail={invoice.clientEmail}
+        incomplete={linesToAskAbout(invoice)}
+      />
       <RecordPaymentModal
         open={showPayment}
         onClose={() => setShowPayment(false)}

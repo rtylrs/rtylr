@@ -53,6 +53,7 @@ vi.mock('motion/react', () => ({
 import Reports from './Reports';
 
 const payload: ReportPayload = {
+  summary: {},
   reportType: 'attendance_summary',
   columns: [],
   rows: [],

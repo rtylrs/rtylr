@@ -29,8 +29,8 @@
         "value": "4 bills"
       },
       {
-        "label": "Tips to payroll",
-        "value": "On",
+        "label": "Stock after sale",
+        "value": "Updated",
         "tone": "good"
       },
       {
@@ -47,7 +47,7 @@
     },
     {
       "type": "p",
-      "text": "Most buying guides rank POS systems by how many integrations they list. After running floors and closing books, I'd rank them by how they behave when something goes wrong. Below is the checklist I actually use, ordered by what hurts most when it's missing, plus an honest note on when a single all-in-one system is the wrong call."
+      "text": "Most buying guides rank POS systems by how many integrations they list. I'd rank them by how they behave when something goes wrong. Below is a checklist ordered by what hurts most when it's missing, plus an honest note on when a single all-in-one system is the wrong call."
     },
     {
       "type": "h2",
@@ -164,7 +164,7 @@
     },
     {
       "type": "p",
-      "text": "The case for one platform is simple: every place your data crosses a system boundary is a place it gets re-keyed, drifts, or breaks. POS to inventory, tips to payroll, sales to the ledger. Each of those handoffs is a spreadsheet and a person and an error rate. rtylr's bet is that putting POS, inventory, payroll, CRM, and finance on one shared database removes those seams, and for a single owner-operator running three locations, that's usually the right trade."
+      "text": "The case for one platform is simple: every place your data crosses a system boundary is a place it gets re-keyed, drifts, or breaks. POS to inventory, tips to payroll, sales to the ledger. Each of those handoffs is a spreadsheet and a person and an error rate. rtylr's bet is that putting POS, inventory, payroll, CRM, and finance on one shared database removes those seams. It has not removed all of them yet: tips to payroll and till sales to the ledger are still open. For a single owner-operator running three locations, one platform is usually the right trade."
     },
     {
       "type": "p",

@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
@@ -187,7 +188,11 @@ export default function Extensions() {
   return (
     <div className="portal-management-page portal-extensions">
       <HelmetContainer title={`${t('common.nav.extensions')} · rtylr`} />
-      <PageHeader title={t('common.nav.extensions')} description={t('extensions.description')} />
+      <PageHeader
+        guide="hub.extensions"
+        title={t('common.nav.extensions')}
+        description={t('extensions.description')}
+      />
       <div className="portal-extensions-toolbar">
         <label className="portal-extensions-search">
           <Search size={16} aria-hidden />
@@ -396,6 +401,11 @@ export default function Extensions() {
                 { name: action?.entry.name }
               )}
             </DialogTitle>
+            {action?.operation === 'remove' ? (
+              <GuideMarker topic="hub.extensions.remove" />
+            ) : (
+              <GuideMarker topic="hub.extensions.activate" />
+            )}
             <DialogDescription>
               {t(
                 action?.operation === 'remove'

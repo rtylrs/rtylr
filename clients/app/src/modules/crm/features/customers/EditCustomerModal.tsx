@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Modal } from '../../shared/components/ui';
@@ -38,6 +39,9 @@ function draftFrom(customer: Customer): Draft {
     },
   };
 }
+
+/** The text keeps its own direction, but starts at the same edge as its label. */
+const FOLLOWS_PAGE = "text-left [[dir='rtl']_&]:text-right";
 
 const EditCustomerModal: React.FC<{
   customer: Customer;
@@ -105,9 +109,11 @@ const EditCustomerModal: React.FC<{
         }}
         style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
       >
-        <div style={{ display: 'flex', gap: '12px' }}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input
             label={t('crm.customerProfile.firstName')}
+            dir="auto"
+            className={FOLLOWS_PAGE}
             value={draft.firstName}
             onChange={(e) => set('firstName', e.target.value)}
             required
@@ -115,6 +121,8 @@ const EditCustomerModal: React.FC<{
           />
           <Input
             label={t('crm.customerProfile.lastName')}
+            dir="auto"
+            className={FOLLOWS_PAGE}
             value={draft.lastName}
             onChange={(e) => set('lastName', e.target.value)}
           />
@@ -122,12 +130,16 @@ const EditCustomerModal: React.FC<{
         <Input
           label={t('crmCommon.email')}
           type="email"
+          dir="ltr"
+          className={FOLLOWS_PAGE}
           value={draft.email}
           onChange={(e) => set('email', e.target.value)}
         />
         <Input
           label={t('crmCommon.phone')}
           type="tel"
+          dir="ltr"
+          className={FOLLOWS_PAGE}
           value={draft.phone}
           onChange={(e) => set('phone', e.target.value)}
         />
@@ -139,6 +151,8 @@ const EditCustomerModal: React.FC<{
         />
         <Input
           label={t('crm.createCustomer.address')}
+          dir="auto"
+          className={FOLLOWS_PAGE}
           placeholder={t('crm.createCustomer.addressPlaceholder')}
           value={draft.address}
           onChange={(e) => set('address', e.target.value)}
@@ -152,7 +166,9 @@ const EditCustomerModal: React.FC<{
               marginBottom: '6px',
             }}
           >
-            {t('crm.createCustomer.stepConsent')}
+            <GuideBeside guide="crm.customer.consent" className="min-h-11 gap-4">
+              {t('crm.createCustomer.stepConsent')}
+            </GuideBeside>
           </legend>
           {CONSENT_KEYS.map(({ key, label }) => (
             <label

@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
@@ -178,6 +180,7 @@ function CampaignCard({
   deletePending,
   canSend,
   canManage,
+  showStatusHelp,
 }: {
   campaign: Campaign;
   index: number;
@@ -188,6 +191,7 @@ function CampaignCard({
   onDelete: () => void;
   statusPending: boolean;
   deletePending: boolean;
+  showStatusHelp: boolean;
   canSend: boolean;
   canManage: boolean;
 }) {
@@ -258,7 +262,13 @@ function CampaignCard({
       </div>
 
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))',
+          gap: '12px',
+        }}
+      >
         {[
           {
             id: 'audience',
@@ -316,56 +326,77 @@ function CampaignCard({
       </div>
 
       {/* Footer */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '16px',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
         <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)' }}>
           Updated {campaign.updatedAt}
         </span>
-        <div style={{ display: 'flex', gap: '8px' }} onClick={(e) => e.stopPropagation()}>
+        <div
+          style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}
+          onClick={(e) => e.stopPropagation()}
+        >
           {campaign.status === 'Draft' && canSend && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onLaunch();
-              }}
-              disabled={statusPending}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '7px',
-                fontSize: '12px',
-                fontWeight: 600,
-                background: 'var(--crm-action)',
-                color: 'var(--crm-on-action)',
-                border: 'none',
-                cursor: statusPending ? 'not-allowed' : 'pointer',
-                opacity: statusPending ? 0.6 : 1,
-              }}
-            >
-              {statusPending ? 'Activating…' : 'Activate'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onLaunch();
+                }}
+                disabled={statusPending}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: '7px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  background: 'var(--crm-action)',
+                  color: 'var(--crm-on-action)',
+                  border: 'none',
+                  cursor: statusPending ? 'not-allowed' : 'pointer',
+                  opacity: statusPending ? 0.6 : 1,
+                }}
+              >
+                {statusPending ? 'Activating…' : 'Activate'}
+              </button>
+              {showStatusHelp && (
+                <GuideMarker topic="crm.campaigns.activate" className="mx-3 self-center" />
+              )}
+            </>
           )}
           {campaign.status === 'Active' && canManage && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onPause();
-              }}
-              disabled={statusPending}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '7px',
-                fontSize: '12px',
-                fontWeight: 600,
-                background: 'rgba(245,158,11,0.12)',
-                color: '#f59e0b',
-                border: '1px solid rgba(245,158,11,0.25)',
-                cursor: statusPending ? 'not-allowed' : 'pointer',
-                opacity: statusPending ? 0.6 : 1,
-              }}
-            >
-              {statusPending ? 'Pausing…' : 'Pause'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPause();
+                }}
+                disabled={statusPending}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: '7px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  background: 'rgba(245,158,11,0.12)',
+                  color: '#f59e0b',
+                  border: '1px solid rgba(245,158,11,0.25)',
+                  cursor: statusPending ? 'not-allowed' : 'pointer',
+                  opacity: statusPending ? 0.6 : 1,
+                }}
+              >
+                {statusPending ? 'Pausing…' : 'Pause'}
+              </button>
+              {showStatusHelp && (
+                <GuideMarker topic="crm.campaigns.pause" className="mx-3 self-center" />
+              )}
+            </>
           )}
           {/* Viewing the report of a finished campaign is read-only; only editing a live one is gated. */}
           {(campaign.status === 'Completed' ||
@@ -529,11 +560,23 @@ const Campaigns: React.FC = () => {
       <HelmetContainer title={`${t('crm.campaigns.pageTitle')} · rtylr`} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1280px' }}>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '16px',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-              {t('crm.campaigns.pageTitle')}
-            </h2>
+            <GuideBeside guide="crm.campaigns" className="gap-4 pe-5 min-h-11">
+              <h2
+                style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
+              >
+                {t('crm.campaigns.pageTitle')}
+              </h2>
+            </GuideBeside>
             <p style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: '2px 0 0' }}>
               {t('crm.campaigns.activeCount', {
                 count: campaigns.filter((c) => c.status === 'Active').length,
@@ -541,7 +584,7 @@ const Campaigns: React.FC = () => {
             </p>
           </div>
           {canCreateCampaigns && (
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {/* SMS campaigns return once an SMS provider is connected;
                   until then nothing could deliver them. */}
               <button
@@ -576,7 +619,8 @@ const Campaigns: React.FC = () => {
             border: '1px solid var(--hub-border)',
             borderRadius: '10px',
             padding: '4px',
-            width: 'fit-content',
+            alignSelf: 'flex-start',
+            flexWrap: 'wrap',
           }}
         >
           {statusFilters.map((f) => (
@@ -663,6 +707,7 @@ const Campaigns: React.FC = () => {
                 onDelete={() => setConfirmDeleteId(c.id)}
                 statusPending={updateStatus.isPending}
                 deletePending={removeCampaign.isPending}
+                showStatusHelp={filtered.find((item) => item.status === c.status)?.id === c.id}
                 canSend={canSendCampaigns}
                 canManage={canManageCampaigns}
               />
@@ -725,19 +770,22 @@ const Campaigns: React.FC = () => {
           )}
         </div>
 
-        <ConfirmModal
-          open={confirmDeleteId !== null}
-          onClose={() => setConfirmDeleteId(null)}
-          onConfirm={() => confirmDeleteId !== null && handleDelete(confirmDeleteId)}
-          title={t('crm.campaigns.deleteConfirmTitle')}
-          description={
-            deleteTarget
-              ? t('crm.campaigns.deleteConfirmDescription', { name: deleteTarget.name })
-              : ''
-          }
-          confirmLabel={t('crmCommon.delete')}
-          variant="danger"
-        />
+        {canManageCampaigns && (
+          <ConfirmModal
+            guide="crm.campaigns.delete"
+            open={confirmDeleteId !== null}
+            onClose={() => setConfirmDeleteId(null)}
+            onConfirm={() => confirmDeleteId !== null && handleDelete(confirmDeleteId)}
+            title={t('crm.campaigns.deleteConfirmTitle')}
+            description={
+              deleteTarget
+                ? t('crm.campaigns.deleteConfirmDescription', { name: deleteTarget.name })
+                : ''
+            }
+            confirmLabel={t('crmCommon.delete')}
+            variant="danger"
+          />
+        )}
       </div>
     </>
   );

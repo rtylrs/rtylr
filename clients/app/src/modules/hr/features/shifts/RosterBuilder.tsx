@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState, useMemo, useRef } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useTranslation } from 'react-i18next';
@@ -93,6 +95,7 @@ interface AssignModalState {
 }
 
 const RosterBuilderInner = (): React.JSX.Element => {
+  const hasGuide = useTopicAvailable('hr.roster.assign');
   const { t } = useTranslation('hrCommon');
   const [weekOffset, setWeekOffset] = useState(0);
   const weekStart = useMemo(() => getWeekStart(weekOffset), [weekOffset]);
@@ -168,6 +171,7 @@ const RosterBuilderInner = (): React.JSX.Element => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <SectionHeader
+        guide="hr.roster"
         title={t('hrShifts.roster.title')}
         subtitle={formatWeekLabel(weekStart)}
         right={
@@ -186,14 +190,16 @@ const RosterBuilderInner = (): React.JSX.Element => {
             >
               <ChevronRight size={14} />
             </Button>
-            <Button
-              variant="primary"
-              icon={<Send size={13} />}
-              onClick={handlePublish}
-              disabled={publishMutation.isPending}
-            >
-              {publishMutation.isPending ? t('hrCommon.loading') : t('hrShifts.roster.publish')}
-            </Button>
+            <GuideBeside guide="hr.roster.publish" className="gap-4 pe-5 min-h-11">
+              <Button
+                variant="primary"
+                icon={<Send size={13} />}
+                onClick={handlePublish}
+                disabled={publishMutation.isPending}
+              >
+                {publishMutation.isPending ? t('hrCommon.loading') : t('hrShifts.roster.publish')}
+              </Button>
+            </GuideBeside>
           </div>
         }
       />
@@ -370,6 +376,7 @@ const RosterBuilderInner = (): React.JSX.Element => {
 
       {/* Assign shift modal */}
       <Modal
+        hasGuide={hasGuide}
         open={assignModal.open}
         onClose={() => setAssignModal({ open: false, staffId: 0, date: '' })}
         title={t('hrShifts.roster.assignShift')}
@@ -377,7 +384,7 @@ const RosterBuilderInner = (): React.JSX.Element => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
-            <Label>{t('hrShifts.roster.selectShift')}</Label>
+            <Label guide="hr.roster.assign">{t('hrShifts.roster.selectShift')}</Label>
             <Select
               value={selectedShiftId}
               onChange={(e) => setSelectedShiftId(Number(e.target.value))}
@@ -420,14 +427,21 @@ const OutcomeModal = ({
   onClose: () => void;
 }): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
+  const hasGuide = useTopicAvailable('hr.roster.outcome');
   const current = outcomeOf(assignment.status);
   const [status, setStatus] = useState<string>(current);
   const save = useSetShiftOutcome();
   return (
-    <Modal open onClose={onClose} title={t('hrShifts.outcome.title')} width={360}>
+    <Modal
+      hasGuide={hasGuide}
+      open
+      onClose={onClose}
+      title={t('hrShifts.outcome.title')}
+      width={360}
+    >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
-          <Label htmlFor="shift-outcome">
+          <Label guide="hr.roster.outcome" htmlFor="shift-outcome">
             {assignment.date} · {hoursAndMinutes(assignment.startTime)}–
             {hoursAndMinutes(assignment.endTime)}
           </Label>

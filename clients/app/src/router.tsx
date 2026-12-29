@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-router';
 import { ErrorBoundary } from '@voxire/ui';
 import { Spinner } from '@voxire/components';
+import { FullScreenLoader } from './shared/components/FullScreenLoader';
 import { BusinessRoute } from './shared/utils/BusinessRoute';
 import NoMatch from './features/extras/NoMatch';
 import { createFlowRoutes } from './modules/flow/routes';
@@ -470,6 +471,9 @@ const activeRouteTree = isTenantMenuHost()
   : buildPortalRouteTree();
 
 export const router = createRouter({
+  defaultPendingComponent: FullScreenLoader,
+  defaultPendingMs: 0,
+  defaultPendingMinMs: 0,
   routeTree: activeRouteTree,
   defaultNotFoundComponent: NoMatch,
 });

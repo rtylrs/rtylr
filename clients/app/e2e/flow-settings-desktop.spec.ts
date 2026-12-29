@@ -67,7 +67,7 @@ test('Work settings keep their desktop sizes in Sidebar, Labels and Recycle bin 
   const project = bin.content.getByText(BIN_PROJECTS[0].name!, { exact: true });
   await expect(project).toBeVisible();
   await captureForPR(page, 'flow-settings-bin-desktop');
-  const date = bin.content.getByText('Deletes 2026-04-15').first();
+  const date = bin.content.getByText('Reminder for 2026-04-15').first();
   expect(await spread([project, date])).toBeLessThanOrEqual(2);
 });
 

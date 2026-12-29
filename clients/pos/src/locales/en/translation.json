@@ -112,6 +112,8 @@
     "cashSales": "Cash sales, this register",
     "cashRefunds": "Cash refunds",
     "expectedInCurrency": "Expected in {{currency}}",
+    "movementTotals": "Register totals by type · This session",
+    "deviceTotals": "Register totals by type · This device only",
     "grossSales": "Gross sales",
     "tips": "Tips",
     "actualCash": "Actual counted cash",
@@ -524,7 +526,9 @@
   "orders": {
     "notes": {
       "item": "{{item}}: {{note}}",
+      "heading": "ORDER NOTE",
       "order": "Order note: {{note}}",
+      "addressLabel": "Delivery address:",
       "address": "Delivery address: {{address}}"
     },
     "title": "Orders",
@@ -1039,10 +1043,10 @@
     "stockUses": "Stock entries",
     "stockUseWaiting": "Waiting to be sent",
     "stockUseRefused": "Not accepted",
-    "stockUseUnanswered": "No answer from the server",
+    "stockUseUnanswered": "Not confirmed by the server",
     "stockUseDiscardBy": "Only the employee who made this entry or a manager can discard it.",
     "stockUseDiscardTitle": "Discard this entry?",
-    "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice.",
+    "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice. If Retry does not help, look for it in the stock history before you enter it again.",
     "stockUseFor": "For {{name}}",
     "undoFailed": "The undo was not accepted, so the entry still counts. If the register has closed or a manager already decided, a manager has to correct it.",
     "undoAfterEntry": "Send the entry it undoes first, then this undo.",
@@ -1561,9 +1565,45 @@
         "cash": "Cash",
         "card": "Card",
         "whish": "Whish",
-        "omt": "OMT"
+        "omt": "OMT",
+        "on_account": "On account"
       },
       "printFailed": "The slip could not be printed. Check the printer and try again."
+    },
+    "review": {
+      "tabs": {
+        "record": "Record",
+        "review": "To review"
+      },
+      "hint": "Every expense already counts. Confirm what is right, or reject what the business should not pay for.",
+      "offline": "No connection. Reviewing needs one, so the buttons come back when it does.",
+      "loading": "Loading entries",
+      "empty": "Nothing to review",
+      "more": "Show more",
+      "recordedBy": "Recorded by {{name}}",
+      "withoutPin": "Recorded without a PIN",
+      "photo": "Open the receipt photo",
+      "own": "You recorded this one. Someone else has to review it.",
+      "needsRate": "It has no exchange rate yet. Confirm it in Finance, which asks for the rate, or reject it here.",
+      "confirm": "Confirm",
+      "confirmFor": "Confirm: {{what}}, {{amount}}",
+      "reject": "Reject",
+      "rejectFor": "Reject: {{what}}, {{amount}}",
+      "confirmed": "Confirmed: {{what}}, {{amount}}",
+      "rejected": "Rejected: {{what}}, {{amount}}",
+      "rejectTitle": "Reject this expense?",
+      "rejectMessage": "{{what}}, {{amount}}. The cost leaves the expenses and waits in Finance as money to recover. The cash in the drawer does not change.",
+      "goodsStay": "Goods came with this entry. Their stock stays: correct it in Operations if they went back.",
+      "reasonTooLong": "Reason and note together can have {{max}} characters. Shorten the note.",
+      "errors": {
+        "decided": "This entry already has a decision. To change it, open Finance.",
+        "undone": "The cashier undid this entry, so there is nothing left to review.",
+        "needsRate": "This entry has no exchange rate yet. Confirm it in Finance.",
+        "own": "Someone else has to review an entry you recorded.",
+        "failed": "The decision could not be saved. Try again.",
+        "unread": "The entries to review could not be read.",
+        "notAssigned": "Ask an owner to assign you to this location in Team."
+      }
     },
     "undo": {
       "undo": "Undo",
@@ -1626,6 +1666,8 @@
     "selectLine": "Tap a line to see what happened",
     "closeDetail": "Close",
     "who": "Who",
+    "tillAccount": "Till account",
+    "tillAccountName": "Till account: {{name}}",
     "unknownPerson": "Staff member {{id}}",
     "registerNumber": "Register {{id}}",
     "reason": "Reason",
@@ -1668,6 +1710,14 @@
       "staff_name": "Team member",
       "staff_state": "Team member now",
       "actor_state": "Recorded by",
+      "claimed_by": "PIN sign-in of",
+      "use_kind": "Entry type",
+      "made_by": "Entry made by",
+      "made_by_state": "Name check",
+      "entry_made_at": "Entry made at",
+      "discarded_at": "Discarded at",
+      "refusal": "Reason shown on the till",
+      "entry_state": "Warning",
       "product_state": "Product",
       "stock_state": "Stock",
       "cost": "Cost",
@@ -1705,7 +1755,8 @@
         "swap_out": "Currency given in a swap",
         "swap_in": "Currency taken in a swap",
         "customer_payment": "Customer payment",
-        "customer_deposit": "Customer deposit"
+        "customer_deposit": "Customer deposit",
+        "delivery_on_account": "Delivery on account"
       },
       "payment_method": {
         "cash": "Cash",
@@ -1750,7 +1801,19 @@
         "left": "No longer works here"
       },
       "actor_state": {
-        "left": "No longer works here"
+        "left": "No longer works here",
+        "unproven": "PIN sign-in could not be checked"
+      },
+      "use_kind": {
+        "waste": "Waste",
+        "staff_meal": "Staff meal",
+        "used_in_service": "Used in service"
+      },
+      "made_by_state": {
+        "told": "As the till says"
+      },
+      "entry_state": {
+        "recorded": "Already recorded: the stock was taken out"
       },
       "product_state": {
         "inactive": "Not active any more"
@@ -1783,6 +1846,7 @@
       "order_refunded": "Refund",
       "order_discounted": "Discount",
       "stock_wasted": "Waste recorded",
+      "stock_entry_discarded": "Stock entry discarded",
       "stock_staff_meal": "Staff meal recorded",
       "stock_used_in_service": "Stock used in service",
       "order_split": "Order split",

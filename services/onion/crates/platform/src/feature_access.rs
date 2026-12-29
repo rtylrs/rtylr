@@ -72,6 +72,16 @@ pub fn feature_permission_for_request(
 
 pub fn alternate_feature_permissions(method: &Method, path: &str) -> Vec<&'static str> {
     let (is_get, path) = normalized(method, path);
+    if (*method == Method::POST && path == "/pos/menu-item/v1/menu-items")
+        || (*method == Method::PUT
+            && (path.starts_with("/pos/menu-item/v1/menu-items/")
+                || path == "/hub/menu/v1/menu/branch-items"))
+    {
+        return vec!["menu:items:edit"];
+    }
+    if path == "/hub/menu/v1/menu/banners" || path.starts_with("/hub/menu/v1/menu/banners/") {
+        return vec!["menu:media:edit"];
+    }
     if path.starts_with("/erp/warehouse") && is_get {
         return vec!["erp:inventory:view", "erp:inventory:transfer"];
     }
@@ -797,5 +807,11 @@ mod tests {
             feature_permission_for_request(&Method::GET, "/finance/tax/v1/tax"),
             Some((APP_FINANCE, "finance:tax:configure"))
         );
+    }
+
+    #[test]
+    fn a_stock_entry_and_its_discard_pass_the_same_till_gate() {
+        let gate = |path| feature_permission_for_request(&Method::POST, path);
+        assert_eq!(gate("/pos/stock/v1/discards"), gate("/pos/stock/v1/waste"));
     }
 }

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { pageTitle } from '../../../shared/lib/pageTitle';
 import { useTranslation } from 'react-i18next';
@@ -79,6 +80,7 @@ const PayrollConfigSettings = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrCommon.pageTitles.payrollConfiguration'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 640 }}>
         <SectionHeader
+          guide="hr.payroll-config"
           title={t('hrPayroll.config.title')}
           subtitle={t('hrPayroll.config.subtitle')}
         />
@@ -87,7 +89,9 @@ const PayrollConfigSettings = (): React.JSX.Element => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {/* Pay Period */}
             <div>
-              <Label htmlFor="period">{t('hrPayroll.config.period')}</Label>
+              <Label guide="hr.payroll-config.payday" htmlFor="period">
+                {t('hrPayroll.config.period')}
+              </Label>
               <Select
                 id="period"
                 value={form.period}
@@ -127,11 +131,13 @@ const PayrollConfigSettings = (): React.JSX.Element => {
 
             {/* Toggles */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <Checkbox
-                checked={form.overtimeEnabled}
-                onChange={(v) => setForm({ ...form, overtimeEnabled: v })}
-                label={t('hrPayroll.config.enableOvertime')}
-              />
+              <GuideBeside guide="hr.payroll-config.overtime" className="gap-4 pe-5 min-h-11">
+                <Checkbox
+                  checked={form.overtimeEnabled}
+                  onChange={(v) => setForm({ ...form, overtimeEnabled: v })}
+                  label={t('hrPayroll.config.enableOvertime')}
+                />
+              </GuideBeside>
             </div>
           </div>
 

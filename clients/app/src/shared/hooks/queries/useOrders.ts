@@ -3,8 +3,8 @@ import i18next from 'i18next';
 import { unwrap } from '@voxire/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { rest } from '../../lib/clients';
-import { dashOrderSchema, type HubOrder } from '../../schemas/orders';
+import { orderClient, rest } from '../../lib/clients';
+import { dashOrderSchema, mustRefundFirst, type HubOrder } from '../../schemas/orders';
 
 export type { HubOrder } from '../../schemas/orders';
 
@@ -87,6 +87,62 @@ export const useUpdateOrderStatus = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dash-orders'] });
       toast.success(i18next.t('common.toasts.orderStatusUpdated'));
+    },
+    onError: () => {
+      toast.error(i18next.t('common.toasts.failedUpdateOrderStatus'));
+    },
+  });
+};
+
+interface CancelOrderParams {
+  id: string;
+  /** The status on screen when the person chose to cancel. */
+  seenStatus: string;
+}
+
+export interface OrderState {
+  status: string;
+  paymentStatus: string;
+}
+
+const readOrderState = async (id: string): Promise<OrderState> => {
+  const { order } = await orderClient.getOrderDetail({ orderId: id });
+  if (!order?.status) throw new Error('The order came without a status');
+  return { status: order.status, paymentStatus: order.paymentStatus ?? '' };
+};
+
+const isRefusal = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'status' in error && error.status === 409;
+
+/**
+ * Cancels an order only while it is still as the person saw it, and never one
+ * that is paid. Resolves with the state the order has now.
+ */
+export const useCancelOrder = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, seenStatus }: CancelOrderParams): Promise<OrderState> => {
+      const movedOn = (now: OrderState): boolean =>
+        now.status !== seenStatus || mustRefundFirst(now.paymentStatus);
+
+      const before = await readOrderState(id);
+      if (movedOn(before)) return before;
+      try {
+        await unwrap(rest.put(`/pos/orders/v1/orders/${id}/status`, { status: 'cancelled' }));
+      } catch (error) {
+        if (!isRefusal(error)) throw error;
+        // Most likely it was paid a moment ago. Without such a change it is a plain failure.
+        const after = await readOrderState(id);
+        if (movedOn(after)) return after;
+        throw error;
+      }
+      return { ...before, status: 'cancelled' };
+    },
+    onSuccess: ({ status, paymentStatus }) => {
+      void queryClient.invalidateQueries({ queryKey: ['dash-orders'] });
+      if (status === 'cancelled') toast.success(i18next.t('common.toasts.orderStatusUpdated'));
+      else if (mustRefundFirst(paymentStatus)) toast.error(i18next.t('orders.cancel.refundFirst'));
+      else toast.error(i18next.t('orders.cancel.movedOn'));
     },
     onError: () => {
       toast.error(i18next.t('common.toasts.failedUpdateOrderStatus'));

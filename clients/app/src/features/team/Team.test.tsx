@@ -201,6 +201,15 @@ describe('Team member filters', () => {
     effectiveAccess: { apps: [] },
   });
 
+  it('explains an invited admin’s empty app list without treating them as inactive', () => {
+    teamData.data = { members: [member('9', 'Sam Example', 'admin', 'pending')], hasMore: false };
+    render(<Team />);
+    expect(screen.getByText(i18next.t('team.memberDetail.invitationPendingTitle'))).toBeVisible();
+    expect(screen.getByText(i18next.t('team.list.pendingStatus'))).toBeVisible();
+    expect(screen.queryByText(i18next.t('team.list.noLicenses'))).toBeNull();
+    expect(screen.queryByText(i18next.t('team.list.inactiveStatus'), { selector: 'span' })).toBeNull();
+  });
+
   it('shows every status by default and composes type and status filters', () => {
     teamData.data = {
       members: [

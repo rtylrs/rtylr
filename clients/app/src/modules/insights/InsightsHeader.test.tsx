@@ -1,3 +1,5 @@
+import { GuideProvider, GuideMarker } from '@voxire/guide';
+import { GuideRevealRegion } from '../../shell/PortalGuide';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -83,4 +85,29 @@ describe('InsightsHeader', () => {
     rerender(<InsightsHeader actions={null} />);
     expect(screen.getByText('insightsNav.register')).toBeInTheDocument();
   });
+});
+
+it('offers Help only on pages with markers', () => {
+  const page = (marked: boolean) => (
+    <GuideProvider
+      value={{
+        enabled: true,
+        language: 'en',
+        dismissed: new Set(['hub.account']),
+        dismiss: () => {},
+        restore: () => {},
+        revealAll: false,
+      }}
+    >
+      <GuideRevealRegion page="test">
+        <InsightsHeader actions={null} />
+        {marked && <GuideMarker topic="hub.account" />}
+      </GuideRevealRegion>
+    </GuideProvider>
+  );
+  const view = render(page(false));
+  const help = () => screen.queryByRole('button', { name: 'guide.help.show' });
+  expect(help()).toBeNull();
+  view.rerender(page(true));
+  expect(help()).toBeInTheDocument();
 });

@@ -762,6 +762,7 @@ const ProjectBoard: React.FC = () => {
     return (
       <div className="flex flex-col h-full">
         <ProjectViewTabs
+          guide="flow.board"
           project={project}
           projectId={projectId}
           taskCount={tasks.length}
@@ -781,6 +782,7 @@ const ProjectBoard: React.FC = () => {
       <div className="flex flex-col h-full">
         <HelmetContainer title={t('flow.board.pageTitle')} />
         <ProjectViewTabs
+          guide="flow.board"
           project={project}
           projectId={projectId}
           taskCount={tasks.length}
@@ -1119,7 +1121,7 @@ const KanbanColumn: React.FC<{
           tabIndex={-1}
           data-flow-drag-handle
           onClick={(e) => e.stopPropagation()}
-          className="flex h-8 w-8 cursor-grab items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] active:cursor-grabbing"
+          className="flex h-8 w-8 cursor-grab items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] active:cursor-grabbing pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
           style={{ color: 'var(--flow-text-dim)', touchAction: 'none' }}
         >
           <GripVertical size={12} />
