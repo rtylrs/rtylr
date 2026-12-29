@@ -17,6 +17,21 @@ export class FiltersNotAppliedError extends Error {
   }
 }
 
+/** The server gave up: the search reads more lines than it can in time. */
+export class SearchTooLongError extends Error {
+  constructor() {
+    super('The History search took too long');
+    this.name = 'SearchTooLongError';
+  }
+}
+
+const GATEWAY_TIMEOUT = 504;
+const ranOutOfTime = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  'statusCode' in error &&
+  error.statusCode === GATEWAY_TIMEOUT;
+
 /** The reader's access or business is not what this page opened with. */
 export class ReaderChangedError extends Error {
   constructor() {
@@ -37,11 +52,15 @@ export async function fetchHistoryPage(
   cursor = '',
   limit = PAGE_SIZE
 ): Promise<HistoryPage> {
-  const answer = await auditClient.listAudit({
-    ...request,
-    limit,
-    ...(cursor && { cursor }),
-  });
+  const answer = await auditClient
+    .listAudit({
+      ...request,
+      limit,
+      ...(cursor && { cursor }),
+    })
+    .catch((error: unknown) => {
+      throw ranOutOfTime(error) ? new SearchTooLongError() : error;
+    });
   const applied = new Set(answer.appliedFilters);
   // An older server ignores filters it does not know, and leaves lines out of a kind.
   if (CONFIRMED_FILTERS.some(([field, name]) => request[field] && !applied.has(name)))

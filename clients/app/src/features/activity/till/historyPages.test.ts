@@ -7,6 +7,7 @@ import {
   EXPORT_LIMIT,
   FiltersNotAppliedError,
   ReaderChangedError,
+  SearchTooLongError,
   fetchHistoryPage,
   readForExport,
 } from './historyPages';
@@ -130,5 +131,17 @@ describe('fetchHistoryPage', () => {
     await expect(
       fetchHistoryPage({ ...request, minAmount: '5', maxAmount: '9' })
     ).rejects.toBeInstanceOf(FiltersNotAppliedError);
+  });
+});
+
+describe('a search the server gave up on', () => {
+  it('is told apart from any other failure, and makes no file', async () => {
+    listAudit.mockRejectedValue(Object.assign(new Error('504'), { statusCode: 504 }));
+    await expect(fetchHistoryPage(request)).rejects.toBeInstanceOf(SearchTooLongError);
+    await expect(readForExport(request, reading, ignore)).rejects.toBeInstanceOf(
+      SearchTooLongError
+    );
+    listAudit.mockRejectedValue(Object.assign(new Error('500'), { statusCode: 500 }));
+    await expect(fetchHistoryPage(request)).rejects.toThrow('500');
   });
 });
