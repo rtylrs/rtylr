@@ -501,10 +501,6 @@
       "guests": "{{guests}}/{{seats}} guests",
       "server": "Server: {{name}}"
     },
-    "tip": {
-      "title": "Tip",
-      "custom": "Custom"
-    },
     "categoryTabs": {
       "all": "All"
     },
@@ -1165,9 +1161,6 @@
     "tax": {
       "title": "Tax",
       "rate": "Tax rate (%)"
-    },
-    "tips": {
-      "title": "Tip Presets"
     },
     "receipt": {
       "title": "Receipt",
