@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker } from '@voxire/guide';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Link } from '@tanstack/react-router';
@@ -320,9 +322,11 @@ const Dashboard: React.FC = (): React.JSX.Element => {
       </div>
 
       <div>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.dashboard.title')}
-        </h1>
+        <GuideBeside guide="insights.dashboard" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.dashboard.title')}
+          </h1>
+        </GuideBeside>
         <p className="text-sm mt-0.5" style={{ color: 'var(--hub-text-muted)' }}>
           {formatToday(i18n.language)}
         </p>
@@ -353,6 +357,9 @@ const Dashboard: React.FC = (): React.JSX.Element => {
                   <span className="text-xs font-medium" style={{ color: 'var(--hub-text-muted)' }}>
                     {stat.label}
                   </span>
+                  {stat.id === 'revenue' && (
+                    <GuideMarker topic="insights.dashboard.comparison" className="mx-3" />
+                  )}
                   <span
                     className="flex items-center justify-center h-7 w-7 rounded-lg"
                     style={{ background: 'var(--accent-muted)' }}
@@ -379,13 +386,19 @@ const Dashboard: React.FC = (): React.JSX.Element => {
 
       {serviceStats.length > 0 && (
         <section aria-labelledby="insights-service-heading" className="space-y-3">
-          <h2
-            id="insights-service-heading"
-            className="text-sm font-semibold"
-            style={{ color: 'var(--hub-text)' }}
+          <GuideBeside
+            guide="insights.dashboard.pipeline"
+            enabled={hasSales || hasContracts}
+            className="gap-4 pe-5 min-h-11"
           >
-            {t('insights.dashboard.service.title')}
-          </h2>
+            <h2
+              id="insights-service-heading"
+              className="text-sm font-semibold"
+              style={{ color: 'var(--hub-text)' }}
+            >
+              {t('insights.dashboard.service.title')}
+            </h2>
+          </GuideBeside>
           <FigureGrid>
             {serviceStats.map((stat) => {
               const Icon = stat.icon;
