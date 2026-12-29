@@ -1,6 +1,7 @@
 //! Lets a manager look back at Register entries at the till. An entry already
 //! counts when it is recorded. Finance decides on an expense by the same rules
-//! as its own screen. A decision on any other entry marks it and moves no money.
+//! as its own screen. Any other entry is decided on here: a confirm only marks
+//! it, and a rejection takes its money back the way it came.
 
 use super::{
     application::{approves_at, legacy_access},
@@ -288,9 +289,10 @@ async fn decide(
             "An entry of this type can only be confirmed",
         ));
     }
+    let seen = r.review_version.unwrap_or_default();
     // Every decision raises the version, so only an undecided entry is at 0.
-    // Changing a decision is Finance's to do.
-    if r.review_version != Some(0) {
+    // Changing the decision on an expense is Finance's to do.
+    if entry.r#type == "expense" && seen != 0 {
         return Err(refused(Finance::Stale));
     }
     let body = normalize(ReviewRegisterExpenseBody {
@@ -313,6 +315,7 @@ async fn decide(
             &entry,
             &store::Decision {
                 reject,
+                seen,
                 reason: reason.as_deref(),
                 manager: manager.employee,
                 roster: manager.roster,
