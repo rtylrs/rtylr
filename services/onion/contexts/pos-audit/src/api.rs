@@ -24,15 +24,19 @@ pub fn router(history: History) -> Router {
         .route("/pos/register-slip/v1/prints", post(crate::slip::record))
         .with_state(Arc::new(history))
 }
-/// Why a page could not be read. A search that ran out of time is the reader's to narrow.
-pub(crate) fn unread(error: &sqlx::Error) -> ApiError {
+/// Why a page could not be read. A search that ran out of time is the reader's to narrow. It is
+/// no 504: the proxy in front of the API replaces that answer with a page of its own.
+pub(crate) fn unread(error: &sqlx::Error) -> Response {
     if took_too_long(error) {
-        return ApiError::new(
-            StatusCode::GATEWAY_TIMEOUT,
-            "This search took too long. Choose a shorter period.",
+        return json_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &serde_json::json!({
+                "code": "history_search_too_long",
+                "message": "This search took too long. Try again or narrow it down.",
+            }),
         );
     }
-    ApiError::internal("Failed to list History")
+    ApiError::internal("Failed to list History").into_response()
 }
 
 pub(crate) async fn list(
@@ -87,6 +91,6 @@ pub(crate) async fn list(
         .logs
         .page(b, filter, &visibility)
         .await
-        .map_err(|error| unread(&error).into_response())?;
+        .map_err(|error| unread(&error))?;
     Ok(json_response(StatusCode::OK, &page))
 }

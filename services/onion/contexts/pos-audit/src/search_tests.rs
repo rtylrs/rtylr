@@ -547,8 +547,19 @@ async fn a_search_that_takes_too_long_says_so_and_is_never_an_empty_page() {
         .await
         .unwrap_err();
     let answer = unread(&error);
-    assert_eq!(answer.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
-    assert!(answer.message().contains("shorter period"));
+    assert_eq!(
+        answer.status(),
+        axum::http::StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let body = axum::body::to_bytes(answer.into_body(), 1024)
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["code"], "history_search_too_long");
+    assert_eq!(
+        body["message"],
+        "This search took too long. Try again or narrow it down."
+    );
     // With the time a real read gets, the same search ends and finds nothing.
     let page = logs.page(1, nothing(), &access).await.unwrap();
     assert!(page.logs.is_empty());
