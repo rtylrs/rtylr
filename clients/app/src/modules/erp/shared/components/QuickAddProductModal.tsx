@@ -231,8 +231,8 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     );
   // An empty field is sent as nothing at all: a new product then has none set, and an edit keeps
   // what the server holds. Emptying a number that was saved is refused.
-  const saved: Partial<FullProduct> | undefined =
-    editing && fullProduct?.id === editing.id ? fullProduct : (editing ?? undefined);
+  const saved: Partial<FullProduct> | null | undefined =
+    fullProduct?.id === editing?.id ? fullProduct : editing;
   const numbers = {
     costPrice: readNumber(costPrice, { decimals: 2, saved: saved?.costPrice }),
     salePrice: readNumber(salePrice, { decimals: 2, saved: saved?.salePrice }),
