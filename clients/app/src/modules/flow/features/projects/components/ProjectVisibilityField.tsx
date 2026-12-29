@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Globe, Lock } from 'lucide-react';
@@ -68,6 +69,7 @@ const ProjectVisibilityField = ({
         style={{ color: 'var(--flow-text-muted)' }}
       >
         {t('flow.projectSettings.visibility')}
+        <GuideMarker topic="flow.project-settings.visibility" className="ms-4 me-3.5 my-3.5" />
       </legend>
 
       {/* Option cards, not bare radios. The native input stays for its
