@@ -137,7 +137,7 @@ const SegmentDetail: React.FC = () => {
         </button>
 
         <Card style={{ marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
             <div
               style={{
                 width: '48px',
@@ -152,7 +152,7 @@ const SegmentDetail: React.FC = () => {
             >
               <PieChart size={20} />
             </div>
-            <div style={{ flex: 1 }}>
+            <div className="min-w-0 flex-[1_1_180px] wrap-anywhere">
               <h2
                 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
               >
@@ -161,7 +161,7 @@ const SegmentDetail: React.FC = () => {
               <p style={{ fontSize: '12px', color: 'var(--hub-text-muted)', margin: '2px 0 0' }}>
                 {segment.description}
               </p>
-              <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
                 {segment.rules.map((r) => (
                   <span
                     key={r}
@@ -180,7 +180,7 @@ const SegmentDetail: React.FC = () => {
                 ))}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               <Button
                 variant="primary"
                 onClick={() => navigate({ to: '/crm/campaigns/email', search: { segment: id } })}
@@ -195,7 +195,7 @@ const SegmentDetail: React.FC = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
             gap: '12px',
             marginBottom: '20px',
           }}
@@ -299,6 +299,7 @@ const SegmentDetail: React.FC = () => {
                     alignItems: 'center',
                     gap: '12px',
                     padding: '10px 16px',
+                    flexWrap: 'wrap',
                     cursor: 'pointer',
                     borderBottom: i < customers.length - 1 ? '1px solid var(--hub-border)' : 'none',
                   }}
@@ -310,7 +311,7 @@ const SegmentDetail: React.FC = () => {
                   }}
                 >
                   <CustomerAvatar initials={c.initials} points={c.loyaltyPoints} size={32} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="min-w-0 flex-[1_1_160px] wrap-anywhere">
                     <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--hub-text)' }}>
                       {c.name}
                     </div>

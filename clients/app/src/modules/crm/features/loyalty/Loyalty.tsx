@@ -72,7 +72,15 @@ const Loyalty: React.FC = () => {
       <HelmetContainer title={`${t('crm.loyalty.pageTitle')} · rtylr`} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '1280px' }}>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '16px',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
           <div>
             <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
               {t('crm.loyalty.programTitle')}
@@ -140,7 +148,13 @@ const Loyalty: React.FC = () => {
               {t('crm.loyalty.configLoadFailed')}
             </div>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
+              gap: '20px',
+            }}
+          >
             <div>
               <label
                 style={{
@@ -313,7 +327,13 @@ const Loyalty: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 165px), 1fr))',
+                gap: '16px',
+              }}
+            >
               {tiers.map((tier, i) => {
                 const Icon = TIER_ICON_MAP[tier.name] ?? Award;
                 return (
