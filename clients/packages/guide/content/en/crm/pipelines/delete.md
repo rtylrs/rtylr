@@ -19,4 +19,4 @@ sources:
   - services/onion/contexts/crm-sales/src/infrastructure/deals.rs
 ---
 
-Check for closed deals as well as open ones before confirming. Deleting an empty pipeline also removes its stages. There is no undo here.
+You cannot delete the default pipeline or one that still contains deals. Check for closed deals as well as open ones before confirming. Deleting an empty pipeline also removes its stages. There is no undo here.
