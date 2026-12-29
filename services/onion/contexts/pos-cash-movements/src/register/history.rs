@@ -20,7 +20,7 @@ fn snapshot(e: &CashMovement) -> sqlx::Result<Value> {
         json!({"type":e.r#type,"customer_id":e.customer_id,"amount":formatted(e.amount,e.minor_units)?,"currency":e.currency,
         "exchange_rate":e.exchange_rate,"server_exchange_rate":e.server_exchange_rate,"rate_flag":e.rate_flag,
         "base_amount":e.base_amount.map(|a|formatted(a,e.base_minor_units)).transpose()?,"base_currency":e.base_currency,
-        "payment_method":e.payment_method,"category_id":e.category_id,"supplier_id":e.supplier_id,"supplier_name":e.supplier_name,"from":e.from_place,"from_id":e.from_place_id,"to":e.to_place,"to_id":e.to_place_id,
+        "payment_method":e.payment_method,"category_id":e.category_id,"supplier_id":e.supplier_id,"supplier_name":e.supplier_name,"bill_id":e.bill_id,"from":e.from_place,"from_id":e.from_place_id,"to":e.to_place,"to_id":e.to_place_id,
         "reference_number":e.reference_number,"receipt_name":e.receipt_name,"attachment_url":e.attachment_url,"description":e.description,
         "reason":e.reason,"review_status":e.review_status,"client_entry_id":e.client_entry_id,"swap_key":e.swap_key,"occurred_at":e.occurred_at}),
     ))
@@ -183,6 +183,25 @@ pub async fn goods(
     }
     Ok(())
 }
+
+/// Writes why a manager should look at the bill an entry opened, inside the
+/// entry's own transaction.
+pub async fn bill_flagged(
+    conn: &mut sqlx::MySqlConnection,
+    e: &CashMovement,
+    flags: &[&str],
+) -> sqlx::Result<()> {
+    write(
+        conn,
+        e,
+        "register.entry.bill_flagged",
+        &flags.join(","),
+        "",
+        compact(json!({"bill_id": e.bill_id, "supplier_id": e.supplier_id, "flags": flags})),
+    )
+    .await
+}
+
 async fn write<'c>(
     conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,
     e: &CashMovement,
