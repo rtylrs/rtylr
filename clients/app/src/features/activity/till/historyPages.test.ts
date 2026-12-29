@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@voxire/voxie/pos/audit/v1/client';
 
 const { listAudit } = vi.hoisted(() => ({ listAudit: vi.fn() }));
 vi.mock('../../../shared/lib/clients', () => ({ auditClient: { listAudit } }));
@@ -136,12 +137,19 @@ describe('fetchHistoryPage', () => {
 
 describe('a search the server gave up on', () => {
   it('is told apart from any other failure, and makes no file', async () => {
-    listAudit.mockRejectedValue(Object.assign(new Error('504'), { statusCode: 504 }));
+    listAudit.mockRejectedValue(
+      new ApiError(422, JSON.stringify({ code: 'history_search_too_long', message: 'x' }))
+    );
     await expect(fetchHistoryPage(request)).rejects.toBeInstanceOf(SearchTooLongError);
     await expect(readForExport(request, reading, ignore)).rejects.toBeInstanceOf(
       SearchTooLongError
     );
-    listAudit.mockRejectedValue(Object.assign(new Error('500'), { statusCode: 500 }));
-    await expect(fetchHistoryPage(request)).rejects.toThrow('500');
+    for (const other of [
+      new ApiError(422, JSON.stringify({ message: 'x' })),
+      new ApiError(500, JSON.stringify({ message: 'Failed to list History' })),
+    ]) {
+      listAudit.mockRejectedValue(other);
+      await expect(fetchHistoryPage(request)).rejects.toBe(other);
+    }
   });
 });

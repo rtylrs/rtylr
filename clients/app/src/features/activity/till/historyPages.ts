@@ -25,12 +25,9 @@ export class SearchTooLongError extends Error {
   }
 }
 
-const GATEWAY_TIMEOUT = 504;
+const TOO_LONG_CODE = 'history_search_too_long';
 const ranOutOfTime = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  'statusCode' in error &&
-  error.statusCode === GATEWAY_TIMEOUT;
+  typeof error === 'object' && error !== null && 'code' in error && error.code === TOO_LONG_CODE;
 
 /** The reader's access or business is not what this page opened with. */
 export class ReaderChangedError extends Error {

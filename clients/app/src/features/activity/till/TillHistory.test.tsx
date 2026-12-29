@@ -5,6 +5,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EffectiveAccess } from '@voxire/permissions';
+import { ApiError } from '@voxire/voxie/pos/audit/v1/client';
 import { initTestI18nFrom } from '../../../../test/i18nTestInstance';
 import { createEffectiveAccess } from '../../../../test/effectiveAccess';
 import { useUserStore } from '../../../shared/stores/userStore';
@@ -232,10 +233,14 @@ describe('the till History page', () => {
 
   it('says to choose a shorter period when the search took too long, once', async () => {
     const ui = userEvent.setup();
-    api.listAudit.mockRejectedValue(Object.assign(new Error('504'), { statusCode: 504 }));
+    api.listAudit.mockRejectedValue(
+      new ApiError(422, JSON.stringify({ code: 'history_search_too_long', message: 'x' }))
+    );
     open(owner);
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose a shorter period');
     expect(screen.queryByText('Nothing happened here in these days')).toBeNull();
+    // Long enough for a second try, which would only take as long again.
+    await act(() => new Promise((done) => setTimeout(done, 300)));
     expect(api.listAudit).toHaveBeenCalledTimes(1);
     await ui.click(screen.getByRole('button', { name: 'Export spreadsheet' }));
     await waitFor(() =>
