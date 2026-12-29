@@ -2,6 +2,7 @@
 title: Development details
 summary: Check the branch and linked pull requests.
 sources:
+  - services/onion/contexts/flow-workspaces/src/infrastructure/github.rs
   - clients/app/src/modules/flow/features/tasks/TaskDetail.tsx
   - clients/app/src/modules/flow/features/tasks/components/TaskHierarchyFields.tsx
   - clients/app/src/modules/flow/features/tasks/components/RelationsSection.tsx
@@ -31,4 +32,4 @@ sources:
   - clients/app/src/modules/flow/shared/lib/effortPresets.ts
 ---
 
-Copy the suggested branch name to use when creating a branch. Copying the name leaves the repository unchanged. For a linked pull request, check the results for its latest commit before relying on a preview.
+Copy the suggested branch name to use when creating a branch. Copying the name leaves the repository unchanged. For a linked pull request, check the results for its latest commit.
