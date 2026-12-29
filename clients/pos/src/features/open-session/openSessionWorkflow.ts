@@ -24,7 +24,12 @@ interface OpenRegisterSessionParams {
 
 export type OpenRegisterSessionResult =
   | { status: 'opened'; openingFloat: number }
-  | { status: 'already_open' };
+  | {
+      status: 'already_open';
+      openedAt?: string;
+      /** The server refused the open, so the typed float was not used. */
+      refused: boolean;
+    };
 
 // A blank field means an empty drawer, the common case for a card-only till.
 export function parseOpeningFloat(input: string): number {
@@ -60,6 +65,7 @@ export async function openRegisterSession({
     }
     verify();
     let response: OpenSessionResponse | undefined;
+    let refused = false;
     try {
       response = await openSession({
         locationId: String(owner.locationId),
@@ -67,8 +73,10 @@ export async function openRegisterSession({
         openingFloat,
       });
     } catch (error) {
-      const conflict = error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 409;
-      if (!conflict && !lostDrawerConnection(error)) throw error;
+      refused = Boolean(
+        error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 409
+      );
+      if (!refused && !lostDrawerConnection(error)) throw error;
     }
     verify();
     const id = positiveInteger(response?.sessionId);
@@ -80,7 +88,7 @@ export async function openRegisterSession({
     verify();
     if (!recovered || recovered.locationId !== owner.locationId) throw new CloseIdentityError();
     adoptDrawer({ ...owner, sessionId: recovered.id }, undefined, false, recovered.openedAt);
-    return { status: 'already_open' };
+    return { status: 'already_open', refused, openedAt: recovered.openedAt };
   } finally {
     stop();
   }
