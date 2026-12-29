@@ -231,6 +231,77 @@ async fn a_menu_item_edit_without_a_count_leaves_the_stock() {
     clean(&pool).await;
 }
 
+/// The price is read as text, so a rounding error would show.
+async fn fields(pool: &MySqlPool, id: i64) -> (String, String, bool) {
+    sqlx::query_as("SELECT name, CAST(sale_price AS CHAR), is_active FROM erp_products WHERE id=?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Each field is written only when it is sent, so a screen with an old copy
+/// cannot undo what somebody else changed.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_menu_item_edit_writes_only_the_fields_it_carries() {
+    let _serial = SERIAL.lock().await;
+    let pool = fixture().await;
+    let catalog = Catalog(pool.clone());
+    let latte = catalog.create_menu(A, item("Latte", None)).await.unwrap();
+    let is = |name: &str, price: &str, on: bool| (name.to_owned(), price.to_owned(), on);
+    let empty = UpdateMenuItemBody::default;
+
+    let steps = [
+        (empty(), is("Latte", "3.00", true)),
+        (
+            UpdateMenuItemBody {
+                sale_price: Some(99999999.99),
+                ..empty()
+            },
+            is("Latte", "99999999.99", true),
+        ),
+        (
+            UpdateMenuItemBody {
+                is_active: Some(false),
+                ..empty()
+            },
+            is("Latte", "99999999.99", false),
+        ),
+        (
+            UpdateMenuItemBody {
+                name: Some("Oat latte".into()),
+                stock: Some(4.0),
+                ..empty()
+            },
+            is("Oat latte", "99999999.99", false),
+        ),
+        (
+            UpdateMenuItemBody {
+                sale_price: Some(0.0),
+                is_active: Some(true),
+                image_url: Some("https://example.com/latte.png".into()),
+                ..empty()
+            },
+            is("Oat latte", "0.00", true),
+        ),
+    ];
+    for (body, expected) in steps {
+        catalog.update_menu(A, latte, body).await.unwrap();
+        assert_eq!(fields(&pool, latte).await, expected);
+    }
+    assert_eq!(stock(&pool, latte).await, 4.0);
+    // The picture is still described by the name, though the name was not sent.
+    let alt: Option<String> =
+        sqlx::query_scalar("SELECT alt FROM erp_product_images WHERE product_id=?")
+            .bind(latte)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(alt.as_deref(), Some("Oat latte"));
+    clean(&pool).await;
+}
+
 /// A category delete locks the category, uncategorises its products, then
 /// deletes it. A menu item edit waits on the category before the product, so
 /// the delete still uncategorises it and the two never lock the other way round.
