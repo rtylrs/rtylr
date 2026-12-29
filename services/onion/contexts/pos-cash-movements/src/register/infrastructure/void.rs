@@ -1,6 +1,7 @@
 //! Undoes a Register entry in one transaction: the row that takes the money
 //! back, the entry's own mark, its Finance expense, its History line and the
-//! fact the journal is posted from are all written, or none of them is.
+//! fact the journal is posted from are all written, or none of them is. A
+//! manager's rejection takes the money back by the same rows and facts.
 
 use super::{movement, SELECT};
 use crate::register::{domain::undo, history, posting, CashMovement};
@@ -102,39 +103,57 @@ async fn once(pool: &MySqlPool, u: &Undo) -> Result<(Vec<CashMovement>, bool), R
     {
         return Ok((saved, true));
     }
+    let rejected = entries
+        .iter()
+        .any(|entry| entry.review_status == "rejected");
     if !saved.is_empty() {
-        return Err(Refusal::Undone);
+        return Err(if rejected {
+            Refusal::Rejected
+        } else {
+            Refusal::Undone
+        });
     }
     if !open {
         return Err(Refusal::Closed);
+    }
+    // A manager's rejection is the last word, whatever it moved.
+    if rejected {
+        return Err(Refusal::Rejected);
     }
     for entry in &entries {
         if !undo::by_cashier(&entry.r#type) || has_goods(&mut tx, entry).await? {
             return Err(Refusal::Manager);
         }
-        // A rejected payout has moved its money in the journal, which an undo
-        // would move a second time.
-        if entry.r#type == "cash_out" && entry.review_status == "rejected" {
-            return Err(Refusal::Rejected);
-        }
         if entry.r#type == "expense" {
             void_expense(&mut tx, entry, &u.reason).await?;
         }
     }
-    let (name, zone): (String, String) = sqlx::query_as(
-        "SELECT l.name,COALESCE(b.timezone,'UTC') FROM pos_locations l
-         JOIN businesses b ON b.id=l.business_id WHERE l.business_id=? AND l.id=?",
-    )
-    .bind(u.business)
-    .bind(u.branch)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(Refusal::Missing)?;
-    let mut rows = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().enumerate() {
-        let row = insert(&mut tx, u, entry, index == 0).await?;
-        posting::undone(&mut tx, &row, entry, &name, &zone).await?;
-        rows.push(row);
+    let back = Reversal {
+        session: u.session,
+        employee: u.employee,
+        device: u.device,
+        roster: u.roster,
+        key: Some(&u.key),
+        reason: &u.reason,
+        note: u.note.as_deref(),
+        occurred: u.occurred,
+    };
+    let rows = take_back(&mut tx, &entries, &back)
+        .await
+        .map_err(|error| match &error {
+            sqlx::Error::RowNotFound => Refusal::Missing,
+            // The entry is locked and has no undo yet, so only the key can clash.
+            sqlx::Error::Database(db) if db.is_unique_violation() => Refusal::KeyUsed,
+            _ => error.into(),
+        })?;
+    for entry in &entries {
+        sqlx::query(
+            "UPDATE pos_cash_movements SET review_status='voided' WHERE business_id=? AND id=?",
+        )
+        .bind(u.business)
+        .bind(entry.id)
+        .execute(&mut *tx)
+        .await?;
     }
     history::voided(&mut tx, &entries, u.device, &u.reason, u.note.as_deref()).await?;
     tx.commit().await?;
@@ -173,11 +192,12 @@ async fn originals(conn: &mut MySqlConnection, u: &Undo) -> Result<Vec<CashMovem
     Ok(entries)
 }
 
-async fn undone_by(
+/// The rows that already took the money of these entries back.
+pub(super) async fn undone_by(
     conn: &mut MySqlConnection,
     business: i64,
     entries: &[CashMovement],
-) -> Result<Vec<CashMovement>, Refusal> {
+) -> sqlx::Result<Vec<CashMovement>> {
     let marks = vec!["?"; entries.len()].join(",");
     let sql = format!("{SELECT} AND void_of_id IN ({marks}) ORDER BY id");
     let mut query = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(business);
@@ -188,9 +208,12 @@ async fn undone_by(
         .fetch_all(conn)
         .await?
         .into_iter()
-        .map(movement)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| sqlx::Error::Protocol("unreadable register undo".into()).into())
+        .map(readable)
+        .collect()
+}
+
+fn readable(row: sqlx::mysql::MySqlRow) -> sqlx::Result<CashMovement> {
+    movement(row).map_err(|_| sqlx::Error::Protocol("unreadable register undo".into()))
 }
 
 /// Goods that came with an entry moved stock and orders, which an undo at the
@@ -246,57 +269,78 @@ async fn void_expense(
     Ok(())
 }
 
-/// Records the row that takes the entry's money back the way it came, and
-/// marks the entry as undone.
+/// Who takes an entry's money back, and where that counts.
+pub(super) struct Reversal<'a> {
+    /// The session whose drawer the money moves in, or 0 when the drawer of
+    /// the entry has closed: its count stays as it was.
+    pub session: i64,
+    pub employee: i64,
+    pub device: i64,
+    pub roster: Option<i64>,
+    pub key: Option<&'a str>,
+    pub reason: &'a str,
+    pub note: Option<&'a str>,
+    pub occurred: Option<DateTime<Utc>>,
+}
+
+/// Takes the money of an entry, or of both legs of a swap, back the way it
+/// came: one row each, and the fact Finance mirrors the entry's journal lines
+/// from. The caller has locked the entries and checked that nobody did before.
+pub(super) async fn take_back(
+    conn: &mut MySqlConnection,
+    entries: &[CashMovement],
+    back: &Reversal<'_>,
+) -> sqlx::Result<Vec<CashMovement>> {
+    let first = entries.first().ok_or(sqlx::Error::RowNotFound)?;
+    let (name, zone): (String, String) = sqlx::query_as(
+        "SELECT l.name,COALESCE(b.timezone,'UTC') FROM pos_locations l
+         JOIN businesses b ON b.id=l.business_id WHERE l.business_id=? AND l.id=?",
+    )
+    .bind(first.business_id)
+    .bind(first.branch_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let mut rows = Vec::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        let row = insert(conn, back, entry, index == 0).await?;
+        posting::undone(conn, &row, entry, &name, &zone).await?;
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
 async fn insert(
     conn: &mut MySqlConnection,
-    u: &Undo,
+    back: &Reversal<'_>,
     entry: &CashMovement,
     keyed: bool,
-) -> Result<CashMovement, Refusal> {
+) -> sqlx::Result<CashMovement> {
     let inserted = sqlx::query(
         "INSERT INTO pos_cash_movements
             (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,client_entry_id,type,
              amount,currency,exchange_rate,server_exchange_rate,base_amount,base_currency,payment_method,
              from_place,from_place_id,to_place,to_place_id,reason,note,review_status,occurred_at,void_of_id)
-         SELECT business_id,branch_id,terminal_id,session_id,?,?,?,?,'void',
+         SELECT business_id,branch_id,terminal_id,?,?,?,?,?,'void',
              amount,currency,exchange_rate,server_exchange_rate,base_amount,base_currency,payment_method,
              to_place,to_place_id,from_place,from_place_id,?,?,'none',?,id
          FROM pos_cash_movements WHERE business_id=? AND id=?",
     )
-    .bind(u.employee)
-    .bind(u.device)
-    .bind(u.roster)
-    .bind(keyed.then_some(&u.key))
-    .bind(&u.reason)
-    .bind(&u.note)
-    .bind(u.occurred.map(|at| at.naive_utc()))
-    .bind(u.business)
-    .bind(entry.id)
-    .execute(&mut *conn)
-    .await
-    .map_err(|error| {
-        // The entry is locked and has no undo yet, so only the key can clash.
-        if error
-            .as_database_error()
-            .is_some_and(|db| db.is_unique_violation())
-        {
-            Refusal::KeyUsed
-        } else {
-            error.into()
-        }
-    })?;
-    sqlx::query(
-        "UPDATE pos_cash_movements SET review_status='voided' WHERE business_id=? AND id=?",
-    )
-    .bind(u.business)
+    .bind(back.session)
+    .bind(back.employee)
+    .bind(back.device)
+    .bind(back.roster)
+    .bind(back.key.filter(|_| keyed))
+    .bind(back.reason)
+    .bind(back.note)
+    .bind(back.occurred.map(|at| at.naive_utc()))
+    .bind(entry.business_id)
     .bind(entry.id)
     .execute(&mut *conn)
     .await?;
     let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
-        .bind(u.business)
+        .bind(entry.business_id)
         .bind(inserted.last_insert_id())
         .fetch_one(conn)
         .await?;
-    movement(row).map_err(|_| sqlx::Error::Protocol("unreadable register undo".into()).into())
+    readable(row)
 }
