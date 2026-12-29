@@ -1,3 +1,6 @@
+import { canAnyEffectiveAccess } from '@voxire/permissions';
+import { useUserStore } from '../../../shared/stores/userStore';
+import { GuideBeside } from '../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { uploadAsset } from '@voxire/api';
@@ -8,6 +11,8 @@ import { toast } from 'sonner';
 import { useCreateMenuBanner } from '../../../shared/hooks/queries/useMenu';
 
 const CreateBanner = (): React.JSX.Element => {
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canEditBanner = canAnyEffectiveAccess(access, ['menu:media:edit', 'menu:branding:edit']);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const createBanner = useCreateMenuBanner();
@@ -75,9 +80,11 @@ const CreateBanner = (): React.JSX.Element => {
     <>
       <HelmetContainer title="Create banner · rtylr" />
       <div className="max-w-2xl mx-auto space-y-6">
-        <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
-          Create Banner
-        </h1>
+        <GuideBeside guide="menu.banner" className="min-h-11 gap-4 pe-4">
+          <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
+            Create Banner
+          </h1>
+        </GuideBeside>
         <form
           onSubmit={(e) => void handleSubmit(e)}
           className="rounded-xl p-6 border space-y-4"
@@ -131,13 +138,19 @@ const CreateBanner = (): React.JSX.Element => {
             />
           </div>
           <div className="space-y-1">
-            <label
-              htmlFor="banner-link"
-              className="text-xs font-semibold"
-              style={{ color: 'var(--dash-text-muted)' }}
+            <GuideBeside
+              guide="menu.banner.link"
+              enabled={canEditBanner}
+              className="min-h-11 gap-4 pe-4"
             >
-              Link URL (optional)
-            </label>
+              <label
+                htmlFor="banner-link"
+                className="text-xs font-semibold"
+                style={{ color: 'var(--dash-text-muted)' }}
+              >
+                Link URL (optional)
+              </label>
+            </GuideBeside>
             <input
               id="banner-link"
               type="url"
@@ -154,9 +167,15 @@ const CreateBanner = (): React.JSX.Element => {
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-semibold" style={{ color: 'var(--dash-text-muted)' }}>
-              Banner Image
-            </label>
+            <GuideBeside
+              guide="menu.banner.photo"
+              enabled={canEditBanner}
+              className="min-h-11 gap-4 pe-4"
+            >
+              <label className="text-xs font-semibold" style={{ color: 'var(--dash-text-muted)' }}>
+                Banner Image
+              </label>
+            </GuideBeside>
             <Dropzone onFileSelected={handleFileSelected} />
             {formData.image && (
               <p className="text-xs mt-1 font-medium" style={{ color: 'var(--dash-text-muted)' }}>
