@@ -139,17 +139,20 @@ const RecentImports: React.FC = () => {
 const SHOWN_VALUES = 5;
 
 /** Which leads are imported without their value, and the way to get those rows back. */
-const UnreadValues: React.FC<{ values: UnreadValue[]; onDownload: () => void }> = ({
-  values,
-  onDownload,
-}) => {
+const UnreadValues: React.FC<{
+  values: UnreadValue[];
+  imported?: boolean;
+  onDownload: () => void;
+}> = ({ values, imported, onDownload }) => {
   const { t } = useTranslation();
   if (values.length === 0) return null;
   return (
     <section className="sales-panel" aria-label={t('crmSales.import.unreadTitle')}>
       <h2>{t('crmSales.import.unread', { count: values.length })}</h2>
       <p className="sales-muted" style={{ margin: 0, fontSize: 13 }}>
-        {t('crmSales.import.unreadHint')}
+        {imported
+          ? t('crmSales.import.unreadRetry', { option: t('crmSales.import.fillDuplicates') })
+          : t('crmSales.import.unreadHint')}
       </p>
       <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13 }}>
         {values.slice(0, SHOWN_VALUES).map(({ line, typed }) => (
@@ -560,7 +563,7 @@ const LeadImport: React.FC = () => {
           </div>
         </section>
       )}
-      {step === 'done' && <UnreadValues values={unread} onDownload={downloadUnread} />}
+      {step === 'done' && <UnreadValues values={unread} imported onDownload={downloadUnread} />}
     </div>
   );
 };

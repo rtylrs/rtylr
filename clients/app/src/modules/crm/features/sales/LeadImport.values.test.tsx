@@ -69,6 +69,8 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
       undefined,
       undefined,
     ]);
-    expect(screen.getByRole('region', { name: words.import.unreadTitle })).toHaveTextContent('2k');
+    const after = screen.getByRole('region', { name: words.import.unreadTitle });
+    expect(after).toHaveTextContent('2k');
+    expect(after).toHaveTextContent(words.import.fillDuplicates);
   });
 });
