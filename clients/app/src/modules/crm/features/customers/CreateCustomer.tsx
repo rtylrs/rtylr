@@ -85,7 +85,7 @@ const CreateCustomer: React.FC = () => {
         />
 
         {/* Stepper */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row">
           {STEP_KEYS.map((stepKey, i) => (
             <div
               key={stepKey}

@@ -146,12 +146,7 @@ const ImportCustomers: React.FC = () => {
                 {REQUIRED.map((req) => (
                   <div
                     key={req}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '120px 1fr',
-                      gap: '12px',
-                      alignItems: 'center',
-                    }}
+                    className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[120px_minmax(0,1fr)]"
                   >
                     <div
                       style={{
@@ -164,6 +159,7 @@ const ImportCustomers: React.FC = () => {
                       {req}
                     </div>
                     <Select
+                      style={{ minWidth: 0, width: '100%', fontSize: '16px', minHeight: '44px' }}
                       value={mapping[req] || ''}
                       onChange={(e) => setMapping((m) => ({ ...m, [req]: e.target.value }))}
                     >
