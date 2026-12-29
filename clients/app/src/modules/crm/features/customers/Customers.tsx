@@ -565,6 +565,7 @@ const Customers: React.FC = () => {
                           </div>
                         </td>
                         <td
+                          className="min-w-36 wrap-anywhere"
                           style={{
                             padding: '12px 16px',
                             fontSize: '12px',
