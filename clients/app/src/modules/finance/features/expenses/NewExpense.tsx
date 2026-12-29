@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -81,6 +82,7 @@ const NewExpense: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.submitExpense'))} />
       <PageHeader
+        guide="finance.new-expense"
         title={t('financeExpenses.submitTitle')}
         breadcrumbs={[
           { label: t('financeNav.expenses'), to: '/finance/expenses' },
@@ -151,9 +153,11 @@ const NewExpense: React.FC = () => {
             </select>
           </div>
           <div>
-            <label style={labelStyle} htmlFor="expense-supplier">
-              {t('financeExpenses.supplier')}
-            </label>
+            <GuideBeside guide="finance.new-expense.supplier" className="gap-4 pe-5 min-h-11">
+              <label style={labelStyle} htmlFor="expense-supplier">
+                {t('financeExpenses.supplier')}
+              </label>
+            </GuideBeside>
             {suppliers === null || suppliers?.length === 0 ? (
               <p
                 id="expense-supplier"
@@ -226,17 +230,19 @@ const NewExpense: React.FC = () => {
           </div>
         </div>
         <div style={{ ...cardStyle, padding: 20 }}>
-          <div
-            style={{
-              fontSize: 11,
-              color: 'var(--hub-text-dim)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-              marginBottom: 12,
-            }}
-          >
-            {t('financeExpenses.receipt')}
-          </div>
+          <GuideBeside guide="finance.new-expense.receipt" className="gap-4 pe-5 min-h-11">
+            <div
+              style={{
+                fontSize: 11,
+                color: 'var(--hub-text-dim)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.08em',
+                marginBottom: 12,
+              }}
+            >
+              {t('financeExpenses.receipt')}
+            </div>
+          </GuideBeside>
           <ReceiptUpload value={receipt} onChange={setReceipt} />
         </div>
       </div>
@@ -250,15 +256,19 @@ const NewExpense: React.FC = () => {
         >
           <ArrowLeft size={13} /> {t('financeCommon.cancel')}
         </button>
-        <button
-          type="button"
-          style={{ ...primaryBtn, opacity: createExpense.isPending || !settingsReady ? 0.6 : 1 }}
-          onClick={handleSave}
-          disabled={createExpense.isPending || !settingsReady}
-        >
-          <Save size={13} />{' '}
-          {createExpense.isPending ? t('financeExpenses.submitting') : t('financeExpenses.submit')}
-        </button>
+        <GuideBeside guide="finance.new-expense.submit" className="gap-4 pe-5 min-h-11">
+          <button
+            type="button"
+            style={{ ...primaryBtn, opacity: createExpense.isPending || !settingsReady ? 0.6 : 1 }}
+            onClick={handleSave}
+            disabled={createExpense.isPending || !settingsReady}
+          >
+            <Save size={13} />{' '}
+            {createExpense.isPending
+              ? t('financeExpenses.submitting')
+              : t('financeExpenses.submit')}
+          </button>
+        </GuideBeside>
       </div>
     </motion.div>
   );
