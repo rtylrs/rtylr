@@ -104,7 +104,8 @@ export function adoptDrawer(
     known?.scope &&
     sameCloseOperator(known.scope) &&
     known.openingFloat === openingFloat &&
-    known.openedAt === openedAt
+    // An opening time learned now is kept with the drawer above.
+    (known.openedAt === undefined || known.openedAt === openedAt)
   ) return;
   useRegisterSessionStore.getState().setActiveSession({ id, scope, openingFloat, openedAt });
 }
