@@ -1,3 +1,5 @@
+import { canHrPermission } from '../../../../modules/hr/shared/lib/hrPermissions';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { todayIso, addDays } from '../../shared/lib/dateUtils';
 import { isExpired as isDocumentExpired } from '../../shared/lib/documentUtils';
@@ -96,9 +98,15 @@ const DocumentVault = ({ employeeId }: Props): React.JSX.Element => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--hr-text)' }}>
-          {t('hrDocuments.vault.title')}
-        </h3>
+        <GuideBeside
+          guide="hr.employee.upload"
+          enabled={canHrPermission('hr:employees:manage')}
+          className="gap-4 pe-5 min-h-11"
+        >
+          <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--hr-text)' }}>
+            {t('hrDocuments.vault.title')}
+          </h3>
+        </GuideBeside>
         <Button
           variant="primary"
           icon={<Upload size={13} />}

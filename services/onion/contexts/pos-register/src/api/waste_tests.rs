@@ -23,7 +23,7 @@ const B_FLOUR: i64 = 97342;
 pub(super) const CAKE: i64 = 97343;
 pub(super) const CASHIER: i64 = 97351;
 pub(super) const LEFT: i64 = 97352;
-const NO_GRANT: i64 = 97354;
+pub(super) const NO_GRANT: i64 = 97354;
 /// Active at the till, but the identity service cannot load them.
 const UNLOADED: i64 = 97355;
 pub(super) const DEVICE: i64 = 97390;

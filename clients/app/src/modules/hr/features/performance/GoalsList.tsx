@@ -120,7 +120,9 @@ function InlineGoalForm({
         </div>
 
         <div>
-          <Label htmlFor="goal-weight">{t('hrPerformance.goals.form.weight')}</Label>
+          <Label guide="hr.goals.weight" htmlFor="goal-weight">
+            {t('hrPerformance.goals.form.weight')}
+          </Label>
           <Input
             id="goal-weight"
             type="number"
@@ -168,6 +170,7 @@ const GoalsList = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.goals'))} />
       <div>
         <SectionHeader
+          guide="hr.goals"
           title={t('hrPerformance.goals.title')}
           subtitle={t('hrPerformance.goals.subtitle')}
           right={

@@ -117,7 +117,7 @@
     "visibilityFailed": "Échec de la mise à jour de la visibilité",
     "followUpsClosed": "Ce projet contient les relances CRM : il ne peut pas être déplacé, transféré ni partagé.",
     "archived": "Projet archivé.",
-    "archivedUntil": "Projet archivé. Il sera définitivement supprimé le {{date}}.",
+    "archivedUntil": "Projet archivé. La date du {{date}} est indicative.",
     "archiveFailed": "Échec de l'archivage du projet",
     "developerModeFailed": "Impossible de modifier les fonctions de développement",
     "pointsScaleFailed": "Échec du changement de l'échelle des points"

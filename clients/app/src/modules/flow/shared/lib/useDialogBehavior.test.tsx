@@ -65,6 +65,25 @@ describe('useDialogBehavior', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves Escape and Tab to a help dialog rendered outside the panel', () => {
+    const onClose = vi.fn();
+    const onKeyDown = vi.fn();
+    render(
+      <>
+        <Dialog open onClose={onClose} />
+        <div role="dialog" aria-label="Help" onKeyDown={onKeyDown}>
+          <button type="button">Got it</button>
+        </div>
+      </>
+    );
+    const button = screen.getByRole('button', { name: 'Got it' });
+    button.focus();
+    expect(fireEvent.keyDown(button, { key: 'Tab' })).toBe(true);
+    fireEvent.keyDown(button, { key: 'Escape' });
+    expect(onKeyDown).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('ignores Escape while closed', () => {
     const onClose = vi.fn();
     render(<Dialog open={false} onClose={onClose} />);

@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -80,12 +81,13 @@ const CreateCustomer: React.FC = () => {
           ]}
         />
         <PageHeader
+          guide="crm.new-customer"
           title={t('crm.createCustomer.pageTitle')}
           subtitle={t('crm.createCustomer.subtitle')}
         />
 
         {/* Stepper */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+        <div className="mb-5 flex flex-col gap-2 sm:flex-row">
           {STEP_KEYS.map((stepKey, i) => (
             <div
               key={stepKey}
@@ -183,6 +185,7 @@ const CreateCustomer: React.FC = () => {
           )}
           {step === 2 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <GuideMarker topic="crm.new-customer.consent" className="my-3" />
               {[
                 {
                   key: 'consentEmail' as const,

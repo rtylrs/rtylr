@@ -226,7 +226,7 @@ pub(super) struct Record<'a> {
     pub(super) register: bool,
 }
 
-fn quantity(value: f64, unit: &str) -> String {
+pub(super) fn quantity(value: f64, unit: &str) -> String {
     let shown = (value * 1000.0).round() / 1000.0;
     format!("{shown} {}", unit.trim()).trim_end().to_string()
 }
