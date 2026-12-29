@@ -271,6 +271,7 @@
       "itemsHint": "Each line goes to one split. To share a line, split by amount.",
       "needsTwo": "Put items in at least two splits to confirm.",
       "emptyPart": "Every part needs an amount.",
+      "twoDecimals": "An amount can have two decimals at most.",
       "saved": "Order saved. Take each part, then finalize.",
       "discounted": "This order has a discount, which a split by seat or items would lose. Split it by amount.",
       "splitting": "Splitting…",
