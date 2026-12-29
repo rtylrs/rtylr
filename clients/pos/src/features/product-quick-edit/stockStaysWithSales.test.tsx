@@ -62,15 +62,15 @@ describe('stock in the product quick edit', () => {
     fireEvent.change(priceInput(), { target: { value: '5' } });
     const body = await save(1);
 
-    expect(body).toEqual({ name: 'Latte', salePrice: 5, isActive: true });
-    expect(body).not.toHaveProperty('stock');
+    expect(body).toEqual({ salePrice: 5 });
+    expect(Object.keys(body ?? {})).toEqual(['salePrice']);
   });
 
   it('sends the stock the cashier typed, zero included', async () => {
     render(<ProductQuickEditScreen />);
     fireEvent.change(stockInput(), { target: { value: '0' } });
 
-    expect(await save(1)).toEqual({ name: 'Latte', salePrice: 4, stock: 0, isActive: true });
+    expect(await save(1)).toEqual({ stock: 0 });
   });
 
   it('sends a typed stock once, not again with the next price', async () => {
@@ -80,6 +80,37 @@ describe('stock in the product quick edit', () => {
 
     fireEvent.change(priceInput(), { target: { value: '5' } });
     expect(await save(2)).not.toHaveProperty('stock');
+  });
+
+  it('shows the stock a sale left and keeps what the cashier typed', async () => {
+    const { rerender } = render(<ProductQuickEditScreen />);
+    fireEvent.change(priceInput(), { target: { value: '5' } });
+    expect(stockInput()).toHaveProperty('value', '10');
+
+    menu.items = [{ id: '5', name: 'Latte', salePrice: 4.5, stock: 7 }];
+    rerender(<ProductQuickEditScreen />);
+
+    expect(stockInput()).toHaveProperty('value', '7');
+    expect(priceInput()).toHaveProperty('value', '5');
+  });
+
+  it('shows the saved price until the reload brings the newest one', async () => {
+    const { rerender } = render(<ProductQuickEditScreen />);
+    fireEvent.change(priceInput(), { target: { value: '5' } });
+    await save(1);
+    expect(priceInput()).toHaveProperty('value', '5');
+
+    menu.items = [{ id: '5', name: 'Latte', salePrice: 6, stock: 9 }];
+    rerender(<ProductQuickEditScreen />);
+    expect(priceInput()).toHaveProperty('value', '6');
+    expect(stockInput()).toHaveProperty('value', '9');
+  });
+
+  it('sends only the availability when only that was changed', async () => {
+    render(<ProductQuickEditScreen />);
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    expect(await save(1)).toEqual({ isActive: false });
   });
 
   it('refuses a stock the cashier emptied', async () => {
