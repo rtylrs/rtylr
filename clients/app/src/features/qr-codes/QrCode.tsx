@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useContext } from 'react';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -83,30 +84,32 @@ const QrTargetControls: React.FC<QrTargetControlsProps> = ({
       style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
     >
       {branches.length > 0 && (
-        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
-          <span>{t('design.qr.branch', 'Branch')}</span>
-          <select
-            aria-label={t('design.qr.branch', 'Branch')}
-            value={selectedBranchSlug}
-            onChange={(e) => {
-              onBranchChange(e.target.value);
-              onTableChange('', '');
-            }}
-            className="min-h-11 min-w-0 rounded-lg border px-2.5 py-1.5 text-base"
-            style={{
-              background: 'var(--dash-input-bg)',
-              borderColor: 'var(--dash-border)',
-              color: 'var(--dash-text)',
-            }}
-          >
-            <option value="">{t('design.qr.allBranches', 'All branches')}</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.slug}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <GuideBeside guide="menu.code.branch" className="min-h-11 gap-4 pe-4">
+          <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
+            <span>{t('design.qr.branch', 'Branch')}</span>
+            <select
+              aria-label={t('design.qr.branch', 'Branch')}
+              value={selectedBranchSlug}
+              onChange={(e) => {
+                onBranchChange(e.target.value);
+                onTableChange('', '');
+              }}
+              className="min-h-11 min-w-0 rounded-lg border px-2.5 py-1.5 text-base"
+              style={{
+                background: 'var(--dash-input-bg)',
+                borderColor: 'var(--dash-border)',
+                color: 'var(--dash-text)',
+              }}
+            >
+              <option value="">{t('design.qr.allBranches', 'All branches')}</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.slug}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </GuideBeside>
       )}
       {filteredTables.length > 0 && (
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
@@ -135,19 +138,21 @@ const QrTargetControls: React.FC<QrTargetControlsProps> = ({
         </label>
       )}
       {verifiedDomain && (
-        <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
-          <input
-            type="checkbox"
-            checked={useCustomDomainChecked}
-            onChange={(e) => onUseCustomDomainChange(e.target.checked)}
-          />
-          <span>
-            {t('design.qr.useCustomDomain', {
-              domain: verifiedDomain,
-              defaultValue: 'Use custom domain ({{domain}})',
-            })}
-          </span>
-        </label>
+        <GuideBeside guide="menu.code.domain" className="min-h-11 gap-4 pe-4">
+          <label className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted [overflow-wrap:anywhere]">
+            <input
+              type="checkbox"
+              checked={useCustomDomainChecked}
+              onChange={(e) => onUseCustomDomainChange(e.target.checked)}
+            />
+            <span>
+              {t('design.qr.useCustomDomain', {
+                domain: verifiedDomain,
+                defaultValue: 'Use custom domain ({{domain}})',
+              })}
+            </span>
+          </label>
+        </GuideBeside>
       )}
     </div>
   );
@@ -289,7 +294,9 @@ function QrCode() {
     <>
       <HelmetContainer title="QR code generator · rtylr" />
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-primary">QR Code Generator</h1>
+        <GuideBeside guide="menu.code" className="min-h-11 gap-4 pe-4">
+          <h1 className="text-2xl font-bold text-primary">QR Code Generator</h1>
+        </GuideBeside>
         {queryClient && (
           <QrTargetControls
             businessSlug={businessSlug}
@@ -421,7 +428,9 @@ function QrCode() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <label className="text-sm font-medium text-primary w-40">QR Style</label>
+              <GuideBeside guide="menu.code.style" className="min-h-11 gap-4 pe-4">
+                <label className="text-sm font-medium text-primary w-40">QR Style</label>
+              </GuideBeside>
               <select
                 className="min-h-11 min-w-0 rounded border border-[var(--dash-border)] px-2 py-1 text-base"
                 name="qrStyle"
@@ -540,13 +549,15 @@ function QrCode() {
                 </p>
               )}
             </div>
-            <button
-              type="button"
-              className="px-4 py-2 bg-[var(--dash-active)] text-[var(--dash-text)] rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
-              onClick={handleDownload}
-            >
-              Download QR Code
-            </button>
+            <GuideBeside guide="menu.code.download" className="min-h-11 gap-4 pe-4">
+              <button
+                type="button"
+                className="px-4 py-2 bg-[var(--dash-active)] text-[var(--dash-text)] rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
+                onClick={handleDownload}
+              >
+                Download QR Code
+              </button>
+            </GuideBeside>
           </div>
         </div>
       </div>
