@@ -25,4 +25,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/application/github.rs
 ---
 
-Archiving moves the project to the recycle bin and schedules it for deletion in 30 days. Restore it before the date shown to cancel the scheduled deletion. A permanent deletion from the bin can remove it sooner.
+Archiving moves the project to the recycle bin. The date shown is an estimate. Someone with permission can delete the project permanently from the bin. Restore it promptly if you still need it.

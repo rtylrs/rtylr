@@ -16,4 +16,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/infrastructure/statuses.rs
 ---
 
-Restore a project before its scheduled deletion date to keep it. Check every selection before confirming permanent deletion. Projects are deleted one at a time. If one fails, deletion stops and you can’t recover the projects already deleted.
+Restore any project you want to keep. Check every selection before confirming permanent deletion. Projects are deleted one at a time. If one fails, deletion stops and you can’t recover the projects already deleted.
