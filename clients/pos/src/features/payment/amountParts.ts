@@ -1,3 +1,5 @@
+import type { PaymentEntry } from '../../shared/types/pos';
+
 const cents = (amount: number): number => Math.round(amount * 100);
 
 /**
@@ -7,9 +9,14 @@ const cents = (amount: number): number => Math.round(amount * 100);
  */
 export function exactAmountParts(total: number, typed: readonly number[]): string[] | null {
   const parts = typed.map(cents);
-  const exact = typed.every((amount, i) => parts[i] > 0 && Math.abs(amount * 100 - parts[i]) < 0.0001);
+  const exact = typed.every((amount, i) => parts[i] > 0 && !isTooFine(amount));
   if (parts.length < 2 || !exact || parts.reduce((sum, part) => sum + part, 0) !== cents(total)) return null;
   return parts.map((part) => (part / 100).toFixed(2));
+}
+
+/** Whether an amount is finer than the hundredths an order keeps. */
+export function isTooFine(amount: number): boolean {
+  return Math.abs(amount * 100 - cents(amount)) >= 0.0001;
 }
 
 /** The parts an order was split into by amount, when the route carries them. */
@@ -25,18 +32,19 @@ export function partsMakeTotal(parts: readonly number[], total: number): boolean
   return parts.reduce((sum, part) => sum + cents(part), 0) === cents(total);
 }
 
-/** The next part to take after the payments already added. The last one takes all that remains. */
+/** The first part still open and what is left of it. The last open one takes all that remains. */
 export function nextAmountPart(
   parts: readonly number[],
-  paid: readonly number[],
+  payments: readonly Pick<PaymentEntry, 'part' | 'amount'>[],
   remaining: number,
 ): { n: number; amount: number } | null {
   if (remaining <= 0.001) return null;
-  const open = parts.map((part, i) => ({ n: i + 1, amount: part }));
-  for (const amount of paid) {
-    const taken = open.findIndex((part) => cents(part.amount) === cents(amount));
-    if (taken !== -1) open.splice(taken, 1);
-  }
+  const open = parts
+    .map((amount, i) => {
+      const paid = payments.reduce((sum, p) => (p.part === i + 1 ? sum + p.amount : sum), 0);
+      return { n: i + 1, amount: (cents(amount) - cents(paid)) / 100 };
+    })
+    .filter((part) => part.amount > 0);
   if (open.length === 0) return null;
   const [next] = open;
   return { n: next.n, amount: open.length === 1 ? remaining : Math.min(next.amount, remaining) };

@@ -140,7 +140,7 @@ const MultiPaymentScreen: React.FC = () => {
 
   // Saving the order can change its total, and then the parts typed before no longer make it.
   const partsFit = amountParts !== null && order !== null && partsMakeTotal(amountParts, order.total ?? 0);
-  const part = partsFit ? nextAmountPart(amountParts, payments.map((p) => p.amount), remaining) : null;
+  const part = partsFit ? nextAmountPart(amountParts, payments, remaining) : null;
   const due = part?.amount ?? remaining;
 
   const verifyGiftCard = async () => {
@@ -195,6 +195,7 @@ const MultiPaymentScreen: React.FC = () => {
           method,
           amount: applied,
           reference: verifiedCard.code,
+          part: part?.n,
           createdAt: new Date().toISOString(),
         },
       ]);
@@ -207,6 +208,7 @@ const MultiPaymentScreen: React.FC = () => {
         id: 'p_' + Math.random().toString(36).slice(2, 8),
         method,
         amount: value,
+        part: part?.n,
         createdAt: new Date().toISOString(),
       },
     ]);
