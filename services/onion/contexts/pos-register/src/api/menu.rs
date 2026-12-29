@@ -134,15 +134,23 @@ pub(super) async fn create(
         },
     ))
 }
-pub(super) async fn update(
-    State(s): State<Arc<Register>>,
-    Extension(u): Extension<AuthUser>,
-    Path(raw): Path<String>,
+/// Reads and checks an edit. A field that is left out keeps its value, so a
+/// null in these is refused rather than read as left out.
+pub(super) async fn edit(
+    raw: &str,
     req: Request,
-) -> Result<Response, Response> {
-    let body: Option<UpdateMenuItemBody> = contract_body(req).await?;
+) -> Result<(i64, Option<UpdateMenuItemBody>), Response> {
+    let sent: serde_json::Value = contract_body(req).await?;
+    if ["name", "sale_price", "is_active", "stock"]
+        .iter()
+        .any(|field| sent.get(field).is_some_and(serde_json::Value::is_null))
+    {
+        return Err(bad("invalid request body"));
+    }
+    let body: Option<UpdateMenuItemBody> =
+        serde_json::from_value(sent).map_err(|_| bad("invalid request body"))?;
     let mut checks = ContractChecks::default();
-    let id = checks.positive_path_id("id", &raw)?;
+    let id = checks.positive_path_id("id", raw)?;
     if let Some(r) = &body {
         let mut fields = ContractChecks::default();
         for (key, value) in [("sale_price", r.sale_price), ("stock", r.stock)] {
@@ -153,6 +161,15 @@ pub(super) async fn update(
         checks.nested("body", fields);
     }
     checks.finish()?;
+    Ok((id, body))
+}
+pub(super) async fn update(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let (id, body) = edit(&raw, req).await?;
     if !can_edit_items(&u) {
         return Err(denied());
     }
