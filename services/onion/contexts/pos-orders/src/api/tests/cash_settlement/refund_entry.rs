@@ -368,15 +368,18 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
     let employee = business + 7;
-    let app = app_with(
-        &pool,
-        Gate::new("test", Arc::new(Staff(cashier(business, "cashier")))),
+    // The PIN user's Team role allows both actions at both locations.
+    let both = &["1", "2"][..];
+    let person = limited(
+        business,
+        &[("pos:orders:void", both), ("pos:orders:refund", both)],
     );
+    let app = app_with(&pool, Gate::new("test", Arc::new(Staff(person))));
     let issuer = Gate::new("test", Arc::new(NoAccess));
     let mut rosters = [0; 3];
     for location in [1, 2] {
         let id = sqlx::query(
-            "INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name,can_void,can_refund) VALUES(?,?,?,?,'Sam',TRUE,TRUE)",
+            "INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name) VALUES(?,?,?,?,'Sam')",
         )
         .bind(business)
         .bind(business)
