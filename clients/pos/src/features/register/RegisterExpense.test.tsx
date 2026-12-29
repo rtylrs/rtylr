@@ -19,7 +19,7 @@ vi.mock('../../layouts/ScreenLayout', () => ({
     </div>
   ),
 }));
-vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: vi.fn(async () => ({})) }));
+vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))) }));
 vi.mock('../close-session/closeSessionWorkflow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../close-session/closeSessionWorkflow')>()),
   resolveOpenSessionId: vi.fn(async () => 10),
