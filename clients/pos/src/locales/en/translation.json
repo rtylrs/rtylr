@@ -1297,31 +1297,12 @@
   },
   "staff": {
     "title": "Staff",
-    "subtitle": "Manage PINs and permissions for this location",
+    "subtitle": "Manage PINs for this location",
     "managerAction": "manage staff",
     "loadFailed": "Failed to load staff",
     "empty": "No staff have signed in at this location yet. Assign team members to this location in the dashboard; they set their PIN on first sign-in.",
     "inactive": "(inactive)",
-    "editorSubtitle": "Role and permissions at this location",
-    "role": "Role",
-    "roles": {
-      "manager": "Manager",
-      "cashier": "Cashier",
-      "server": "Server",
-      "bartender": "Bartender",
-      "kitchen": "Kitchen"
-    },
-    "capabilities": {
-      "canVoid": "Void orders",
-      "canRefund": "Issue refunds",
-      "canApplyDiscount": "Apply discounts",
-      "canOpenDrawer": "Open drawer"
-    },
-    "on": "On",
-    "off": "Off",
-    "maxDiscount": "Max discount %",
-    "maxDiscountHint": "0 means no discounts.",
-    "zeroLimitWarning": "Discounts are on, but the limit is 0, so this person cannot give any. Set a limit above 0.",
+    "teamHint": "What this person may do, such as refunds and voids, comes from their role in Team.",
     "resetPin": "Reset PIN (optional)",
     "resetPinPlaceholder": "Leave blank to keep current",
     "pinHint": "{{min}} to {{max}} digits",
