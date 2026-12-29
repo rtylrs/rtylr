@@ -288,7 +288,8 @@
       "dueIn": "Total in this currency: {{amount}}",
       "addCurrency": "Add another currency",
       "changeIn": "Change in",
-      "unreadable": "The {{currency}} amount cannot be read. Type it without commas, such as 100000 or 8.50.",
+      "notTaken": "This business no longer takes {{currency}}. Clear that amount or pick another currency.",
+      "unreadable": "The {{currency}} amount cannot be read. Type it without commas or spaces, such as 100000 or 8.50.",
       "tooManyDecimals": "This currency does not take that many decimals.",
       "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
       "stillDue": "Still due: {{amount}}"

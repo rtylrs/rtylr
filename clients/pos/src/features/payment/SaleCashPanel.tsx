@@ -145,6 +145,11 @@ const SaleCashPanel: React.FC<SaleCashPanelProps> = ({
             {t('payment.saleCash.unreadable', { currency: plan.problemCurrency })}
           </p>
         )}
+        {plan.problem === 'notTaken' && (
+          <p className="text-destructive">
+            {t('payment.saleCash.notTaken', { currency: plan.problemCurrency })}
+          </p>
+        )}
         {plan.problem === 'decimals' && (
           <p className="text-destructive">{t('payment.saleCash.tooManyDecimals')}</p>
         )}

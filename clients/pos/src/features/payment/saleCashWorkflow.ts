@@ -34,7 +34,7 @@ export interface PlanSaleCashParams {
   currencies: TillCurrency[];
 }
 
-export type SaleCashProblem = 'decimals' | 'noRate' | 'unreadable';
+export type SaleCashProblem = 'decimals' | 'noRate' | 'unreadable' | 'notTaken';
 
 export interface SaleCashPlan {
   /** Cash handed over, one line per currency, at the till's rates. */
@@ -48,7 +48,7 @@ export interface SaleCashPlan {
   stillDue: number;
   covered: boolean;
   problem: SaleCashProblem | null;
-  /** The row that cannot be read, by its currency. */
+  /** The row that stops the sale, by its currency. */
   problemCurrency?: string;
   /**
    * True when any cash or the change is in another currency than the
@@ -107,11 +107,9 @@ export function planSaleCash({
     const amount = Number(input);
     if (!input || amount === 0) continue;
     // Passing over cash that was handed over would leave it out of the drawer and the change.
-    if (!Number.isFinite(amount) || amount < 0) {
-      return { ...empty, problem: 'unreadable', problemCurrency: row.currency };
-    }
+    if (!Number.isFinite(amount) || amount < 0) return { ...empty, problem: 'unreadable', problemCurrency: row.currency };
     const currency = find(row.currency);
-    if (!currency) return { ...empty, problem: 'noRate' };
+    if (!currency) return { ...empty, problem: 'notTaken', problemCurrency: row.currency };
     if (typedDecimals(input) > currency.minorUnits) return { ...empty, problem: 'decimals' };
     amounts.set(currency.code, (amounts.get(currency.code) ?? 0) + amount);
   }
