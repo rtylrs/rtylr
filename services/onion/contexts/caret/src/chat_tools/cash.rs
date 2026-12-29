@@ -45,23 +45,66 @@ pub(crate) async fn read(
         .split_once('=')
         .and_then(|(_, raw)| raw.parse::<i64>().ok())
         .ok_or("Invalid till session ID.")?;
-    let question = question.to_lowercase();
-    let mut ids = question.split("session").skip(1).filter_map(|suffix| {
-        let suffix = suffix.trim_start_matches([' ', ':', '#']);
-        let suffix = suffix
-            .strip_prefix("id")
-            .unwrap_or(suffix)
-            .trim_start_matches([' ', ':', '#']);
-        let end = suffix
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(suffix.len());
-        suffix[..end].parse::<i64>().ok()
-    });
-    if ids.next() != Some(id) || ids.any(|other| other != id) {
+    if !names_only_session(question, id) {
         return Err("Ask the person for the till session ID in this question.".into());
     }
     let data = gateway.read(caller, uri).await?;
     summarize(data, business, id)
+}
+
+/// What may stand between the word for a session and its ID.
+const ID_WORDS: [&str; 9] = [
+    "id", "number", "no.", "no", "رقم", "numéro", "numero", "n°", "nº",
+];
+
+/// What may join a second ID to the first, as in "session 1 and 2".
+const JOINERS: [&str; 10] = ["and", "or", "to", "et", "ou", "à", "و", "أو", "إلى", "الى"];
+
+/// Whether the question names this session and no other. A number counts only
+/// after a word for a session, or directly after another session's ID.
+fn names_only_session(question: &str, id: i64) -> bool {
+    let question: String = question
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+            '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
+            _ => c,
+        })
+        .collect();
+    let question = question
+        .replace("جلسة", "session")
+        .replace("جلسه", "session");
+    let mut named = false;
+    for mut rest in question.split("session").skip(1) {
+        rest = strip(rest, &[' ', ':', '#'], &ID_WORDS);
+        while let Some((digits, after)) = leading_digits(rest) {
+            if digits.parse() != Ok(id) {
+                return false;
+            }
+            named = true;
+            let joined = strip(after, &[' ', ',', '،', '&', '+', '/', '-', '.'], &JOINERS);
+            rest = strip(joined, &[' ', ':', '#'], &ID_WORDS);
+        }
+    }
+    named
+}
+
+/// Drops the marks around one optional word at the start.
+fn strip<'a>(text: &'a str, marks: &[char], words: &[&str]) -> &'a str {
+    let text = text.trim_start_matches(marks);
+    words
+        .iter()
+        .find_map(|word| text.strip_prefix(word))
+        .unwrap_or(text)
+        .trim_start_matches(marks)
+}
+
+fn leading_digits(text: &str) -> Option<(&str, &str)> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    (end > 0).then(|| text.split_at(end))
 }
 
 const INVALID: &str = "The session movements could not be verified. Do not report a total.";
