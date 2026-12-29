@@ -108,7 +108,7 @@ describe('LineItemRow', () => {
           </tbody>
         </table>
       );
-      const values = ['Web Development', 2, '150', 10];
+      const values = ['Web Development', '2', '150', '10'];
       fields.forEach((name, index) => {
         expect(screen.getByLabelText(name)).toHaveValue(values[index]);
       });

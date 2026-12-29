@@ -36,7 +36,11 @@ const Offboarding: React.FC = () => {
     <>
       <HelmetContainer title={pageTitle(t('hrNav.offboarding'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <SectionHeader title={t('hrOffboarding.title')} subtitle={t('hrOffboarding.subtitle')} />
+        <SectionHeader
+          guide="hr.offboarding"
+          title={t('hrOffboarding.title')}
+          subtitle={t('hrOffboarding.subtitle')}
+        />
         {isLoading ? (
           <Skeleton height={200} />
         ) : !data || data.length === 0 ? (
