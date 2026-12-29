@@ -1762,7 +1762,8 @@
         "cash": "Cash",
         "card": "Card",
         "online": "Online",
-        "split": "Split"
+        "split": "Split",
+        "on_account": "On account"
       },
       "review_status": {
         "none": "Not needed",
@@ -1862,6 +1863,8 @@
       "device_terminal_removed": "Register removed",
       "device_settings_changed": "Settings changed",
       "device_synced_late": "Reached the server late",
+      "sale_cash_rate_flagged": "Exchange rate of a sale flagged for review",
+      "gift_card_settled": "Paid with a gift card",
       "order_changed": "Order changed",
       "order_driver_assigned": "Driver set",
       "order_driver_changed": "Driver changed",
