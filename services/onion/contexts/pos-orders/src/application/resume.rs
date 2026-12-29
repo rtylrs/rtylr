@@ -318,7 +318,7 @@ impl Gate {
     }
     /// The user and roster entry of a PIN token this gate signed for the business, device and
     /// location, checked as of when they used it. It does not ask whether they are still on the
-    /// roster.
+    /// roster, nor whether they signed out since: see `not_signed_out`.
     pub fn verified_staff(
         &self,
         token: &str,
@@ -329,6 +329,14 @@ impl Gate {
     ) -> Result<(i64, i64), Refusal> {
         self.verify_at(token, business, device, location, occurred)
             .map(|claims| (claims.uid, claims.puid))
+    }
+    /// Whether the server can tell that this sign-in was not signed out. False also when it cannot
+    /// read that.
+    pub async fn not_signed_out(&self, token: &str, business: i64, device: i64) -> bool {
+        let Ok(sign_in) = self.sign_in(token, business, device) else {
+            return false;
+        };
+        matches!(self.signed_out(sign_in, business, device).await, Ok(false))
     }
     /// The user of a PIN token this gate signed for the business, whichever account and location it
     /// was used from and even when it has ended. It proves that the sign-in was made, not that its
