@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import AdminQueryState from '../../shared/components/AdminQueryState';
 import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -87,6 +89,7 @@ const SectionsAdmin: React.FC = (): React.JSX.Element => {
   }, [data?.sections]);
 
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const showDeletionHelp = useTopicAvailable('recruit.sections.delete');
   const [adding, setAdding] = useState(false);
   const [dragId, setDragId] = useState<number | null>(null);
 
@@ -125,21 +128,31 @@ const SectionsAdmin: React.FC = (): React.JSX.Element => {
       <div className="px-4 py-6 sm:px-10 sm:py-8">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {t('recruitAdmin.sections.heading')}
-            </h1>
-            <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
-              {t('recruitAdmin.sections.hint')}
-            </p>
+            <GuideBeside guide="recruit.sections" className="gap-4 pe-5 min-h-11">
+              <h1 className="text-2xl font-semibold tracking-tight">
+                {t('recruitAdmin.sections.heading')}
+              </h1>
+            </GuideBeside>
+            <GuideBeside
+              guide="recruit.sections.visibility"
+              enabled={localOrder.length > 0}
+              className="gap-4 pe-5 min-h-11"
+            >
+              <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
+                {t('recruitAdmin.sections.hint')}
+              </p>
+            </GuideBeside>
           </div>
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-2 rounded-md bg-[var(--dash-hover)] px-4 py-2 text-sm font-semibold text-[var(--dash-text)] hover:bg-[var(--dash-active)]"
-          >
-            <Plus className="h-4 w-4" />
-            {t('recruitAdmin.sections.addSection')}
-          </button>
+          <GuideBeside guide="recruit.sections.kind" className="gap-4 pe-5 min-h-11">
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="inline-flex items-center gap-2 rounded-md bg-[var(--dash-hover)] px-4 py-2 text-sm font-semibold text-[var(--dash-text)] hover:bg-[var(--dash-active)]"
+            >
+              <Plus className="h-4 w-4" />
+              {t('recruitAdmin.sections.addSection')}
+            </button>
+          </GuideBeside>
         </div>
 
         {adding && (
@@ -166,6 +179,11 @@ const SectionsAdmin: React.FC = (): React.JSX.Element => {
             background: 'var(--recruit-admin-surface)',
           }}
         >
+          {showDeletionHelp && !isLoading && localOrder.length > 0 && (
+            <GuideBeside guide="recruit.sections.delete" className="gap-4 min-h-11 px-4 text-sm">
+              <span>{t('recruitAdmin.sections.delete')}</span>
+            </GuideBeside>
+          )}
           {isLoading ? (
             <div className="p-10 text-center text-sm text-[var(--dash-text-muted)]">
               {t('recruitAdmin.sections.loading')}
@@ -444,61 +462,71 @@ const SectionEditor: React.FC<{
       )}
 
       {section.kind === 'culture' && (
-        <Field
-          label={t('recruitAdmin.sections.photoUrl')}
-          hint={t('recruitAdmin.sections.photoHint')}
+        <GuideBeside
+          guide="recruit.sections.media"
+          className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
         >
-          <div className="flex flex-wrap gap-2">
-            <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
-            <button
-              type="button"
-              onClick={() => mediaInputRef.current?.click()}
-              disabled={uploadingMedia}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 text-sm font-semibold text-[var(--dash-text)]/80 hover:bg-[var(--dash-hover)] disabled:opacity-60"
-            >
-              <Upload size={14} />
-              {uploadingMedia ? 'Uploading...' : 'Upload'}
-            </button>
-            <input
-              ref={mediaInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                void uploadMedia(e.target.files?.[0]);
-              }}
-            />
-          </div>
-        </Field>
+          <Field
+            label={t('recruitAdmin.sections.photoUrl')}
+            hint={t('recruitAdmin.sections.photoHint')}
+          >
+            <div className="flex flex-wrap gap-2">
+              <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
+              <button
+                type="button"
+                onClick={() => mediaInputRef.current?.click()}
+                disabled={uploadingMedia}
+                className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 text-sm font-semibold text-[var(--dash-text)]/80 hover:bg-[var(--dash-hover)] disabled:opacity-60"
+              >
+                <Upload size={14} />
+                {uploadingMedia ? 'Uploading...' : 'Upload'}
+              </button>
+              <input
+                ref={mediaInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  void uploadMedia(e.target.files?.[0]);
+                }}
+              />
+            </div>
+          </Field>
+        </GuideBeside>
       )}
 
       {section.kind === 'video' && (
-        <Field
-          label={t('recruitAdmin.sections.videoUrl')}
-          hint={t('recruitAdmin.sections.videoHint')}
+        <GuideBeside
+          guide="recruit.sections.media"
+          className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
         >
-          <div className="flex flex-wrap gap-2">
-            <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
-            <button
-              type="button"
-              onClick={() => mediaInputRef.current?.click()}
-              disabled={uploadingMedia}
-              className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 text-sm font-semibold text-[var(--dash-text)]/80 hover:bg-[var(--dash-hover)] disabled:opacity-60"
-            >
-              <Upload size={14} />
-              {uploadingMedia ? 'Uploading...' : 'Upload'}
-            </button>
-            <input
-              ref={mediaInputRef}
-              type="file"
-              accept="video/*"
-              className="hidden"
-              onChange={(e) => {
-                void uploadMedia(e.target.files?.[0]);
-              }}
-            />
-          </div>
-        </Field>
+          <Field
+            label={t('recruitAdmin.sections.videoUrl')}
+            hint={t('recruitAdmin.sections.videoHint')}
+          >
+            <div className="flex flex-wrap gap-2">
+              <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
+              <button
+                type="button"
+                onClick={() => mediaInputRef.current?.click()}
+                disabled={uploadingMedia}
+                className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 text-sm font-semibold text-[var(--dash-text)]/80 hover:bg-[var(--dash-hover)] disabled:opacity-60"
+              >
+                <Upload size={14} />
+                {uploadingMedia ? 'Uploading...' : 'Upload'}
+              </button>
+              <input
+                ref={mediaInputRef}
+                type="file"
+                accept="video/*"
+                className="hidden"
+                onChange={(e) => {
+                  void uploadMedia(e.target.files?.[0]);
+                }}
+              />
+            </div>
+          </Field>
+        </GuideBeside>
       )}
 
       {section.kind === 'cta' && (
