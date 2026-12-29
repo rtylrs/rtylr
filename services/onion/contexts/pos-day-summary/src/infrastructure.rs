@@ -38,13 +38,16 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
             .and_hms_opt(0, 0, 0)
             .ok_or_else(|| "invalid date".to_string())?;
         let end = start + chrono::Duration::days(1);
+        // A refunded sale stays a sale of the day it was paid: the refund itself
+        // is subtracted on the day it was made, so leaving the sale out here
+        // would take the money off twice.
         let totals = sqlx::query(
             "SELECT CAST(COALESCE(SUM(total), 0) AS CHAR), \
                     CAST(COALESCE(SUM(tax_amount), 0) AS CHAR), \
                     CAST(COALESCE(SUM(tip_amount), 0) AS CHAR), \
                     COUNT(*) \
              FROM pos_orders \
-             WHERE business_id = ? AND payment_status = 'paid' \
+             WHERE business_id = ? AND payment_status IN ('paid', 'refunded') \
                AND paid_at >= ? AND paid_at < ?",
         )
         .bind(business_id)
@@ -68,7 +71,7 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
                  SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id
                    AND a.entity_id=o.id AND a.entity_type='order' AND a.action='gift_card.settled'
              )
-             WHERE o.business_id = ? AND o.payment_status = 'paid'
+             WHERE o.business_id = ? AND o.payment_status IN ('paid', 'refunded')
                AND o.paid_at >= ? AND o.paid_at < ?
              GROUP BY COALESCE(p.method,o.payment_method) LIMIT 200",
         )
