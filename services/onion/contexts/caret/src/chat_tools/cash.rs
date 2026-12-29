@@ -45,23 +45,66 @@ pub(crate) async fn read(
         .split_once('=')
         .and_then(|(_, raw)| raw.parse::<i64>().ok())
         .ok_or("Invalid till session ID.")?;
-    let question = question.to_lowercase();
-    let mut ids = question.split("session").skip(1).filter_map(|suffix| {
-        let suffix = suffix.trim_start_matches([' ', ':', '#']);
-        let suffix = suffix
-            .strip_prefix("id")
-            .unwrap_or(suffix)
-            .trim_start_matches([' ', ':', '#']);
-        let end = suffix
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(suffix.len());
-        suffix[..end].parse::<i64>().ok()
-    });
-    if ids.next() != Some(id) || ids.any(|other| other != id) {
+    if !names_only_session(question, id) {
         return Err("Ask the person for the till session ID in this question.".into());
     }
     let data = gateway.read(caller, uri).await?;
     summarize(data, business, id)
+}
+
+/// What may stand between the word for a session and its ID.
+const ID_WORDS: [&str; 9] = [
+    "id", "number", "no.", "no", "رقم", "numéro", "numero", "n°", "nº",
+];
+
+/// What may join a second ID to the first, as in "session 1 and 2".
+const JOINERS: [&str; 10] = ["and", "or", "to", "et", "ou", "à", "و", "أو", "إلى", "الى"];
+
+/// Whether the question names this session and no other. A number counts only
+/// after a word for a session, or directly after another session's ID.
+fn names_only_session(question: &str, id: i64) -> bool {
+    let question: String = question
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+            '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
+            _ => c,
+        })
+        .collect();
+    let question = question
+        .replace("جلسة", "session")
+        .replace("جلسه", "session");
+    let mut named = false;
+    for mut rest in question.split("session").skip(1) {
+        rest = strip(rest, &[' ', ':', '#'], &ID_WORDS);
+        while let Some((digits, after)) = leading_digits(rest) {
+            if digits.parse() != Ok(id) {
+                return false;
+            }
+            named = true;
+            let joined = strip(after, &[' ', ',', '،', '&', '+', '/', '-', '.'], &JOINERS);
+            rest = strip(joined, &[' ', ':', '#'], &ID_WORDS);
+        }
+    }
+    named
+}
+
+/// Drops the marks around one optional word at the start.
+fn strip<'a>(text: &'a str, marks: &[char], words: &[&str]) -> &'a str {
+    let text = text.trim_start_matches(marks);
+    words
+        .iter()
+        .find_map(|word| text.strip_prefix(word))
+        .unwrap_or(text)
+        .trim_start_matches(marks)
+}
+
+fn leading_digits(text: &str) -> Option<(&str, &str)> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    (end > 0).then(|| text.split_at(end))
 }
 
 const INVALID: &str = "The session movements could not be verified. Do not report a total.";
@@ -165,6 +208,114 @@ mod tests {
 
     fn response(movements: Vec<CashMovement>) -> Value {
         serde_json::to_value(ListCashMovementsResponse { movements }).unwrap()
+    }
+
+    #[track_caller]
+    fn check(accepted: bool, questions: &[&str]) {
+        let wrong: Vec<_> = questions
+            .iter()
+            .filter(|question| names_only_session(question, 100_001) != accepted)
+            .collect();
+        assert!(wrong.is_empty(), "accepted should be {accepted}: {wrong:?}");
+    }
+
+    #[test]
+    fn reads_arabic_and_persian_digits() {
+        check(true, &["session ١٠٠٠٠١", "Session #۱۰۰۰۰۱?"]);
+        check(false, &["session ١٠٠٠٠٢", "session ۱۰۰۰۰۱۰"]);
+    }
+
+    #[test]
+    fn accepts_the_arabic_word_for_session() {
+        check(
+            true,
+            &[
+                "كم دفعنا للموردين في الجلسة 100001؟",
+                "كم دفعنا للموردين في الجلسة ١٠٠٠٠١؟",
+                "جلسة #100001",
+                "جلسة: 100001",
+                "الجلسه 100001",
+            ],
+        );
+        check(false, &["كم دفعنا للموردين في الجلسة 100002؟"]);
+    }
+
+    #[test]
+    fn accepts_a_word_for_number_before_the_id() {
+        check(
+            true,
+            &[
+                "session id 100001",
+                "session number 100001",
+                "Session Number: #100001",
+                "session no. 100001",
+                "session no 100001",
+                "الجلسة رقم 100001",
+                "الجلسة رقم ١٠٠٠٠١",
+                "Combien a été payé dans la session numéro 100001 ?",
+                "session numero 100001",
+                "session n° 100001",
+                "Session N° 100001",
+                "session nº 100001",
+            ],
+        );
+        check(
+            false,
+            &[
+                "session number 100002",
+                "session number of orders 100001",
+                "الجلسة رقم 100002",
+                "session numéro 100002",
+            ],
+        );
+    }
+
+    #[test]
+    fn refuses_a_number_without_a_word_for_a_session() {
+        check(
+            false,
+            &[
+                "",
+                "100001",
+                "١٠٠٠٠١",
+                " # 100001 ",
+                "paid 100001 yesterday?",
+                "دفعنا 100001 أمس؟",
+                "order number 100001",
+                "الطلب رقم 100001",
+                "Which session paid the supplier 100001?",
+            ],
+        );
+    }
+
+    #[test]
+    fn refuses_two_sessions() {
+        check(
+            false,
+            &[
+                "session 100001 and session 100002",
+                "session 100002 and session 100001",
+                "session 100001 and session number 100002",
+                "session 100001 and 100002",
+                "session 100001, 100002",
+                "session 100001 to #100005",
+                "session 100001-100005",
+                "session 100001 et 100002",
+                "session numéro 100001 ou numéro 100002",
+                "الجلسة 100001 والجلسة 100002",
+                "الجلسة 100001 و100002",
+                "الجلسة ١٠٠٠٠١ أو رقم ١٠٠٠٠٢",
+                "session 100001 والجلسة ١٠٠٠٠٢",
+            ],
+        );
+        check(
+            true,
+            &[
+                "session 100001 and session 100001",
+                "session 100001, and the 2 suppliers in it?",
+                "الجلسة 100001 ولمن دفعنا؟",
+            ],
+        );
     }
 
     #[test]
