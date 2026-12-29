@@ -92,7 +92,7 @@ model DecideRegisterReviewRequest {
   @maxLength(255)
   reason?: string;
 
-  /** review_version is the version the manager looked at. Only an undecided entry can be decided on here: a decision is changed in Finance. */
+  /** review_version is the version the manager looked at. 0 for an undecided entry. The decision on an expense is changed in Finance. Any other entry that was confirmed can be rejected with the version that confirm answered. */
   @Onkt.required
   @minValue(0)
   review_version?: int32;
