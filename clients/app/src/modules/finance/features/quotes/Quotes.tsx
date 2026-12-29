@@ -261,7 +261,7 @@ const Quotes: React.FC = () => {
           }
         />
       ) : (
-        <div style={{ ...cardStyle, overflow: 'hidden' }}>
+        <div style={{ ...cardStyle, overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--hub-border)' }}>

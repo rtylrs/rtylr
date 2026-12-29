@@ -1,3 +1,4 @@
+import { expectFitsViewport, expectNoHorizontalOverflow } from './support/checks';
 import { test, expect } from '../fixtures';
 import {
   FINANCE_URL,
@@ -57,8 +58,6 @@ const screens: Screen[] = [
     path: `/invoices/${FIN_INVOICE_ID}`,
     heading: 'Invoice INV-2026-0418',
     shows: () => '$128,450.42',
-    // FIN-M06: the Summary, History, Client and Project column is off the screen.
-    cutOff: (scope) => scope.getByText('Balance due', { exact: true }),
   },
   { path: '/invoices/recurring', heading: 'Recurring Invoices', shows: () => 'Quarterly' },
   {
@@ -128,6 +127,12 @@ for (const language of ['en', 'ar'] as const) {
           language === 'ar' ? 'rtl' : 'ltr'
         );
         await expectSmokeScreen(page, screen, finance);
+        if (language === 'en' && screen.path === `/invoices/${FIN_INVOICE_ID}`) {
+          await expectNoHorizontalOverflow(page);
+          const balance = page.getByText('Balance due', { exact: true });
+          await balance.scrollIntoViewIfNeeded();
+          await expectFitsViewport(balance);
+        }
         await expectNoUnstubbedCalls(page, unstubbed);
         await expectNoFailures(page, failures);
       });

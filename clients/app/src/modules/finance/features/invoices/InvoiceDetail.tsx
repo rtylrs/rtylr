@@ -340,7 +340,7 @@ const InvoiceDetail: React.FC = () => {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <InvoicePreview
           invoiceNumber={invoiceNumber}
           client={clientObj}
@@ -363,7 +363,10 @@ const InvoiceDetail: React.FC = () => {
           currency={invoice.currency || undefined}
         />
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div
+          className="min-w-0 [overflow-wrap:anywhere]"
+          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+        >
           <div style={{ ...cardStyle, padding: 16 }}>
             <div
               style={{
