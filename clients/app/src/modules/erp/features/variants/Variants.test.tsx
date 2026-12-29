@@ -135,7 +135,7 @@ describe('Variants empty state', () => {
       target: { value: 'Large' },
     });
     const create = screen.getByRole('button', { name: 'Create' });
-    const price = screen.getByRole('spinbutton', { name: 'Price' });
+    const price = screen.getByRole('textbox', { name: 'Price' });
     fireEvent.click(create);
     fireEvent.click(create);
 
@@ -147,7 +147,7 @@ describe('Variants empty state', () => {
     expect(screen.queryByRole('alert')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Use 0 as the price' }));
-    expect(price).toHaveValue(0);
+    expect(price).toHaveValue('0');
     expect(price).not.toBeInvalid();
     expect(create).toHaveFocus();
     fireEvent.click(create);
