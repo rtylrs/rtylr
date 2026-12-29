@@ -392,7 +392,7 @@ async fn an_owner_or_admin_rejects_an_entry_without_a_pin() {
         let user = if index % 2 == 0 { OWNER } else { ADMIN };
         rejects(&shop, user, entry, seen + 1, seen).await;
         assert_eq!(taken_back(&shop, entry).await.len(), 1);
-        let (was, is): (String, String) = sqlx::query_as("SELECT CAST(before_state AS CHAR),CAST(after_state AS CHAR) FROM pos_audit_log WHERE business_id=? AND entity_id=? AND history_key LIKE '%:reviewed:%' ORDER BY id DESC LIMIT 1")
+        let (was, is): (String, String) = sqlx::query_as("SELECT CAST(before_state AS CHAR),CAST(after_state AS CHAR) FROM pos_audit_log WHERE business_id=? AND entity_id=? AND action='register.entry.reviewed' ORDER BY id DESC LIMIT 1")
             .bind(B).bind(entry).fetch_one(&shop.pool).await.unwrap();
         for state in [was, is] {
             let state: Value = serde_json::from_str(&state).unwrap();
