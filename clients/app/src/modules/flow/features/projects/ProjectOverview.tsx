@@ -85,6 +85,7 @@ const ProjectOverview: React.FC = () => {
     <div className="flex flex-col h-full overflow-auto">
       <HelmetContainer title={t('flow.projectOverview.pageTitle')} />
       <ProjectViewTabs
+        guide="flow.overview"
         project={project}
         projectId={projectId}
         taskCount={stats.total}

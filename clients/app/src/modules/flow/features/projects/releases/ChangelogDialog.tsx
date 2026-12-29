@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Download, RefreshCw } from 'lucide-react';
@@ -295,15 +296,17 @@ const ChangelogEditor = ({
                 }}
               />
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => requestRebuild(language)}
-            >
-              <RefreshCw size={12} aria-hidden="true" />
-              {t('flow.changelog.regenerate')}
-            </Button>
+            <GuideBeside guide="flow.releases.regenerate" className="gap-4 pe-3.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => requestRebuild(language)}
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+                {t('flow.changelog.regenerate')}
+              </Button>
+            </GuideBeside>
           </div>
         )}
 
@@ -324,44 +327,49 @@ const ChangelogEditor = ({
         )}
 
         {editable && tasks.length > 0 && (
-          <fieldset>
-            <legend
-              className="mb-1 text-flow-meta font-medium"
-              style={{ color: 'var(--flow-text)' }}
-            >
-              {t('flow.changelog.internalOnlyHeading')}
-            </legend>
-            <ul
-              className="max-h-32 space-y-0.5 overflow-y-auto rounded-md p-1"
-              style={{ border: '1px solid var(--flow-border)' }}
-            >
-              {tasks.map((task) => {
-                const id = String(task.id);
-                return (
-                  <li key={id}>
-                    <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-flow-meta hover:bg-[var(--flow-hover)]">
-                      <input
-                        type="checkbox"
-                        checked={internalOnly.has(id)}
-                        disabled={text === null}
-                        onChange={() => toggleInternal(task)}
-                      />
-                      <span
-                        className="font-mono"
-                        style={{ color: 'var(--flow-text-dim)' }}
-                        dir="ltr"
-                      >
-                        {task.identifier}
-                      </span>
-                      <span className="truncate" style={{ color: 'var(--flow-text)' }}>
-                        {task.title}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </fieldset>
+          <GuideBeside
+            guide="flow.releases.audience"
+            className="gap-4 pe-3.5 items-start [&>fieldset]:min-w-0 [&>fieldset]:flex-1"
+          >
+            <fieldset>
+              <legend
+                className="mb-1 text-flow-meta font-medium"
+                style={{ color: 'var(--flow-text)' }}
+              >
+                {t('flow.changelog.internalOnlyHeading')}
+              </legend>
+              <ul
+                className="max-h-32 space-y-0.5 overflow-y-auto rounded-md p-1"
+                style={{ border: '1px solid var(--flow-border)' }}
+              >
+                {tasks.map((task) => {
+                  const id = String(task.id);
+                  return (
+                    <li key={id}>
+                      <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-flow-meta hover:bg-[var(--flow-hover)]">
+                        <input
+                          type="checkbox"
+                          checked={internalOnly.has(id)}
+                          disabled={text === null}
+                          onChange={() => toggleInternal(task)}
+                        />
+                        <span
+                          className="font-mono"
+                          style={{ color: 'var(--flow-text-dim)' }}
+                          dir="ltr"
+                        >
+                          {task.identifier}
+                        </span>
+                        <span className="truncate" style={{ color: 'var(--flow-text)' }}>
+                          {task.title}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
+          </GuideBeside>
         )}
 
         {text === null ? (

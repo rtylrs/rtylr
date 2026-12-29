@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -37,7 +38,9 @@ const MarkReleasedDialog = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t('flow.releases.markTitle')}</DialogTitle>
+          <GuideBeside guide="flow.releases.mark" className="gap-4 pe-3.5">
+            <DialogTitle>{t('flow.releases.markTitle')}</DialogTitle>
+          </GuideBeside>
           <DialogDescription>{t('flow.releases.markDescription')}</DialogDescription>
         </DialogHeader>
         {/* Mounted per opening, so every opening starts empty. */}
