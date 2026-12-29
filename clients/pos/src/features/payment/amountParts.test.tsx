@@ -2,7 +2,9 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const server = vi.hoisted(() => ({ getOrderDetail: vi.fn(), processPayment: vi.fn(), getCurrentSession: vi.fn() }));
+const server = vi.hoisted(() => ({
+  getOrderDetail: vi.fn(), processPayment: vi.fn(), getCurrentSession: vi.fn(), getGiftCardByCode: vi.fn(),
+}));
 const navigate = vi.hoisted(() => vi.fn());
 const route = vi.hoisted(() => ({ state: null as unknown }));
 
@@ -37,6 +39,19 @@ function ticket(total: number, parts: unknown) {
 
 const pay = async (method: 'Cash' | 'Card') => {
   fireEvent.click(await screen.findByRole('button', { name: method }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+};
+const payTyped = async (method: 'Cash' | 'Card', amount: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: method }));
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: amount } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+};
+const payGift = async (balance: number) => {
+  server.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: balance, isActive: true } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Gift Card' }));
+  fireEvent.change(screen.getByPlaceholderText(/Gift card code/), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText(/Available balance/);
   fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
 };
 const finalize = () => fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
@@ -94,6 +109,67 @@ describe('paying an order split by amount', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
 
     expect(screen.getByText('Part 1 of 3: $1.00')).toBeTruthy();
+  });
+
+  it('asks a guest only for the rest of the part after a gift card smaller than it', async () => {
+    ticket(15, ['5.00', '5.00', '5.00']);
+    render(<MultiPayment />);
+    await payGift(2);
+
+    expect(screen.getByText('Part 1 of 3: $3.00')).toBeTruthy();
+    await pay('Cash');
+    expect(screen.getByText('Part 2 of 3: $5.00')).toBeTruthy();
+    await pay('Cash');
+    expect(screen.getByText('Part 3 of 3: $5.00')).toBeTruthy();
+  });
+
+  it('keeps a first payment on its own part when it equals another part', async () => {
+    ticket(8, ['5.00', '3.00']);
+    render(<MultiPayment />);
+    await payTyped('Cash', '3');
+
+    expect(screen.getByText('Part 1 of 2: $2.00')).toBeTruthy();
+    await pay('Card');
+    expect(screen.getByText('Part 2 of 2: $3.00')).toBeTruthy();
+  });
+
+  it('takes one part in cash and card, and charges the exact total', async () => {
+    ticket(1.4, ['0.70', '0.70']);
+    render(<MultiPayment />);
+    await payTyped('Cash', '0.1');
+    expect(screen.getByText('Part 1 of 2: $0.60')).toBeTruthy();
+    await pay('Card');
+    expect(screen.getByText('Part 2 of 2: $0.70')).toBeTruthy();
+    await pay('Cash');
+    expect(screen.queryByText(/^Part /)).toBeNull();
+    finalize();
+
+    await waitFor(() => expect(server.processPayment).toHaveBeenCalledOnce());
+    expect(server.processPayment.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ amountPaid: 1.4, cashAmount: 0.8 }));
+    expect(server.processPayment.mock.calls[0][0]).not.toHaveProperty('part');
+  });
+
+  it('opens a part again for exactly the payment removed from it', async () => {
+    ticket(10, ['5.00', '5.00']);
+    render(<MultiPayment />);
+    await payTyped('Cash', '2');
+    await pay('Card');
+    await pay('Cash');
+    expect(screen.queryByText(/^Part /)).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1]);
+
+    expect(screen.getByText('Part 1 of 2: $3.00')).toBeTruthy();
+    await pay('Cash');
+    expect(screen.queryByText(/^Part /)).toBeNull();
+  });
+
+  it('leaves the last guest less to pay when the first one paid more than the part', async () => {
+    ticket(10, ['5.00', '5.00']);
+    render(<MultiPayment />);
+    await payTyped('Cash', '7');
+
+    expect(screen.getByText('Part 2 of 2: $3.00')).toBeTruthy();
   });
 
   it.each([
