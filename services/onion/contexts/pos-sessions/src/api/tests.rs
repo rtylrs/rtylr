@@ -1969,7 +1969,9 @@ async fn current_session_finds_only_the_authorized_staff_drawer() -> sqlx::Resul
         .unwrap();
     assert_eq!(page.len(), 100);
     assert!(page.iter().all(|session| session.id != 10));
-    let located = json!({"has_open_session":true,"session":{"id":"10","location_id":"4"}});
+    let opened = "2024-01-01T00:00:00Z";
+    let located = json!({"has_open_session":true,
+        "session":{"id":"10","location_id":"4","opened_at":opened}});
     assert_eq!(body(read(cashier.clone()).await, Status::OK).await, located);
     assert_eq!(
         body(read(viewer.clone()).await, Status::FORBIDDEN).await,
@@ -1996,7 +1998,7 @@ async fn current_session_finds_only_the_authorized_staff_drawer() -> sqlx::Resul
     );
     assert_eq!(
         body(read(drawer_user(&[], None)).await, Status::OK).await,
-        json!({"has_open_session":true,"session":{"id":"10"}})
+        json!({"has_open_session":true,"session":{"id":"10","opened_at":opened}})
     );
     sqlx::query("UPDATE pos_sessions SET status='open' WHERE business_id=1 AND id=13")
         .execute(&pool)
