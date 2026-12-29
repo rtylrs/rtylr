@@ -113,15 +113,22 @@ impl Catalog {
         if let Some(stock) = r.stock {
             set_menu_total(&mut tx, b, id, stock).await?;
         }
-        let updated = sqlx::query("UPDATE erp_products SET name=COALESCE(NULLIF(?,''),name),sale_price=?,description=IF(?,NULLIF(?,''),description),is_active=?,category_id=IF(?,NULLIF(?,0),category_id),updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
-            .bind(&r.name).bind(format!("{:.2}",r.sale_price)).bind(r.description.is_some()).bind(r.description).bind(r.is_active).bind(r.category_id.is_some()).bind(r.category_id.unwrap_or(0)).bind(b).bind(id).execute(&mut *tx).await?;
+        let updated = sqlx::query("UPDATE erp_products SET name=COALESCE(NULLIF(?,''),name),sale_price=COALESCE(?,sale_price),description=IF(?,NULLIF(?,''),description),is_active=COALESCE(?,is_active),category_id=IF(?,NULLIF(?,0),category_id),updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
+            .bind(r.name).bind(r.sale_price.map(|price| format!("{price:.2}"))).bind(r.description.is_some()).bind(r.description).bind(r.is_active).bind(r.category_id.is_some()).bind(r.category_id.unwrap_or(0)).bind(b).bind(id).execute(&mut *tx).await?;
         // sqlx counts matched rows, so none means the product is not this business's.
         if updated.rows_affected() == 0 {
             return Err(sqlx::Error::RowNotFound.into());
         }
         if let Some(url) = r.image_url {
             sqlx::query("DELETE FROM erp_product_images WHERE business_id=? AND product_id=? AND is_primary=TRUE").bind(b).bind(id).execute(&mut *tx).await?;
-            insert_image(&mut tx, b, id, &r.name, &url).await?;
+            // The picture is described by the name the product has now, sent or not.
+            let name: String =
+                sqlx::query_scalar("SELECT name FROM erp_products WHERE business_id=? AND id=?")
+                    .bind(b)
+                    .bind(id)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            insert_image(&mut tx, b, id, &name, &url).await?;
         }
         tx.commit().await?;
         Ok(())

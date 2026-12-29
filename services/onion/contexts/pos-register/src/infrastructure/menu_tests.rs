@@ -101,9 +101,9 @@ fn item(name: &str, category_id: Option<i64>) -> CreateMenuItemRequest {
 
 fn edit(name: &str, category_id: Option<i64>) -> UpdateMenuItemBody {
     UpdateMenuItemBody {
-        name: name.into(),
-        sale_price: 3.0,
-        is_active: true,
+        name: Some(name.into()),
+        sale_price: Some(3.0),
+        is_active: Some(true),
         category_id,
         ..Default::default()
     }
@@ -194,7 +194,7 @@ async fn a_menu_item_edit_without_a_count_leaves_the_stock() {
         .await
         .unwrap();
     let priced = UpdateMenuItemBody {
-        sale_price: 5.0,
+        sale_price: Some(5.0),
         ..edit("Latte", None)
     };
     catalog.update_menu(A, latte, priced).await.unwrap();
