@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, getRouteApi } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -350,9 +351,11 @@ const AddHours = ({ date, onDateChange }: AddHoursProps): React.JSX.Element => {
         style={{ background: 'var(--flow-card)', borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
-          <h3 className="text-flow-section font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.time.add.title')}
-          </h3>
+          <GuideBeside guide="flow.time.hours" className="gap-4 pe-3.5">
+            <h3 className="text-flow-section font-semibold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.time.add.title')}
+            </h3>
+          </GuideBeside>
           <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
             {t('flow.time.add.subtitle', { day: dayLabel })}
           </p>
@@ -784,14 +787,16 @@ const AddHours = ({ date, onDateChange }: AddHoursProps): React.JSX.Element => {
                   >
                     {t('flow.time.add.seeMyWeek')}
                   </Link>
-                  <button
-                    type="button"
-                    onClick={handleUndo}
-                    className="flow-focus h-[30px] rounded-lg px-3 text-flow-meta font-medium"
-                    style={{ color: 'var(--flow-text-muted)' }}
-                  >
-                    {t('flow.time.add.undo')}
-                  </button>
+                  <GuideBeside guide="flow.time.undo" className="gap-4 pe-3.5">
+                    <button
+                      type="button"
+                      onClick={handleUndo}
+                      className="flow-focus h-[30px] rounded-lg px-3 text-flow-meta font-medium"
+                      style={{ color: 'var(--flow-text-muted)' }}
+                    >
+                      {t('flow.time.add.undo')}
+                    </button>
+                  </GuideBeside>
                 </div>
               </div>
             </div>
