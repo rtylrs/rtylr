@@ -336,7 +336,7 @@ async fn runs_drawer(conn: &mut MySqlConnection, m: &CashMovement) -> sqlx::Resu
     sqlx::query_scalar::<_, i64>(
         "SELECT EXISTS(SELECT 1 FROM pos_cash_movements e
                 WHERE e.business_id=? AND e.session_id=? AND e.approved_by IS NULL
-                  AND (e.employee_id=? OR e.pos_user_id=?))
+                  AND e.void_of_id IS NULL AND (e.employee_id=? OR e.pos_user_id=?))
              OR EXISTS(SELECT 1 FROM pos_refunds r
                 JOIN pos_audit_log l ON l.business_id=r.business_id
                   AND l.history_key=CONCAT('order.refunded:',r.order_id,':',r.id)

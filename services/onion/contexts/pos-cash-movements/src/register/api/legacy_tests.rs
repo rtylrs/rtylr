@@ -384,6 +384,13 @@ async fn whoever_took_part_in_the_shift_by_pin_does_not_adjust_its_drawer() -> s
              VALUES ({business},2,NULL,{employee},{roster},7,'order.refunded','order',41,'order.refunded:41:51')"
         )
     };
+    let void = format!(
+        "{};
+         INSERT INTO pos_cash_movements
+            (business_id,branch_id,session_id,employee_id,pos_user_id,recorded_by_user_id,type,amount,currency,void_of_id)
+         VALUES (1,2,22,9,19,7,'void',1,'USD',LAST_INSERT_ID())",
+        entry(1, 22, 11, 23)
+    );
     let signed_in = "INSERT INTO pos_audit_log
             (business_id,branch_id,terminal_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id)
          VALUES (1,2,12,9,19,7,'people.signed_in','pos_user',19)";
@@ -392,6 +399,7 @@ async fn whoever_took_part_in_the_shift_by_pin_does_not_adjust_its_drawer() -> s
         ("an entry", entry(1, 22, 9, 19), StatusCode::FORBIDDEN),
         ("a refund", refund(1, 22, 9, 19), StatusCode::FORBIDDEN),
         ("a colleague's entry", entry(1, 22, 11, 23), StatusCode::OK),
+        ("the void of a colleague's entry", void, StatusCode::OK),
         (
             "a colleague's refund",
             refund(1, 22, 11, 23),
