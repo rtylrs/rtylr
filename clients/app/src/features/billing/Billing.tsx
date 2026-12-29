@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
@@ -120,14 +122,17 @@ function splitIncludedSeats(
 
 const SectionHeader: React.FC<{
   title: string;
+  guide?: import('@voxire/guide').GuideTopicId;
   description?: string;
   action?: React.ReactNode;
-}> = ({ title, description, action }) => (
+}> = ({ title, description, action, guide }) => (
   <div className="flex items-end justify-between gap-4">
     <div>
-      <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-        {title}
-      </h2>
+      <GuideBeside guide={guide}>
+        <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+          {title}
+        </h2>
+      </GuideBeside>
       {description ? (
         <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
           {description}
@@ -216,7 +221,7 @@ const CycleToggle: React.FC<{
 );
 
 const SummaryTile: React.FC<{
-  label: string;
+  label: React.ReactNode;
   value: string;
   detail?: string;
   icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
@@ -294,7 +299,12 @@ const BillingSummary: React.FC<{
           icon={ReceiptText}
         />
         <SummaryTile
-          label="Seats"
+          label={
+            <>
+              Seats
+              <GuideMarker topic="hub.billing.seats" className="ms-2" />
+            </>
+          }
           value={seats.toLocaleString()}
           detail={
             isGranted
@@ -486,6 +496,7 @@ const PlansSection: React.FC<{
       <section className="space-y-3">
         <SectionHeader
           title="Plan suite"
+          guide="hub.billing.cycle"
           description="Current plan selected, with monthly and yearly upgrade options."
           action={<CycleToggle cycle={cycle} onChange={setCycle} disabled={planActionsDisabled} />}
         />
@@ -630,7 +641,11 @@ const CurrentChargesSection: React.FC<{
   const isGranted = Boolean(billing?.isGranted);
   return (
     <section className="space-y-3">
-      <SectionHeader title="Current charges" description="Plan seats and active paid addons." />
+      <SectionHeader
+        title="Current charges"
+        guide="hub.billing.charges"
+        description="Plan seats and active paid addons."
+      />
       <div
         className="rounded-xl overflow-hidden"
         style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
@@ -840,6 +855,7 @@ const Billing: React.FC = (): React.JSX.Element => {
       <HelmetContainer title="Billing · rtylr" />
       <div className="portal-management-page w-full space-y-8">
         <PageHeader
+          guide="hub.billing"
           title={t('common.nav.billing')}
           description={t('common.management.billingDescription')}
         />
