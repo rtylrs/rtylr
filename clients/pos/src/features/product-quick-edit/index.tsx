@@ -16,7 +16,7 @@ import { TranslatableError, errorText } from '../../shared/utils/translatableErr
 const menuItemClient = createOneKitClient(MenuItemServiceClient, 'pos');
 
 interface Fields {
-  price: number;
+  price?: number;
   stock?: number;
   available: boolean;
 }
@@ -81,7 +81,10 @@ const ProductQuickEditScreen: React.FC = () => {
       }
       // Reject invalid input instead of silently publishing a free/untracked
       // product (Number('') === 0).
-      if (priceChanged && (!Number.isFinite(after.price) || after.price < 0)) {
+      if (
+        priceChanged &&
+        (!Number.isFinite(after.price) || after.price == null || after.price < 0)
+      ) {
         throw new TranslatableError(
           'Enter a valid price before saving.',
           'productQuickEdit.errors.invalidPrice'
@@ -155,8 +158,12 @@ const ProductQuickEditScreen: React.FC = () => {
                     <td className="py-2">
                       <input
                         type="number"
-                        value={draft.price}
-                        onChange={(e) => update(it, { price: Number(e.target.value) })}
+                        value={draft.price ?? ''}
+                        onChange={(e) =>
+                          update(it, {
+                            price: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
                         className="h-10 w-24 rounded-lg bg-white/8 border border-pos-border px-2 text-pos-text"
                       />
                     </td>
