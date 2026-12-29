@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
@@ -235,6 +236,11 @@ const Views: React.FC = () => {
     });
   };
 
+  const taskCount = (
+    <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
+      {t('flow.views.taskCount', { count: tasks.length })}
+    </p>
+  );
   return (
     <div className="flex h-full flex-col md:flex-row">
       <HelmetContainer title={`${t('flow.views.heading')} · Flow`} />
@@ -398,18 +404,24 @@ const Views: React.FC = () => {
 
       <div className="flex-1 overflow-y-auto">
         <div className="px-6 py-4" style={{ borderBottom: '1px solid var(--flow-border)' }}>
-          <h1
-            dir="auto"
-            className="text-left [[dir='rtl']_&]:text-right text-flow-title font-semibold break-words"
-            style={{ color: 'var(--flow-text)' }}
-          >
-            {displayView?.name || t('flow.views.noViewSelected')}
-          </h1>
-          {!tasksQuery.isLoading && !hasQueryFailed(tasksQuery) && (
-            <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
-              {t('flow.views.taskCount', { count: tasks.length })}
-            </p>
-          )}
+          <GuideBeside guide="flow.views" className="gap-4 pe-3.5">
+            <h1
+              dir="auto"
+              className="text-left [[dir='rtl']_&]:text-right text-flow-title font-semibold break-words"
+              style={{ color: 'var(--flow-text)' }}
+            >
+              {displayView?.name || t('flow.views.noViewSelected')}
+            </h1>
+          </GuideBeside>
+          {!tasksQuery.isLoading &&
+            !hasQueryFailed(tasksQuery) &&
+            (displayView ? (
+              <GuideBeside guide="flow.views.filters" className="gap-4 pe-3.5 mt-3">
+                {taskCount}
+              </GuideBeside>
+            ) : (
+              taskCount
+            ))}
         </div>
         {displayView && (
           <FilterBar

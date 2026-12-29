@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useRef, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
@@ -429,6 +430,7 @@ const Invoices: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeNav.invoices'))} />
       <PageHeader
+        guide="finance.invoices"
         title={t('financeInvoices.list.title')}
         subtitle={
           isError && data === undefined ? (
@@ -445,12 +447,14 @@ const Invoices: React.FC = () => {
         actions={
           <>
             {selected.size > 0 && (
-              <button type="button" style={ghostBtn} onClick={startBulkSend}>
-                <Send size={13} />{' '}
-                {checkSelected.isPending
-                  ? t('financeInvoices.send.checking')
-                  : `Send ${selected.size}`}
-              </button>
+              <GuideBeside guide="finance.invoices.bulk" className="gap-4 pe-5 min-h-11">
+                <button type="button" style={ghostBtn} onClick={startBulkSend}>
+                  <Send size={13} />{' '}
+                  {checkSelected.isPending
+                    ? t('financeInvoices.send.checking')
+                    : `Send ${selected.size}`}
+                </button>
+              </GuideBeside>
             )}
             <button
               type="button"
@@ -460,14 +464,16 @@ const Invoices: React.FC = () => {
             >
               <FileSpreadsheet size={13} /> QuickBooks
             </button>
-            <button
-              type="button"
-              style={{ ...ghostBtn, opacity: exporting ? 0.6 : 1 }}
-              disabled={exporting}
-              onClick={() => runExport(exportXeroInvoices)}
-            >
-              <Download size={13} /> Xero
-            </button>
+            <GuideBeside guide="finance.invoices.exports" className="gap-4 pe-5 min-h-11">
+              <button
+                type="button"
+                style={{ ...ghostBtn, opacity: exporting ? 0.6 : 1 }}
+                disabled={exporting}
+                onClick={() => runExport(exportXeroInvoices)}
+              >
+                <Download size={13} /> Xero
+              </button>
+            </GuideBeside>
             <Link to="/finance/invoices/recurring" style={{ ...ghostBtn, textDecoration: 'none' }}>
               {t('financeInvoices.list.recurring')}
             </Link>
@@ -493,9 +499,11 @@ const Invoices: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hub-text)' }}>
-              {t('finance.unbilled.title')} ({unbilled.length})
-            </div>
+            <GuideBeside guide="finance.invoices.hours" className="gap-4 pe-5 min-h-11">
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hub-text)' }}>
+                {t('finance.unbilled.title')} ({unbilled.length})
+              </div>
+            </GuideBeside>
             <button
               type="button"
               style={{ ...ghostBtn, padding: '5px 12px' }}

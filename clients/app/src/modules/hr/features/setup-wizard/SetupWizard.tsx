@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useMemo, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useNavigate } from '@tanstack/react-router';
@@ -188,9 +189,11 @@ const SetupWizard = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrCommon.pageTitles.setupWizard'))} />
       <div>
         <div className="mb-6 text-center">
-          <h1 className="text-xl font-bold" style={{ color: 'var(--hr-text)' }}>
-            {t('hrSetup.title')}
-          </h1>
+          <GuideBeside guide="hr.setup" className="gap-4 pe-5 min-h-11">
+            <h1 className="text-xl font-bold" style={{ color: 'var(--hr-text)' }}>
+              {t('hrSetup.title')}
+            </h1>
+          </GuideBeside>
           <p className="mt-1 text-sm" style={{ color: 'var(--hr-text-muted)' }}>
             {t('hrSetup.subtitle')}
           </p>

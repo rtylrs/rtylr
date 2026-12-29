@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import GateNotice from '../../../shared/components/GateNotice';
@@ -25,9 +26,11 @@ const ProjectTemplatesSettings: React.FC<{ projectId: string; canManage: boolean
   const { data: templates = [] } = useTaskTemplates(projectId);
   return (
     <div className="max-w-[640px] space-y-4">
-      <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.taskTemplates.intro')}
-      </p>
+      <GuideBeside guide="flow.project-settings.templates" className="gap-4 pe-3.5">
+        <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
+          {t('flow.taskTemplates.intro')}
+        </p>
+      </GuideBeside>
       <GateNotice id={GATE_ID} reason={canManage ? '' : t('flow.taskTemplates.gateReason')} />
       {TEMPLATE_TYPES.map((type) => (
         <TemplateEditor

@@ -38,6 +38,7 @@ const PayrollConfigStep = ({
 
   return (
     <StepContainer
+      guide="hr.setup.payroll"
       title={t('hrSetup.payrollConfig.title')}
       description={t('hrSetup.payrollConfig.description')}
       onBack={onBack}

@@ -241,7 +241,6 @@ describe('Portal command launcher', () => {
     await ui.click(
       within(screen.getByRole('group', { name: 'Apps' })).getByRole('option', {
         name: 'Finance',
-        exact: true,
       })
     );
     expect(external).not.toHaveBeenCalled();

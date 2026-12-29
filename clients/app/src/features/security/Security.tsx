@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -246,12 +247,14 @@ const Security: React.FC = () => {
       <HelmetContainer title="Security · rtylr" />
       <div className="portal-management-page space-y-5 max-w-3xl">
         <PageHeader
+          guide="hub.security"
           title={t('common.nav.security')}
           description={t('common.management.securityDescription')}
         />
 
         <SettingSection
           title="Two-factor authentication"
+          guide="hub.security.authentication"
           description={
             data.mfaRequired
               ? data.organizationMfaEnforced
@@ -313,6 +316,7 @@ const Security: React.FC = () => {
         {data.canManageOrganizationMfa && (
           <SettingSection
             title={t('common.securityPolicy.organizationTitle')}
+            guide="hub.security.organization"
             description={t('common.securityPolicy.organizationDescription')}
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -487,6 +491,7 @@ const Security: React.FC = () => {
         {mfaEnabled && (
           <SettingSection
             title="Recovery codes"
+            guide="hub.security.recovery"
             description="Use one single-use code when your authenticator is unavailable."
             footer={
               <Button size="sm" variant="secondary" onClick={() => setRecoveryModalOpen(true)}>
@@ -546,15 +551,17 @@ const Security: React.FC = () => {
           title="Active sessions"
           description="Devices currently signed in to your account."
           footer={
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => revokeAllSessions.mutate()}
-              disabled={revokeAllSessions.isPending}
-            >
-              <LogOut size={12} />
-              Sign out all sessions
-            </Button>
+            <GuideBeside guide="hub.security.sessions" className="gap-4 pe-3.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => revokeAllSessions.mutate()}
+                disabled={revokeAllSessions.isPending}
+              >
+                <LogOut size={12} />
+                Sign out all sessions
+              </Button>
+            </GuideBeside>
           }
         >
           <div className="-mx-5">

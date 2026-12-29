@@ -42,6 +42,13 @@ import RegisterSlipSheet from './slip/RegisterSlipSheet';
 import { slipFromMovement, slipToastId } from './slip/printSlip';
 import { toast } from 'sonner';
 import { refreshSlipPlace } from './slip/slipPlace';
+import RegisterReview from './review/RegisterReview';
+import RegisterViewSwitch, {
+  registerPanelId,
+  registerTabId,
+  type RegisterView,
+} from './review/RegisterViewSwitch';
+import { useRegisterReviews } from './review/useRegisterReviews';
 import UndoEntryDialog from './undo/UndoEntryDialog';
 import UndoMark from './undo/UndoMark';
 import { canUndo } from './undo/undoWorkflow';
@@ -159,6 +166,14 @@ const RegisterForDrawer: React.FC = () => {
   const closeSlip = useCallback(() => setSlip(null), []);
   const [undoing, setUndoing] = useState<{ movement: CashMovement; type: string; amount: string } | null>(null);
   const closeUndo = useCallback(() => setUndoing(null), []);
+  const reviews = useRegisterReviews();
+  const [view, setView] = useState<RegisterView>('record');
+  const reviewing = reviews.allowed && view === 'review';
+  const openView = (next: RegisterView) => {
+    setView(next);
+    // What waits changes on other tills and in Finance, and a photo's link expires.
+    if (next === 'review' && reviews.online) void reviews.reload();
+  };
   const mounted = useRef(true);
   const offered = useRef(new Set<string>());
   useEffect(() => {
@@ -239,7 +254,26 @@ const RegisterForDrawer: React.FC = () => {
 
   return (
     <ScreenLayout title={t('register.title')}>
-      <div className="p-4 md:p-5 max-w-4xl space-y-5">
+      {reviews.allowed && (
+        <div className="max-w-4xl space-y-4 px-4 pt-4 md:px-5 md:pt-5">
+          <RegisterViewSwitch value={view} waiting={reviews.waiting} onChange={openView} />
+          {reviewing && (
+            <div role="tabpanel" id={registerPanelId('review')} aria-labelledby={registerTabId('review')}>
+              <RegisterReview reviews={reviews} />
+            </div>
+          )}
+        </div>
+      )}
+      {/* Kept while the manager reviews, so a half typed entry is still there after. */}
+      <div
+        className="p-4 md:p-5 max-w-4xl space-y-5"
+        hidden={reviewing}
+        {...(reviews.allowed && {
+          role: 'tabpanel',
+          id: registerPanelId('record'),
+          'aria-labelledby': registerTabId('record'),
+        })}
+      >
         {cashReadable && openingFloat != null && expectedCash != null && (
           <div className="grid grid-cols-2 gap-3">
             <div className="p-4 rounded-xl bg-pos-card border border-pos-border">

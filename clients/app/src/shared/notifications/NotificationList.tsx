@@ -1,3 +1,4 @@
+import { GuideBeside } from '../components/GuideBeside';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -520,9 +521,11 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     <div className={`notif-ui${touch ? ' is-compact-touch' : ''}`}>
       {triage && selected.size > 0 && (
         <div className="notif-bulk" role="toolbar" aria-label={t('notifications.bulk.label')}>
-          <span className="notif-bulk-count">
-            {t('notifications.bulk.selected', { count: selected.size })}
-          </span>
+          <GuideBeside guide="hub.notifications.selection" className="min-h-11 pe-3.5">
+            <span className="notif-bulk-count">
+              {t('notifications.bulk.selected', { count: selected.size })}
+            </span>
+          </GuideBeside>
           <button
             type="button"
             onClick={() => runBulk('read', selectedIds)}

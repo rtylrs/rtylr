@@ -88,6 +88,7 @@ type BoardError =
   | 'settingsAdminOnly'
   | 'orderForbidden'
   | 'orderRefused'
+  | 'orderPaid'
   | 'orderGone'
   | 'invalidOrderSettings'
   | 'actionFailed';
@@ -486,7 +487,11 @@ const Board = (): React.JSX.Element => {
     mutationFn: ({ id, step, reason }: { id: string; step: OrderStep; reason?: string }) =>
       staffPagerClient.setOrderStatus({ id, status: step, reason }),
     onMutate: beforeChange,
-    onError: onChangeFailed,
+    // The one cancel the POS refuses is that of a paid order.
+    onError: (error, { step }) =>
+      step === 'cancelled' && errorCode(error) === PAGER_ERROR.orderStatusRefused
+        ? setBoardError('orderPaid')
+        : onChangeFailed(error),
     onSettled: afterChange,
   });
 

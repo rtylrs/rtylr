@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { motion } from 'motion/react';
@@ -18,6 +19,7 @@ import { useErpReceivedPurchaseOrders } from '../../shared/hooks/queries/useErpR
 import { useErpSuppliers } from '../../shared/hooks/queries/useErpSuppliers';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { useUserStore } from '../../../../shared/stores/userStore';
+import { useBusinessTimezone } from '../../../../shared/hooks/queries/useBusinesses';
 import { useSettings } from '../../shared/lib/settings';
 import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import {
@@ -30,6 +32,7 @@ import {
 } from '../../shared/lib/tokens';
 import { minorToMajor } from '../../shared/lib/money';
 import { todayIso } from '../../shared/lib/date';
+import { PAYMENT_METHODS } from '../expenses/expenseDisplay';
 
 const STATUS_STYLE: Record<string, React.CSSProperties> = {
   pending: { background: 'var(--finance-neutral-soft)', color: 'var(--finance-text-dim)' },
@@ -125,9 +128,11 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <label style={labelStyle} htmlFor="bill-supplier">
-            {t('financeExpenses.supplier')}
-          </label>
+          <GuideBeside guide="finance.bills.supplier" className="gap-4 pe-5 min-h-11">
+            <label style={labelStyle} htmlFor="bill-supplier">
+              {t('financeExpenses.supplier')}
+            </label>
+          </GuideBeside>
           <select
             id="bill-supplier"
             style={inputStyle}
@@ -189,6 +194,23 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
   );
 };
 
+function paymentToday(timeZone: string | undefined): string {
+  const now = new Date();
+  try {
+    if (timeZone && !/^[+-]/.test(timeZone)) {
+      return new Intl.DateTimeFormat('sv-SE', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(now);
+    }
+  } catch {
+    // Finance uses UTC when the stored timezone is invalid.
+  }
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'UTC' }).format(now);
+}
+
 const Bills: React.FC = () => {
   const { t } = useTranslation('financeCommon');
   const effectiveAccess = useUserStore((s) => s.user?.effectiveAccess);
@@ -200,6 +222,14 @@ const Bills: React.FC = () => {
   // so Finance-only roles do not trigger a 403 on page load.
   const { data: receivedPos } = useErpReceivedPurchaseOrders({ enabled: canViewErpPurchasing });
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const { data: timezone, isLoading: loadingTimezone } = useBusinessTimezone(
+    canManageBills && selected.size > 0
+  );
+  const paymentMax = paymentToday(timezone);
+  const [showPayment, setShowPayment] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [paidOn, setPaidOn] = useState('');
+  const [recording, setRecording] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -248,12 +278,22 @@ const Bills: React.FC = () => {
       currency: b.currency ?? '',
       dueDate: b.dueDate ?? '',
       status: 'paid',
+      paymentMethod,
+      paidOn,
       description: b.description ?? '',
     };
   };
 
   const payAll = async (): Promise<void> => {
-    if (!canManageBills) return;
+    if (
+      !canManageBills ||
+      recording ||
+      !paymentMethod ||
+      !paidOn ||
+      paidOn > paymentToday(timezone)
+    )
+      return;
+    setRecording(true);
     const ids = Array.from(selected);
     const results = await Promise.all(
       ids.map(async (id) => {
@@ -271,6 +311,8 @@ const Bills: React.FC = () => {
 
     const paid = results.filter((r) => r.ok).map((r) => r.id);
     const failed = results.length - paid.length;
+    setRecording(false);
+    if (failed === 0) setShowPayment(false);
 
     // Only the rows that actually moved leave the selection, so a retry does
     // not require re-picking the ones that failed.
@@ -297,6 +339,7 @@ const Bills: React.FC = () => {
     >
       <HelmetContainer title={`${t('financeBills.title')} · rtylr`} />
       <PageHeader
+        guide="finance.bills"
         title={t('financeBills.title')}
         subtitle={
           isError ? (
@@ -314,7 +357,16 @@ const Bills: React.FC = () => {
           canManageBills ? (
             <>
               {selected.size > 0 && (
-                <button type="button" style={primaryBtn} onClick={() => void payAll()}>
+                <button
+                  type="button"
+                  style={primaryBtn}
+                  disabled={loadingTimezone}
+                  onClick={() => {
+                    setPaymentMethod('');
+                    setPaidOn(paymentToday(timezone));
+                    setShowPayment(true);
+                  }}
+                >
                   <CheckCircle size={13} />{' '}
                   {t('financeBills.paySelected', { count: selected.size })}
                 </button>
@@ -333,6 +385,70 @@ const Bills: React.FC = () => {
       />
 
       {canManageBills && showCreate && <NewBillModal open onClose={() => setShowCreate(false)} />}
+      {canManageBills && showPayment && (
+        <Modal
+          guide="finance.bills.payment"
+          open
+          width={440}
+          title={t('financeBills.recordPayment')}
+          onClose={() => {
+            if (!recording) setShowPayment(false);
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                style={ghostBtn}
+                disabled={recording}
+                onClick={() => setShowPayment(false)}
+              >
+                {t('financeCommon.cancel')}
+              </button>
+              <button
+                type="button"
+                style={primaryBtn}
+                disabled={recording || !paymentMethod || !paidOn || paidOn > paymentMax}
+                onClick={() => void payAll()}
+              >
+                {recording ? t('financeCommon.saving') : t('financeBills.recordPayment')}
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div>{t('financeBills.paymentHint', { count: selected.size })}</div>
+            <label style={labelStyle}>
+              {t('financeExpenses.paymentMethod')}
+              <select
+                style={inputStyle}
+                value={paymentMethod}
+                disabled={recording}
+                onChange={(event) => setPaymentMethod(event.target.value)}
+              >
+                <option value="" disabled>
+                  {t('financeBills.chooseMethod')}
+                </option>
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {t(`financeExpenses.paymentMethods.${method}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={labelStyle}>
+              {t('financeBills.paidOn')}
+              <input
+                type="date"
+                style={inputStyle}
+                max={paymentMax}
+                value={paidOn}
+                disabled={recording}
+                onChange={(event) => setPaidOn(event.target.value)}
+              />
+            </label>
+          </div>
+        </Modal>
+      )}
 
       {receivedPos && receivedPos.length > 0 && (
         <div
@@ -344,9 +460,11 @@ const Bills: React.FC = () => {
           role="region"
           aria-label={t('finance.bills.receivedFromErp')}
         >
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hub-text)' }}>
-            {t('finance.bills.receivedFromErp')} ({receivedPos.length})
-          </div>
+          <GuideBeside guide="finance.bills.erp" className="gap-4 pe-5 min-h-11">
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--hub-text)' }}>
+              {t('finance.bills.receivedFromErp')} ({receivedPos.length})
+            </div>
+          </GuideBeside>
           <div style={{ fontSize: 12, color: 'var(--hub-text-muted)', marginTop: 2 }}>
             {t('finance.bills.receivedFromErpHint')}
           </div>

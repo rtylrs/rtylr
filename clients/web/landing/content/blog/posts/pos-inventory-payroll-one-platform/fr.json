@@ -117,8 +117,8 @@
     {
       "type": "ul",
       "items": [
-        "Clôture mensuelle : on passe de 1 ou 2 jours d’exports, de rapprochements et de ressaisies à quelques heures de relecture d’un compte de résultat déjà à jour.",
-        "Rapprochement des pourboires : d’une corvée de 30 à 60 minutes à chaque période de paie (plus l’inévitable correction) à zéro étape manuelle.",
+        "Clôture mensuelle : on passe de journées d’exports, de rapprochements et de ressaisies à la relecture d’un compte de résultat déjà à jour.",
+        "Rapprochement des pourboires : d’une corvée à chaque période de paie (plus l’inévitable correction) à aucune étape manuelle.",
         "Plats épuisés : de « on le découvre à la prochaine synchronisation ou quand un client se plaint » à « la caisse cesse de le proposer dès que le stock tombe à zéro ».",
         "Écarts de stock dus au vol ou aux erreurs de comptage : plus faciles à repérer, car les quantités évoluent en temps réel face aux ventes, et non face à une photo périmée.",
         "Prise en main des applications : un seul compte et un seul modèle de droits d’accès, au lieu de créer chaque recrue dans quatre outils."
@@ -134,7 +134,7 @@
     },
     {
       "type": "p",
-      "text": "Voici l’objection que tout exploitant devrait opposer à une plateforme cloud tout-en-un : que se passe-t-il quand Internet tombe en plein service ? Avec une caisse cloud mal pensée, vous n’encaissez plus, et un samedi soir, c’est un problème à cinq chiffres. Une plateforme conçue pour des salles où la connexion se perd continue de vendre hors ligne, met les transactions en attente, puis met à jour le stock et la comptabilité dès le retour de la connexion. C’est ce qui sépare un regroupement qui vous aide d’un regroupement qui ajoute un point de défaillance unique. Posez cette question en premier à tout éditeur."
+      "text": "Voici l’objection que tout exploitant devrait opposer à une plateforme cloud tout-en-un : que se passe-t-il quand Internet tombe en plein service ? Avec une caisse cloud mal pensée, vous n’encaissez plus, et un samedi soir, cela coûte cher. Une plateforme conçue pour des salles où la connexion se perd continue d’encaisser les espèces hors ligne, met les transactions en attente, puis met à jour le stock et les registres dès le retour de la connexion. C’est ce qui sépare un regroupement qui vous aide d’un regroupement qui ajoute un point de défaillance unique. Posez cette question en premier à tout éditeur."
     },
     {
       "type": "h2",

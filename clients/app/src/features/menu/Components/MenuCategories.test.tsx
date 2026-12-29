@@ -271,8 +271,9 @@ describe('Renaming and deleting a category', () => {
 describe('Screens that show category names', () => {
   // The menu and the product lists show each item's category, so a rename or a
   // delete must refresh them as well as the category list.
-  const refreshedKeys = (spy: ReturnType<typeof vi.spyOn>) =>
-    spy.mock.calls.map(([filters]) => (filters as { queryKey?: unknown } | undefined)?.queryKey);
+  const refreshedKeys = (spy: {
+    mock: { calls: [filters?: { queryKey?: unknown }, ...rest: unknown[]][] };
+  }) => spy.mock.calls.map(([filters]) => filters?.queryKey);
   const menuAndProductKeys = [['menus'], ['menu'], ['products'], ['product'], ['product-full']];
 
   it('refreshes the menu and products after a rename', async () => {

@@ -55,6 +55,8 @@ fn permission_denied() -> Response {
 fn may(auth_user: &AuthUser, erp_permission: &str, menu_permission: &str) -> bool {
     auth_user.has_app_permission(APP_ERP, erp_permission)
         || auth_user.has_app_permission(APP_MENU, menu_permission)
+        || (menu_permission == "menu:menus:edit"
+            && auth_user.has_app_permission(APP_MENU, "menu:categories:edit"))
 }
 
 fn coded_error(status: StatusCode, code: &str, message: &str) -> Response {

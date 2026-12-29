@@ -4,18 +4,8 @@ import { AlertCircle, AlertTriangle, Info } from 'lucide-react';
 import AppBadge from './AppBadge';
 import type { ActivityEntry as ActivityEntryType } from '../../hooks/queries/useActivity';
 
-function formatRelative(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
+import { useTranslation } from 'react-i18next';
+import { formatRelativeTime } from '../../lib/dateUtils';
 
 export interface ActivityEntryProps {
   entry: ActivityEntryType;
@@ -24,6 +14,7 @@ export interface ActivityEntryProps {
 }
 
 export const ActivityEntryRow: React.FC<ActivityEntryProps> = ({ entry, showIp, index = 0 }) => {
+  const { i18n } = useTranslation();
   const sev = entry.severity ?? 'info';
   const Icon = sev === 'critical' ? AlertCircle : sev === 'warning' ? AlertTriangle : Info;
   const iconColor =
@@ -58,7 +49,7 @@ export const ActivityEntryRow: React.FC<ActivityEntryProps> = ({ entry, showIp, 
         <div className="flex items-center gap-2 mt-1">
           <AppBadge app={entry.app} size="xs" />
           <span className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
-            {formatRelative(entry.createdAt)}
+            {formatRelativeTime(entry.createdAt, i18n.language)}
           </span>
           {showIp && entry.ip && (
             <span className="text-[11px] font-mono" style={{ color: 'var(--dash-text-dim)' }}>

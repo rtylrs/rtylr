@@ -246,6 +246,7 @@ export interface MenuPaymentConfig {
 }
 
 export interface AboutPageContent {
+  translations?: Record<string, { story?: string; hours?: string; address?: string }>;
   story?: string;
   hours?: string;
   address?: string;

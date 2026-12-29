@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -53,7 +54,9 @@ function DeliveryCards({ delivery }: { delivery: Delivery }) {
     <>
       <Card>
         <CardHeader>
-          <CardTitle>{t('notifications.settings.email.title')}</CardTitle>
+          <GuideBeside guide="hub.notification-settings.email">
+            <CardTitle>{t('notifications.settings.email.title')}</CardTitle>
+          </GuideBeside>
           <CardDescription>{t('notifications.settings.email.description')}</CardDescription>
         </CardHeader>
         <CardContent className="pt-0">
@@ -107,7 +110,9 @@ function DeliveryCards({ delivery }: { delivery: Delivery }) {
         <CardHeader>
           <div className="flex items-start justify-between gap-4">
             <div>
-              <CardTitle>{t('notifications.settings.quiet.title')}</CardTitle>
+              <GuideBeside guide="hub.notification-settings.quiet">
+                <CardTitle>{t('notifications.settings.quiet.title')}</CardTitle>
+              </GuideBeside>
               <CardDescription>{t('notifications.settings.quiet.description')}</CardDescription>
             </div>
             <PreferenceSwitch
@@ -186,7 +191,9 @@ function MutedCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('notifications.settings.muted.title')}</CardTitle>
+        <GuideBeside guide="hub.notification-settings.muted">
+          <CardTitle>{t('notifications.settings.muted.title')}</CardTitle>
+        </GuideBeside>
         <CardDescription>{t('notifications.settings.muted.description')}</CardDescription>
       </CardHeader>
       <CardContent className="pt-0">
@@ -277,29 +284,32 @@ export default function NotificationSettings() {
       <HelmetContainer title={t('notifications.settings.pageTitle')} />
       <div className="portal-management-page notif-ui notif-settings space-y-6">
         <PageHeader
+          guide="hub.notification-settings"
           title={t('common.nav.notifications')}
           description={t('notifications.settings.description')}
         />
 
         {data?.canManageWorkspace && (
-          <div
-            className="notif-segment"
-            role="tablist"
-            aria-label={t('notifications.settings.scope')}
-          >
-            {(['me', 'workspace'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={scope === value}
-                className={scope === value ? 'is-on' : ''}
-                onClick={() => setScope(value)}
-              >
-                {t(`notifications.settings.scopes.${value}`)}
-              </button>
-            ))}
-          </div>
+          <GuideBeside guide="hub.notification-settings.scope" className="gap-4 pe-3.5">
+            <div
+              className="notif-segment"
+              role="tablist"
+              aria-label={t('notifications.settings.scope')}
+            >
+              {(['me', 'workspace'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === value}
+                  className={scope === value ? 'is-on' : ''}
+                  onClick={() => setScope(value)}
+                >
+                  {t(`notifications.settings.scopes.${value}`)}
+                </button>
+              ))}
+            </div>
+          </GuideBeside>
         )}
 
         {isLoading && <Skeleton className="h-64 w-full" />}
@@ -328,14 +338,16 @@ export default function NotificationSettings() {
                     <CardDescription>{t('notifications.settings.gridDescription')}</CardDescription>
                   </div>
                   {!showWorkspace && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!ownChoices || reset.isPending}
-                      onClick={() => reset.mutate(undefined, { onError })}
-                    >
-                      {t('notifications.settings.reset')}
-                    </Button>
+                    <GuideBeside guide="hub.notification-settings.reset" className="gap-4 pe-3.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!ownChoices || reset.isPending}
+                        onClick={() => reset.mutate(undefined, { onError })}
+                      >
+                        {t('notifications.settings.reset')}
+                      </Button>
+                    </GuideBeside>
                   )}
                 </div>
               </CardHeader>

@@ -407,6 +407,7 @@ pub async fn idempotency_middleware(
                         | "/pos/cash/v1/legacy-links"
                         | "/pos/cash/v1/legacy-links/review"
                         | "/pos/cash/v1/legacy-links/confirm"
+                        | "/pos/register-review/v1/decisions"
                 )
             })
     {
@@ -687,6 +688,24 @@ mod tests {
                 // Both attempts reach the handler, which answers from the database.
                 assert_eq!(count.load(Ordering::SeqCst), 2, "{path}");
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn register_reviews_are_answered_from_the_database_every_time() {
+        use tower::ServiceExt;
+        let path = "/pos/register-review/v1/decisions";
+        let app = axum::Router::new()
+            .route(path, axum::routing::post(|| async { "decided" }))
+            .layer(axum::middleware::from_fn_with_state(
+                Arc::new(IdempotencyState::new(None)),
+                idempotency_middleware,
+            ));
+        for _ in 0..2 {
+            let request = post_request(path, Some("review-1"), "same");
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert!(!response.headers().contains_key("idempotent-replayed"));
         }
     }
 

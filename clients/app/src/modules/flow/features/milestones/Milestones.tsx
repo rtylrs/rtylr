@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
@@ -116,9 +117,11 @@ const Milestones: React.FC = () => {
           style={{ borderBottom: '1px solid var(--flow-border)' }}
         >
           <div>
-            <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-              {t('flow.milestones.heading')}
-            </h1>
+            <GuideBeside guide="flow.milestones" className="gap-4 pe-3.5">
+              <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+                {t('flow.milestones.heading')}
+              </h1>
+            </GuideBeside>
             <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
               {t('flow.milestones.trackedCount', { count: 0 })}
             </p>
@@ -155,9 +158,11 @@ const Milestones: React.FC = () => {
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
-          <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.milestones.heading')}
-          </h1>
+          <GuideBeside guide="flow.milestones" className="gap-4 pe-3.5">
+            <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.milestones.heading')}
+            </h1>
+          </GuideBeside>
           <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
             {t('flow.milestones.trackedCount', { count: milestones.length })}
           </p>

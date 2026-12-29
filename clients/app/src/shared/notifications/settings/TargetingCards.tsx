@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
@@ -44,7 +45,9 @@ export function KeywordsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('notifications.settings.keywords.title')}</CardTitle>
+        <GuideBeside guide="hub.notification-settings.keywords">
+          <CardTitle>{t('notifications.settings.keywords.title')}</CardTitle>
+        </GuideBeside>
         <CardDescription>{t('notifications.settings.keywords.description')}</CardDescription>
       </CardHeader>
       <CardContent className="pt-0 space-y-3">
@@ -117,7 +120,9 @@ export function ImportantPeopleCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('notifications.settings.important.title')}</CardTitle>
+        <GuideBeside guide="hub.notification-settings.people">
+          <CardTitle>{t('notifications.settings.important.title')}</CardTitle>
+        </GuideBeside>
         <CardDescription>{t('notifications.settings.important.description')}</CardDescription>
       </CardHeader>
       <CardContent className="pt-0 space-y-3">

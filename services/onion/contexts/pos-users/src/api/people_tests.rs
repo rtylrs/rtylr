@@ -35,7 +35,7 @@ async fn shop() -> Shop {
     .execute(&pool)
     .await
     .unwrap();
-    let gate = Arc::new(Gate::new("people-tests", Arc::new(Employees)));
+    let gate = Arc::new(Gate::new("people-tests", Arc::new(Employees)).with_history(pool.clone()));
     let orders = Orders {
         repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(pool.clone())),
         backplane: roster.backplane.clone(),
@@ -338,6 +338,29 @@ async fn a_till_that_becomes_another_register_keeps_the_sign_in() {
         let out = json!({"operator_token": ended});
         assert_eq!(shop.post(&till(), SIGN_OUT, out).await.0, 200);
     }
+    for ended in [&moved, &token] {
+        let account = till();
+        let change = onion_pos_orders::application::resume::Change {
+            business: 1,
+            user: &account,
+            id: 0,
+            edit: (),
+            token: ended,
+            gate: &shop.gate,
+        };
+        let repo = onion_pos_orders::infrastructure::SqlOrders(shop.pool.clone());
+        assert!(matches!(
+            change
+                .identify_when(&repo, 4, Some(chrono::Utc::now()))
+                .await,
+            Err(onion_pos_orders::domain::resume::Refusal::Invalid)
+        ));
+        let body = json!({"operator_token": ended, "terminal_id": "41"});
+        assert_eq!(shop.post(&till(), REGISTER, body).await.0, 400);
+    }
+    let (fresh, _) = shop.gate.issue_at(1, 4, Some(40), 20, 31, 7).unwrap();
+    let body = json!({"operator_token": fresh, "terminal_id": "41"});
+    assert_eq!(shop.post(&till(), REGISTER, body.clone()).await.0, 200);
     let lines: Vec<_> = shop
         .lines()
         .await
@@ -358,7 +381,7 @@ async fn a_till_that_becomes_another_register_keeps_the_sign_in() {
         .execute(&shop.pool)
         .await
         .unwrap();
-    assert_eq!(shop.post(&till(), REGISTER, at(41)).await.0, 403);
+    assert_eq!(shop.post(&till(), REGISTER, body).await.0, 403);
 }
 
 #[tokio::test]
@@ -426,6 +449,22 @@ async fn a_reset_pin_names_who_reset_it_and_whose_it_was() {
         shop.lines().await,
         [reset(1, 31, "Maya"), reset(2, 32, "Rami")]
     );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn a_failed_sign_out_lookup_never_substitutes_the_device() {
+    use onion_platform::posoperator::SignIns;
+    let shop = shop().await;
+    let (token, _) = shop.gate.issue_at(1, 4, Some(40), 20, 31, 7).unwrap();
+    sqlx::query("ALTER TABLE pos_audit_log RENAME COLUMN history_key TO unavailable_key")
+        .execute(&shop.pool)
+        .await
+        .unwrap();
+    assert!(shop.gate.who(&token, 1, 7).await.is_err());
+    assert_eq!(shop.gate.who("", 1, 7).await.unwrap().0.employee, 7);
+    let body = json!({"operator_token": token, "terminal_id": "40"});
+    assert_eq!(shop.post(&till(), REGISTER, body).await.0, 500);
 }
 
 #[tokio::test]

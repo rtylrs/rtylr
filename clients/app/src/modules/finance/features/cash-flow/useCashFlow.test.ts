@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { DailyCashFlow } from '@voxire/voxie/finance/statement/v1/types';
 import React from 'react';
 
 vi.mock('@voxire/api', () => ({
@@ -34,7 +35,7 @@ describe('useCashFlow', () => {
     vi.clearAllMocks();
   });
 
-  const daily = (days: unknown[]) => ({ inflows: 0, outflows: 0, net: 0, days });
+  const daily = (days: DailyCashFlow[]) => ({ inflows: 0, outflows: 0, net: 0, days });
 
   it('requests the period and nothing else', async () => {
     vi.mocked(statementClient.getDailyCashFlow).mockResolvedValue(

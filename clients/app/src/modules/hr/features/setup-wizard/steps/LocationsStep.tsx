@@ -64,6 +64,7 @@ const LocationsStep = ({ onNext, onBack, isSubmitting }: LocationsStepProps): Re
 
   return (
     <StepContainer
+      guide="hr.setup.locations"
       title={t('hrSetup.locations.title')}
       description={t('hrSetup.locations.description')}
       onBack={onBack}

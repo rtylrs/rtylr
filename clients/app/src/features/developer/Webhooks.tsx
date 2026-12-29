@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
@@ -74,6 +75,7 @@ const Webhooks: React.FC = () => {
       <HelmetContainer title="Webhooks · rtylr" />
       <div className="portal-management-page space-y-5 max-w-4xl">
         <PageHeader
+          guide="hub.webhooks"
           title={t('common.nav.webhooks')}
           description={t('common.management.webhooksDescription')}
           actions={
@@ -128,7 +130,9 @@ const Webhooks: React.FC = () => {
             </DialogHeader>
             <div className="px-6 space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="wh-url">Endpoint URL</Label>
+                <Label htmlFor="wh-url" guide="hub.webhooks.endpoint">
+                  Endpoint URL
+                </Label>
                 <Input
                   id="wh-url"
                   type="url"
@@ -138,7 +142,7 @@ const Webhooks: React.FC = () => {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Events</Label>
+                <Label guide="hub.webhooks.events">Events</Label>
                 <div className="grid grid-cols-2 gap-2">
                   {EVENTS.map((ev) => (
                     <label
@@ -179,7 +183,9 @@ const Webhooks: React.FC = () => {
         <Dialog open={!!showSecret} onOpenChange={(o) => !o && setShowSecret(null)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{t('developer.webhooks.secretTitle')}</DialogTitle>
+              <GuideBeside guide="hub.webhooks.secret">
+                <DialogTitle>{t('developer.webhooks.secretTitle')}</DialogTitle>
+              </GuideBeside>
               <DialogDescription>{t('developer.webhooks.secretDescription')}</DialogDescription>
             </DialogHeader>
             <div className="px-6 pb-4">
@@ -218,6 +224,7 @@ const Webhooks: React.FC = () => {
           open={!!toRotate}
           onOpenChange={(o) => !o && setToRotate(null)}
           title={t('developer.webhooks.rotateTitle')}
+          guide="hub.webhooks.rotate"
           description={t('developer.webhooks.rotateDescription')}
           confirmLabel={t('developer.webhooks.rotateConfirm')}
           isLoading={rotate.isPending}
@@ -233,6 +240,7 @@ const Webhooks: React.FC = () => {
         />
 
         <ConfirmDialog
+          guide="hub.webhooks.delete"
           open={!!toDelete}
           onOpenChange={(o) => !o && setToDelete(null)}
           title="Delete webhook?"

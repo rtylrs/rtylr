@@ -4,7 +4,7 @@ import { normalizeFlowTeamMember } from './useFlowTeam';
 describe('normalizeFlowTeamMember', () => {
   it('prefers full name and avoids using email as a fake duplicate label source', () => {
     const member = normalizeFlowTeamMember({
-      id: 7,
+      id: '7',
       fullName: 'Alice Smith',
       email: 'alice@example.com',
       memberType: 'member',
@@ -41,13 +41,13 @@ describe('normalizeFlowTeamMember', () => {
 
   it('falls back to email only when no full name exists', () => {
     const member = normalizeFlowTeamMember({
-      id: 8,
+      id: '8',
       fullName: '',
       email: 'solo@example.com',
       memberType: 'member',
       licensedAppIds: [],
       permissionProfileAssignments: [],
-      effectiveAccess: null,
+
       isActive: true,
       createdAt: '2026-01-01',
     });

@@ -105,7 +105,7 @@ describe('useCreateCycle', () => {
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useCreateCycle(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ name: 'Sprint 1' }).catch(() => {});
+      await result.current.mutateAsync({ projectId: 'p-1', name: 'Sprint 1' }).catch(() => {});
     });
     expect(toast.error).toHaveBeenCalledWith('flowToasts.task.restoreProjectFirst');
   });
@@ -116,7 +116,7 @@ describe('useCreateCycle', () => {
     const spy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useCreateCycle(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ name: 'Sprint 1' }).catch(() => {});
+      await result.current.mutateAsync({ projectId: 'p-1', name: 'Sprint 1' }).catch(() => {});
     });
     expect(toast.error).toHaveBeenCalledWith('flowToasts.cycle.createFailed');
     expect(spy).not.toHaveBeenCalled();

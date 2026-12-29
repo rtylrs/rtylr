@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
@@ -129,7 +130,9 @@ export const AllProjects: React.FC = () => {
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
         <header className="mb-6">
           <div className="flex items-center justify-between gap-3">
-            <h1>{t('flow.allProjects.title')}</h1>
+            <GuideBeside guide="flow.projects" className="gap-4 pe-3.5">
+              <h1>{t('flow.allProjects.title')}</h1>
+            </GuideBeside>
             {canCreate && (
               <Button onClick={() => setProjectCreateOpen(true)}>
                 <Plus size={16} />
