@@ -20,6 +20,7 @@ const MANAGER: i64 = 22;
 const OWNER: i64 = 23;
 /// Holds a role for the whole business. Team assigns them nowhere yet.
 const ROAMING: i64 = 24;
+const ADMIN: i64 = 25;
 
 /// These tests use the same two businesses, so they take turns.
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -65,6 +66,7 @@ fn person(business: i64, user: i64) -> AuthUser {
         effective_access: Some(EffectiveAccess {
             business_id: business,
             is_owner: user == OWNER,
+            is_admin: user == ADMIN,
             apps: vec![app],
             ..Default::default()
         }),
@@ -132,7 +134,7 @@ impl Shop {
             shop.run(format!("INSERT INTO businesses (id,name,owner_id,currency,timezone) VALUES ({b},'Review test {b}',{b},'USD','UTC')")).await;
             for (location, row) in [(here(b), 1), (there(b), 2)] {
                 shop.run(format!("INSERT INTO pos_locations (id,business_id,owner_id,name,currency) VALUES ({location},{b},{b},'Cafe {row}','USD')")).await;
-                for user in [CASHIER, MANAGER, OWNER, ROAMING] {
+                for user in [CASHIER, MANAGER, OWNER, ROAMING, ADMIN] {
                     let id = roster(b, location, user);
                     shop.run(format!("INSERT INTO pos_users (id,owner_id,business_id,location_id,user_id,name) VALUES ({id},{b},{b},{location},{user},'Staff {user}')")).await;
                 }

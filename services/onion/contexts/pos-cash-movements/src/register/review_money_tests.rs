@@ -296,9 +296,6 @@ async fn a_confirmed_entry_can_still_be_rejected_with_its_version() {
     let shop = Shop::open().await;
     let drawer = Drawer::open(&shop, B + 32).await;
     let dropped = drawer.drop("40").await;
-    // Recorded without a PIN, which the decision's line says.
-    shop.set(dropped, &format!("employee_id={DEVICE},pos_user_id=NULL"))
-        .await;
     let (status, done) = shop.decide(B, here(B), OWNER, dropped, confirm()).await;
     assert_eq!((status, &done["review_version"]), (200, &json!(1)));
     assert_eq!(taken_back(&shop, dropped).await, [""; 0]);
@@ -318,16 +315,10 @@ async fn a_confirmed_entry_can_still_be_rejected_with_its_version() {
         let answer = shop.decide(B, here(B), user, dropped, again).await;
         assert_eq!(code(&answer), (409, "register_review_decided"), "{seen}");
     }
-    let lines: Vec<(i64, String, String, Option<i64>)> = sqlx::query_as("SELECT id,CAST(before_state AS CHAR),CAST(after_state AS CHAR),corrects_id FROM pos_audit_log WHERE business_id=? AND entity_id=? AND action='register.entry.reviewed' ORDER BY id")
+    let lines: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id,corrects_id FROM pos_audit_log WHERE business_id=? AND entity_id=? AND action='register.entry.reviewed' ORDER BY id")
         .bind(B).bind(dropped).fetch_all(&shop.pool).await.unwrap();
     assert_eq!(lines.len(), 2);
-    for (_, was, is, _) in &lines {
-        for state in [was, is] {
-            let state: Value = serde_json::from_str(state).unwrap();
-            assert_eq!(state["without_pin"], true);
-        }
-    }
-    assert_eq!((lines[0].3, lines[1].3), (None, Some(lines[0].0)));
+    assert_eq!((lines[0].1, lines[1].1), (None, Some(lines[0].0)));
 
     // Two managers at once, on an entry that is confirmed.
     for _ in 0..5 {
@@ -359,6 +350,67 @@ async fn a_confirmed_entry_can_still_be_rejected_with_its_version() {
     let more = shop.decide(B, here(B), OWNER, old, rejected(0, 2).0).await;
     assert_eq!(code(&more), (409, "register_review_decided"));
     assert_eq!(taken_back(&shop, old).await.len(), 1);
+    shop.clear().await;
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_owner_or_admin_rejects_an_entry_without_a_pin() {
+    let _turn = TURN.lock().await;
+    let shop = Shop::open().await;
+    let drawer = Drawer::open(&shop, B + 36).await;
+    let refused = (403, "register_reject_needs_admin");
+    let mut entries = Vec::new();
+    for turn in 1..=2 {
+        let coins = drawer
+            .entry("cash_in", "outside", "drawer", "amount=5,base_amount=5")
+            .await;
+        let (out, incoming) = drawer.swap(&format!("no-pin-{turn}")).await;
+        entries.extend([coins, drawer.drop("40").await, out]);
+        shop.set(incoming, "pos_user_id=NULL").await;
+    }
+    for (index, entry) in entries.into_iter().enumerate() {
+        shop.set(entry, &format!("employee_id={DEVICE},pos_user_id=NULL"))
+            .await;
+        // The first three are rejected as they wait, the others once confirmed.
+        let seen = i32::from(index >= 3);
+        for (user, can) in [(MANAGER, false), (OWNER, true), (ADMIN, true)] {
+            let (_, page) = shop.typed(B, here(B), user, entry - 1, ALL).await;
+            let row = &page["reviews"][0];
+            assert_eq!(row["entry"]["id"], entry.to_string());
+            assert_eq!(row["can_reject"].as_bool().unwrap_or_default(), can);
+        }
+        if seen == 1 {
+            let (status, done) = shop.decide(B, here(B), MANAGER, entry, confirm()).await;
+            assert_eq!(status, 200, "a manager confirms it: {done}");
+        }
+        let answer = shop
+            .decide(B, here(B), MANAGER, entry, rejected(0, seen).0)
+            .await;
+        assert_eq!(code(&answer), refused);
+        assert_eq!(taken_back(&shop, entry).await, [""; 0]);
+        let user = if index % 2 == 0 { OWNER } else { ADMIN };
+        rejects(&shop, user, entry, seen + 1, seen).await;
+        assert_eq!(taken_back(&shop, entry).await.len(), 1);
+        let (was, is): (String, String) = sqlx::query_as("SELECT CAST(before_state AS CHAR),CAST(after_state AS CHAR) FROM pos_audit_log WHERE business_id=? AND entity_id=? AND history_key LIKE '%:reviewed:%' ORDER BY id DESC LIMIT 1")
+            .bind(B).bind(entry).fetch_one(&shop.pool).await.unwrap();
+        for state in [was, is] {
+            let state: Value = serde_json::from_str(&state).unwrap();
+            assert_eq!(state["without_pin"], true, "the line says it has no PIN");
+        }
+    }
+    // With a PIN nothing changes, and an expense without one stays as it was.
+    let known = drawer.drop("3").await;
+    rejects(&shop, MANAGER, known, 1, 0).await;
+    let expense = shop.entry(B, here(B), "expense").await;
+    shop.set(expense, &format!("employee_id={DEVICE},pos_user_id=NULL"))
+        .await;
+    let (_, page) = shop.typed(B, here(B), MANAGER, expense - 1, ALL).await;
+    assert_eq!(page["reviews"][0]["can_reject"], true);
+    let answer = shop
+        .decide(B, here(B), MANAGER, expense, rejected(0, 0).0)
+        .await;
+    assert_eq!(answer.0, 200, "{}", answer.1);
     shop.clear().await;
 }
 
