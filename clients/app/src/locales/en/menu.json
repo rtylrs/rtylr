@@ -21,6 +21,7 @@
   "prepTimeLabel": "Prep time (min)",
   "prepTimePlaceholder": "Not set",
   "prepTimeInvalid": "Prep time must be a whole number from 0 to {{max}} minutes",
+  "priceInvalid": "Please enter a valid non-negative price",
   "stockInvalid": "Enter a valid stock count of 0 or more",
   "prepTimeSaveFailed": "Item saved, but the prep time was not saved",
   "items": {
