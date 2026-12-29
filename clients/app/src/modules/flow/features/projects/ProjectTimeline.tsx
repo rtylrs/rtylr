@@ -4,6 +4,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { CalendarClock } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
+import { useMediaQuery } from '@voxire/utils';
 
 import { useFlowStore } from '../../shared/stores/flowStore';
 import { useTasks } from '../tasks/useTasks';
@@ -11,7 +12,7 @@ import { useMilestones } from '../milestones/useMilestones';
 import { useProjectRealtime } from '../../shared/lib/useProjectRealtime';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
 import { isOverdue, todayIso } from '../../shared/lib/dateUtils';
-import { formatShortDate } from '../../shared/lib/utils';
+import { cn, formatShortDate } from '../../shared/lib/utils';
 import FlowSelect from '../../shared/components/FlowSelect';
 import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
@@ -31,8 +32,12 @@ import {
   type TimelineTask,
 } from './timeline/timelineModel';
 
-const LABEL_WIDTH = 260;
-const ROW_HEIGHT = 32;
+/** Narrow leaves six whole days beside the names on a 390px phone. */
+const LABEL_WIDTH = { wide: 260, narrow: 116 } as const;
+const HEADER_HEIGHT = 40;
+/** Buttons are 44px high on touch, so its rows have to hold that. */
+const ROW_HEIGHT = { mouse: 32, touch: 48 } as const;
+const BAR_HEIGHT = { mouse: 20, touch: 28 } as const;
 const ZOOM_WIDTH = { days: 36, weeks: 14 } as const;
 type Zoom = keyof typeof ZOOM_WIDTH;
 
@@ -65,6 +70,9 @@ const ProjectTimeline: React.FC = () => {
   const { projectId = '' } = useParams({ strict: false });
   const [groupBy, setGroupBy] = useState<TimelineGroupBy>('none');
   const [zoom, setZoom] = useState<Zoom>('days');
+  const labelWidth = LABEL_WIDTH[useMediaQuery('(min-width: 768px)') ? 'wide' : 'narrow'];
+  const input = useMediaQuery('(pointer: coarse)') ? 'touch' : 'mouse';
+  const rowHeight = ROW_HEIGHT[input];
 
   useProjectRealtime(projectId);
 
@@ -265,7 +273,11 @@ const ProjectTimeline: React.FC = () => {
       {/* Time runs left to right in Arabic too, and the scroller has to be
           left to right as well or it opens scrolled to the far end. The labels
           inside still follow the reading direction. */}
-      <div className="min-h-0 flex-1 overflow-auto" style={{ direction: 'ltr' }}>
+      <div
+        className="min-h-0 flex-1 overflow-auto"
+        // A bar that takes the focus stops clear of the sticky column and header.
+        style={{ direction: 'ltr', scrollPaddingLeft: labelWidth, scrollPaddingTop: HEADER_HEIGHT }}
+      >
         {rows.length === 0 ? (
           <EmptyState
             icon={CalendarClock}
@@ -286,10 +298,10 @@ const ProjectTimeline: React.FC = () => {
               }}
             >
               <div
-                className="sticky left-0 z-10 shrink-0 px-3 py-2 text-flow-meta font-semibold"
+                className="sticky left-0 z-10 shrink-0 px-2 py-2 text-flow-meta font-semibold md:px-3"
                 dir="auto"
                 style={{
-                  width: LABEL_WIDTH,
+                  width: labelWidth,
                   background: 'var(--flow-surface)',
                   color: 'var(--flow-text-dim)',
                   borderRight: '1px solid var(--flow-border)',
@@ -297,7 +309,7 @@ const ProjectTimeline: React.FC = () => {
               >
                 {t('flow.projectTimeline.taskColumn')}
               </div>
-              <div className="relative" style={{ width: gridWidth, height: 40 }}>
+              <div className="relative" style={{ width: gridWidth, height: HEADER_HEIGHT }}>
                 {days.map((day, i) => {
                   const date = new Date(`${day}T00:00:00`);
                   const label = zoom === 'days' ? true : date.getDay() === 1 || i === 0;
@@ -309,7 +321,7 @@ const ProjectTimeline: React.FC = () => {
                       style={{
                         left: i * colWidth,
                         width: zoom === 'days' ? colWidth : colWidth * 7,
-                        height: 40,
+                        height: HEADER_HEIGHT,
                         alignItems: zoom === 'days' ? 'center' : 'flex-start',
                         color: i === todayIndex ? 'var(--accent)' : 'var(--flow-text-dim)',
                       }}
@@ -352,64 +364,96 @@ const ProjectTimeline: React.FC = () => {
                     key={`g-${row.key}`}
                     className="flex items-center"
                     style={{
-                      height: ROW_HEIGHT,
+                      height: rowHeight,
                       background: 'var(--flow-hover)',
                       borderBottom: '1px solid var(--flow-border)',
                     }}
                   >
                     <div
-                      className="sticky left-0 px-3 text-flow-meta font-semibold truncate"
+                      className="sticky left-0 z-[1] flex h-full items-center gap-1 px-2 text-flow-meta font-semibold md:px-3"
                       dir="auto"
-                      style={{ width: LABEL_WIDTH, color: 'var(--flow-text)' }}
+                      style={{
+                        width: labelWidth,
+                        color: 'var(--flow-text)',
+                        // The row's tint on a solid base, so the today line and
+                        // the arrows do not show through once the grid slides.
+                        background:
+                          'linear-gradient(var(--flow-hover), var(--flow-hover)) var(--flow-surface)',
+                      }}
                     >
-                      {row.label} <span style={{ color: 'var(--flow-text-dim)' }}>{row.count}</span>
+                      <span className="min-w-0 truncate">{row.label}</span>{' '}
+                      <span className="shrink-0" style={{ color: 'var(--flow-text-dim)' }}>
+                        {row.count}
+                      </span>
                     </div>
                   </div>
                 ) : (
                   <div
                     key={row.bar.task.id}
                     className="flex items-stretch hover:bg-[var(--flow-hover)]"
-                    style={{ height: ROW_HEIGHT, borderBottom: '1px solid var(--flow-border)' }}
+                    style={{ height: rowHeight, borderBottom: '1px solid var(--flow-border)' }}
                   >
                     <button
                       type="button"
                       onClick={() => openTask(row.bar.task.id)}
-                      className="sticky left-0 z-[1] shrink-0 px-3 text-start text-flow-meta truncate"
-                      dir="auto"
+                      className="sticky left-0 z-[1] flex shrink-0 items-center px-2 text-start text-flow-meta md:px-3"
                       style={{
-                        width: LABEL_WIDTH,
+                        width: labelWidth,
                         background: 'var(--flow-surface)',
                         color: row.bar.task.done ? 'var(--flow-text-dim)' : 'var(--flow-text)',
                         borderRight: '1px solid var(--flow-border)',
                       }}
                     >
                       {row.bar.task.identifier && (
-                        <span className="me-1.5" style={{ color: 'var(--flow-text-dim)' }}>
-                          {row.bar.task.identifier}
+                        <span
+                          className="sr-only md:not-sr-only md:me-1.5 md:shrink-0"
+                          dir="ltr"
+                          style={{ color: 'var(--flow-text-dim)' }}
+                        >
+                          {row.bar.task.identifier}{' '}
                         </span>
                       )}
-                      {row.bar.task.title}
+                      <span
+                        // A title in another script is cut at its own end.
+                        dir="auto"
+                        className={cn(
+                          'min-w-0 flex-1 break-words md:truncate',
+                          input === 'touch' ? 'line-clamp-2 md:block' : 'truncate',
+                          row.bar.task.identifier && 'md:flex-initial'
+                        )}
+                      >
+                        {row.bar.task.title}
+                      </span>
                     </button>
                     <div className="relative" style={{ width: gridWidth }}>
                       <button
                         type="button"
                         onClick={() => openTask(row.bar.task.id)}
-                        className="absolute top-1.5 rounded-sm text-flow-meta flex items-center px-2 overflow-hidden whitespace-nowrap"
+                        className="absolute flex items-center rounded-sm text-flow-meta"
                         style={{
                           left: row.bar.offset * colWidth + 2,
                           width: Math.max(row.bar.span * colWidth - 4, 12),
-                          height: ROW_HEIGHT - 12,
-                          background: row.bar.task.done
-                            ? 'var(--flow-border-control)'
-                            : isOverdue(row.bar.end) && !row.bar.task.done
-                              ? 'var(--flow-warn-fg)'
-                              : project.color,
+                          // A finger gets the row's full height, a mouse the bar itself.
+                          ...(input === 'touch' ? { top: 0, bottom: 0 } : { top: 6 }),
                           color: 'var(--flow-on-accent)',
                         }}
                         {...barTexts(row.bar)}
                       >
-                        <span className="truncate" dir="auto">
-                          {zoom === 'days' || row.bar.span > 5 ? row.bar.task.title : ''}
+                        <span
+                          data-timeline-bar
+                          className="flex w-full items-center overflow-hidden whitespace-nowrap rounded-sm px-2"
+                          style={{
+                            height: BAR_HEIGHT[input],
+                            background: row.bar.task.done
+                              ? 'var(--flow-border-control)'
+                              : isOverdue(row.bar.end) && !row.bar.task.done
+                                ? 'var(--flow-warn-fg)'
+                                : project.color,
+                          }}
+                        >
+                          <span className="truncate" dir="auto">
+                            {zoom === 'days' || row.bar.span > 5 ? row.bar.task.title : ''}
+                          </span>
                         </span>
                       </button>
                     </div>
@@ -420,9 +464,9 @@ const ProjectTimeline: React.FC = () => {
               {/* Today, then the dependency arrows, over the grid. */}
               <svg
                 className="pointer-events-none absolute top-0"
-                style={{ left: LABEL_WIDTH }}
+                style={{ left: labelWidth }}
                 width={gridWidth}
-                height={rows.length * ROW_HEIGHT}
+                height={rows.length * rowHeight}
                 aria-hidden="true"
               >
                 <defs>
@@ -446,7 +490,7 @@ const ProjectTimeline: React.FC = () => {
                     x1={todayIndex * colWidth + colWidth / 2}
                     x2={todayIndex * colWidth + colWidth / 2}
                     y1={0}
-                    y2={rows.length * ROW_HEIGHT}
+                    y2={rows.length * rowHeight}
                     stroke="var(--accent)"
                     strokeDasharray="3 3"
                   />
@@ -454,9 +498,9 @@ const ProjectTimeline: React.FC = () => {
                 {arrows.map((arrow) => {
                   const look = arrow.late ? LATE_ARROW : ARROW;
                   const x1 = arrow.fromDay * colWidth - 2;
-                  const y1 = arrow.fromRow * ROW_HEIGHT + ROW_HEIGHT / 2;
+                  const y1 = arrow.fromRow * rowHeight + rowHeight / 2;
                   const x2 = arrow.toDay * colWidth + 2;
-                  const y2 = arrow.toRow * ROW_HEIGHT + ROW_HEIGHT / 2;
+                  const y2 = arrow.toRow * rowHeight + rowHeight / 2;
                   const elbow = Math.max(x1 + 8, Math.min(x2 - 8, x1 + 8));
                   const d =
                     x2 - 8 >= x1

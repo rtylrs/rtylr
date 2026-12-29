@@ -371,6 +371,12 @@
     }
   },
   "dealForm": {
+    "product": "Product",
+    "quantity": "Quantity",
+    "addProduct": "Add product",
+    "removeProduct": "Remove",
+    "monthlyValue": "Monthly deal value",
+    "badProducts": "Enter a product name and a positive whole quantity for each row.",
     "createTitle": "New deal",
     "editTitle": "Edit deal",
     "needsTitle": "Give the deal a title, company or contact."

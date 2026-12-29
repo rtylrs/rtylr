@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React from 'react';
 import { Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -27,19 +28,21 @@ export const PendingInvitation: React.FC<PendingInvitationProps> = ({ userId }) 
           <p className="text-sm" style={{ color: 'var(--dash-text-muted)' }}>
             {t('team.memberDetail.resendInvitationNote')}
           </p>
-          <Button
-            variant="outline"
-            className="min-h-11"
-            disabled={resend.isPending || resend.isSuccess}
-            onClick={() => resend.mutate(userId)}
-          >
-            <Send size={14} />
-            {t(
-              resend.isSuccess
-                ? 'common.toasts.invitationSent'
-                : 'team.memberDetail.resendInvitation'
-            )}
-          </Button>
+          <GuideBeside guide="hub.member.resend" className="gap-4 pe-3.5">
+            <Button
+              variant="outline"
+              className="min-h-11"
+              disabled={resend.isPending || resend.isSuccess}
+              onClick={() => resend.mutate(userId)}
+            >
+              <Send size={14} />
+              {t(
+                resend.isSuccess
+                  ? 'common.toasts.invitationSent'
+                  : 'team.memberDetail.resendInvitation'
+              )}
+            </Button>
+          </GuideBeside>
         </div>
       )}
     </SettingSection>

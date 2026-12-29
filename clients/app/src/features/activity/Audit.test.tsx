@@ -1,10 +1,11 @@
+import path from 'node:path';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+import { initTestI18nFrom } from '../../../test/i18nTestInstance';
+
+beforeAll(() => initTestI18nFrom(path.resolve(import.meta.dirname, '../../locales')));
 
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
@@ -43,9 +44,9 @@ describe('Audit log load failure', () => {
     auditData.data = undefined;
     auditData.isError = true;
     render(<Audit />);
-    expect(screen.getByRole('alert')).toHaveTextContent('activity.audit.loadFailedTitle');
-    expect(screen.queryByText('activity.audit.emptyTitle')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'common.refresh' }));
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the audit log");
+    expect(screen.queryByText('No audit entries')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(auditData.refetch).toHaveBeenCalled();
   });
 });
@@ -61,15 +62,15 @@ describe('Audit log empty state', () => {
   it('shows the illustration, title and a refresh call-to-action when there are no entries', () => {
     render(<Audit />);
 
-    expect(screen.getByText('activity.audit.emptyTitle')).toBeInTheDocument();
-    expect(screen.getByText('activity.audit.emptyDescription')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'common.refresh' })).toBeInTheDocument();
+    expect(screen.getByText('No audit entries')).toBeInTheDocument();
+    expect(screen.getByText('Security-relevant events will appear here.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
   });
 
   it('refetches the audit log when the refresh call-to-action is clicked', () => {
     render(<Audit />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'common.refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
     expect(auditData.refetch).toHaveBeenCalledTimes(1);
   });
@@ -90,7 +91,7 @@ describe('Audit log empty state', () => {
     };
     render(<Audit />);
 
-    expect(screen.queryByText('activity.audit.emptyTitle')).not.toBeInTheDocument();
+    expect(screen.queryByText('No audit entries')).not.toBeInTheDocument();
   });
 
   it('narrows rows to the query and labels the footer as page-filtered', () => {
@@ -125,7 +126,7 @@ describe('Audit log empty state', () => {
 
     expect(screen.getByText('jane@rtylr.com')).toBeInTheDocument();
     expect(screen.queryByText('ops@rtylr.com')).not.toBeInTheDocument();
-    expect(screen.getByText('activity.audit.filteredShowing')).toBeInTheDocument();
+    expect(screen.getByText('Showing 1 of 2 on this page')).toBeInTheDocument();
   });
 
   it('resets to the first page when the query or severity changes', () => {
@@ -141,7 +142,21 @@ describe('Audit log empty state', () => {
     expect(auditData.params[auditData.params.length - 1]).toMatchObject({ page: 1 });
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    fireEvent.click(screen.getByRole('button', { name: 'critical' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Critical' }));
     expect(auditData.params[auditData.params.length - 1]).toMatchObject({ page: 1 });
   });
+});
+
+it('renders French filters and pagination with the real locale', async () => {
+  const locales = path.resolve(import.meta.dirname, '../../locales');
+  await initTestI18nFrom(locales, 'fr');
+  try {
+    auditData.data = { entries: [], total: 51 };
+    render(<Audit />);
+    expect(screen.getByRole('button', { name: 'Critique' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Suivant' }));
+    expect(screen.getByText('Page 2 sur 2')).toBeVisible();
+  } finally {
+    await initTestI18nFrom(locales);
+  }
 });

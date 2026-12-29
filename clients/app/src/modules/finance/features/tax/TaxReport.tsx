@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
@@ -61,18 +63,23 @@ const TaxReport: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.taxSummary'))} />
       <PageHeader
+        guide="finance.tax-report"
         title={t('financeTax.report.title')}
         subtitle={t('financeTax.report.subtitle')}
         actions={
-          <button
-            type="button"
-            style={ghostBtn}
-            disabled={!taxReport}
-            onClick={() => exportTaxSummaryCsv([{ period: periodLabel, collected, owed, paid: 0 }])}
-            aria-label={t('financeTax.exportAria')}
-          >
-            <Download size={13} /> {t('financeTax.exportForAccountant')}
-          </button>
+          <GuideBeside guide="finance.tax-report.export" className="gap-4 pe-5 min-h-11">
+            <button
+              type="button"
+              style={ghostBtn}
+              disabled={!taxReport}
+              onClick={() =>
+                exportTaxSummaryCsv([{ period: periodLabel, collected, owed, paid: 0 }])
+              }
+              aria-label={t('financeTax.exportAria')}
+            >
+              <Download size={13} /> {t('financeTax.exportForAccountant')}
+            </button>
+          </GuideBeside>
         }
       />
 
@@ -153,7 +160,12 @@ const TaxReport: React.FC = () => {
               },
             ].map((card) => (
               <div key={card.id} style={{ ...cardStyle, padding: 20 }}>
-                <div style={{ fontSize: 12, color: 'var(--hub-text-muted)' }}>{card.label}</div>
+                <div style={{ fontSize: 12, color: 'var(--hub-text-muted)' }}>
+                  {card.label}
+                  {card.id === 'owed' && (
+                    <GuideMarker topic="finance.tax-report.owed" className="ms-4 me-5" />
+                  )}
+                </div>
                 <div
                   style={{
                     fontSize: 22,

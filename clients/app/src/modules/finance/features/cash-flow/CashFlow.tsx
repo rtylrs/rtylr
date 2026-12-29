@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { motion } from 'motion/react';
@@ -56,6 +57,7 @@ const CashFlow: React.FC = () => {
     >
       <HelmetContainer title={`${t('finance.cashFlow.title')} · rtylr`} />
       <PageHeader
+        guide="finance.cash-flow"
         title={t('finance.cashFlow.title')}
         subtitle={t('finance.cashFlow.subtitle')}
         breadcrumbs={[
@@ -109,7 +111,12 @@ const CashFlow: React.FC = () => {
           >
             {cards.map((card) => (
               <div key={card.id} style={{ ...cardStyle, padding: 20 }}>
-                <div style={{ fontSize: 12, color: 'var(--hub-text-muted)' }}>{card.label}</div>
+                <div style={{ fontSize: 12, color: 'var(--hub-text-muted)' }}>
+                  {card.label}
+                  {card.id === 'net' && (
+                    <GuideMarker topic="finance.cash-flow.net" className="ms-4 me-5" />
+                  )}
+                </div>
                 <div
                   style={{
                     fontSize: 22,

@@ -76,7 +76,7 @@ describe('FlowSelect', () => {
       renderSelect({ label: 'Parent', value: '', options: parents });
       const line = within(flowSelectTrigger('Parent')).getByText('No parent');
       expect(line).not.toHaveAttribute('dir');
-      expect(line).toHaveClass('min-w-0', 'flex-1', 'truncate', { exact: true });
+      expect(line).toHaveClass('min-w-0 flex-1 truncate', { exact: true });
     });
 
     it('names each option by its prefix and label, and draws them apart', async () => {

@@ -53,8 +53,8 @@ const mount = (userId: string | undefined) => {
   return { invalidate, ...view };
 };
 
-const keys = (invalidate: ReturnType<typeof vi.spyOn>) =>
-  invalidate.mock.calls.map((call) => (call[0] as { queryKey: string[] }).queryKey[0]);
+const keys = (invalidate: ReturnType<typeof mount>['invalidate']) =>
+  invalidate.mock.calls.map((call) => call[0]?.queryKey?.[0]);
 
 beforeEach(() => {
   vi.clearAllMocks();

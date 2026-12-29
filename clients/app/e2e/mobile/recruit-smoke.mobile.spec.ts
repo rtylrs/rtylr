@@ -8,6 +8,13 @@ import {
 } from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
+test.afterEach(async ({ page }) => {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow, 'Recruit must fit the viewport').toBe(0);
+});
+
 type Screen = SmokeScreen<RecruitWorkspace>;
 
 const screens: Screen[] = [
@@ -38,6 +45,14 @@ for (const language of ['en', 'ar'] as const) {
           language === 'ar' ? 'rtl' : 'ltr'
         );
         await expectSmokeScreen(page, screen, recruit);
+        if (screen.path === '/submissions') {
+          const first = recruit.submissions[0];
+          const card = page.locator(`#submission-${first.id}`);
+          await expect(card.getByText(first.email)).toBeVisible();
+          await card.getByRole('button', { name: first.candidateName }).click();
+          await expect(card.getByRole('region')).toBeVisible();
+          expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        }
         await expectNoUnstubbedCalls(page, unstubbed);
         await expectNoFailures(page, failures);
       });

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
@@ -65,21 +66,24 @@ const Audit: React.FC = () => {
     a.download = `rtylr-audit-page-${page}-${Date.now()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success(`Exported page ${page} (${filtered.length} entries)`);
+    toast.success(t('activity.audit.exported', { page, shown: filtered.length }));
   };
 
   return (
     <>
-      <HelmetContainer title="Audit log · rtylr" />
+      <HelmetContainer title={`${t('common.nav.auditLog')} · rtylr`} />
       <div className="portal-management-page space-y-5 max-w-5xl">
         <PageHeader
+          guide="hub.audit"
           title={t('common.nav.auditLog')}
           description={t('common.management.auditDescription')}
           actions={
-            <Button variant="outline" onClick={exportCsv}>
-              <Download />
-              {t('common.management.exportCsvPage', { page })}
-            </Button>
+            <GuideBeside guide="hub.audit.export" className="gap-4 pe-3.5">
+              <Button variant="outline" onClick={exportCsv}>
+                <Download />
+                {t('common.management.exportCsvPage', { page })}
+              </Button>
+            </GuideBeside>
           }
         />
 
@@ -96,7 +100,8 @@ const Audit: React.FC = () => {
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search actor, action, target..."
+              aria-label={t('activity.audit.search')}
+              placeholder={t('activity.audit.search')}
               className="ps-9"
             />
           </div>
@@ -120,7 +125,7 @@ const Audit: React.FC = () => {
                       : '1px solid var(--dash-border)',
                 }}
               >
-                {s}
+                {t(`activity.audit.${s}`)}
               </button>
             ))}
           </div>
@@ -165,7 +170,7 @@ const Audit: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
             {total === 0
-              ? 'No entries'
+              ? t('activity.audit.noEntries')
               : isFiltering
                 ? t(
                     'activity.audit.filteredShowing',
@@ -175,7 +180,7 @@ const Audit: React.FC = () => {
                       total,
                     }
                   )
-                : `Showing ${rangeStart}–${rangeEnd} of ${total}`}
+                : t('activity.audit.range', { start: rangeStart, end: rangeEnd, total })}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -184,17 +189,17 @@ const Audit: React.FC = () => {
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               <ChevronLeft size={14} className="rtl:rotate-180" />
-              Previous
+              {t('activity.audit.previous')}
             </Button>
             <span className="text-xs" style={{ color: 'var(--dash-text-muted)' }}>
-              Page {page} of {totalPages}
+              {t('activity.audit.page', { page, pages: totalPages })}
             </span>
             <Button
               variant="secondary"
               disabled={page >= totalPages || isFetching}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
-              Next
+              {t('activity.audit.next')}
               <ChevronRight size={14} className="rtl:rotate-180" />
             </Button>
           </div>

@@ -10,6 +10,8 @@ const locales = path.resolve(import.meta.dirname, '../../locales');
 
 // A sentence with all three values: who, what, and who has it now.
 const base: Notification = {
+  contextLabel: '',
+  contextColor: '',
   id: '10',
   read: false,
   type: 'info',

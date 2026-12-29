@@ -12,6 +12,8 @@ const n = (overrides: Partial<Notification>): Notification => ({
   app: 'flow',
   createdAt: '2026-11-29T10:00:00Z',
   eventType: '',
+  actorId: undefined,
+  subjectId: undefined,
   actorName: '',
   subjectType: '',
   subjectTitle: '',

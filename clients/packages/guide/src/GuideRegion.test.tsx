@@ -195,3 +195,20 @@ describe('useRegionHasMarkers', () => {
     expect(pageRendered).not.toHaveBeenCalled();
   });
 });
+
+it('counts preview markers only during rollout', () => {
+  const page = (showUnreleased: boolean) =>
+    withGuide(
+      <GuideRegion>
+        <Probe />
+        <GuideMarkerBase topic="flow.board" />
+      </GuideRegion>,
+      { showUnreleased }
+    );
+  const view = render(page(false));
+  expect(answerOf()).toBe('false');
+  view.rerender(page(true));
+  expect(answerOf()).toBe('true');
+  view.rerender(page(false));
+  expect(answerOf()).toBe('false');
+});
