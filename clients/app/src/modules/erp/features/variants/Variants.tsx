@@ -350,7 +350,7 @@ const Variants: React.FC = () => {
             className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
             style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
           >
-            {createMut.isPending ? 'Creating…' : 'Create'}
+            {createMut.isPending ? t('erp.products.creating') : t('erpCommon.create')}
           </button>
         </div>
       </FormDialog>
