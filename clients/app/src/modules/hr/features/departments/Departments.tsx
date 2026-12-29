@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { motion, type Variants } from 'motion/react';
 import { HelmetContainer } from '@voxire/components';
@@ -80,9 +81,11 @@ const Departments: React.FC = () => {
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--hr-text)' }}>
-              {t('hrDepartments.page.title')}
-            </h2>
+            <GuideBeside guide="hr.departments" className="gap-4 pe-5 min-h-11">
+              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--hr-text)' }}>
+                {t('hrDepartments.page.title')}
+              </h2>
+            </GuideBeside>
             <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--hr-text-muted)' }}>
               {loading
                 ? '…'
@@ -262,12 +265,18 @@ const Departments: React.FC = () => {
                     </div>
                     {showCompensation && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <DollarSign size={13} style={{ color: 'var(--hr-text-dim)' }} />
-                          <span style={{ fontSize: '11px', color: 'var(--hr-text-dim)' }}>
-                            {t('hrDepartments.page.avgSalary')}
-                          </span>
-                        </div>
+                        <GuideBeside
+                          guide="hr.departments.salary"
+                          enabled={idx === 0}
+                          className="gap-4 pe-5 min-h-11"
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <DollarSign size={13} style={{ color: 'var(--hr-text-dim)' }} />
+                            <span style={{ fontSize: '11px', color: 'var(--hr-text-dim)' }}>
+                              {t('hrDepartments.page.avgSalary')}
+                            </span>
+                          </div>
+                        </GuideBeside>
                         <span
                           style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hr-text)' }}
                         >
