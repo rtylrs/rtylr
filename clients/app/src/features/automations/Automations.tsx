@@ -40,6 +40,7 @@ export default function Automations() {
       <HelmetContainer title={`${t('common.nav.automations')} · rtylr`} />
       <div className="portal-automations">
         <PageHeader
+          guide="hub.automations"
           title={t('common.nav.automations')}
           subtitle={t('automations.subtitle')}
           actions={
@@ -145,6 +146,7 @@ export default function Automations() {
           </ul>
         )}
         <ConfirmModal
+          guide="hub.automations.delete"
           open={deleteId !== null}
           onClose={() => !remove.isPending && setDeleteId(null)}
           onConfirm={() => {

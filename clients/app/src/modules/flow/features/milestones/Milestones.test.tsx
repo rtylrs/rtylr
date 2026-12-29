@@ -358,7 +358,7 @@ describe('Milestones inline project creation', () => {
     fireEvent.click(screen.getByText('flow.milestones.createProject'));
 
     expect(createProjectSpy).toHaveBeenCalledTimes(1);
-    expect(createProjectSpy.mock.calls[0][0].name).toBe('Ras Beirut refit');
+    expect(createProjectSpy.mock.calls[0][0]).toMatchObject({ name: 'Ras Beirut refit' });
 
     // The new project is now selected and the milestone name survived.
     expect(screen.getByLabelText('flow.milestones.project', { selector: 'select' })).toHaveValue(

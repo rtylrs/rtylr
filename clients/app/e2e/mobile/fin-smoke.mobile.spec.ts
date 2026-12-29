@@ -1,3 +1,5 @@
+import { encodeResolveMyFeaturesResponse } from '@voxire/voxie/hub/feature/v1/types';
+import { expectFitsViewport, expectNoHorizontalOverflow } from './support/checks';
 import { test, expect } from '../fixtures';
 import {
   FINANCE_URL,
@@ -57,8 +59,6 @@ const screens: Screen[] = [
     path: `/invoices/${FIN_INVOICE_ID}`,
     heading: 'Invoice INV-2026-0418',
     shows: () => '$128,450.42',
-    // FIN-M06: the Summary, History, Client and Project column is off the screen.
-    cutOff: (scope) => scope.getByText('Balance due', { exact: true }),
   },
   { path: '/invoices/recurring', heading: 'Recurring Invoices', shows: () => 'Quarterly' },
   {
@@ -128,9 +128,51 @@ for (const language of ['en', 'ar'] as const) {
           language === 'ar' ? 'rtl' : 'ltr'
         );
         await expectSmokeScreen(page, screen, finance);
+        if (language === 'en' && screen.path === `/invoices/${FIN_INVOICE_ID}`) {
+          await expectNoHorizontalOverflow(page);
+          const balance = page.getByText('Balance due', { exact: true });
+          await balance.scrollIntoViewIfNeeded();
+          await expectFitsViewport(balance);
+        }
         await expectNoUnstubbedCalls(page, unstubbed);
         await expectNoFailures(page, failures);
       });
     }
   });
 }
+
+test('payment help keeps keyboard focus without closing the payment dialog', async ({
+  page,
+  context,
+}) => {
+  const unstubbed = await recordUnstubbedCalls(context);
+  const failures = recordFailures(page);
+  await stubFinanceWorkspace(page, context, { language: 'en' });
+  await page.route('**/hub/feature/v1/features/me', (route) =>
+    route.fulfill({
+      json: encodeResolveMyFeaturesResponse({
+        features: { 'app.guide.allAreas': { enabled: true } },
+      }),
+    })
+  );
+  await page.goto(`${FINANCE_URL}/invoices/${FIN_INVOICE_ID}`);
+  await page.getByRole('button', { name: 'Record Payment', exact: true }).click();
+  const trigger = page.getByRole('button', { name: 'Help: Recording a payment', exact: true });
+  const payment = page.getByRole('dialog').filter({ has: trigger });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const help = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('link') })
+    .last();
+  await expect(help).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => help.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(payment).toBeHidden();
+  await expectNoUnstubbedCalls(page, unstubbed);
+  await expectNoFailures(page, failures);
+});

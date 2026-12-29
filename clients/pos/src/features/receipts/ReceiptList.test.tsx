@@ -25,6 +25,40 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+it('keeps the remote summary notes when detail is unavailable', async () => {
+  listReceipts.mockResolvedValue({
+    receipts: [{
+      id: '46', orderNumber: 'ORD-46', note: 'Ring twice', deliveryAddress: '12 Hamra Street',
+      items: [{ name: 'Burger', qty: 1, price: 10, note: 'no onion' }],
+    }],
+  });
+  getOrderDetail.mockRejectedValue(new Error('offline'));
+  render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-46/));
+  expect(getOrderDetail).toHaveBeenCalledWith({ orderId: '46' });
+  for (const words of ['no onion', 'Ring twice', '12 Hamra Street']) {
+    expect(await screen.findByText(words)).toBeTruthy();
+  }
+});
+
+it('adds detail to a populated summary without dropping its notes', async () => {
+  listReceipts.mockResolvedValue({
+    receipts: [{
+      id: '47', orderNumber: 'ORD-47', note: 'Ring twice',
+      items: [{ name: 'Burger', qty: 1, price: 10, note: 'no onion' }],
+    }],
+  });
+  getOrderDetail.mockResolvedValue({ order: {
+    id: '47', notes: 'Delivery address: 12 Hamra Street\nDisplay currency: USD',
+    items: [{ name: 'Burger', quantity: 1, unitPrice: 10 }],
+  } });
+  render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-47/));
+  expect(await screen.findByText('12 Hamra Street')).toBeTruthy();
+  expect(screen.getByText('Ring twice')).toBeTruthy();
+  expect(screen.getByText('no onion')).toBeTruthy();
+});
+
 it('shows what the customer wrote on a receipt from the server', async () => {
   listReceipts.mockResolvedValue({
     receipts: [{ id: '42', orderNumber: 'ORD-42', total: 10, paidAt: '2026-12-17T08:00:00Z' }],
@@ -99,4 +133,28 @@ it('shows what the customer wrote on a receipt this till kept', async () => {
   expect(screen.getByText('no onion')).toBeTruthy();
   expect(screen.getByText('Ring twice')).toBeTruthy();
   expect(getOrderDetail).not.toHaveBeenCalled();
+});
+
+it('marks a sale this till kept as refunded, on screen and on the reprint', async () => {
+  useReceiptsStore.getState().add({
+    id: '45',
+    orderId: 'ORD-45',
+    total: 10,
+    printedAt: '2026-12-17T08:00:00Z',
+    items: [{ name: 'Burger', qty: 1, price: 10 }],
+    payments: [{ id: 'p1', method: 'cash', amount: 10, createdAt: '2026-12-17T08:00:00Z' }],
+    paymentStatus: 'paid',
+  });
+  listReceipts.mockResolvedValue({
+    receipts: [
+      { id: '45', orderNumber: 'ORD-45', total: 10, paymentMethod: 'cash', paymentStatus: 'refunded' },
+    ],
+  });
+  const { container } = render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-45/));
+
+  // The Print button prints this element as it stands.
+  expect(container.querySelector('#receipt-target')?.textContent).toContain('REFUNDED');
+  expect(getOrderDetail).not.toHaveBeenCalled();
+  expect(screen.getByText(/Burger/)).toBeTruthy();
 });

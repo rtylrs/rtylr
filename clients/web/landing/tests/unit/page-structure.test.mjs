@@ -315,6 +315,27 @@ describe('brand names', () => {
   });
 });
 
+// Target one is buyers in Lebanon. Search Console showed rtylr for "crm
+// software lebanon" at position 24 on 26 Dec 2026 while the CRM title did
+// not name the country. Flow, Insights and Caret are left out on purpose:
+// nobody searches for those by country.
+describe('buyer pages name the country in the title', () => {
+  const BUYER_PAGES = [
+    'pos', 'erp', 'crm', 'hr', 'finance', 'restaurants', 'retail', 'services', 'gyms',
+  ];
+  const COUNTRY = { '': 'Lebanon', 'ar/': 'لبنان', 'fr/': 'Liban' };
+
+  for (const [prefix, word] of Object.entries(COUNTRY)) {
+    it(`every buyer page under /${prefix} says ${word}`, () => {
+      const missing = BUYER_PAGES.filter((id) => {
+        const title = /<title[^>]*>(.*?)<\/title>/s.exec(read(`${prefix}${id}/index.html`));
+        return !title || !title[1].includes(word);
+      });
+      assert.deepEqual(missing, []);
+    });
+  }
+});
+
 describe('FAQ answers reach a crawler', () => {
   // The point of removing FAQPage was that the questions were marked up
   // and rendered nowhere. If an answer is only inside a script tag, the

@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AtSign, Send, Smile, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -262,6 +263,9 @@ export const CommentInput: React.FC<CommentInputProps> = ({
           >
             <AtSign size={12} />
           </button>
+          {!disabled && !onCancel && (
+            <GuideMarker topic="flow.task.mentions" className="mx-3.5 my-2" />
+          )}
           <button
             type="button"
             disabled

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css" />
+    <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css" media="print" onload="this.media='all'" />
     <title>Sign in · rtylr</title>
     <base href="/" />
 
@@ -24,7 +24,9 @@
   </head>
 
   <body style="background-color: #ffffff">
-    <div id="root"></div>
+    <div id="root">
+      <div class="rtylr-startup" role="progressbar" aria-label="RTYLR"></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

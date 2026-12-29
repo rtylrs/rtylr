@@ -23,6 +23,7 @@ import {
 import { CircleHelp, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import { isReleased } from './catalogue/released';
 import { moduleOfTopic } from './catalogue/topicId';
 import { guideDocsUrl } from './docsUrl';
 import type { GuideTopicId } from './generated/topics';
@@ -264,6 +265,11 @@ function VisibleMarker({
   );
 }
 
+export function useTopicAvailable(topic?: string): boolean {
+  const guide = useGuide();
+  return Boolean(topic && guide?.enabled && (guide.showUnreleased || isReleased(topic)));
+}
+
 interface GuideMarkerBaseProps {
   topic: string;
   className?: string;
@@ -274,8 +280,9 @@ export function GuideMarkerBase({ topic, className }: GuideMarkerBaseProps): JSX
   const guide = useGuide();
   const [holdsFocus, setHoldsFocus] = useState(false);
   // Also while dismissed: the Help button is what brings the marker back.
-  useCountedInRegion(guide?.enabled ?? false);
-  if (!guide?.enabled) return null;
+  const available = useTopicAvailable(topic);
+  useCountedInRegion(available);
+  if (!guide || !available) return null;
 
   if (guide.dismissed.has(topic) && !guide.revealAll) {
     return holdsFocus ? <FocusPlaceholder onBlur={() => setHoldsFocus(false)} /> : null;

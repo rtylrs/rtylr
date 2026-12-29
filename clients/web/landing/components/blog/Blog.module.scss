@@ -964,6 +964,11 @@ $muted: $text;
 // Negative tracking pulls Arabic letters apart at their joins, so the
 // display sizes go back to normal tracking on right-to-left pages.
 :global(html[dir='rtl']) {
+  // Keep dots and hamzas clear of adjacent lines when a guide title wraps.
+  .postTitle {
+    line-height: 1.4;
+  }
+
   .heroTitle,
   .postTitle,
   .sectionTitle,

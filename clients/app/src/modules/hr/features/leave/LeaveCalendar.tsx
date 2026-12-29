@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
@@ -100,17 +101,19 @@ const LeaveCalendarInner = (): React.JSX.Element => {
           <Button variant="ghost" onClick={prevMonth} aria-label={t('hrLeave.calendar.prevMonth')}>
             <ChevronLeft size={14} />
           </Button>
-          <span
-            style={{
-              fontSize: 14,
-              fontWeight: 700,
-              color: 'var(--hr-text)',
-              minWidth: 160,
-              textAlign: 'center',
-            }}
-          >
-            {monthLabel}
-          </span>
+          <GuideBeside guide="hr.leave.calendar" className="gap-4 pe-4 min-h-11">
+            <span
+              style={{
+                fontSize: 14,
+                fontWeight: 700,
+                color: 'var(--hr-text)',
+                width: 160,
+                textAlign: 'center',
+              }}
+            >
+              {monthLabel}
+            </span>
+          </GuideBeside>
           <Button variant="ghost" onClick={nextMonth} aria-label={t('hrLeave.calendar.nextMonth')}>
             <ChevronRight size={14} />
           </Button>

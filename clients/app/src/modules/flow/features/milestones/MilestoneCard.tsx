@@ -286,6 +286,7 @@ const MilestoneCard: React.FC<MilestoneCardProps> = ({ milestone: m, index }) =>
         </>
       )}
       <ConfirmDialog
+        guide="flow.milestones.delete"
         open={confirmingDelete}
         onOpenChange={setConfirmingDelete}
         title={t('flow.milestones.deleteTitle')}

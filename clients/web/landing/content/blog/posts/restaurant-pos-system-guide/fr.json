@@ -29,8 +29,8 @@
         "value": "4 additions"
       },
       {
-        "label": "Pourboires vers la paie",
-        "value": "Activé",
+        "label": "Stock après la vente",
+        "value": "Mis à jour",
         "tone": "good"
       },
       {
@@ -47,7 +47,7 @@
     },
     {
       "type": "p",
-      "text": "La plupart des guides d’achat classent les logiciels de caisse selon le nombre d’intégrations affichées. Après avoir dirigé des salles et clôturé des comptes, je les classerais plutôt selon leur comportement quand quelque chose tourne mal. Voici la checklist que j’utilise vraiment, en commençant par ce dont l’absence fait le plus mal, avec un mot honnête sur les cas où un système tout-en-un est le mauvais choix."
+      "text": "La plupart des guides d’achat classent les logiciels de caisse selon le nombre d’intégrations affichées. Je les classerais plutôt selon leur comportement quand quelque chose tourne mal. Voici une checklist, en commençant par ce dont l’absence fait le plus mal, avec un mot honnête sur les cas où un système tout-en-un est le mauvais choix."
     },
     {
       "type": "h2",
@@ -164,7 +164,7 @@
     },
     {
       "type": "p",
-      "text": "L’argument en faveur d’une seule plateforme est simple : chaque fois que vos données franchissent la frontière entre deux systèmes, elles sont ressaisies, elles divergent ou elles se perdent. De la caisse au stock, des pourboires à la paie, des ventes à la comptabilité : chacun de ces passages, c’est un tableur, une personne et un taux d’erreur. Le pari de rtylr est qu’en réunissant caisse, stock, paie, CRM et finance sur une même base de données, on supprime ces ruptures. Pour un propriétaire exploitant à la tête de trois établissements, c’est en général le bon compromis."
+      "text": "L’argument en faveur d’une seule plateforme est simple : chaque fois que vos données franchissent la frontière entre deux systèmes, elles sont ressaisies, elles divergent ou elles se perdent. De la caisse au stock, des pourboires à la paie, des ventes à la comptabilité : chacun de ces passages, c’est un tableur, une personne et un taux d’erreur. Le pari de rtylr est qu’en réunissant caisse, stock, paie, CRM et finance sur une même base de données, on supprime ces ruptures. Toutes ne le sont pas encore : les pourboires vers la paie et les ventes en caisse vers la comptabilité restent à faire. Pour un propriétaire exploitant à la tête de trois établissements, une seule plateforme est en général le bon compromis."
     },
     {
       "type": "p",

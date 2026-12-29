@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useUserStore } from '../../../../shared/stores/userStore';
@@ -35,6 +36,9 @@ const Overtime = (): React.JSX.Element => {
     statusFilter === 'All' ? true : isHrRequestStatus(r.status, statusFilter)
   );
 
+  const firstPending = canApprove
+    ? filteredRequests.find((request) => isHrRequestStatus(request.status, 'pending'))
+    : undefined;
   const formatMinutes = (mins: number): string => {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
@@ -48,6 +52,7 @@ const Overtime = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.overtime'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.overtime"
           title={t('hrOvertime.title')}
           subtitle={t('hrOvertime.subtitle')}
           right={
@@ -87,9 +92,15 @@ const Overtime = (): React.JSX.Element => {
               <Card key={req.id} style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--hr-text)' }}>
-                      {t('hrOvertime.employee')} #{req.employeeId}
-                    </span>
+                    <GuideBeside
+                      guide="hr.overtime.decision"
+                      enabled={req === firstPending}
+                      className="gap-4 pe-5 min-h-11"
+                    >
+                      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--hr-text)' }}>
+                        {t('hrOvertime.employee')} #{req.employeeId}
+                      </span>
+                    </GuideBeside>
                     <Pill color={STATUS_COLORS[normalizeHrRequestStatus(req.status)]}>
                       {t(`hrOvertime.statuses.${(req.status ?? '').toLowerCase()}`, {
                         defaultValue: req.status || '—',

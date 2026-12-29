@@ -7,6 +7,8 @@ import type { Notification } from '../schemas/notifications';
 import { NotificationRow, amountOf } from './NotificationRow';
 
 const base: Notification = {
+  contextLabel: '',
+  contextColor: '',
   id: '10',
   read: false,
   type: 'info',

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../shared/components/GuideBeside';
 import { Plus, Shield } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../shared/components/ui/button';
@@ -21,7 +22,9 @@ export default function Start() {
     );
   return (
     <section className="px-6 py-6">
-      <h1 className="text-flow-screen font-semibold">{t('flow.start.title')}</h1>
+      <GuideBeside guide="flow.start" className="gap-4 pe-3.5">
+        <h1 className="text-flow-screen font-semibold">{t('flow.start.title')}</h1>
+      </GuideBeside>
       <p className="mt-2 text-flow-body text-[var(--flow-text-muted)]">
         {t('flow.start.description')}
       </p>

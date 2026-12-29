@@ -114,7 +114,7 @@ describe('menuStore', () => {
     expect(getState().items).toHaveLength(1);
     const category = getState().items[0];
     expect(category).toMatchObject({ _id: 'c1' });
-    if (category.type !== 'category') throw new Error('expected category');
+    if (!('type' in category) || category.type !== 'category') throw new Error('expected category');
     expect(category.details?.menuItems).toHaveLength(1);
     expect(category.details?.menuItems?.[0]).toMatchObject({ name: 'Falafel' });
     expect(category.menuItems).toHaveLength(1);
@@ -138,7 +138,7 @@ describe('menuStore', () => {
     ]);
     getState().deleteMenuItem('m1');
     const category = getState().items[0];
-    if (category.type !== 'category') throw new Error('expected category');
+    if (!('type' in category) || category.type !== 'category') throw new Error('expected category');
     expect(category.menuItems).toHaveLength(0);
     expect(category.details?.menuItems).toHaveLength(0);
   });
@@ -157,7 +157,7 @@ describe('menuStore', () => {
     ]);
     getState().deleteMenuItem('m1');
     const category = getState().items[0];
-    if (category.type !== 'category') throw new Error('expected category');
+    if (!('type' in category) || category.type !== 'category') throw new Error('expected category');
     expect(category.menuItems.map((i) => i._id)).toEqual(['m2']);
   });
 
@@ -193,6 +193,7 @@ describe('menuStore.updateMenuItem', () => {
     ]);
     getState().updateMenuItem('m1', { name: 'Shish', details: { name: 'Shish', price: 700 } });
     const item = getState().items[0];
+    if (!('type' in item) || item.type !== 'item') throw new Error('Expected menu item');
     expect(item.name).toBe('Shish');
     // description was not in the update and must survive the merge.
     expect(item.details).toEqual({ name: 'Shish', description: 'grilled', price: 700 });
@@ -203,13 +204,13 @@ describe('menuStore.updateMenuItem', () => {
       { _id: 'server-1', itemId: 'legacy-1', name: 'Kebab', type: 'item' as const },
     ]);
     getState().updateMenuItem('legacy-1', { name: 'Shish' });
-    expect(getState().items[0].name).toBe('Shish');
+    expect(getState().items[0]).toHaveProperty('name', 'Shish');
   });
 
   it('synthesizes details from the name when the item carries none', () => {
     getState().setItems([{ _id: 'm1', name: 'Kebab', type: 'item' as const }]);
     getState().updateMenuItem('m1', { details: { name: 'Kebab', price: 100 } });
-    expect(getState().items[0].details).toEqual({ name: 'Kebab', price: 100 });
+    expect(getState().items[0]).toHaveProperty('details', { name: 'Kebab', price: 100 });
   });
 
   it('updates a nested item under details.menuItems matched by _id', () => {
@@ -234,7 +235,7 @@ describe('menuStore.updateMenuItem', () => {
     ]);
     getState().updateMenuItem('m1', { name: 'Shish', details: { name: 'Shish' } });
     const category = getState().items[0];
-    if (category.type !== 'category') throw new Error('expected category');
+    if (!('type' in category) || category.type !== 'category') throw new Error('expected category');
     const nested = category.details?.menuItems ?? [];
     expect(nested[0].name).toBe('Shish');
     // sku was not in the update and must survive the nested merge.
@@ -258,7 +259,7 @@ describe('menuStore.updateMenuItem', () => {
     ]);
     getState().updateMenuItem('legacy-1', { name: 'Shish' });
     const category = getState().items[0];
-    if (category.type !== 'category') throw new Error('expected category');
+    if (!('type' in category) || category.type !== 'category') throw new Error('expected category');
     expect(category.details?.menuItems?.[0].name).toBe('Shish');
   });
 
@@ -277,7 +278,7 @@ describe('menuStore.updateMenuItem', () => {
     ]);
     getState().updateMenuItem('shared-id', { name: 'Clobbered' });
     const category = getState().items[0];
-    if (category.type !== 'category') throw new Error('expected category');
+    if (!('type' in category) || category.type !== 'category') throw new Error('expected category');
     expect(category.name).toBe('Grills');
     expect(category.details?.menuItems).toHaveLength(1);
     expect(category.menuItems).toHaveLength(1);

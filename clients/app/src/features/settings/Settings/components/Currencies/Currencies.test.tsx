@@ -51,7 +51,7 @@ function signInPosManager(scope: 'business' | 'one location'): void {
   });
   if (scope === 'one location') {
     access.apps[0]!.permissionScopes['pos:cash:approve'] = [
-      { scopeType: 'location', scopeId: '3' },
+      { scopeType: 'pos_location', scopeId: '3' },
     ];
   }
   useUserStore.setState({ user: { effectiveAccess: access } });

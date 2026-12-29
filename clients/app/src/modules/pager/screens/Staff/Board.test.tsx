@@ -603,6 +603,20 @@ describe('pager staff board', () => {
       expect(api.setOrderStatus.mock.calls[0]?.[0]).not.toHaveProperty('reason', '');
     });
 
+    it('says that a paid order has to be refunded before it can be cancelled', async () => {
+      api.setOrderStatus.mockRejectedValue({ statusCode: 409, code: 'order_status_refused' });
+      renderBoard();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel: 53' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel order: 53' }));
+
+      expect(
+        await screen.findByText(
+          "This order is already paid, so it can't be cancelled. Refund it at the till first."
+        )
+      ).toBeInTheDocument();
+    });
+
     it('shows orders read-only to staff who cannot manage orders', async () => {
       api.listTickets.mockResolvedValue({ tickets: orders, serverTime, canManageOrders: false });
       renderBoard();
