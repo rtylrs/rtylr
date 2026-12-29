@@ -585,6 +585,16 @@ async fn every_action_reaches_the_till_entry_and_its_history_once() {
             .await
             .unwrap();
     assert_eq!(registers, [Some(40)]);
+    // Every line says in both states that the entry has no PIN, so it is no edit.
+    let marked: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=?
+            AND before_state->>'$.without_pin'='true' AND after_state->>'$.without_pin'='true'",
+    )
+    .bind(a)
+    .fetch_one(&shop.pool)
+    .await
+    .unwrap();
+    assert_eq!(marked, 5);
     let untouched: (String, i32) =
         sqlx::query_as("SELECT review_status,review_version FROM pos_cash_movements WHERE id=?")
             .bind(other)
