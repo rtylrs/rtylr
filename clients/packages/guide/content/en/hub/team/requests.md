@@ -13,4 +13,4 @@ sources:
   - clients/app/src/shared/hooks/queries/useTeam.ts
 ---
 
-Granting an active member’s request adds the app license if needed. If the person is inactive, the request closes without granting access. You do not choose a profile here. Open the member’s details to check access sources and counts of permissions and scopes.
+Approval adds a missing license for an active member. An inactive member’s request closes without a grant. A regular member also needs a permission profile to open the app. Check individual profiles in the member’s details and group profiles on the Groups page. A new HR license can add the built-in Employee profile automatically.

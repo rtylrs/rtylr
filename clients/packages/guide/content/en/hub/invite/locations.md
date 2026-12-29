@@ -1,6 +1,6 @@
 ---
 title: POS locations
-summary: Location assignments are submitted separately after the invitation.
+summary: Assign locations once the member is active.
 sources:
   - clients/app/src/features/team/InviteUser.tsx
   - clients/app/src/features/team/PermissionProfilePicker.tsx
@@ -13,6 +13,11 @@ sources:
   - services/onion/contexts/hub-admin/src/team/repo.rs
   - services/onion/contexts/hub-admin/src/authorization.rs
   - clients/app/src/shared/hooks/queries/useTeam.ts
+  - services/onion/contexts/pos-access/src/application.rs
+  - services/onion/contexts/pos-access/src/infrastructure.rs
+  - clients/app/src/features/team/MemberDetail.tsx
+  - services/onion/crates/platform/src/auth.rs
+  - services/onion/contexts/pos-sessions/src/application.rs
 ---
 
-Select the locations where the member needs to use POS. The invitation can succeed even if a location assignment fails. If a warning appears, check the member’s locations before sending another invitation. This step does not grant terminal management, POS user management or report viewing permissions.
+Whether you send an invitation or set a temporary password, the locations you select here are not saved while membership is pending. Once the member is active, open their details in Team and save their POS locations. Without an assignment, Team does not limit where the member can use a till. Their POS permissions can still restrict them to specific locations. If you cannot save locations, ask someone who can edit members, manage licenses and manage POS staff across the business.

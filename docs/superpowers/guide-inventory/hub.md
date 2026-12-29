@@ -22,7 +22,7 @@ Source `home/Home.tsx`.
 Source `team/Team.tsx`.
 
 - `hub.team.requests` (2) beside pending requests, once for Grant.
-- `hub.team.licenses` (1, 5) beside the license column heading. Distinguish app licenses from member type. Provide a visible mobile position when the column is hidden.
+- `hub.team.licenses` (1, 5) beside the license column heading. Distinguish license grants from profile-based badges for regular members. Provide a visible mobile position when the column is hidden.
 - `hub.team.selection` (4) by the selected count. Select all is page-based and previous selections can remain.
 - `hub.team.add-group` (2) in the add-to-group dialog beside its title.
 - `hub.team.deactivate` (2, 3) in both single and bulk confirmations. Check skipped owners and partial success before writing. Explain the seat savings note only for single deactivation.
@@ -35,7 +35,7 @@ Sources `team/InviteUser.tsx` and `team/PermissionProfilePicker.tsx`.
 - `hub.invite.method` (2, 5) beside authentication. Explain email invitation versus manual credentials, including the activation state shown on review.
 - `hub.invite.member-type` (2, 5) beside the type selector in both modes. Explain the admin and member branches.
 - `hub.invite.licenses` (1, 2) beside app selection for members.
-- `hub.invite.locations` (2, 4) beside POS locations for members. Review how location assignment can fail separately from invitation.
+- `hub.invite.locations` (2, 4) beside POS locations for members. Explain that pending invitations cannot save assignments and that unrestricted till users can use any active location.
 - `hub.invite.profiles` (1, 2, 5) beside the profiles heading when apps are selected. Include the no-profile case.
 - `hub.invite.seat-cost` (1, 2, 4) inside the single invitation preview when seatCount >= includedSeatLimit and pricePerSeatCents > 0. Describe the displayed estimate only.
 - `hub.invite.group` (2) beside the optional group. Distinguish this from individual app choices.
@@ -241,14 +241,9 @@ Sources `extensions/Extensions.tsx` and `extensions/GitHubConnection.tsx`.
 - `hub.extensions.remove` (2, 3, 5) in the removal dialog. Distinguish disabling a feature from disconnecting an integration.
 - Omit search, category, Added filter, counts, price and status badges, per-card controls, Manage links, confirmation name field, repeat disconnect button, retry and reset. Keep read-only and coming-soon controls unchanged.
 
-### `hub.caret` at `/caret`
+### Caret at `/caret`
 
-Sources `caret/CaretWorkspace.tsx`, `caret/Buddy.tsx`, `caret/PortalPageCard.tsx`, `clients/app/src/shell/PortalShell.tsx` and `clients/packages/caret/src/components/CaretPanel.tsx`.
-
-- Place the page topic beside the persistent workspace title, including when a chat has replaced the welcome view. The workspace uses its own header, so it needs the existing Help button there.
-- `hub.caret.routines` (1, 2, 3) by the Buddy routines drawer heading. Explain pause, next run and deletion once, including no routines.
-- `hub.caret.alerts` (2, 4) by the alert controls inside that drawer. Check instructions and the cap.
-- Omit history navigation, recent chat, search, rename, pin, chat and project menus, project fields, composer, prompt suggestions, page links, install and settings icons, color, unread indicator and routine rows. The package's shared chat dialogs, memory and behavior settings also render outside this page. Do not mount portal-specific markers in the shared side panel.
+Omit the page and Buddy topics until queued runs can execute. The server queues and lists runs in `services/onion/contexts/caret/src/infrastructure.rs` and `buddy_events.rs`. The workspace welcome view disappears during chat, so future help belongs in the persistent header.
 
 ### `hub.theme` at `/theme`
 

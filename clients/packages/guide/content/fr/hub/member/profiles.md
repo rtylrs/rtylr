@@ -3,4 +3,4 @@ title: Accès individuels
 summary: Distinguez les choix individuels des droits accordés par les groupes.
 ---
 
-Choisissez les applications nécessaires, puis les profils de permissions pour chacune. Une licence et les actions permises dans l’application se règlent séparément. Le badge d’une application peut correspondre à une licence reçue par un groupe, même si vous ne l’avez pas attribuée individuellement.
+Choisissez une licence et un profil de permissions pour chaque application nécessaire. Les groupes peuvent aussi les attribuer. Pour un membre ordinaire, le badge dépend du profil attribué. La licence seule peut ne pas suffire à le faire apparaître. Si vous attribuez directement une licence HR sans profil, le profil intégré « Employee » est ajouté s’il est disponible.
