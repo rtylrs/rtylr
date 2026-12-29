@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { readExactAmount } from '../../../../finance/shared/lib/amountText';
+import { decimalSeparator, readExactAmount } from '../../../../finance/shared/lib/amountText';
 import { BILLINGS } from '../data/model';
 import FieldError from './FieldError';
 
@@ -89,12 +89,13 @@ export const BillingSelect: React.FC<{
 const AMOUNT_DECIMALS = 2;
 
 /**
- * Reads a typed amount ("1,500.5" or "1500,5") as the decimal string the API
- * takes ("1500.50"); "" stays empty and what cannot be read for sure is null.
+ * Reads an amount typed in this language ("1,500.5" or "1500,5") as the decimal
+ * string the API takes ("1500.50"); "" stays empty and what cannot be read for
+ * sure is null.
  */
-export function parseAmountInput(input: string): string | null {
+export function parseAmountInput(input: string, language: string): string | null {
   if (input.trim() === '') return '';
-  return readExactAmount(input, AMOUNT_DECIMALS) ?? null;
+  return readExactAmount(input, AMOUNT_DECIMALS, decimalSeparator(language)) ?? null;
 }
 
 export function looksLikeEmail(value: string): boolean {

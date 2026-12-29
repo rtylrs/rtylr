@@ -43,7 +43,7 @@ const LeadFormModal: React.FC<{
   lead?: Lead;
   onCreated?: (lead: Lead) => void;
 }> = ({ open, onClose, lead, onCreated }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [form, setForm] = useState<LeadFields>(() => leadFieldsOf(lead));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useCreateLead();
@@ -67,7 +67,7 @@ const LeadFormModal: React.FC<{
     if (!named) next.name = t('crmSales.leadForm.needsName');
     if (form.email?.trim() && !looksLikeEmail(form.email))
       next.email = t('crmSales.leadForm.badEmail');
-    const value = parseAmountInput(form.value ?? '');
+    const value = parseAmountInput(form.value ?? '', i18n.language);
     if (value === null) next.value = t('crmSales.leadForm.badAmount');
     setErrors(next);
     if (Object.keys(next).length > 0) return;

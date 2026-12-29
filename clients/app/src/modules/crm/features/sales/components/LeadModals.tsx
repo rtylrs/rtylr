@@ -18,7 +18,7 @@ export const ConvertLeadModal: React.FC<{
   onClose: () => void;
   onConverted: (deal?: Deal) => void;
 }> = ({ lead, open, onClose, onConverted }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { data: pipelines = [], isPending: loadingPipelines } = usePipelines();
   const convert = useConvertLead();
   const [createDeal, setCreateDeal] = useState(true);
@@ -54,7 +54,7 @@ export const ConvertLeadModal: React.FC<{
   }, [open, lead]);
 
   const submit = (): void => {
-    const amount = parseAmountInput(value);
+    const amount = parseAmountInput(value, i18n.language);
     if (createDeal && amount === null) {
       setError(t('crmSales.leadForm.badAmount'));
       return;
