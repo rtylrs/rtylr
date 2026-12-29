@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import { canAnyEffectiveAccess } from '@voxire/permissions';
 import { GuideBeside } from '../../../shared/components/GuideBeside';
 import React, { useRef, useState } from 'react';
@@ -580,24 +581,19 @@ const CreateItem: React.FC = () => {
 
           {itemId && (
             <div className="flex items-center gap-6 pt-2">
-              <GuideBeside
-                guide="menu.items.active"
-                enabled={canEditItem}
-                className="min-h-11 gap-4 pe-4"
+              <label
+                className="flex items-center gap-2 text-xs font-medium cursor-pointer select-none"
+                style={{ color: 'var(--dash-text)' }}
               >
-                <label
-                  className="flex items-center gap-2 text-xs font-medium cursor-pointer select-none"
-                  style={{ color: 'var(--dash-text)' }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={isAvailable}
-                    onChange={(e) => setIsAvailable(e.target.checked)}
-                    className="rounded"
-                  />
-                  Available on menu
-                </label>
-              </GuideBeside>
+                <input
+                  type="checkbox"
+                  checked={isAvailable}
+                  onChange={(e) => setIsAvailable(e.target.checked)}
+                  className="rounded"
+                />
+                Available on menu
+              </label>
+              {canEditItem && <GuideMarker topic="menu.items.active" className="shrink-0" />}
             </div>
           )}
 
