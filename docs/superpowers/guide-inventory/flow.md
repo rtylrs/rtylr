@@ -1,6 +1,6 @@
 # Work guide inventory
 
-The English topics in the first group (start, projects, selection, team tasks, my tasks, today, triage, archive, views and inbox) were checked against `origin/main` at `7a3da407d784d8987e6f4d81210250c55f749bbe`. The remaining sections describe planned coverage.
+The English topics in the first group (start, projects, selection, team tasks, my tasks, today, triage, archive, views and inbox), project views, imports, releases, project settings, fields and Work settings were checked against `origin/main` at `7a3da407d784d8987e6f4d81210250c55f749bbe`. The remaining sections describe planned coverage.
 
 Routes come from `clients/app/src/modules/flow/routes.tsx` and `clients/app/src/features/settings/settingsRoutes.tsx`. Sources below are relative to the Work module. Page topics sit beside titles. Keep control markers within the same access and feature conditions. Numbers mean product term (1), effect elsewhere (2), difficult to undo (3), hidden rule (4), or easily confused choices (5).
 
@@ -18,7 +18,7 @@ Source `features/Start.tsx`.
 
 Source `features/projects-v2/AllProjects.tsx`, `layouts/FlowLayout.tsx`.
 
-- `flow.projects.visibility` (2,5) audience in the creation dialog.
+- `flow.projects.visibility` (2,5) whether the new project appears on its creator’s profile.
 - `flow.projects.software` (1,2) software project option.
 - Omit colour, name, visibility filters, project and report cards, counts and no matches.
 
@@ -41,7 +41,7 @@ Source `features/projects/ProjectBoard.tsx`, `features/projects/ProjectViewTabs.
 
 - `flow.board.view` (2,5) personal layout versus project setup.
 - `flow.board.columns` (1,2) how board columns relate to statuses.
-- `flow.board.hours` (2,4) prompts for hours.
+- Omit the disabled hours prompt.
 - `flow.board.remove` (2,3) where existing tasks go on removal.
 - Omit card menu, column colours, width, collapse, add task, drag handles and older items. The project root uses this board too.
 
@@ -61,7 +61,7 @@ Source `features/projects/ProjectOverview.tsx`.
 
 Source `features/projects/ProjectTimeline.tsx`.
 
-- `flow.project-timeline.blockers` (1,4) dates that conflict with blockers.
+- Omit dependency warnings because the timeline receives counts without the task IDs needed to compare dates.
 - Omit zoom, group, bars, date navigation, unscheduled list and board link.
 
 ### `flow.releases` at `/flow/p/$projectId/releases`
@@ -78,7 +78,7 @@ Source `features/projects/ProjectReleases.tsx`, `features/projects/releases/Mark
 
 Source `features/projects/ProjectCalendar.tsx`, `shared/components/CalendarAgenda.tsx`, `features/calendar/PlanningGrid.tsx`, `features/calendar/UnscheduledPanel.tsx`.
 
-- Omit reuse calendar.schedule and calendar.unscheduled above the desktop grid. Omit agenda navigation and task links. Explain project scope in the page topic.
+- Reuse `flow.calendar.schedule` and `flow.calendar.unscheduled` above the desktop grid. Omit agenda navigation and task links. Explain project scope in the page topic.
 
 ### `flow.dashboard` at `/flow/p/$projectId/dashboard`
 
@@ -101,7 +101,7 @@ Source `features/projects/ProjectBacklog.tsx`, `features/projects/backlog/CycleD
 
 Source `features/projects/ProjectSettings.tsx`, `features/projects/components/AddProjectMemberDialog.tsx`, `features/projects/components/ProjectVisibilityField.tsx`, `features/projects/components/ProjectDeveloperModeField.tsx`, `features/projects/components/ProjectPointsScaleField.tsx`, `features/projects/components/ProjectRepositoriesPanel.tsx`, `features/projects/components/ProjectTemplatesSettings.tsx`.
 
-- `flow.project-settings.visibility` (2,5) who can open the project.
+- `flow.project-settings.visibility` (2,5) whether project details appear on the creator’s profile. Explain project access separately under membership and permissions.
 - `flow.project-settings.developer` (1,2) software controls.
 - `flow.project-settings.points` (1,4) points scale.
 - `flow.project-settings.members` (2,5) project roles versus business access.
@@ -109,7 +109,7 @@ Source `features/projects/ProjectSettings.tsx`, `features/projects/components/Ad
 - `flow.project-settings.templates` (2) new task defaults.
 - `flow.project-settings.repositories` (2) integration scope.
 - `flow.project-settings.archive` (2,3) removal and recovery.
-- Omit duplicate label topics. Reuse settings.labels under the label gate. Omit member search, role rows, repository filter and name. Fields use their own dialog topics.
+- Omit duplicate label topics. Reuse `flow.settings.labels` under the label gate. Omit member search, role rows, repository filter and name. Fields use their own dialog topics.
 
 ### `flow.fields` at `/flow/p/$projectId/settings (fields)`
 
@@ -125,7 +125,7 @@ Source `features/projects/components/ProjectFieldsSettings.tsx`, `features/proje
 
 Source `features/projects/import/ImportTasksDialog.tsx`.
 
-- `flow.import.columns` (4) file mapping.
+- `flow.import.columns` (4) file mapping and how assigning a task can add a project member.
 - `flow.import.summary` (3,4) preview and rejected rows.
 - Omit sample download, choose another file and row list.
 
@@ -154,7 +154,7 @@ Source `features/tasks/TaskDetail.tsx`, `shared/components/TaskDrawer.tsx`, `fea
 - `flow.task.estimate` (1,5) hours versus effort and points.
 - `flow.task.mentions` (2) group mentions.
 - `flow.task.call` (2) completion of CRM call.
-- `flow.task.delete` (3) deletion and children.
+- `flow.task.delete` (3) permanent deletion, linked CRM follow-ups and epic children.
 - Omit the archive icon. Cover archive in the page topic. Omit copy, print, comment tabs, attachment list, ordinary assignee and date fields, label picker, priority and repeated row menus.
 
 ### `flow.team-tasks` at `/flow/team-tasks`
@@ -310,8 +310,8 @@ Source `features/settings/FlowSettings.tsx`, `features/settings/ProjectLevels.ts
 - `flow.settings.sidebar` (3) reset and groups.
 - `flow.settings.labels` (2,3) shared changes.
 - `flow.settings.statuses` (2,5) templates versus existing projects.
-- `flow.settings.life` (4) quiet times and digest.
-- `flow.settings.bin` (2,3) restoring or purging projects.
+- `flow.settings.life` (4) local quiet hours reminder and digest preference without scheduled delivery.
+- `flow.settings.bin` (2,3) restoring projects and the risk of partial deletion when purging several projects.
 - Omit a separate settings header when only a section is rendered. Use the page topic for appearance and shortcuts. Omit shortcut list, label colour, row icons, checkboxes, move controls and link text.
 
 ### `flow.time-settings` at `/settings/flow?section=time`
@@ -321,5 +321,5 @@ Source `features/settings/sections/TimeSection.tsx`, `features/settings/sections
 - `flow.time-settings.targets` (4,5) daily targets and overtime.
 - `flow.time-settings.rounding` (2,4) time entry increments.
 - `flow.time-settings.attendance` (2) attendance columns in reports.
-- `flow.time-settings.types` (1,2) work type choices.
+- `flow.time-settings.types` (1,2) business work types and archiving.
 - Omit week start, day names and individual remove buttons.
