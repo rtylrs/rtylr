@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { toast } from 'sonner';
@@ -78,6 +79,7 @@ const ChartOfAccounts: React.FC = () => {
     >
       <HelmetContainer title={`${t('financeAccounts.title')} · rtylr`} />
       <PageHeader
+        guide="finance.accounts"
         title={t('financeAccounts.title')}
         subtitle={t('financeAccounts.count', { count: filtered.length })}
         actions={
@@ -245,7 +247,7 @@ const ChartOfAccounts: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 9999,
+            zIndex: 50,
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCreate(false);
@@ -261,9 +263,11 @@ const ChartOfAccounts: React.FC = () => {
               gap: 14,
             }}
           >
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-              {t('financeAccounts.new')}
-            </h3>
+            <GuideBeside guide="finance.accounts.type" className="gap-4 pe-5 min-h-11">
+              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
+                {t('financeAccounts.new')}
+              </h3>
+            </GuideBeside>
             <input
               style={inputStyle}
               placeholder={t('financeAccounts.name')}
