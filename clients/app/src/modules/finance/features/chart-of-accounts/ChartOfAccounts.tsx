@@ -89,10 +89,11 @@ const ChartOfAccounts: React.FC = () => {
         }
       />
 
-      <div style={{ display: 'flex', gap: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
         <div
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             gap: 4,
             padding: 4,
             background: 'var(--hub-surface)',
@@ -121,7 +122,7 @@ const ChartOfAccounts: React.FC = () => {
             </button>
           ))}
         </div>
-        <div style={{ position: 'relative', flex: 1, maxWidth: 280 }}>
+        <div style={{ position: 'relative', flex: '1 1 180px', maxWidth: 280 }}>
           <Search
             size={13}
             style={{
@@ -135,7 +136,7 @@ const ChartOfAccounts: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('financeAccounts.search')}
-            style={{ ...inputStyle, paddingInlineStart: 30 }}
+            style={{ ...inputStyle, fontSize: 16, paddingInlineStart: 30 }}
           />
         </div>
       </div>
