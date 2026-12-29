@@ -157,6 +157,23 @@ describe('SplitBill amount mode', () => {
   });
 
   it.each([
+    ['By amount', 'en', 'An amount can have two decimals at most.'],
+    ['حسب المبلغ', 'ar', 'يمكن أن يحتوي المبلغ على منزلتين عشريتين كحد أقصى.'],
+    ['Par montant', 'fr', 'Un montant peut avoir deux décimales au maximum.'],
+  ] as const)('says why parts with three decimals cannot be confirmed (%s)', async (mode, language, reason) => {
+    await switchLanguage(language);
+    try {
+      const [first, second] = openAmountMode(mode);
+      expect(screen.queryByText(reason)).toBeNull();
+      fireEvent.change(first, { target: { value: '8.335' } });
+      fireEvent.change(second, { target: { value: '16.665' } });
+      expect(screen.getByText(reason)).toBeTruthy();
+    } finally {
+      await switchLanguage('en');
+    }
+  });
+
+  it.each([
     { currency: 'USD', total: 10, parts: ['3.34', '3.33', '3.33'] },
     { currency: 'LBP', total: 100_000, parts: ['33334.00', '33333.00', '33333.00'] },
     { currency: 'KWD', total: 10, parts: ['3.34', '3.33', '3.33'] },
