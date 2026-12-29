@@ -14,7 +14,13 @@ const updateMenuItem = vi.hoisted(() =>
 );
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const menu = vi.hoisted(() => ({
-  items: [] as { id: string; name: string; salePrice: number; stock?: number }[],
+  items: [] as {
+    id: string;
+    name: string;
+    salePrice: number;
+    stock?: number;
+    isActive?: boolean;
+  }[],
 }));
 
 vi.mock('@voxire/api', () => ({
@@ -111,6 +117,36 @@ describe('stock in the product quick edit', () => {
     fireEvent.click(screen.getByRole('checkbox'));
 
     expect(await save(1)).toEqual({ isActive: false });
+  });
+
+  it('drops a value that was typed and set back, so a sale still shows', async () => {
+    const { rerender } = render(<ProductQuickEditScreen />);
+    fireEvent.change(stockInput(), { target: { value: '1' } });
+    fireEvent.change(stockInput(), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    menu.items = [{ id: '5', name: 'Latte', salePrice: 4, stock: 7, isActive: false }];
+    rerender(<ProductQuickEditScreen />);
+    expect(stockInput()).toHaveProperty('value', '7');
+    expect(screen.getByRole('checkbox')).toHaveProperty('checked', false);
+
+    fireEvent.change(priceInput(), { target: { value: '5' } });
+    expect(await save(1)).toEqual({ salePrice: 5 });
+  });
+
+  it('refuses an emptied price and still takes a typed 0', async () => {
+    render(<ProductQuickEditScreen />);
+    fireEvent.change(priceInput(), { target: { value: '' } });
+    expect(priceInput()).toHaveProperty('value', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('Enter a valid price before saving.')
+    );
+    expect(updateMenuItem).not.toHaveBeenCalled();
+
+    fireEvent.change(priceInput(), { target: { value: '0' } });
+    expect(await save(1)).toEqual({ salePrice: 0 });
   });
 
   it('refuses a stock the cashier emptied', async () => {
