@@ -21,6 +21,7 @@
   "prepTimeLabel": "Temps de préparation (min)",
   "prepTimePlaceholder": "Non défini",
   "prepTimeInvalid": "Le temps de préparation doit être un nombre entier de 0 à {{max}} minutes",
+  "priceInvalid": "Saisissez un prix valide, 0 ou plus",
   "stockInvalid": "Saisissez une quantité en stock valide, 0 ou plus",
   "prepTimeSaveFailed": "Article enregistré, mais le temps de préparation n'a pas été enregistré",
   "items": {
