@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { initTestI18nFrom } from '../../../../../../test/i18nTestInstance';
 
 const save = vi.hoisted(() => vi.fn());
@@ -106,6 +106,19 @@ describe.each(['en', 'ar', 'fr'])('typing an amount in %s', (lang) => {
       type(typed);
       expect(screen.getByRole('alert')).toHaveTextContent(words.leadForm.badAmount);
       expect(save).not.toHaveBeenCalled();
+    });
+
+    it('brings the message into view, since a phone shows only part of the window', () => {
+      const shown = vi.fn();
+      // The test browser has no scrolling of its own.
+      Element.prototype.scrollIntoView = function (this: Element) {
+        shown(this.textContent);
+      };
+      onTestFinished(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+      type('1.500');
+      expect(shown).toHaveBeenCalledWith(words.leadForm.badAmount);
     });
   });
 });
