@@ -18,8 +18,10 @@ import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
 import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from './giftSettlement';
 import { useGiftVerification } from './useGiftVerification';
-import { finalizeMultiPayment } from './multiPaymentWorkflow';
+import { cashPart, finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
+import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
@@ -74,8 +76,12 @@ const MultiPaymentScreen: React.FC = () => {
   // Same reason as the checkout screen: `busy` disables the button on the next
   // render only, so a second tap in the same tick would charge twice.
   const finalizing = useRef(false);
+  // A charge that got no answer may have gone through. The same payment keeps its
+  // key, so the server repeats that answer instead of refusing a paid order.
+  const unanswered = useRef<{ body: string; key: string } | null>(null);
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const addReceipt = useReceiptsStore((s) => s.add);
+  const recordSplitCash = useCashDrawerStore((s) => s.recordSplitCash);
 
   const loadOrder = useCallback(async (canApply: () => boolean = () => true): Promise<void> => {
     const id = Number(orderId);
@@ -263,11 +269,21 @@ const MultiPaymentScreen: React.FC = () => {
             giftPaid = hasGift;
           }),
           chargeOrder: async ({ idempotencyKey, ...payload }) => {
-            await orderPaymentClient.processPayment(payload, {
-              headers: { [BUSINESS_ID_HEADER]: businessId, 'Idempotency-Key': idempotencyKey },
-            });
+            const body = JSON.stringify(payload);
+            const key = unanswered.current?.body === body ? unanswered.current.key : idempotencyKey;
+            unanswered.current = { body, key };
+            try {
+              await orderPaymentClient.processPayment(payload, {
+                headers: { [BUSINESS_ID_HEADER]: businessId, 'Idempotency-Key': key },
+              });
+              unanswered.current = null;
+            } catch (error) {
+              if (!isRetryableTransportError(error)) unanswered.current = null;
+              throw error;
+            }
           },
         });
+        recordSplitCash(cashPart(payments), orderId);
       });
       if (!trade.current() || scope !== loadedScope.current) return;
       if (giftPaid) setOrder((prior) => prior && { ...prior, status: 'paid' });

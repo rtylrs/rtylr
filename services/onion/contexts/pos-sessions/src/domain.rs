@@ -56,6 +56,7 @@ impl From<String> for SessionError {
 pub struct CurrentSession {
     pub id: i64,
     pub location_id: Option<i64>,
+    pub opened_at: Option<NaiveDateTime>,
 }
 
 #[derive(Debug, Clone, Default)]

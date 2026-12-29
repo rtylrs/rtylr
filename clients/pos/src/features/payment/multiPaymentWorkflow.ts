@@ -21,6 +21,14 @@ function parseOrderId(orderId: string | undefined): number {
   return numericOrderId;
 }
 
+/** What the customer paid in cash: entries never exceed what is owed, so change is already out. */
+export function cashPart(payments: readonly PaymentEntry[]): number {
+  return roundCents(payments.reduce(
+    (sum, { method, amount }) => (method === 'cash' && Number.isFinite(amount) && amount > 0 ? sum + amount : sum),
+    0,
+  ));
+}
+
 // The backend payment endpoint records one payment_method per order. A split
 // tender is recorded as one payment for the combined amount under the method
 // that covered the largest share, plus its cash part: the drawer counts only
@@ -37,11 +45,9 @@ export function collapsePayments(
 
   const byMethod = new Map<PaymentEntry['method'], number>();
   let amountPaid = 0;
-  let cashAmount = 0;
   for (const entry of payments) {
     const amount = Number.isFinite(entry.amount) && entry.amount > 0 ? entry.amount : 0;
     amountPaid += amount;
-    if (entry.method === 'cash') cashAmount += amount;
     byMethod.set(entry.method, (byMethod.get(entry.method) ?? 0) + amount);
   }
 
@@ -62,7 +68,7 @@ export function collapsePayments(
     orderId,
     paymentMethod: dominantMethod,
     amountPaid: roundCents(amountPaid),
-    cashAmount: roundCents(cashAmount),
+    cashAmount: cashPart(payments),
   };
 }
 
