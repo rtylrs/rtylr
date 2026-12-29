@@ -511,10 +511,6 @@
       "guests": "{{guests}}/{{seats}} couverts",
       "server": "Serveur : {{name}}"
     },
-    "tip": {
-      "title": "Pourboire",
-      "custom": "Autre montant"
-    },
     "categoryTabs": {
       "all": "Tous"
     },
@@ -1183,9 +1179,6 @@
     "tax": {
       "title": "Taxes",
       "rate": "Taux de taxe (%)"
-    },
-    "tips": {
-      "title": "Pourboires prédéfinis"
     },
     "receipt": {
       "title": "Reçu",
