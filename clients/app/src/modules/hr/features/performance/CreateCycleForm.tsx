@@ -1,3 +1,4 @@
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -11,6 +12,7 @@ interface CreateCycleFormProps {
 }
 
 const CreateCycleForm = ({ open, onClose }: CreateCycleFormProps): React.JSX.Element | null => {
+  const hasGuide = useTopicAvailable('hr.performance.period');
   const { t } = useTranslation('hrCommon');
   const createCycle = useCreateReviewCycle();
 
@@ -54,7 +56,12 @@ const CreateCycleForm = ({ open, onClose }: CreateCycleFormProps): React.JSX.Ele
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={t('hrPerformance.createCycle.title')}>
+    <Modal
+      hasGuide={hasGuide}
+      open={open}
+      onClose={onClose}
+      title={t('hrPerformance.createCycle.title')}
+    >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
           <Label htmlFor="cycle-name">{t('hrPerformance.createCycle.name')}</Label>
@@ -71,9 +78,11 @@ const CreateCycleForm = ({ open, onClose }: CreateCycleFormProps): React.JSX.Ele
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: hasGuide ? 16 : 12 }}>
           <div>
-            <Label htmlFor="period-start">{t('hrPerformance.createCycle.periodStart')}</Label>
+            <Label guide="hr.performance.period" htmlFor="period-start">
+              {t('hrPerformance.createCycle.periodStart')}
+            </Label>
             <Input
               id="period-start"
               type="date"
