@@ -277,6 +277,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
             note: String::new(),
             refund: Some(Refund {
                 amount: 20.,
+                cash: None,
                 key: None,
             }),
             approval: "",

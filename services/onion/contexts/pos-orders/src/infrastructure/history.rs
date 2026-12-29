@@ -84,8 +84,13 @@ fn changes(before: &Order, after: &Order, currency: &str) -> Option<(Value, Valu
     Some((state(before, &old, currency), result))
 }
 
+/// A saved refund and the drawer it was paid from.
+pub(super) struct PaidOut {
+    pub refund: i64,
+    pub session: Option<i64>,
+}
 pub(super) enum Event<'a> {
-    Reversal(&'a crate::domain::settlement::Reversal, Option<i64>),
+    Reversal(&'a crate::domain::settlement::Reversal, Option<PaidOut>),
     Changed,
     Discount(&'a crate::domain::adjustments::Discount),
     Split(&'a [i64]),
@@ -121,8 +126,9 @@ pub(super) async fn record(
     };
     let mut reason = "";
     let mut note = "";
+    let mut session = (before.session_id > 0).then_some(before.session_id);
     let (action, detail, old, new) = match event {
-        Event::Reversal(input, id) => {
+        Event::Reversal(input, paid) => {
             reason = &input.reason;
             note = &input.note;
             let old = state(before, &Counts::default(), &currency);
@@ -130,10 +136,19 @@ pub(super) async fn record(
             if !input.approval.is_empty() {
                 new["approval"] = json!(input.approval)
             }
-            if let (Some(refund), Some(id)) = (&input.refund, id) {
-                new["refund_id"] = json!(id);
+            if let (Some(refund), Some(paid)) = (&input.refund, paid) {
+                new["refund_id"] = json!(paid.refund);
                 new["amount"] = json!(refund.amount);
-                ("order.refunded", id.to_string(), old, new)
+                if let Some(cash) = refund.cash {
+                    new["cash_amount"] = json!(cash)
+                }
+                // The line belongs to the shift the refund was made in, which
+                // is not always the one that made the sale.
+                if let Some(drawer) = paid.session {
+                    new["session_id"] = json!(drawer);
+                    session = Some(drawer)
+                }
+                ("order.refunded", paid.refund.to_string(), old, new)
             } else {
                 ("order.voided", "once".into(), old, new)
             }
@@ -210,7 +225,7 @@ pub(super) async fn record(
         (business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,
         details,reason,note,before_state,after_state,history_key)
         VALUES (?,?,?,?,?,?,?,?,'order',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
-        .bind(business).bind(branch).bind(terminal).bind((before.session_id>0).then_some(before.session_id))
+        .bind(business).bind(branch).bind(terminal).bind(session)
         .bind(actor.employee).bind(actor.roster).bind(recorder).bind(action).bind(before.id).bind(reason).bind(note).bind(old.to_string()).bind(new.to_string()).bind(key)
         .execute(pool).await.map_err(|error| eprintln!("POS History {action} for order {} of business {business} not recorded: {error}", before.id))?;
     Ok(())
@@ -327,6 +342,7 @@ mod tests {
             note: String::new(),
             refund: Some(Refund {
                 amount: 12.5,
+                cash: Some(2.5),
                 key: Some("history-refund".into()),
             }),
             approval: "override",
@@ -342,7 +358,13 @@ mod tests {
         for _ in 0..2 {
             for event in [
                 Event::Reversal(&void, None),
-                Event::Reversal(&refund, Some(4242)),
+                Event::Reversal(
+                    &refund,
+                    Some(PaidOut {
+                        refund: 4242,
+                        session: Some(77),
+                    }),
+                ),
                 Event::Split(&children),
             ] {
                 assert!(record(&pool, &before, business, 3, None, actor(), 9, event)
@@ -412,6 +434,10 @@ mod tests {
         assert_eq!(
             (new["amount"].as_f64(), new["refund_id"].as_i64()),
             (Some(12.5), Some(4242))
+        );
+        assert_eq!(
+            (new["cash_amount"].as_f64(), new["session_id"].as_i64()),
+            (Some(2.5), Some(77))
         );
         assert_eq!(new["approval"], "override");
         assert_eq!(new["partial"], true);
