@@ -1,6 +1,6 @@
 ---
 title: Orders
-summary: Check an order’s progress and open it to see the customer, items and totals.
+summary: Open an order to see the customer’s name, items and totals.
 sections:
   - tabs
   - totals
@@ -17,6 +17,7 @@ sources:
   - services/onion/contexts/pos-orders/src/application.rs
   - services/onion/contexts/pos-orders/src/infrastructure.rs
   - services/onion/contexts/pos-orders/src/infrastructure/history.rs
+  - services/onion/contexts/pos-orders/src/api/legacy.rs
 ---
 
 An order’s status describes where it is in the order process. It does not always tell you whether the customer paid. Refresh before acting, especially when another teammate may be handling the same order.

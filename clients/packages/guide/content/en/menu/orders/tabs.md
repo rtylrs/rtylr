@@ -14,4 +14,4 @@ sources:
   - services/onion/contexts/pos-orders/src/infrastructure/history.rs
 ---
 
-Changing tabs returns you to page one. An empty tab can have matches on another page. Pending shows new pending orders. In Progress includes confirmed, preparing, ready, served and held orders. Completed includes paid, completed, cancelled, refunded and voided orders.
+Counts and filters cover the current page of up to 50 orders. Changing tabs returns you to page one. An empty tab can have matches on another page. Pending shows new pending orders. In Progress includes confirmed, preparing, ready, served and held orders. Completed includes paid, completed, cancelled, refunded and voided orders.

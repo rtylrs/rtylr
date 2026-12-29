@@ -16,4 +16,4 @@ sources:
   - services/onion/contexts/pos-orders/src/infrastructure/history.rs
 ---
 
-You need permission to edit menus or permission to create orders with access to a POS scope. You can cancel a pending, confirmed, preparing or ready order. If its status has changed when checked, review the updated order before deciding what to do. Coordinate with teammates. A status change after that check can still be overwritten. Check payment and stock separately because this action does not refund the customer or restore stock.
+You cannot cancel a fully or partially paid order here. Check the payment at the till. You need permission to edit menus or permission to create orders with access to a POS scope. You can cancel a pending, confirmed, preparing or ready order. If its status has changed when checked, review the updated order before deciding what to do. Coordinate with teammates. A status change after that check can still be overwritten. Check payment and stock separately because this action does not refund the customer or restore stock.
