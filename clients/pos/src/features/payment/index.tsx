@@ -568,7 +568,7 @@ const Payment: React.FC = () => {
   const tellPaid = (number: string, hasReceipt: boolean): void => {
     const change = multiCurrencyCash
       ? { due: saleCashPlan.changeAmount, amount: formatCurrency(saleCashPlan.changeAmount, saleCashPlan.changeCurrency) }
-      : { due: cashTender.change ?? 0, amount: fmt(cashTender.change ?? 0) };
+      : { due: cashTender.change ?? 0, amount: formatCurrency(cashTender.change ?? 0, storedDrawerCurrency ?? undefined) };
     const details = [
       ...(method === "cash" && change.due > 0 ? [t("payment.alreadyPaid.change", { amount: change.amount })] : []),
       ...(method === "cash" ? [t("payment.alreadyPaid.drawer")] : []),

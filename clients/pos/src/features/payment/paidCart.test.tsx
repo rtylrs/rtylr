@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -50,6 +50,7 @@ import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { type TillCurrency, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import POS from '../pos';
 import Payment from './index';
@@ -185,6 +186,7 @@ beforeEach(() => {
   cart().newOrder();
   useReceiptsStore.setState({ receipts: [] });
   useCashDrawerStore.setState({ movements: [] });
+  useTillCurrencyStore.setState({ currencies: [], drawerCurrency: null });
   cart().setCustomer(5, 'Rania');
   server.getCurrentSession.mockResolvedValue({
     hasOpenSession: true,
@@ -316,8 +318,8 @@ describe.each([
 });
 
 describe('leaving the payment screen while the server is answering', () => {
-  async function chargeThenLeave(at = '/payment', received = 4) {
-    addCoffee(4);
+  async function chargeThenLeave(at = '/payment', received = 4, price = 4) {
+    addCoffee(price);
     const answer = holdAnswer(server.processPayment, {});
     openTill(at);
     if (at !== '/payment') fireEvent.click(await screen.findByRole('button', { name: /^Charge/ }));
@@ -382,6 +384,42 @@ describe('leaving the payment screen while the server is answering', () => {
     expect(paidDetails()).toMatch(/^Change: \$6\.00\. Open the cash drawer by hand\. /);
     expect(paidDetails()).toContain('Receipts');
     expect(print).not.toHaveBeenCalled();
+  });
+
+  const DOLLAR: TillCurrency = { code: 'USD', minorUnits: 2, rate: '1' };
+  const LIRA: TillCurrency = { code: 'LBP', minorUnits: 2, rate: '89500' };
+  const DINAR: TillCurrency = { code: 'KWD', minorUnits: 3, rate: '1' };
+
+  it.each([
+    ['LBP', LIRA, 358_000, 400_000, 'LBP 42,000'],
+    ['KWD', DINAR, 1.25, 5, 'KWD 3.750'],
+  ])(
+    'tells the change of a till with only %s in that currency',
+    async (code, currency, price, received, change) => {
+      useTillCurrencyStore.setState({ currencies: [currency], drawerCurrency: code });
+      const answer = await chargeThenLeave('/payment', received, price);
+      await goBackToSale();
+      answer.ok();
+      await waitFor(() => expect(toastMock.success).toHaveBeenCalled());
+      expect(paidDetails().replace(/\u00a0/g, ' ')).toContain(`Change: ${change}. `);
+    }
+  );
+
+  it('tells the change in the other currency the cashier picked', async () => {
+    useTillCurrencyStore.setState({ currencies: [DOLLAR, LIRA], drawerCurrency: 'USD' });
+    addCoffee(4);
+    const answer = holdAnswer(server.processPayment, {});
+    openTill();
+    fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+    fireEvent.change(screen.getByLabelText('Amount in USD'), { target: { value: '10' } });
+    const picker = screen.getByRole('group', { name: 'Change in' });
+    fireEvent.click(within(picker).getByRole('button', { name: /LBP/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm Payment/ }));
+    await waitFor(() => expect(server.processPayment).toHaveBeenCalledOnce());
+    await goBackToSale();
+    answer.ok();
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalled());
+    expect(paidDetails().replace(/\u00a0/g, ' ')).toContain('Change: LBP 537,000. ');
   });
 
   it.each([
