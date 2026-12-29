@@ -92,9 +92,7 @@
       "addAttribute": "Add attribute"
     },
     "validation": {
-      "requiredFields": "Please fill required fields",
-      "negativeCost": "Cost price cannot be negative",
-      "negativePrice": "Sale price cannot be negative"
+      "requiredFields": "Please fill required fields"
     },
     "sections": {
       "basics": "Basics",
@@ -332,7 +330,6 @@
     "addVariant": "Add Variant",
     "productIdRequired": "Product ID is required",
     "nameRequired": "Variant name is required",
-    "priceNegative": "Price cannot be negative",
     "created": "Variant created",
     "createFailed": "Failed to create variant",
     "subtitle": "Individual SKUs for sizes, colors, flavors and more",

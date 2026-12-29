@@ -92,9 +92,7 @@
       "addAttribute": "Add attribute"
     },
     "validation": {
-      "requiredFields": "Please fill required fields",
-      "negativeCost": "Cost price cannot be negative",
-      "negativePrice": "Sale price cannot be negative"
+      "requiredFields": "Please fill required fields"
     },
     "sections": {
       "basics": "Basics",
@@ -340,7 +338,6 @@
     "addVariant": "إضافة متغيّر",
     "productIdRequired": "معرف المنتج مطلوب",
     "nameRequired": "اسم المتغير مطلوب",
-    "priceNegative": "لا يمكن أن يكون السعر سالبًا",
     "created": "تم إنشاء المتغير",
     "createFailed": "تعذر إنشاء المتغير",
     "subtitle": "وحدات تخزين منفصلة للمقاسات والألوان والنكهات وغيرها",

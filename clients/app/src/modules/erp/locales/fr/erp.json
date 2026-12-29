@@ -92,9 +92,7 @@
       "addAttribute": "Add attribute"
     },
     "validation": {
-      "requiredFields": "Please fill required fields",
-      "negativeCost": "Cost price cannot be negative",
-      "negativePrice": "Sale price cannot be negative"
+      "requiredFields": "Please fill required fields"
     },
     "sections": {
       "basics": "Basics",
@@ -334,7 +332,6 @@
     "addVariant": "Ajouter une variante",
     "productIdRequired": "L'identifiant du produit est obligatoire",
     "nameRequired": "Le nom de la variante est obligatoire",
-    "priceNegative": "Le prix ne peut pas être négatif",
     "created": "Variante créée",
     "createFailed": "Échec de la création de la variante",
     "subtitle": "Des références distinctes pour les tailles, couleurs, parfums et plus",
