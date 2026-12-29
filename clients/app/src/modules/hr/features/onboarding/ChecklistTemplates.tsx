@@ -1,3 +1,4 @@
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { toast } from 'sonner';
@@ -24,6 +25,7 @@ import {
 
 const ChecklistTemplates = (): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
+  const hasGuide = useTopicAvailable('hr.templates.trigger');
   const { data, isLoading } = useListChecklistTemplates();
   const createTemplate = useCreateChecklistTemplate();
   const [showForm, setShowForm] = useState(false);
@@ -54,6 +56,7 @@ const ChecklistTemplates = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrCommon.pageTitles.checklistTemplates'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.templates"
           title={t('hrOnboardingMgmt.templates.title')}
           subtitle={t('hrOnboardingMgmt.templates.subtitle')}
           right={
@@ -142,6 +145,7 @@ const ChecklistTemplates = (): React.JSX.Element => {
         )}
 
         <Modal
+          hasGuide={hasGuide}
           open={showForm}
           onClose={() => setShowForm(false)}
           title={t('hrOnboardingMgmt.templates.form.title')}
@@ -158,7 +162,9 @@ const ChecklistTemplates = (): React.JSX.Element => {
               />
             </div>
             <div>
-              <Label>{t('hrOnboardingMgmt.templates.form.triggerType')}</Label>
+              <Label guide="hr.templates.trigger">
+                {t('hrOnboardingMgmt.templates.form.triggerType')}
+              </Label>
               <Select
                 value={triggerType}
                 onChange={(e) => setTriggerType(e.target.value)}
