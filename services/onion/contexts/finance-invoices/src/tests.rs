@@ -574,3 +574,77 @@ async fn a_portal_payment_reads_balances_kept_with_three_decimals() -> sqlx::Res
         .await?;
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn a_cancelled_or_void_invoice_takes_no_payment() -> sqlx::Result<()> {
+    use crate::{domain::PaymentError, payments::RecordPaymentRequest};
+    let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
+    let (b, other) = (9_603_001_i64, 9_603_002_i64);
+    let clean = format!("DELETE FROM finance_payments WHERE business_id IN ({b},{other}); DELETE FROM finance_invoices WHERE business_id IN ({b},{other})");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    // The highest id goes first, so no automatic id of another test falls between them.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES
+        ({other}1,{other},{other},'1','B','sent','2026-01-01','2026-01-10',10,0,10,'USD'),
+        ({b}3,{b},{b},'3','A','sent','2026-01-01','2026-01-10',10,0,10,'USD'),
+        ({b}2,{b},{b},'2','A','void','2026-01-01','2026-01-10',10,0,10,'USD'),
+        ({b}1,{b},{b},'1','A','cancelled','2026-01-01','2026-01-10',10,0,10,'USD');
+        INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference) VALUES
+        ({b},{b},{b}1,4,'USD','2026-01-02','card','before')")))
+        .execute(&pool).await?;
+    let s = Store(pool.clone());
+    let payment = |invoice_id, reference: &str| RecordPaymentRequest {
+        invoice_id,
+        amount: 4.,
+        currency: "USD".into(),
+        method: "card".into(),
+        payment_date: "2026-01-03".into(),
+        reference: reference.into(),
+        notes: String::new(),
+    };
+    for closed in [b * 10 + 1, b * 10 + 2] {
+        assert!(matches!(
+            s.pay(b, payment(closed, "after")).await,
+            Err(PaymentError::Closed)
+        ));
+    }
+    assert!(matches!(
+        s.pay(b, payment(other * 10 + 1, "after")).await,
+        Err(PaymentError::Missing)
+    ));
+    // Sending again what was recorded before the cancellation finds that payment.
+    s.pay(b, payment(b * 10 + 1, "before")).await.unwrap();
+    s.pay(b, payment(b * 10 + 3, "after")).await.unwrap();
+    let invoices: Vec<(i64, String, String, String)> = sqlx::query_as("SELECT id,status,CAST(amount_paid AS CHAR),CAST(amount_due AS CHAR) FROM finance_invoices WHERE business_id IN (?,?) ORDER BY id")
+        .bind(b).bind(other).fetch_all(&pool).await?;
+    let row =
+        |id, status: &str, paid: &str, due: &str| (id, status.into(), paid.into(), due.into());
+    assert_eq!(
+        invoices,
+        [
+            row(b * 10 + 1, "cancelled", "0.00", "10.00"),
+            row(b * 10 + 2, "void", "0.00", "10.00"),
+            row(b * 10 + 3, "partial", "4.00", "6.00"),
+            row(other * 10 + 1, "sent", "0.00", "10.00"),
+        ]
+    );
+    let payments: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT invoice_id,reference FROM finance_payments WHERE business_id IN (?,?) ORDER BY id",
+    )
+    .bind(b)
+    .bind(other)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(
+        payments,
+        [
+            (b * 10 + 1, "before".to_string()),
+            (b * 10 + 3, "after".to_string())
+        ]
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    Ok(())
+}
