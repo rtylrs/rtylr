@@ -25,6 +25,7 @@
   "problems": {
     "days": "Le dernier jour est avant le premier.",
     "amount": "Saisissez un montant comme 12.50 ou 1000, sans virgule pour les milliers et avec 3 décimales au plus.",
+    "thousands": "Trois chiffres après un point ou une virgule se lisent de deux façons. Saisissez le montant sans séparateur de milliers, comme 1000 ou 12.50.",
     "range": "Le second montant est inférieur au premier."
   },
   "empty": "Rien ne s’est passé ici ces jours-là",
@@ -33,6 +34,7 @@
   "accessChanged": "Vos droits ont changé. Rechargez la page pour voir ce que vous pouvez ouvrir.",
   "timeZone": "Les jours et les heures sont dans votre fuseau horaire : {{zone}}",
   "notFiltered": "Le serveur ne sait pas encore filtrer par montant, par personne ou par type. Effacez ces filtres et réessayez plus tard.",
+  "tooLong": "Cette recherche a pris trop de temps. Choisissez une période plus courte et réessayez.",
   "scope": {
     "own": "Vos propres actions dans ce point de vente au cours des dernières 24 heures",
     "location": "Tout le monde dans les points de vente que vous pouvez voir",
@@ -82,6 +84,7 @@
   "register": "Caisse",
   "kind": "Type",
   "allKinds": "Tout",
+  "allRegisters": "Toutes les caisses",
   "person": "Personne",
   "groups": {
     "order": "Commandes",
