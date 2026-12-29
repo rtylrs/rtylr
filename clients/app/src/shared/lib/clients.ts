@@ -17,10 +17,12 @@ import { GroupsServiceClient } from '@voxire/voxie/hub/team/groups/v1/client';
 import { OnboardingServiceClient } from '@voxire/voxie/hub/team/onboarding/v1/client';
 import { UserServiceClient } from '@voxire/voxie/hub/user/v1/client';
 import { WarehouseServiceClient } from '@voxire/voxie/erp/warehouse/v1/client';
+import { AuditServiceClient } from '@voxire/voxie/pos/audit/v1/client';
 import { LocationServiceClient } from '@voxire/voxie/pos/location/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReasonServiceClient } from '@voxire/voxie/pos/reason/v1/client';
 import { TableServiceClient } from '@voxire/voxie/pos/table/v1/client';
+import { TerminalServiceClient } from '@voxire/voxie/pos/terminal/v1/client';
 
 export const aiClient = createOneKitClient(AiServiceClient, 'dash');
 export const businessClient = createOneKitClient(BusinessServiceClient, 'dash');
@@ -39,11 +41,13 @@ export const accessClient = createOneKitClient(AccessServiceClient, 'dash');
 export const groupsClient = createOneKitClient(GroupsServiceClient, 'dash');
 export const onboardingClient = createOneKitClient(OnboardingServiceClient, 'dash');
 export const userClient = createOneKitClient(UserServiceClient, 'dash');
+export const auditClient = createOneKitClient(AuditServiceClient, 'dash');
 export const posLocationClient = createOneKitClient(LocationServiceClient, 'dash');
 export const erpWarehouseClient = createOneKitClient(WarehouseServiceClient, 'erp');
 export const orderClient = createOneKitClient(OrderServiceClient, 'dash');
 export const reasonClient = createOneKitClient(ReasonServiceClient, 'dash');
 export const tableClient = createOneKitClient(TableServiceClient, 'dash');
+export const terminalClient = createOneKitClient(TerminalServiceClient, 'dash');
 export const rest = createRestRouteClient('dash');
 
 // Non-contract compatibility routes use the REST transport in ./api.
