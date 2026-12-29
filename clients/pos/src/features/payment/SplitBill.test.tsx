@@ -21,7 +21,8 @@ const routeParams = vi.hoisted(() => ({ orderId: '42' as string | undefined }));
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
 const cartState = vi.hoisted(() => ({
   items: [] as Array<Record<string, unknown>>,
-  total: () => 25,
+  total: (): number => 25,
+  tipAmount: 0,
   serverOrderId: 42 as number | null,
   setServerOrderId: vi.fn(),
   clearCart: vi.fn(),
@@ -239,6 +240,31 @@ describe('SplitBill new order confirm flow', () => {
     expect(navigate).toHaveBeenCalledWith('/payment/501', {
       state: { splitTickets: ['501', '502'], splitIndex: 0 },
     });
+  });
+
+  it.each([
+    ['unchanged', 9, 1],
+    ['changed since', 4, 0],
+  ])('never splits an order that is already paid (%s)', async (_cart, paidTotal, closed) => {
+    cartState.serverOrderId = 300;
+    cartState.total = () => 9;
+    getOrderDetail.mockResolvedValue({
+      order: {
+        id: '300', sessionId: '9', locationId: '7', orderNumber: 'ORD-300',
+        status: 'paid', paymentStatus: 'paid', paymentMethod: 'card', total: paidTotal, amountPaid: paidTotal,
+        items: [
+          { id: '901', menuItemId: '101', name: 'Espresso', quantity: 1 },
+          { id: '902', menuItemId: '102', name: 'Croissant', quantity: 1 },
+        ],
+      },
+    });
+    confirm();
+    if (closed) await waitFor(() => expect(cartState.newOrder).toHaveBeenCalledOnce());
+    else expect((await screen.findByRole('alert')).textContent).toContain('ORD-300');
+    expect(cartState.newOrder).toHaveBeenCalledTimes(closed);
+    expect(persist).not.toHaveBeenCalled();
+    expect(splitOrder).not.toHaveBeenCalled();
+    cartState.total = () => 25;
   });
 
   it.each(['close', 'drawer', 'PIN', 'account', 'denied'])('stops the split after %s while reading items', async change => {
