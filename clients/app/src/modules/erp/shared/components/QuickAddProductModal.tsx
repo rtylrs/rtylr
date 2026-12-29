@@ -11,7 +11,6 @@ import {
   useProductFull,
   useUpdateProduct,
   type CreateProductInput,
-  type FullProduct,
   type Product,
 } from '../../features/products/useProducts';
 import UnitSelector from './UnitSelector';
@@ -130,8 +129,16 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   }, [attributesData, discardedEdits]);
 
   // Authoritative full-product fetch on edit: the list payload lacks the PIM
-  // fields, so without this an edit-save would zero compare-at/tax/weight/etc.
-  const { data: fullProduct } = useProductFull(editing?.id);
+  // fields, so an edit stays locked until it is there: saving earlier would send
+  // the form's defaults over what the product holds.
+  const {
+    data: fullProduct,
+    isError: fullFailed,
+    isFetching: fullFetching,
+    refetch: refetchFull,
+  } = useProductFull(editing?.id);
+  const waitsForProduct = isEdit && fullProduct?.id !== editing?.id;
+  const productFailed = waitsForProduct && !fullFetching && (fullFailed || fullProduct === null);
   const editingImageUrl = editing?.imageUrl;
   useEffect(() => {
     const p = fullProduct;
@@ -231,8 +238,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     );
   // An empty field is sent as nothing at all: a new product then has none set, and an edit keeps
   // what the server holds. Emptying a number that was saved is refused.
-  const saved: Partial<FullProduct> | null | undefined =
-    fullProduct?.id === editing?.id ? fullProduct : editing;
+  const saved = isEdit ? fullProduct : undefined;
   const numbers = {
     costPrice: readNumber(costPrice, { decimals: 2, saved: saved?.costPrice }),
     salePrice: readNumber(salePrice, { decimals: 2, saved: saved?.salePrice }),
@@ -333,7 +339,8 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   const dialogRef = useDialogFocus<HTMLDivElement>({
     open,
     onClose: requestClose,
-    initialFocusRef: nameInputRef,
+    // A locked field cannot take focus. Once it opens, focus moves to the name.
+    initialFocusRef: waitsForProduct ? undefined : nameInputRef,
   });
 
   if (!open) return null;
@@ -364,6 +371,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   };
 
   const handleSubmit = (): void => {
+    if (waitsForProduct) return;
     const trimmedName = name.trim();
     const trimmedSku = sku.trim();
     if (!trimmedName || !trimmedSku) {
@@ -473,7 +481,30 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
             </button>
           </div>
 
-          <div className="space-y-3">
+          {waitsForProduct && !productFailed && (
+            <p role="status" className="mb-3 text-xs" style={{ color: 'var(--hub-text-muted)' }}>
+              {t('erpCommon.loading')}
+            </p>
+          )}
+          {productFailed && (
+            <div className="mb-3 text-xs">
+              <p role="alert" style={{ color: 'var(--erp-danger)' }}>
+                {t('erp.products.editLoadFailed')}
+              </p>
+              <button
+                type="button"
+                onClick={() => void refetchFull()}
+                className="min-h-11 font-semibold underline"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                {t('erp.products.retry')}
+              </button>
+            </div>
+          )}
+          <fieldset
+            disabled={waitsForProduct}
+            className={`m-0 min-w-0 border-0 p-0 space-y-3 ${waitsForProduct ? 'opacity-60' : ''}`}
+          >
             <SectionLabel>{t('erp.products.sections.basics')}</SectionLabel>
             <input
               ref={nameInputRef}
@@ -880,7 +911,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
             >
               <Plus size={13} /> {t('erp.products.fields.addAttribute')}
             </button>
-          </div>
+          </fieldset>
 
           <div className="flex gap-2 justify-end mt-4">
             <button
@@ -895,12 +926,12 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               type="button"
               data-testid="qap-submit"
               onClick={handleSubmit}
-              disabled={pending || needsWarehouse}
+              disabled={pending || needsWarehouse || waitsForProduct}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold"
               style={{
                 background: 'var(--erp-accent)',
                 color: 'var(--erp-accent-foreground)',
-                opacity: pending ? 0.6 : 1,
+                opacity: pending || waitsForProduct ? 0.6 : 1,
               }}
             >
               {pending

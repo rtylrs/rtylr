@@ -9,12 +9,19 @@ import type { FullProduct } from '../../features/products/useProducts';
 const mocks = vi.hoisted(() => ({
   emptyAttributes: [] as unknown[],
   fullProduct: undefined as unknown,
+  loadFailed: false,
+  refetch: vi.fn(),
   createMutate: vi.fn(),
   updateMutate: vi.fn(),
 }));
 
 vi.mock('../../features/products/useProducts', () => ({
-  useProductFull: () => ({ data: mocks.fullProduct }),
+  useProductFull: () => ({
+    data: mocks.fullProduct,
+    isError: mocks.loadFailed,
+    isFetching: false,
+    refetch: mocks.refetch,
+  }),
   useProductAttributes: () => ({ data: mocks.emptyAttributes }),
   useCreateProduct: () => ({ mutate: mocks.createMutate, isPending: false }),
   useUpdateProduct: () => ({ mutate: mocks.updateMutate, isPending: false }),
@@ -65,6 +72,7 @@ describe.each(['en', 'ar', 'fr'])('product numbers in %s', (language) => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mocks.fullProduct = undefined;
+    mocks.loadFailed = false;
     await initTestI18nFrom(path.resolve(__dirname, '../../locales'), language, [
       path.resolve(__dirname, '../../../../locales'),
     ]);
@@ -160,18 +168,47 @@ describe.each(['en', 'ar', 'fr'])('product numbers in %s', (language) => {
     });
   });
 
-  it('does not send a field that is empty because the full product has not loaded', () => {
-    render(
-      <QuickAddProductModal
-        open
-        onClose={vi.fn()}
-        editing={{ id: '1', name: 'Whole milk', sku: 'MLK-1', costPrice: 1.25, salePrice: 3.5 }}
-      />
-    );
+  const row = { id: '1', name: 'Whole milk', sku: 'MLK-1', costPrice: 1.25, salePrice: 3.5 };
+
+  it('locks an edit until the full product is there, then fills it in', () => {
+    const { rerender } = render(<QuickAddProductModal open onClose={vi.fn()} editing={row} />);
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('erpCommon.loading'));
+    expect(screen.getByTestId('qap-name')).toBeDisabled();
+    expect(field('salePrice')).toBeDisabled();
+    expect(screen.getByTestId('qap-submit')).toBeDisabled();
     save();
-    const body = mocks.updateMutate.mock.calls[0]?.[0].body;
-    expect(body).toMatchObject({ costPrice: 1.25, salePrice: 3.5 });
-    expect(body.compareAtPrice).toBeUndefined();
-    expect(body.taxRate).toBeUndefined();
+    expect(mocks.updateMutate).not.toHaveBeenCalled();
+
+    // The full product of another row must not unlock this one.
+    mocks.fullProduct = { ...milk, id: '2' };
+    rerender(<QuickAddProductModal open onClose={vi.fn()} editing={{ ...row }} />);
+    expect(screen.getByTestId('qap-submit')).toBeDisabled();
+
+    mocks.fullProduct = milk;
+    rerender(<QuickAddProductModal open onClose={vi.fn()} editing={{ ...row }} />);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByTestId('qap-name')).toBeEnabled();
+    expect(screen.getByTestId('qap-name')).toHaveFocus();
+    expect(field('compareAt')).toHaveValue('4');
+    save();
+    expect(mocks.updateMutate.mock.calls[0]?.[0].body).toMatchObject({
+      compareAtPrice: 4,
+      taxRate: 11,
+    });
+  });
+
+  it('says that the product did not load and tries again', () => {
+    mocks.loadFailed = true;
+    render(<QuickAddProductModal open onClose={vi.fn()} editing={row} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('erp.products.editLoadFailed'));
+    expect(screen.getByTestId('qap-submit')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('erp.products.retry') }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not lock a new product', () => {
+    openNew();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByTestId('qap-submit')).toBeEnabled();
   });
 });

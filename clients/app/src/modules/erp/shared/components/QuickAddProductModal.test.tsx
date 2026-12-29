@@ -70,8 +70,8 @@ describe('QuickAddProductModal edit seeding', () => {
     mocks.useProductFull.mockReset();
   });
 
-  it('keeps in-progress input when the full product payload arrives late or refetches', () => {
-    mocks.useProductFull.mockReturnValue({ data: undefined });
+  it('keeps in-progress input when the full product refetches', () => {
+    mocks.useProductFull.mockReturnValue({ data: fullProduct });
     const { rerender } = render(
       <QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />
     );
@@ -79,7 +79,7 @@ describe('QuickAddProductModal edit seeding', () => {
     fireEvent.change(screen.getByTestId('qap-name'), { target: { value: 'Unsaved name' } });
     fireEvent.change(screen.getByLabelText('Sale price'), { target: { value: '9' } });
 
-    mocks.useProductFull.mockReturnValue({ data: fullProduct });
+    mocks.useProductFull.mockReturnValue({ data: { ...fullProduct, salePrice: 6 } });
     rerender(<QuickAddProductModal open onClose={vi.fn()} editing={listProduct} />);
 
     expect(screen.getByTestId('qap-name')).toHaveValue('Unsaved name');
@@ -263,20 +263,13 @@ describe('QuickAddProductModal supply flag', () => {
     );
   });
 
-  it('keeps a supply ticked when the full product has not loaded yet', () => {
+  it('shows a supply ticked while the full product loads', () => {
     mocks.useProductFull.mockReturnValue({ data: undefined });
     render(
       <QuickAddProductModal open onClose={vi.fn()} editing={{ ...listProduct, isSupply: true }} />
     );
     expect(screen.getByRole('checkbox', { name: /Supply, not for sale/ })).toBeChecked();
-
-    fireEvent.change(screen.getByTestId('qap-name'), { target: { value: 'Renamed' } });
-    fireEvent.click(screen.getByTestId('qap-submit'));
-
-    expect(mocks.updateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({ body: expect.objectContaining({ isSupply: true }) }),
-      expect.any(Object)
-    );
+    expect(screen.getByTestId('qap-submit')).toBeDisabled();
   });
 
   it('loads a supply ticked and sends false when it is unticked', () => {
