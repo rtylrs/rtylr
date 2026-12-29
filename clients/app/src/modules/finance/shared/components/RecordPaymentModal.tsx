@@ -97,6 +97,7 @@ const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 
   return (
     <Modal
+      guide="finance.invoice.payment"
       open={open}
       onClose={onClose}
       title={`Record payment for ${invoiceId}`}
