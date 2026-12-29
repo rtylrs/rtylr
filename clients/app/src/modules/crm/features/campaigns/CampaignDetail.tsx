@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useParams, useNavigate } from '@tanstack/react-router';
@@ -133,11 +134,13 @@ const CampaignDetail: React.FC = () => {
               <Mail size={20} />
             </div>
             <div className="min-w-0 flex-[1_1_180px] wrap-anywhere">
-              <h2
-                style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
-              >
-                {campaign.name}
-              </h2>
+              <GuideBeside guide="crm.campaign" className="gap-4 pe-5 min-h-11">
+                <h2
+                  style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
+                >
+                  {campaign.name}
+                </h2>
+              </GuideBeside>
               <p style={{ fontSize: '12px', color: 'var(--hub-text-muted)', margin: '2px 0 0' }}>
                 {campaign.subject ?? ''}
               </p>
@@ -188,6 +191,7 @@ const CampaignDetail: React.FC = () => {
               }}
             >
               <CampaignStatsCard
+                guide="crm.campaign.engagement"
                 label={t('crm.campaignDetail.statSent')}
                 value={stats.sent.toLocaleString()}
                 subValue={t('crm.campaignDetail.subDelivered', { count: stats.delivered })}
@@ -219,6 +223,7 @@ const CampaignDetail: React.FC = () => {
                 color="#ef4444"
               />
               <CampaignStatsCard
+                guide="crm.campaign.revenue"
                 label={t('crm.campaignDetail.statRevenue')}
                 value={`$${stats.revenue.toLocaleString()}`}
                 subValue={t('crm.campaignDetail.subFromCampaign')}

@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
@@ -345,9 +347,11 @@ export const EmailEditor: React.FC<{
         placeholder={t('crm.composer.subjectPlaceholder')}
       />
       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
-          {t('crm.composer.insert')}
-        </span>
+        <GuideBeside guide="crm.email.variables" className="min-h-11 gap-4 pe-4 mb-3">
+          <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
+            {t('crm.composer.insert')}
+          </span>
+        </GuideBeside>
         {['first_name', 'last_name', 'points', 'tier', 'business_name'].map((v) => (
           <button
             type="button"
@@ -414,9 +418,11 @@ export const SMSComposer: React.FC<{
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
-          {t('crm.composer.insert')}
-        </span>
+        <GuideBeside guide="crm.sms.message" className="min-h-11 gap-4 pe-4 mb-3">
+          <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
+            {t('crm.composer.insert')}
+          </span>
+        </GuideBeside>
         {['first_name', 'points', 'business_name'].map((v) => (
           <button
             type="button"
@@ -637,12 +643,13 @@ export const AutomationNode: React.FC<{
 
 // ── 26. CampaignStatsCard ───────────────────────────────────────
 export const CampaignStatsCard: React.FC<{
+  guide?: GuideTopicId;
   label: string;
   value: number | string;
   subValue?: string;
   sparkline?: number[];
   color?: string;
-}> = ({ label, value, subValue, sparkline, color = ACCENT }) => {
+}> = ({ guide, label, value, subValue, sparkline, color = ACCENT }) => {
   const max = sparkline ? Math.max(...sparkline, 1) : 1;
   return (
     <div
@@ -653,18 +660,20 @@ export const CampaignStatsCard: React.FC<{
         padding: '14px',
       }}
     >
-      <div
-        style={{
-          fontSize: '11px',
-          color: 'var(--hub-text-dim)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
-          fontWeight: 600,
-          marginBottom: '6px',
-        }}
-      >
-        {label}
-      </div>
+      <GuideBeside guide={guide} className="gap-4 min-h-11">
+        <div
+          style={{
+            fontSize: '11px',
+            color: 'var(--hub-text-dim)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            fontWeight: 600,
+            marginBottom: '6px',
+          }}
+        >
+          {label}
+        </div>
+      </GuideBeside>
       <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--hub-text)' }}>{value}</div>
       {subValue && (
         <div style={{ fontSize: '11px', color: 'var(--hub-text-muted)', marginTop: '2px' }}>

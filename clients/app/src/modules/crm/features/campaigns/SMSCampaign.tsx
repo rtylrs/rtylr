@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -136,6 +137,7 @@ const SMSCampaign: React.FC = () => {
           ]}
         />
         <PageHeader
+          guide="crm.sms"
           title={
             isEditing ? t('crm.campaignEditor.editSmsTitle') : t('crm.campaignEditor.newSmsTitle')
           }
@@ -152,22 +154,24 @@ const SMSCampaign: React.FC = () => {
                 </Button>
               )}
               {canWriteCampaign && canSendCampaigns && (
-                <Button
-                  variant="primary"
-                  onClick={() => handleSave(true)}
-                  disabled={
-                    pending ||
-                    !name.trim() ||
-                    !body.trim() ||
-                    segmentsFailed ||
-                    segmentsQuery.isPending ||
-                    !fetchedSegments ||
-                    !segmentId
-                  }
-                >
-                  <Send size={13} />
-                  {pending ? 'Activating…' : 'Save & activate'}
-                </Button>
+                <GuideBeside guide="crm.sms.activate" className="gap-4 min-h-11">
+                  <Button
+                    variant="primary"
+                    onClick={() => handleSave(true)}
+                    disabled={
+                      pending ||
+                      !name.trim() ||
+                      !body.trim() ||
+                      segmentsFailed ||
+                      segmentsQuery.isPending ||
+                      !fetchedSegments ||
+                      !segmentId
+                    }
+                  >
+                    <Send size={13} />
+                    {pending ? 'Activating…' : 'Save & activate'}
+                  </Button>
+                </GuideBeside>
               )}
             </>
           }
@@ -186,13 +190,19 @@ const SMSCampaign: React.FC = () => {
               {/* The rest of this screen predates i18n and is still hardcoded
                   English. New strings go through t() per the repo rule;
                   converting the other ~40 is its own change. */}
-              <Input
-                label={t('crm.campaigns.descriptionLabel')}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder={t('crm.campaigns.descriptionPlaceholder')}
-                style={{ marginBottom: '14px' }}
-              />
+              <GuideBeside
+                guide="crm.campaigns.edit"
+                enabled={isEditing && canWriteCampaign}
+                className="gap-5 min-h-11"
+              >
+                <Input
+                  label={t('crm.campaigns.descriptionLabel')}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder={t('crm.campaigns.descriptionPlaceholder')}
+                  style={{ marginBottom: '14px' }}
+                />
+              </GuideBeside>
               <SMSComposer body={body} onChange={setBody} />
             </Card>
             <Card>
@@ -258,18 +268,20 @@ const SMSCampaign: React.FC = () => {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <Card>
-              <h4
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text)',
-                  margin: '0 0 10px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                {t('crm.campaignEditor.audience')}
-              </h4>
+              <GuideBeside guide="crm.sms.audience" className="gap-4 pe-5 min-h-11">
+                <h4
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text)',
+                    margin: '0 0 10px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  {t('crm.campaignEditor.audience')}
+                </h4>
+              </GuideBeside>
               <Select value={segmentId} onChange={(event) => setSegmentId(event.target.value)}>
                 {segments.map((item) => (
                   <option key={item.id} value={item.id}>
