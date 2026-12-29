@@ -185,6 +185,7 @@
     "unitsCount_many": "{{count}} d'unités",
     "unitsCount_other": "{{count}} unités",
     "loadFailed": "Impossible de charger les produits.",
+    "editLoadFailed": "Ce produit n’a pas été chargé, il ne peut donc pas encore être modifié.",
     "retry": "Réessayer",
     "openingWarehouse": {
       "label": "Stock initial dans",
