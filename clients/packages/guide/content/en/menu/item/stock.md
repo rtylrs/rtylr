@@ -1,6 +1,6 @@
 ---
 title: Stock on hand
-summary: Enter the new total across locations. Leaving it blank sets the target to zero.
+summary: Enter the total your business owns across locations. A blank field sets the target to zero.
 sources:
   - clients/app/src/router.tsx
   - clients/app/src/features/menu/Menu.tsx
@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-Use whole units. If you have eight and receive two, enter ten. Saving adjusts business-owned stock at the default location. A decrease can fail if that location has too little. If a product appears twice or totals disagree, check Operations before editing or hiding it.
+Enter the total your business owns across locations. A blank field sets the target to zero. Exclude stock owned by others. If your business owns eight units and another owner has two, enter eight to keep your stock unchanged. Use whole units. The difference applies at the default location. A decrease can fail if that location has too little. Check conflicting totals in Operations before saving.

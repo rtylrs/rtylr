@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-Zero is a value. Clear the field to remove the default time. A branch can have its own time. The item saves first, so if the preparation time fails, reopen the saved item to retry that change instead of creating another item.
+Enter a whole number from 0 to 120 minutes for the business default. Zero is a value. Clear the field to remove the default time. A branch can have its own time. The item saves first. If the time fails to save, edit the same item again if it is still listed. If hidden, check the existing product in Operations before taking further action. Avoid creating a duplicate.

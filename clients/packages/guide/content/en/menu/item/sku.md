@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-The name is uppercased. The prefix keeps A to Z and 0 to 9, with other characters separating groups with a dash. It uses up to 12 characters or ITEM if none remain. A random suffix follows. Enter your own code now if you use an existing numbering system. This form does not offer the SKU field on edits.
+Leave the SKU blank to generate a code when creating the item. The name is uppercased. The prefix keeps A to Z and 0 to 9, with other characters separating groups with a dash. It uses up to 12 characters or ITEM if none remain. A random suffix follows. Enter your own code now if you use an existing numbering system. This form does not offer the SKU field on edits.

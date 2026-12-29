@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-Use an image you are ready to share. Saving a replacement changes the product’s primary photo. Removing the photo and saving removes the primary image record. Another product image may appear in its place. Cancelling the form does not undo the upload.
+Selecting a photo starts a public upload before you save the item. Use an image you are ready to share. Saving a replacement changes the product’s primary photo. Removing the photo and saving removes the primary image record. Another product image may appear in its place. Cancelling the form does not undo the upload.
