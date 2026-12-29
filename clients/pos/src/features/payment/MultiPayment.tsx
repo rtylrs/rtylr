@@ -13,6 +13,7 @@ import OrderNotes from '../../shared/components/OrderNotes';
 import PaymentMethodTile from '../../shared/components/PaymentMethodTile';
 import TipSelector from '../../shared/components/TipSelector';
 import { formatCurrency } from '../../shared/utils/format';
+import { nextAmountPart, parseAmountParts, partsMakeTotal } from './amountParts';
 import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
@@ -20,7 +21,7 @@ import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/
 import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from './giftSettlement';
 import { useGiftVerification } from './useGiftVerification';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
-import { nextAmountPart, parseAmountParts, parseSplitTicketsRouteState, partsMakeTotal } from './splitBillWorkflow';
+import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';

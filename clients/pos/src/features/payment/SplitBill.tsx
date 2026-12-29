@@ -23,10 +23,10 @@ import {
 } from '../orders/orderCompatWorkflow';
 import { buildCreateOrderPayload } from './checkoutWorkflow';
 import { resetAfterCheckout } from './checkoutState';
+import { exactAmountParts } from './amountParts';
 import {
   confirmSplitBillOrder,
   DiscountedSplitError,
-  exactAmountParts,
   saveOrderToSplit,
 } from './splitBillWorkflow';
 import {
