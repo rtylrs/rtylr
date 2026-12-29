@@ -357,8 +357,9 @@ const Customers: React.FC = () => {
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               alignItems: 'center',
-              gap: '10px',
+              gap: '16px',
               padding: '10px 14px',
               background: 'var(--dash-hover)',
               border: '1px solid var(--dash-border)',
@@ -368,7 +369,16 @@ const Customers: React.FC = () => {
             <span style={{ fontSize: '12px', color: 'var(--hub-text)', fontWeight: 600 }}>
               {selected.size} selected
             </span>
-            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginLeft: 'auto' }}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '6px',
+                alignItems: 'center',
+                marginInlineStart: 'auto',
+                minWidth: 0,
+              }}
+            >
               <TagIcon size={12} style={{ color: 'var(--hub-text-muted)' }} />
               <input
                 value={bulkTag}
@@ -376,15 +386,17 @@ const Customers: React.FC = () => {
                 placeholder={t('crm.customers.addTagPlaceholder')}
                 onKeyDown={(e) => e.key === 'Enter' && applyBulkTag()}
                 style={{
-                  height: '30px',
+                  height: '44px',
                   padding: '0 10px',
                   borderRadius: '6px',
                   background: 'var(--hub-input-bg)',
                   border: '1px solid var(--hub-border)',
                   color: 'var(--hub-text)',
-                  fontSize: '12px',
+                  fontSize: '16px',
                   outline: 'none',
                   width: '160px',
+                  minWidth: 0,
+                  flex: '1 1 130px',
                 }}
               />
               <Button variant="primary" onClick={applyBulkTag} style={{ padding: '6px 12px' }}>
