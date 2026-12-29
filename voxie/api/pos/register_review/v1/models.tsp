@@ -50,7 +50,7 @@ model RegisterReview {
   /** without_pin is true when the entry was recorded under the till's own account, so nobody is named. */
   without_pin: boolean;
 
-  /** can_reject is false for a type that can only be confirmed. */
+  /** can_reject is false for a type that can only be confirmed. It is also false for a cash in, drop or swap without a PIN, unless the caller is an owner or admin of the business. */
   can_reject: boolean;
 
   /** needs_rate is true for an expense that still has no value in the business currency. It can be rejected here, and only be confirmed in Finance, which asks for the rate. */

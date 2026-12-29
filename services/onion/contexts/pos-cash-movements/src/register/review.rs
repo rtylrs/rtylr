@@ -71,6 +71,19 @@ fn own(entry: &CashMovement, manager: &Actor) -> bool {
         || entry.pos_user_id.is_some() && entry.pos_user_id == manager.roster
 }
 
+/// Whether only an owner or admin may reject the entry: a cash in, drop or swap
+/// without a PIN.
+fn needs_admin(entry: &CashMovement) -> bool {
+    entry.pos_user_id.is_none() && entry.r#type != "expense"
+}
+
+/// Who decides, and whether they are an owner or admin of the business.
+struct Manager {
+    business: i64,
+    actor: Actor,
+    admin: bool,
+}
+
 impl Reviews {
     /// The manager behind the PIN, who may approve cash at the location now.
     /// The till's own account never stands in for one.
@@ -79,7 +92,7 @@ impl Reviews {
         device: &AuthUser,
         location: i64,
         token: &str,
-    ) -> Result<(i64, Actor), Response> {
+    ) -> Result<Manager, Response> {
         let business = self
             .tenant
             .resolve_business_id(device.business_id, device.user_id)
@@ -106,7 +119,11 @@ impl Reviews {
             return Err(denied());
         }
         match approves_at(&self.pool, &manager, location).await {
-            Ok(true) => Ok((business, actor)),
+            Ok(true) => Ok(Manager {
+                business,
+                actor,
+                admin: manager.is_business_admin(),
+            }),
             Ok(false) => Err(refusal(
                 StatusCode::FORBIDDEN,
                 "location_not_assigned",
@@ -119,7 +136,7 @@ impl Reviews {
         }
     }
 
-    async fn shown(&self, waiting: Waiting, manager: &Actor) -> RegisterReview {
+    async fn shown(&self, waiting: Waiting, manager: &Manager) -> RegisterReview {
         let (mut entry, mut swap_in) = (waiting.entry, waiting.swap_in);
         for shown in std::iter::once(&mut entry).chain(&mut swap_in) {
             if let Some(raw) = shown.attachment_url.take() {
@@ -134,8 +151,8 @@ impl Reviews {
             employee_name: waiting.employee,
             category_name: waiting.category,
             customer_name: waiting.customer,
-            can_reject: rejectable(&entry.r#type),
-            own: own(&entry, manager),
+            can_reject: rejectable(&entry.r#type) && (manager.admin || !needs_admin(&entry)),
+            own: own(&entry, &manager.actor),
             without_pin: entry.pos_user_id.is_none(),
             needs_rate: waiting.needs_rate,
             has_goods: waiting.has_goods,
@@ -165,7 +182,8 @@ async fn list(
         .get(onion_platform::posoperator::HEADER)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let (business, manager) = s.manager(&device, location, token).await?;
+    let manager = s.manager(&device, location, token).await?;
+    let business = manager.business;
     let unread = |error| failed("Failed to list the entries to review", error);
     let (page, more) = store::waiting(&s.pool, business, location, &types, after)
         .await
@@ -175,8 +193,8 @@ async fn list(
         business,
         location,
         &types,
-        manager.employee,
-        manager.roster,
+        manager.actor.employee,
+        manager.actor.roster,
     )
     .await
     .map_err(unread)?;
@@ -261,7 +279,11 @@ async fn decide(
     let r: DecideRegisterReviewRequest = contract_body(request).await?;
     validate(&r)?;
     let location = r.location_id.unwrap_or_default();
-    let (business, manager) = s
+    let Manager {
+        business,
+        actor: manager,
+        admin,
+    } = s
         .manager(&device, location, domain::text(&r.operator_token))
         .await?;
     let unread = |error| failed("Failed to review the entry", error);
@@ -287,6 +309,13 @@ async fn decide(
         return Err(conflict(
             "register_entry_confirm_only",
             "An entry of this type can only be confirmed",
+        ));
+    }
+    if reject && !admin && needs_admin(&entry) {
+        return Err(refusal(
+            StatusCode::FORBIDDEN,
+            "register_reject_needs_admin",
+            "An owner or admin has to reject an entry recorded without a PIN",
         ));
     }
     let seen = r.review_version.unwrap_or_default();
