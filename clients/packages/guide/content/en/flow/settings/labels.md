@@ -17,4 +17,4 @@ sources:
   - services/onion/contexts/flow-workspaces/src/api/labels.rs
 ---
 
-Renaming a label changes how it appears on tasks that use it. To stop using a label on just one task, remove it from that task. Deleting it here affects the whole business.
+Every project in the business draws from the same list of labels. To stop using a label on just one task, remove it from that task. Deleting it here affects the whole business.
