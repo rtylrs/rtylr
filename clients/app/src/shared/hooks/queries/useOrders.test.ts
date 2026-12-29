@@ -18,6 +18,8 @@ vi.mock('../../lib/clients', () => ({
   orderClient: { getOrderDetail: mocks.detail },
 }));
 
+vi.mock('i18next', () => ({ default: { t: (key: string) => key } }));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -87,6 +89,9 @@ describe('useOrders', () => {
   });
 });
 
+/** What `unwrap` throws for an answer with this status. */
+const refusal = (status: number) => ({ status, message: 'refused' });
+
 describe('useCancelOrder', () => {
   const cancel = async () => {
     const { result } = renderHook(() => useCancelOrder(), { wrapper: createWrapper() });
@@ -106,7 +111,7 @@ describe('useCancelOrder', () => {
   });
 
   it('cancels an order that is still as the person saw it', async () => {
-    expect(await cancel()).toEqual({ status: 'cancelled' });
+    expect(await cancel()).toMatchObject({ status: 'cancelled' });
     expect(mocks.detail).toHaveBeenCalledWith({ orderId: '14' });
     expect(mocks.put.mock.calls).toEqual([
       ['/pos/orders/v1/orders/14/status', { status: 'cancelled' }],
@@ -115,8 +120,10 @@ describe('useCancelOrder', () => {
   });
 
   it('leaves an order alone that moved on, and says so', async () => {
-    mocks.detail.mockResolvedValue({ order: { id: '14', status: 'paid' } });
-    expect(await cancel()).toEqual({ status: 'paid' });
+    mocks.detail.mockResolvedValue({
+      order: { id: '14', status: 'served', paymentStatus: 'unpaid' },
+    });
+    expect(await cancel()).toEqual({ status: 'served', paymentStatus: 'unpaid' });
     expect(mocks.put).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledTimes(1);
@@ -124,10 +131,54 @@ describe('useCancelOrder', () => {
 
   it('sends nothing when someone else cancelled the order already', async () => {
     mocks.detail.mockResolvedValue({ order: { id: '14', status: 'cancelled' } });
-    expect(await cancel()).toEqual({ status: 'cancelled' });
+    expect(await cancel()).toMatchObject({ status: 'cancelled' });
     expect(mocks.put).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
+
+  it.each(['paid', 'partial'])(
+    'sends nothing when the order is %s, and says to refund it first',
+    async (paymentStatus) => {
+      // Paid first and prepared afterwards: the status alone does not show it.
+      mocks.detail.mockResolvedValue({ order: { id: '14', status: 'pending', paymentStatus } });
+      expect(await cancel()).toEqual({ status: 'pending', paymentStatus });
+      expect(mocks.put).not.toHaveBeenCalled();
+      expect(vi.mocked(toast.error).mock.calls).toEqual([['orders.cancel.refundFirst']]);
+    }
+  );
+
+  it('reads the order again when the server refuses, and says it was paid', async () => {
+    mocks.detail
+      .mockResolvedValueOnce({ order: { id: '14', status: 'pending', paymentStatus: 'unpaid' } })
+      .mockResolvedValueOnce({ order: { id: '14', status: 'paid', paymentStatus: 'paid' } });
+    mocks.put.mockRejectedValue(refusal(409));
+    expect(await cancel()).toEqual({ status: 'paid', paymentStatus: 'paid' });
+    expect(mocks.put).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['orders.cancel.refundFirst']]);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('says that the order was refunded meanwhile, not that it needs a refund', async () => {
+    mocks.detail
+      .mockResolvedValueOnce({ order: { id: '14', status: 'pending', paymentStatus: 'unpaid' } })
+      .mockResolvedValueOnce({
+        order: { id: '14', status: 'refunded', paymentStatus: 'refunded' },
+      });
+    mocks.put.mockRejectedValue(refusal(409));
+    expect(await cancel()).toEqual({ status: 'refunded', paymentStatus: 'refunded' });
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['orders.cancel.movedOn']]);
+  });
+
+  it.each([409, 500])(
+    'shows the usual error when a %d has nothing to do with a payment',
+    async (code) => {
+      mocks.put.mockRejectedValue(refusal(code));
+      expect(await cancel()).toBe('failed');
+      expect(vi.mocked(toast.error).mock.calls).toEqual([
+        ['common.toasts.failedUpdateOrderStatus'],
+      ]);
+    }
+  );
 
   it.each([
     ['cannot be read', () => mocks.detail.mockRejectedValue(new Error('no'))],

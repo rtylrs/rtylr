@@ -25,6 +25,7 @@ const Training: React.FC = () => {
       <HelmetContainer title={pageTitle(t('hrNav.training'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.training"
           title={t('hrTraining.page.title')}
           subtitle={t('hrTraining.page.subtitle')}
         />

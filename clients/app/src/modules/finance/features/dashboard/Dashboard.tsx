@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -16,12 +17,12 @@ import { cardStyle, ghostBtn } from '../../shared/lib/tokens';
 
 const card: React.CSSProperties = { ...cardStyle, padding: 20 };
 
-const StatCard: React.FC<{ label: string; value: string; hint?: string; tone?: string }> = ({
-  label,
-  value,
-  hint,
-  tone,
-}) => (
+const StatCard: React.FC<{
+  label: React.ReactNode;
+  value: string;
+  hint?: string;
+  tone?: string;
+}> = ({ label, value, hint, tone }) => (
   <div style={card}>
     <div style={{ fontSize: 12, color: 'var(--hub-text-muted)', fontWeight: 500 }}>{label}</div>
     <div
@@ -340,7 +341,11 @@ const Dashboard: React.FC = () => {
         }}
       >
         <StatCard
-          label={t('finance.dashboard.revenueThisMonth')}
+          label={
+            <GuideBeside guide="finance.dashboard" className="gap-4 pe-5 min-h-11">
+              {t('finance.dashboard.revenueThisMonth')}
+            </GuideBeside>
+          }
           value={stat(data?.totalRevenueMtd)}
           hint={t('finance.dashboard.revenueHint')}
         />
@@ -357,7 +362,11 @@ const Dashboard: React.FC = () => {
           }
         />
         <StatCard
-          label={t('finance.dashboard.outstanding')}
+          label={
+            <GuideBeside guide="finance.dashboard.outstanding" className="gap-4 pe-5 min-h-11">
+              {t('finance.dashboard.outstanding')}
+            </GuideBeside>
+          }
           value={stat(data?.totalReceivable)}
           hint={
             data && data.overdueAmount > 0

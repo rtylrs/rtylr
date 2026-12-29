@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
@@ -115,6 +116,7 @@ const PaySlip = (): React.JSX.Element => {
         />
 
         <SectionHeader
+          guide="hr.payslip"
           title={t('hrPayroll.paySlip.title')}
           subtitle={`${run.periodStart}, ${run.periodEnd}`}
         />
@@ -198,9 +200,11 @@ const PaySlip = (): React.JSX.Element => {
               borderTop: '2px solid var(--hr-border)',
             }}
           >
-            <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--hr-text)' }}>
-              {t('hrPayroll.table.netPay')}
-            </span>
+            <GuideBeside guide="hr.payslip.net" className="gap-4 pe-5 min-h-11">
+              <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--hr-text)' }}>
+                {t('hrPayroll.table.netPay')}
+              </span>
+            </GuideBeside>
             <span
               style={{
                 fontSize: 18,

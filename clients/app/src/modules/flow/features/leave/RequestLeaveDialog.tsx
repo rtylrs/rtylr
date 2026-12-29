@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DatePicker } from '@voxire/ui';
@@ -111,7 +112,9 @@ const RequestLeaveDialog: React.FC<RequestLeaveDialogProps> = ({
         style={{ overflow: 'visible' }}
       >
         <DialogHeader>
-          <DialogTitle>{t('flow.leave.newRequest')}</DialogTitle>
+          <GuideBeside guide="flow.leave.request" className="gap-4 pe-3.5">
+            <DialogTitle>{t('flow.leave.newRequest')}</DialogTitle>
+          </GuideBeside>
           <DialogDescription>{t('flow.leave.newRequestDescription')}</DialogDescription>
         </DialogHeader>
 
