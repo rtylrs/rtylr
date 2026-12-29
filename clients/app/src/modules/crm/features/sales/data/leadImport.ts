@@ -6,6 +6,7 @@ import type {
   LeadFields,
   LeadImport,
 } from '@voxire/voxie/crm/sales/v1/types';
+import { decimalSeparator, readExactAmount } from '../../../../../shared/lib/amountText';
 
 /** Columns a spreadsheet can map onto. Full name is split into first and last. */
 export const IMPORT_FIELDS = [
@@ -194,17 +195,74 @@ export function mappingNamesLead(mapping: ColumnMapping): boolean {
   );
 }
 
-function amountCell(value: string): string | undefined {
-  const cleaned = value
-    .replace(/[^\d.,-]/g, '')
-    .replace(/,(?=\d{3}\b)/g, '')
-    .replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(cleaned)) return undefined;
-  return Number(cleaned).toFixed(2);
+// Currencies as people write them beside an amount. Any other word may change the amount, as in
+// "2k" or "5 MIO", so the amount is refused.
+const CURRENCY_WORDS = [
+  ...['DH', 'DHS', 'DT', 'DA', 'LL', 'SR', 'QR', 'KD', 'BD', 'CFA', 'FCFA'],
+  ...['دولار', 'يورو', 'ليرة', 'دينار', 'درهم', 'ريال', 'جنيه'],
+];
+// A sign ($, US$), a code (USD), a word from the list or an abbreviation with dots (L.L., د.إ).
+const CURRENCY = String.raw`[A-Z]{0,3}\p{Sc}|[A-Z]{3}|${CURRENCY_WORDS.join('|')}|\p{L}\.\s?\p{L}\.?`;
+const WITH_CURRENCY = new RegExp(
+  String.raw`^(?:(?<before>${CURRENCY})\s*)?(?<amount>[\p{Nd}.,٫٬\s]+?)(?:\s*(?<after>${CURRENCY}))?$`,
+  'u'
+);
+const currencyNames = new Intl.DisplayNames('en', { type: 'currency', fallback: 'none' });
+
+function amountWithoutCurrency(cell: string): string {
+  const { before, amount, after } = WITH_CURRENCY.exec(cell.trim())?.groups ?? {};
+  const isCurrency = (text?: string) =>
+    !text ||
+    !/^[A-Z]{3}$/.test(text) ||
+    CURRENCY_WORDS.includes(text) ||
+    currencyNames.of(text) !== undefined;
+  return amount !== undefined && isCurrency(before) && isCurrency(after) ? amount.trim() : cell;
 }
 
-/** One file row as lead fields. An unreadable value is dropped, not fatal. */
-export function rowToLead(row: string[], mapping: ColumnMapping, billing: string): LeadFields {
+/** The amount with two decimals, or undefined when the cell does not say it clearly. */
+function readValue(cell: string, decimal: string): string | undefined {
+  return readExactAmount(amountWithoutCurrency(cell), 2, decimal);
+}
+
+/**
+ * The decimal mark of the value column. A file does not have to be in the language of the screen:
+ * one amount like "8,50" in the column means that "1,500" can be one and a half there too.
+ */
+export function valueDecimal(rows: string[][], mapping: ColumnMapping, language: string): string {
+  const { value } = mapping;
+  const writesComma =
+    value !== undefined &&
+    rows.some((row) => /\d,\d{1,2}$/.test(amountWithoutCurrency(row[value] ?? '')));
+  return writesComma ? ',' : decimalSeparator(language);
+}
+
+export interface UnreadValue {
+  /** The row's line in the file (the header is line 1). */
+  line: number;
+  typed: string;
+}
+
+/** The cells of the value column that hold something nobody can read for sure. */
+export function unreadValues(
+  rows: string[][],
+  mapping: ColumnMapping,
+  decimal: string
+): UnreadValue[] {
+  const { value } = mapping;
+  if (value === undefined) return [];
+  return rows.flatMap((row, index) => {
+    const typed = (row[value] ?? '').trim();
+    return typed && readValue(typed, decimal) === undefined ? [{ line: index + 2, typed }] : [];
+  });
+}
+
+/** One file row as lead fields. A value nobody can read is left out: see `unreadValues`. */
+export function rowToLead(
+  row: string[],
+  mapping: ColumnMapping,
+  billing: string,
+  decimal: string
+): LeadFields {
   const cell = (field: ImportField) => {
     const index = mapping[field];
     return index === undefined ? '' : (row[index] ?? '').trim();
@@ -231,7 +289,7 @@ export function rowToLead(row: string[], mapping: ColumnMapping, billing: string
     city: cell('city'),
     country: cell('country'),
     source: cell('source'),
-    value: amountCell(cell('value')),
+    value: readValue(cell('value'), decimal),
     billing,
     notes: cell('notes'),
   };
@@ -243,6 +301,8 @@ export interface ImportOptions {
   assignedTo?: string;
   source: string;
   billing: string;
+  /** The decimal mark of the value column. */
+  decimal: string;
 }
 
 export interface ImportProgress {
@@ -318,7 +378,7 @@ export async function runLeadImport(
     if (signal?.aborted) break;
     const chunk: ImportLeadRow[] = rows.slice(offset, offset + CHUNK_SIZE).map((row, index) => ({
       row: offset + index + 2,
-      lead: rowToLead(row, mapping, options.billing),
+      lead: rowToLead(row, mapping, options.billing, options.decimal),
     }));
     const response = await withRetries(
       () =>

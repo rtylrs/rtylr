@@ -17,6 +17,9 @@ import {
   mappingNamesLead,
   rowToLead,
   runLeadImport,
+  type UnreadValue,
+  unreadValues,
+  valueDecimal,
 } from './data/leadImport';
 import { dateOf, personName } from './data/model';
 import { useLeadFilters } from './data/leadFilters';
@@ -133,6 +136,38 @@ const RecentImports: React.FC = () => {
   );
 };
 
+const SHOWN_VALUES = 5;
+
+/** Which leads are imported without their value, and the way to get those rows back. */
+const UnreadValues: React.FC<{ values: UnreadValue[]; onDownload: () => void }> = ({
+  values,
+  onDownload,
+}) => {
+  const { t } = useTranslation();
+  if (values.length === 0) return null;
+  return (
+    <section className="sales-panel" aria-label={t('crmSales.import.unreadTitle')}>
+      <h2>{t('crmSales.import.unread', { count: values.length })}</h2>
+      <p className="sales-muted" style={{ margin: 0, fontSize: 13 }}>
+        {t('crmSales.import.unreadHint')}
+      </p>
+      <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13 }}>
+        {values.slice(0, SHOWN_VALUES).map(({ line, typed }) => (
+          <li key={line} style={{ overflowWrap: 'anywhere' }}>
+            {t('crmSales.import.unreadLine', { line })} <bdi>{typed}</bdi>
+          </li>
+        ))}
+      </ul>
+      <div className="sales-actions">
+        <Button variant="outline" onClick={onDownload}>
+          <Download size={13} />
+          {t('crmSales.import.downloadUnread', { count: values.length })}
+        </Button>
+      </div>
+    </section>
+  );
+};
+
 const LeadImport: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -180,9 +215,18 @@ const LeadImport: React.FC = () => {
     reader.readAsText(picked);
   };
 
+  const decimal = useMemo(
+    () => valueDecimal(file?.rows ?? [], mapping, i18n.language),
+    [file, mapping, i18n.language]
+  );
+  const unread = useMemo(
+    () => unreadValues(file?.rows ?? [], mapping, decimal),
+    [file, mapping, decimal]
+  );
   const preview = useMemo(
-    () => (file ? file.rows.slice(0, 3).map((row) => rowToLead(row, mapping, billing)) : []),
-    [file, mapping, billing]
+    () =>
+      file ? file.rows.slice(0, 3).map((row) => rowToLead(row, mapping, billing, decimal)) : [],
+    [file, mapping, billing, decimal]
   );
 
   const start = async (): Promise<void> => {
@@ -201,7 +245,7 @@ const LeadImport: React.FC = () => {
       const result = await runLeadImport(
         file.rows,
         mapping,
-        { fileName: file.name, duplicates, assignedTo, source: source.trim(), billing },
+        { fileName: file.name, duplicates, assignedTo, source: source.trim(), billing, decimal },
         {
           start: async (fileName, totalRows) =>
             (await importClient.startLeadImport({ fileName, totalRows })).import ?? {},
@@ -227,6 +271,12 @@ const LeadImport: React.FC = () => {
     const header = [...file.headers, t('crmSales.import.errorColumn')];
     const rows = failures.map((failure) => [...(file.rows[failure.line - 2] ?? []), failure.error]);
     downloadCsv(`${file.name.replace(/\.[^.]+$/, '')}-failed.csv`, toCsv([header, ...rows]));
+  };
+
+  const downloadUnread = (): void => {
+    if (!file) return;
+    const rows = unread.map(({ line }) => file.rows[line - 2] ?? []);
+    downloadCsv(`${file.name.replace(/\.[^.]+$/, '')}-values.csv`, toCsv([file.headers, ...rows]));
   };
 
   const viewImported = (): void => {
@@ -407,6 +457,7 @@ const LeadImport: React.FC = () => {
                     <th>{t('crmSales.fields.company')}</th>
                     <th>{t('crmSales.fields.phone')}</th>
                     <th>{t('crmSales.fields.email')}</th>
+                    {mapping.value !== undefined && <th>{t('crmSales.import.fields.value')}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -416,12 +467,15 @@ const LeadImport: React.FC = () => {
                       <td>{lead.companyName || '—'}</td>
                       <td>{lead.phone || '—'}</td>
                       <td>{lead.email || '—'}</td>
+                      {mapping.value !== undefined && <td>{lead.value || '—'}</td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </section>
+
+          <UnreadValues values={unread} onDownload={downloadUnread} />
 
           {!mappingNamesLead(mapping) && (
             <p role="alert" style={{ margin: 0, color: '#ef4444', fontSize: 13 }}>
@@ -506,6 +560,7 @@ const LeadImport: React.FC = () => {
           </div>
         </section>
       )}
+      {step === 'done' && <UnreadValues values={unread} onDownload={downloadUnread} />}
     </div>
   );
 };
