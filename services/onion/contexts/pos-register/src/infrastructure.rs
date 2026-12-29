@@ -4,7 +4,7 @@ mod menu;
 mod menu_tests;
 pub use menu::MenuWriteError;
 mod stock;
-use onion_platform::money::{format_cents, from_string};
+use onion_platform::money::CurrencyAmount;
 use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
 use std::collections::HashMap;
 use voxie_contracts::contracts::pos::{
@@ -20,9 +20,9 @@ use voxie_contracts::contracts::pos::{
 };
 pub struct Catalog(pub MySqlPool);
 fn money(raw: &str) -> sqlx::Result<String> {
-    from_string(raw)
-        .map(format_cents)
-        .ok_or_else(|| sqlx::Error::Protocol("invalid register balance".into()))
+    CurrencyAmount::from_column(raw)
+        .map(CurrencyAmount::plain)
+        .map_err(|_| sqlx::Error::Protocol("invalid register balance".into()))
 }
 /// Selling or wasting the product takes something out of stock: a counted ingredient of its current
 /// recipe, or itself when it has none.

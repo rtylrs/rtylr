@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useParams } from '@tanstack/react-router';
@@ -87,20 +88,26 @@ function ReviewsTab({ cycleId }: { cycleId: number }): React.JSX.Element {
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        {['', 'draft', 'submitted', 'completed', 'shared'].map((s) => (
-          <Button
-            key={s}
-            variant={statusFilter === s ? 'primary' : 'ghost'}
-            onClick={() => setStatusFilter(s)}
-            style={{ fontSize: 11 }}
-          >
-            {s === ''
-              ? t('hrCommon.filter') + ': ' + t('hrPerformance.filters.all')
-              : t(`hrPerformance.statuses.${s}`)}
-          </Button>
-        ))}
-      </div>
+      <GuideBeside
+        enabled={reviews.some(canShare)}
+        guide="hr.cycle.share"
+        className="gap-4 pe-5 min-h-11"
+      >
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+          {['', 'draft', 'submitted', 'completed', 'shared'].map((s) => (
+            <Button
+              key={s}
+              variant={statusFilter === s ? 'primary' : 'ghost'}
+              onClick={() => setStatusFilter(s)}
+              style={{ fontSize: 11 }}
+            >
+              {s === ''
+                ? t('hrCommon.filter') + ': ' + t('hrPerformance.filters.all')
+                : t(`hrPerformance.statuses.${s}`)}
+            </Button>
+          ))}
+        </div>
+      </GuideBeside>
 
       {reviews.length === 0 ? (
         <EmptyState
@@ -293,6 +300,7 @@ const ReviewCycleDetail = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrCommon.pageTitles.reviewCycle'))} />
       <div>
         <SectionHeader
+          guide="hr.cycle"
           title={cycle.name ?? ''}
           subtitle={`${cycle.periodStart}, ${cycle.periodEnd}`}
           right={

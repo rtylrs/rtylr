@@ -505,6 +505,7 @@ async fn expand(conn: &mut MySqlConnection, b: i64, items: Vec<Item>) -> sqlx::R
     }
     Ok(Expanded { totals, missing })
 }
+mod discards;
 mod manual;
 mod uses;
 pub async fn set_menu_total(
@@ -562,6 +563,7 @@ pub(super) async fn set_total(
     }
     Ok(())
 }
+pub use discards::{discard, Discard, DISCARDED};
 pub use manual::{record, record_use, repeated_use, StockError};
 
 #[cfg(test)]

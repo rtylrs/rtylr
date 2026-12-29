@@ -393,6 +393,7 @@ const ProjectList: React.FC = () => {
       <div className="flex flex-col h-full">
         <HelmetContainer title={t('flow.projectList.pageTitle')} />
         <ProjectViewTabs
+          guide="flow.list"
           project={project}
           projectId={projectId}
           taskCount={projectTasks.length}

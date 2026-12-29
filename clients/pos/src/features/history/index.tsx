@@ -20,6 +20,7 @@ import {
 } from './historyApi';
 import {
   lineSummary,
+  isTillAccount,
   namesChosenPerson,
   personName,
   reasonKey,
@@ -49,6 +50,12 @@ function actionText(action: string, t: Translate): string {
 
 function whoText(line: HistoryLine, t: Translate): string {
   return personName(line) ?? t('history.unknownPerson', { id: line.employeeId });
+}
+
+/** Who a list row names: the till's account is said to be one, not a person at the till. */
+function rowPerson(line: HistoryLine, t: Translate): string {
+  const name = whoText(line, t);
+  return isTillAccount(line) ? t('history.tillAccountName', { name }) : name;
 }
 
 function listText(keys: string[], t: Translate): string {
@@ -174,7 +181,7 @@ const LineRow: React.FC<{
   const reason = line.reason ?? summary.reason;
   const details = [
     // The headline of a refused PIN already says whose it was.
-    namesChosenPerson(line) ? null : whoText(line, t),
+    namesChosenPerson(line) ? null : rowPerson(line, t),
     registerName(line, registers, t),
     reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : null,
     // A drop or a top-up has no reason, and Other says nothing without its note.
@@ -239,6 +246,13 @@ const LineRow: React.FC<{
   );
 };
 
+function personLabel(line: HistoryLine): string {
+  if (isTillAccount(line)) return 'history.tillAccount';
+  return namesChosenPerson(line) ? 'history.chosenPerson' : 'history.who';
+}
+
+const DATE_FIELDS: ReadonlySet<RecordField> = new Set(['made_at', 'entry_made_at', 'discarded_at']);
+
 const LineDetail: React.FC<{
   line: HistoryLine;
   registers: Map<string, string>;
@@ -249,7 +263,7 @@ const LineDetail: React.FC<{
   const rows = recordRows(line).filter((row) => row.field !== 'reason' || !line.reason);
   const shown = (field: RecordField, value: string): string => {
     if (field === 'settings') return listText(value.split(' '), t);
-    if (field === 'made_at') return formatDate(value, i18n.language);
+    if (DATE_FIELDS.has(field)) return formatDate(value, i18n.language);
     const key = field === 'reason' ? reasonKey(line, value) : valueKey(field, value);
     return key ? t(key) : value;
   };
@@ -276,7 +290,7 @@ const LineDetail: React.FC<{
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-pos-muted">
-          {t(namesChosenPerson(line) ? 'history.chosenPerson' : 'history.who')}
+          {t(personLabel(line))}
         </dt>
         <dd className="text-pos-text">{whoText(line, t)}</dd>
         {line.terminalId && (

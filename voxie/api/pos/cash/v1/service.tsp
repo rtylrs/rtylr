@@ -63,7 +63,7 @@ interface CashService {
   @route("/pickup")
   cashPickup(...CashPickupRequest): CashPickupResponse;
 
-  /** Records a cash drawer adjustment. */
+  /** Records a cash drawer adjustment. Send the PIN token from verify-pin of a manager who may approve cash at the location in the X-POS-Operator-Token header; the adjustment is recorded and approved under that person. Refused without it. */
   @post
   @route("/adjust")
   cashAdjust(...CashAdjustRequest): CashAdjustResponse;

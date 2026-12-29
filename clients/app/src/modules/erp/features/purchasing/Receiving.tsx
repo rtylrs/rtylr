@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { canErpPermission } from '../../shared/lib/erpPermissions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -162,6 +164,7 @@ const Receiving: React.FC = () => {
     );
   };
 
+  const canReceive = canErpPermission('erp:purchasing:create');
   const completeReceipt = () => {
     // The list rows carry no items. Submitting items: [] would let the backend
     // default every line to its ordered quantity and receive the whole order.
@@ -228,7 +231,11 @@ const Receiving: React.FC = () => {
       className="w-full min-w-0 space-y-5"
     >
       <HelmetContainer title={pageTitle(t('erp.receiving.title'))} />
-      <PageHeader title={t('erp.receiving.title')} description={t('erp.receiving.description')} />
+      <PageHeader
+        guide="erp.receiving"
+        title={t('erp.receiving.title')}
+        description={t('erp.receiving.description')}
+      />
 
       {isLoading ? (
         <Skeleton className="h-40 w-full rounded-xl" />
@@ -238,11 +245,17 @@ const Receiving: React.FC = () => {
           style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
         >
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.receiving.receiveFor', {
-                label: selectedOrder ? purchaseOrderLabel(selectedOrder) : `PO-${selectedId}`,
-              })}
-            </h3>
+            <GuideBeside
+              guide="erp.receiving.quantities"
+              enabled={canReceive && receivable && lines.length > 0}
+              className="gap-4 pe-5 min-h-11"
+            >
+              <h3 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
+                {t('erp.receiving.receiveFor', {
+                  label: selectedOrder ? purchaseOrderLabel(selectedOrder) : `PO-${selectedId}`,
+                })}
+              </h3>
+            </GuideBeside>
             <button
               type="button"
               onClick={closeDetails}
@@ -336,13 +349,19 @@ const Receiving: React.FC = () => {
           </div>
           {warehouses.length > 0 && (
             <div className="mb-4 flex flex-col gap-1">
-              <label
-                htmlFor="receiving-warehouse"
-                className="text-xs font-medium"
-                style={{ color: 'var(--hub-text-muted)' }}
+              <GuideBeside
+                guide="erp.receiving.warehouse"
+                enabled={canReceive && receivable && lines.length > 0}
+                className="gap-4 pe-5 min-h-11"
               >
-                {t('erp.receiving.warehouse.label')}
-              </label>
+                <label
+                  htmlFor="receiving-warehouse"
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--hub-text-muted)' }}
+                >
+                  {t('erp.receiving.warehouse.label')}
+                </label>
+              </GuideBeside>
               <select
                 id="receiving-warehouse"
                 value={warehouseId}
@@ -372,21 +391,27 @@ const Receiving: React.FC = () => {
               )}
             </div>
           )}
-          <button
-            type="button"
-            onClick={completeReceipt}
-            disabled={
-              lines.length === 0 ||
-              !receivable ||
-              isDetailFetching ||
-              updateStatus.isPending ||
-              needsWarehouse
-            }
-            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          <GuideBeside
+            guide="erp.receiving.complete"
+            enabled={canReceive && receivable && lines.length > 0}
+            className="gap-4 pe-5 min-h-11"
           >
-            <Check size={14} /> {t('erp.receiving.markReceived')}
-          </button>
+            <button
+              type="button"
+              onClick={completeReceipt}
+              disabled={
+                lines.length === 0 ||
+                !receivable ||
+                isDetailFetching ||
+                updateStatus.isPending ||
+                needsWarehouse
+              }
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+            >
+              <Check size={14} /> {t('erp.receiving.markReceived')}
+            </button>
+          </GuideBeside>
         </div>
       ) : open.length === 0 ? (
         <EmptyState

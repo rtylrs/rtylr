@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -289,6 +290,7 @@ const ProjectBacklog: React.FC = () => {
     <div className="flex h-full flex-col">
       <HelmetContainer title={t('flow.backlog.pageTitle')} />
       <ProjectViewTabs
+        guide="flow.backlog"
         project={project}
         projectId={projectId}
         taskCount={activeTasks(apiTasks).length}
@@ -547,15 +549,17 @@ const BacklogSectionView: React.FC<SectionViewProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {cycle && (
-            <button
-              type="button"
-              onClick={() => setShowCapacity((v) => !v)}
-              aria-expanded={showCapacity}
-              className="flow-focus flex h-7 items-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)]"
-              style={{ color: 'var(--flow-text-muted)' }}
-            >
-              <Users size={12} /> {t('flow.backlog.capacity')}
-            </button>
+            <GuideBeside guide="flow.backlog.capacity" className="gap-4 pe-3.5">
+              <button
+                type="button"
+                onClick={() => setShowCapacity((v) => !v)}
+                aria-expanded={showCapacity}
+                className="flow-focus flex h-7 items-center gap-1 rounded-sm px-2 text-flow-meta hover:bg-[var(--flow-hover)]"
+                style={{ color: 'var(--flow-text-muted)' }}
+              >
+                <Users size={12} /> {t('flow.backlog.capacity')}
+              </button>
+            </GuideBeside>
           )}
           {cycle?.status === 'upcoming' && canEdit && (
             <button
