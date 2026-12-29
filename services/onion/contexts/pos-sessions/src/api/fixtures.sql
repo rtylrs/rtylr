@@ -12,6 +12,8 @@ CREATE TEMPORARY TABLE fixture LIKE pos_refunds;
 ALTER TABLE fixture RENAME TO pos_refunds;
 CREATE TEMPORARY TABLE fixture LIKE pos_cash_movements;
 ALTER TABLE fixture RENAME TO pos_cash_movements;
+CREATE TEMPORARY TABLE fixture LIKE pos_terminals;
+ALTER TABLE fixture RENAME TO pos_terminals;
 CREATE TEMPORARY TABLE fixture LIKE pos_member_locations;
 ALTER TABLE fixture RENAME TO pos_member_locations;
 
