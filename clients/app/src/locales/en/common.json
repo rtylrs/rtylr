@@ -502,5 +502,12 @@
     "title": "Active business changed",
     "description": "Your account switched to a different business in another tab or session. Reload this page before continuing so your changes go to the right business.",
     "reload": "Reload page"
+  },
+  "typedNumber": {
+    "empty": "Enter a number, or 0 if there is none.",
+    "twoWays": "1,500 can be read two ways. Enter 1500 or 1,5.",
+    "whole": "Enter a whole number, like 5.",
+    "twoDecimals": "Enter a number with at most two decimals, like 8.50 or 1500.",
+    "threeDecimals": "Enter a number with at most three decimals, like 8.5 or 1500."
   }
 }
