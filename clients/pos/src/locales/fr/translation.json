@@ -275,6 +275,7 @@
       "itemsHint": "Chaque ligne va dans une seule part. Pour partager une ligne, partagez par montant.",
       "needsTwo": "Répartissez les articles sur au moins deux parts pour confirmer.",
       "emptyPart": "Chaque part doit avoir un montant.",
+      "twoDecimals": "Un montant peut avoir deux décimales au maximum.",
       "saved": "Commande enregistrée. Encaissez chaque part, puis finalisez.",
       "discounted": "Cette commande a une remise, qu’un partage par place ou par article ferait perdre. Partagez-la par montant.",
       "splitting": "Partage en cours…",
