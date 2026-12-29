@@ -193,12 +193,16 @@ const LeaveRequestForm = (): React.JSX.Element => {
     <>
       <HelmetContainer title={pageTitle(t('hrCommon.pageTitles.leaveRequest'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 560 }}>
-        <SectionHeader title={t('hrLeave.form.title')} subtitle={t('hrLeave.form.subtitle')} />
+        <SectionHeader
+          guide="hr.request"
+          title={t('hrLeave.form.title')}
+          subtitle={t('hrLeave.form.subtitle')}
+        />
 
         <form onSubmit={handleSubmit}>
           <Card style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-              <Label>{t('hrLeave.form.leaveType')}</Label>
+              <Label guide="hr.request.policy">{t('hrLeave.form.leaveType')}</Label>
               <Select
                 value={form.leaveTypeId}
                 onChange={(e) => update('leaveTypeId', e.target.value)}
@@ -244,7 +248,7 @@ const LeaveRequestForm = (): React.JSX.Element => {
               }}
             >
               <div>
-                <Label>{t('hrLeave.form.startDate')}</Label>
+                <Label guide="hr.request.dates">{t('hrLeave.form.startDate')}</Label>
                 <Input
                   type="date"
                   value={form.startDate}

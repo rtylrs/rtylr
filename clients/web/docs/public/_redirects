@@ -9,8 +9,12 @@
 /docs/multi-tenant/ /getting-started/multi-tenant/ 301
 /getting-started/install /getting-started/quick-start/ 301
 /getting-started/install/ /getting-started/quick-start/ 301
+/getting-started/config /getting-started/quick-start/ 301
+/getting-started/config/ /getting-started/quick-start/ 301
 /guides/usage /guide/ 301
 /guides/usage/ /guide/ 301
+/guides/advanced /guide/ 301
+/guides/advanced/ /guide/ 301
 /docs/crm /apps/crm/ 301
 /docs/crm/ /apps/crm/ 301
 /docs/erp /apps/erp/ 301

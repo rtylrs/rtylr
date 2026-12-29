@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +23,9 @@ export default function SettingsOverview() {
   return (
     <div className="portal-settings-overview">
       <HelmetContainer title={t('settingsCenter.title')} />
-      <h1>{t('settingsCenter.title')}</h1>
+      <GuideBeside guide="hub.settings">
+        <h1>{t('settingsCenter.title')}</h1>
+      </GuideBeside>
       <p className="portal-settings-description">{t('settingsCenter.description')}</p>
       {(['account', 'business', 'apps'] as const).map((section) => {
         const items = allItems.filter(

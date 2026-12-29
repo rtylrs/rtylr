@@ -2414,7 +2414,7 @@
       "meta": {
         "name": "Inventory and purchasing",
         "short": "Stock, purchase orders, transfers, counts and recipes.",
-        "title": "Inventory management and purchasing software | rtylr",
+        "title": "Inventory and purchasing software in Lebanon | rtylr",
         "description": "Track stock across branches, raise and receive purchase orders, move stock between warehouses, count it, and cost recipes. Inventory in rtylr, built in Lebanon.",
         "schemaDescription": "Inventory and purchasing in rtylr: products and variants, purchase orders with approval, suppliers, transfers between warehouses, stock counts, recipes and valuation."
       },
@@ -2494,7 +2494,7 @@
       "meta": {
         "name": "Customers and CRM",
         "short": "Customers, leads, deals, loyalty and email campaigns.",
-        "title": "CRM software with loyalty and campaigns | rtylr",
+        "title": "CRM software in Lebanon: loyalty and campaigns | rtylr",
         "description": "Keep every customer, lead and deal in one place, run loyalty tiers and email campaigns, and see what each customer owes. CRM in rtylr, built in Lebanon.",
         "schemaDescription": "CRM in rtylr: customer profiles, leads, deal pipelines, contracts, loyalty tiers and rewards, segments and email campaigns, sharing records with sales and finance."
       },
@@ -2575,8 +2575,8 @@
       "meta": {
         "name": "HR and payroll",
         "short": "Staff, shifts, attendance, leave, payroll runs and hiring.",
-        "title": "HR, attendance and payroll software | rtylr",
-        "description": "Manage staff, shifts and rosters, clock in by app or PIN, approve leave and overtime, run payroll and hire through your own careers page. HR in rtylr.",
+        "title": "HR, attendance and payroll software in Lebanon | rtylr",
+        "description": "Manage staff, shifts and rosters, clock in by app or PIN, approve leave and overtime, run payroll and hire through your own careers page. Built in Lebanon.",
         "schemaDescription": "HR in rtylr: staff records, departments, shifts and rosters, clock in and out, leave and overtime, payroll runs and payslips, reviews, onboarding and hiring."
       },
       "hero": {
@@ -2656,8 +2656,8 @@
       "meta": {
         "name": "Finance and invoicing",
         "short": "Invoices, quotes, expenses, bills and statements.",
-        "title": "Invoicing and accounting software for SMEs | rtylr",
-        "description": "Send invoices and quotes, record expenses and bills, and read your P&L, balance sheet and cash flow. Finance in rtylr shares records with stock and payroll.",
+        "title": "Accounting and invoicing software in Lebanon | rtylr",
+        "description": "Accounting for businesses in Lebanon: send invoices and quotes, record expenses and bills, and read your P&L, balance sheet and cash flow, beside stock and payroll.",
         "schemaDescription": "Invoicing and accounting in rtylr: invoices, quotes, recurring invoices, expenses, supplier bills, a journal and chart of accounts, and financial statements."
       },
       "hero": {
@@ -3125,8 +3125,8 @@
       "meta": {
         "name": "Service businesses and agencies",
         "short": "Projects, time, quotes, invoices and a sales pipeline.",
-        "title": "Software for agencies and service businesses | rtylr",
-        "description": "Run an agency or service business on one system: leads and deals, quotes and invoices, projects with time logged, and a team with leave and payroll runs.",
+        "title": "Software for agencies and service firms in Lebanon | rtylr",
+        "description": "Run an agency or service business in Lebanon on one system: leads and deals, quotes and invoices, projects with time logged, and a team with leave and payroll runs.",
         "schemaDescription": "How agencies and service businesses use rtylr: a sales pipeline, quotes and invoices, projects with time logging, and HR, sharing one set of records."
       },
       "hero": {
@@ -3206,8 +3206,8 @@
       "meta": {
         "name": "Gyms and studios",
         "short": "Staff, payroll, invoicing and a front desk register.",
-        "title": "Software for gyms and studios: staff and billing | rtylr",
-        "description": "What rtylr does for a gym or studio today: staff rosters and payroll runs, recurring invoices, member records and a front desk register. No check-in yet.",
+        "title": "Gym and studio software in Lebanon: staff, billing | rtylr",
+        "description": "What rtylr does for a gym or studio in Lebanon today: staff rosters and payroll runs, recurring invoices, member records and a front desk register. No check-in yet.",
         "schemaDescription": "How gyms and studios can use rtylr today for staff, rosters, payroll runs, invoicing, customer records and front desk sales, and what is not built yet."
       },
       "hero": {

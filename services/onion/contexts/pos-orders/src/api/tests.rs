@@ -125,5 +125,6 @@ async fn public_checkout_rejects_invalid_items_before_catalog_access() {
     );
 }
 
+mod cancel;
 mod cash_settlement;
 mod driver;

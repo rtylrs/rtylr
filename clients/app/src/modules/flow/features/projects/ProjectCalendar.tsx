@@ -155,6 +155,7 @@ const ProjectCalendar: React.FC = () => {
     <div className="flex flex-col h-full">
       <HelmetContainer title={t('flow.projectCalendar.pageTitle')} />
       <ProjectViewTabs
+        guide="flow.project-calendar"
         project={project}
         projectId={projectId}
         taskCount={apiTasks.length}
@@ -173,6 +174,7 @@ const ProjectCalendar: React.FC = () => {
 
       <div className="px-4 py-2">
         <CalendarControls
+          canSchedule={isWide && canEdit}
           view={view}
           onView={calendar.setView}
           label={calendar.label}

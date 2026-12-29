@@ -237,6 +237,7 @@
     "ringtonePlay": "Écouter {{tone}}",
     "orderForbidden": "Seul le personnel qui gère les commandes peut modifier les commandes.",
     "orderRefused": "La caisse n'a pas accepté ce changement. Vérifiez la commande dans la caisse.",
+    "orderPaid": "Cette commande est déjà payée, elle ne peut donc pas être annulée. Remboursez-la d'abord à la caisse.",
     "orderGone": "Cette commande n'existe plus dans la caisse.",
     "invalidOrderSettings": "Ce réglage n'a pas été accepté. Choisissez une des options et réessayez.",
     "order": {
@@ -333,6 +334,7 @@
     "avgWait": "Attente moyenne",
     "medianWait": "Attente habituelle",
     "longestWait": "Attente la plus longue",
+    "noWaits": "Aucune commande n’a été marquée comme prête sur cette période. Marquez une commande comme prête sur le tableau pour enregistrer son temps d’attente.",
     "readyOf_one": "{{ready}} sur {{count}} commande marquée prête. L’attente va du scan à Prête.",
     "readyOf_many": "{{ready}} sur {{count}} commandes marquées prêtes. L’attente va du scan à Prête.",
     "readyOf_other": "{{ready}} sur {{count}} commandes marquées prêtes. L’attente va du scan à Prête.",

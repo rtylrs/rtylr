@@ -32,7 +32,9 @@ vi.mock('./modules/insights/features/settings/Settings', () => ({
 }));
 vi.mock('./modules/flow/features/tasks/MyIssues', () => ({ default: () => <h1>My tasks</h1> }));
 vi.mock('./modules/flow/features/projects/ProjectBoard', () => ({
-  default: () => <h1>Project {useParams({ strict: false }).projectId}</h1>,
+  default: function ProjectBoard() {
+    return <h1>Project {useParams({ strict: false }).projectId}</h1>;
+  },
 }));
 vi.mock('./modules/flow/features/Start', () => ({ default: () => <h1>Create in Flow</h1> }));
 vi.mock('./features/menu/Menu.tsx', () => ({ default: () => <h1>Admin menu</h1> }));
@@ -140,7 +142,7 @@ describe('Portal native app routes', () => {
   // Settings sections look routes up by id (FlowSettings uses
   // getRouteApi('/business/settings/flow')), so both routers must agree on them.
   it('gives every settings route the same id in the settings modal router', () => {
-    const modalRouter = createRouter({ routeTree: modalRouteTree });
+    const modalRouter = createRouter({ routeTree: modalRouteTree, context: { leave: vi.fn() } });
     const settingsIds = Object.keys(appRouter.routesById).filter((id) =>
       /^\/business\/(settings|security|api-keys)(\/|$)/.test(id)
     );

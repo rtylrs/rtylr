@@ -65,7 +65,7 @@ const Settings: React.FC = () => {
           style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 16 }}
         >
           <div>
-            <Label>{t('hrSetup.hrSettings.workWeekStart')}</Label>
+            <Label guide="hr.settings.hours">{t('hrSetup.hrSettings.workWeekStart')}</Label>
             <Select
               value={form.workWeekStart}
               onChange={(e) =>
@@ -93,7 +93,7 @@ const Settings: React.FC = () => {
             />
           </div>
           <div>
-            <Label>{t('hrSetup.hrSettings.ptoPolicy')}</Label>
+            <Label guide="hr.settings.pto">{t('hrSetup.hrSettings.ptoPolicy')}</Label>
             <Input
               type="number"
               value={form.ptoPolicyDays}
@@ -101,7 +101,7 @@ const Settings: React.FC = () => {
             />
           </div>
           <div>
-            <Label>{t('hrSetup.hrSettings.currency')}</Label>
+            <Label guide="hr.settings.currency">{t('hrSetup.hrSettings.currency')}</Label>
             <Select
               value={form.currency}
               onChange={(e) =>
@@ -144,6 +144,7 @@ const Settings: React.FC = () => {
       <HelmetContainer title={t('hrSetup.hrSettings.metaTitle')} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 720 }}>
         <SectionHeader
+          guide="hr.settings"
           title={t('hrSetup.hrSettings.pageTitle')}
           subtitle={t('hrSetup.hrSettings.subtitle')}
         />

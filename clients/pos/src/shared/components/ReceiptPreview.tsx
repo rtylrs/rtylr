@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Receipt } from '../types/pos';
 import { useSettingsStore } from '../stores/settingsStore';
 import { formatCurrency, formatDate } from '../utils/format';
@@ -22,6 +23,7 @@ interface ReceiptPreviewProps {
 }
 
 const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, renniliUrl }) => {
+  const { t } = useTranslation();
   const footer = useSettingsStore((s) => s.receiptFooter);
   const numbers = receiptOrderNumbers(receipt);
   return (
@@ -34,7 +36,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
       </div>
       {receipt.note && (
         <div role="note" className="my-3 border-2 border-black px-2 py-1.5 font-bold">
-          <p className="text-[10px] tracking-wide">ORDER NOTE</p>
+          <p className="text-[10px] tracking-wide">{t('orders.notes.heading')}</p>
           <p dir="auto" className="text-sm leading-snug whitespace-pre-line break-words">
             {receipt.note}
           </p>
@@ -63,7 +65,7 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
         <>
           <div className="border-t border-dashed border-black my-2" />
           <p className="whitespace-pre-line break-words">
-            Delivery address: <bdi>{receipt.deliveryAddress}</bdi>
+            {t('orders.notes.addressLabel')} <bdi>{receipt.deliveryAddress}</bdi>
           </p>
         </>
       )}

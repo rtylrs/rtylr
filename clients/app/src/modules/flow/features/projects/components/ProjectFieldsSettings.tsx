@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp, Pencil, Plus, SlidersHorizontal, X } from 'lucide-react';
@@ -60,12 +61,14 @@ const ProjectFieldsSettings: React.FC<ProjectFieldsSettingsProps> = ({ projectId
     <div className="space-y-3" data-project-fields>
       {!canManage && <GateNotice reason={t('flow.fields.gateReason')} />}
       <div className="flex items-center justify-between">
-        <p
-          className="text-flow-meta font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          {t('flow.fields.count', { count: fields.length })}
-        </p>
+        <GuideBeside guide="flow.fields" className="gap-4 pe-3.5">
+          <p
+            className="text-flow-meta font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            {t('flow.fields.count', { count: fields.length })}
+          </p>
+        </GuideBeside>
         {canManage && (
           <button
             type="button"
@@ -181,6 +184,7 @@ const ProjectFieldsSettings: React.FC<ProjectFieldsSettingsProps> = ({ projectId
       )}
 
       <ConfirmDialog
+        guide="flow.fields.delete"
         open={pendingDelete !== null}
         onOpenChange={(open) => !open && setPendingDelete(null)}
         title={t('flow.fields.deleteTitle', { name: pendingDelete?.name ?? '' })}

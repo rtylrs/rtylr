@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useState } from 'react';
 import { withAlpha } from '../../shared/lib/colorUtils';
@@ -93,9 +94,11 @@ const Cycles: React.FC = () => {
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
-          <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.shell.cycles')}
-          </h1>
+          <GuideBeside guide="flow.cycles" className="gap-4 pe-3.5">
+            <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.shell.cycles')}
+            </h1>
+          </GuideBeside>
           <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
             {t('flow.cycles.subtitle')}
           </p>
@@ -169,39 +172,41 @@ const Cycles: React.FC = () => {
             style={fieldStyle}
             autoFocus
           />
-          <div className="flex gap-2">
-            <DatePicker
-              value={newStart}
-              onChange={(value) => {
-                setNewStart(value);
-                if (newWeeks !== null) setNewEnd(endDateForLength(value, newWeeks));
-              }}
-              locale={i18n.language}
-              aria-label={t('flow.cycles.startDate')}
-              labels={{
-                placeholder: t('flow.cycles.startDate'),
-                previousMonth: t('flowCommon.datePicker.previousMonth'),
-                nextMonth: t('flowCommon.datePicker.nextMonth'),
-              }}
-              className="text-flow-meta"
-            />
-            <DatePicker
-              value={newEnd}
-              onChange={(value) => {
-                setNewEnd(value);
-                setNewWeeks(presetWeeks(newStart, value));
-              }}
-              minDate={newStart || undefined}
-              locale={i18n.language}
-              aria-label={t('flow.cycles.endDate')}
-              labels={{
-                placeholder: t('flow.cycles.endDate'),
-                previousMonth: t('flowCommon.datePicker.previousMonth'),
-                nextMonth: t('flowCommon.datePicker.nextMonth'),
-              }}
-              className="text-flow-meta"
-            />
-          </div>
+          <GuideBeside guide="flow.cycles.dates" className="gap-4 pe-3.5">
+            <div className="flex gap-2">
+              <DatePicker
+                value={newStart}
+                onChange={(value) => {
+                  setNewStart(value);
+                  if (newWeeks !== null) setNewEnd(endDateForLength(value, newWeeks));
+                }}
+                locale={i18n.language}
+                aria-label={t('flow.cycles.startDate')}
+                labels={{
+                  placeholder: t('flow.cycles.startDate'),
+                  previousMonth: t('flowCommon.datePicker.previousMonth'),
+                  nextMonth: t('flowCommon.datePicker.nextMonth'),
+                }}
+                className="text-flow-meta"
+              />
+              <DatePicker
+                value={newEnd}
+                onChange={(value) => {
+                  setNewEnd(value);
+                  setNewWeeks(presetWeeks(newStart, value));
+                }}
+                minDate={newStart || undefined}
+                locale={i18n.language}
+                aria-label={t('flow.cycles.endDate')}
+                labels={{
+                  placeholder: t('flow.cycles.endDate'),
+                  previousMonth: t('flowCommon.datePicker.previousMonth'),
+                  nextMonth: t('flowCommon.datePicker.nextMonth'),
+                }}
+                className="text-flow-meta"
+              />
+            </div>
+          </GuideBeside>
           <CycleLengthPresets
             weeks={newWeeks}
             showCustom={Boolean(newStart && newEnd)}
@@ -330,12 +335,14 @@ const Cycles: React.FC = () => {
 
           {showVelocity && (
             <section>
-              <h3
-                className="text-flow-meta font-semibold uppercase tracking-wider mb-3"
-                style={{ color: 'var(--flow-text-muted)' }}
-              >
-                {t('flow.cycles.velocity.title')}
-              </h3>
+              <GuideBeside guide="flow.cycles.velocity" className="gap-4 pe-3.5">
+                <h3
+                  className="text-flow-meta font-semibold uppercase tracking-wider mb-3"
+                  style={{ color: 'var(--flow-text-muted)' }}
+                >
+                  {t('flow.cycles.velocity.title')}
+                </h3>
+              </GuideBeside>
               <VelocityChart entries={velocity.entries} average={velocity.average} />
             </section>
           )}

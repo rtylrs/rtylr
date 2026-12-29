@@ -136,7 +136,15 @@ export interface Receipt {
   paymentStatus?: ReceiptPaymentStatus;
 }
 
+export interface MovementTotal {
+  currency: string;
+  kind: string;
+  paymentMethod: string;
+  amount: string;
+}
+
 export interface DaySummary {
+  movementTotals?: MovementTotal[];
   date: string;
   /**
    * The drawer's own currency, every amount here is in it: the open

@@ -486,3 +486,15 @@ describe.each([
     expect(text).toHaveFocus();
   });
 });
+
+it.each([false, true])(
+  'loads preview text only with rollout enabled (%s)',
+  async (showUnreleased) => {
+    const load = vi.fn(async () => ({
+      'flow.board': { title: 'Board', summary: 'Board view', body: 'Your board.' },
+    }));
+    await renderMarkers({ load, showUnreleased }, <GuideMarkerBase topic="flow.board" />);
+    expect(load).toHaveBeenCalledTimes(showUnreleased ? 1 : 0);
+    expect(Boolean(screen.queryByRole('button', { name: 'Help: Board' }))).toBe(showUnreleased);
+  }
+);

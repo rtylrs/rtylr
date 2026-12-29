@@ -27,6 +27,10 @@
     "route": "/ar/blog/ai-assistant-small-business/",
     "headline": "ماذا يستطيع مساعد الذكاء الاصطناعي أن يفعل فعلًا لمشروع صغير؟"
   },
+  "ar-blog-all-in-one-business-software": {
+    "route": "/ar/blog/all-in-one-business-software/",
+    "headline": "ما هو البرنامج المتكامل لإدارة الأعمال، ومتى تحتاج إليه فعلًا؟"
+  },
   "ar-blog-author-abed-el-fattah-amouneh": {
     "route": "/ar/blog/author/abed-el-fattah-amouneh/",
     "headline": "عبد الفتاح عمونة"
@@ -51,6 +55,10 @@
     "route": "/ar/blog/offline-pos/",
     "headline": "ماذا يحدث لنظام نقاط البيع عندما ينقطع الإنترنت؟"
   },
+  "ar-blog-pos-inventory-payroll-one-platform": {
+    "route": "/ar/blog/pos-inventory-payroll-one-platform/",
+    "headline": "نقاط البيع والمخزون والرواتب في نظام واحد: ما الذي يتغيّر فعلًا في يوم عملك؟"
+  },
   "ar-blog-pos-system-lebanon": {
     "route": "/ar/blog/pos-system-lebanon/",
     "headline": "كيف تختار نظام نقاط البيع المناسب في لبنان؟"
@@ -63,6 +71,10 @@
     "route": "/ar/blog/restaurant-food-cost/",
     "headline": "كيف تحسب كلفة الطعام في المطعم؟"
   },
+  "ar-blog-restaurant-pos-system-guide": {
+    "route": "/ar/blog/restaurant-pos-system-guide/",
+    "headline": "كيف تختار نظام نقاط البيع لمطعمك؟ قائمة فحص لليلة سبت مزدحمة"
+  },
   "ar-blog-small-business": {
     "route": "/ar/blog/small-business/",
     "headline": "أدر شركتك الصغيرة على نظام واحد"
@@ -70,6 +82,10 @@
   "ar-blog-staff-roster-restaurant-shop": {
     "route": "/ar/blog/staff-roster-restaurant-shop/",
     "headline": "كيف تضع جدول مناوبات للموظفين ينجح فعلًا؟"
+  },
+  "ar-blog-tag-all-in-one": {
+    "route": "/ar/blog/tag/all-in-one/",
+    "headline": "البرامج المتكاملة"
   },
   "ar-blog-tag-inventory": {
     "route": "/ar/blog/tag/inventory/",

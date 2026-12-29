@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
@@ -113,7 +114,9 @@ export default function GitHubConnection() {
             </span>
           )}
         </div>
-        <h2 id="portal-extensions-github-title">GitHub</h2>
+        <GuideBeside guide="hub.extensions.github">
+          <h2 id="portal-extensions-github-title">GitHub</h2>
+        </GuideBeside>
         <p role={connection.isError ? 'alert' : undefined}>{body}</p>
         {data?.connected && (
           <p className="portal-extensions-github-webhook">

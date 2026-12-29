@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { accessClient } from '../../shared/lib/clients';
@@ -64,12 +65,16 @@ function RequestAppAccess() {
         >
           <option value="">{t('common.portal.chooseApp')}</option>
           {WORKSPACE_APP_IDS.map((id) => (
-            <option key={id} value={id}>{t(APP_NAMES[id].short)}</option>
+            <option key={id} value={id}>
+              {t(APP_NAMES[id].short)}
+            </option>
           ))}
         </select>
-        <Button disabled={!app || pending || sent.includes(app)} onClick={() => void request()}>
-          {t('common.requestAccess')}
-        </Button>
+        <GuideBeside guide="hub.home.request" className="gap-4 pe-3.5">
+          <Button disabled={!app || pending || sent.includes(app)} onClick={() => void request()}>
+            {t('common.requestAccess')}
+          </Button>
+        </GuideBeside>
       </div>
       {sent.includes(app) && <p role="status">{t('common.portal.requestSent')}</p>}
       {failed && <p role="alert">{t('common.portal.requestFailed')}</p>}
@@ -86,18 +91,23 @@ export default function Home() {
   );
   const canOpenRennili = canAccessPortalPath(user, '/pager');
   const hasVisibleApps = visibleApps.length > 0 || canOpenRennili;
-  const canRequest = visibleApps.length === 0 && user?.effectiveAccess &&
-    !user.effectiveAccess.isOwner && !user.effectiveAccess.isAdmin;
+  const canRequest =
+    visibleApps.length === 0 &&
+    user?.effectiveAccess &&
+    !user.effectiveAccess.isOwner &&
+    !user.effectiveAccess.isAdmin;
   const renniliName = t('appNames.short.rennili');
   return (
     <div className="portal-home">
       <div className="portal-home-intro">
         <p>{user?.businessName}</p>
-        <h1>
-          {t('common.portal.welcome', {
-            name: user?.fullName?.split(' ')[0] || t('common.portal.home'),
-          })}
-        </h1>
+        <GuideBeside guide="hub.home" className="justify-center">
+          <h1>
+            {t('common.portal.welcome', {
+              name: user?.fullName?.split(' ')[0] || t('common.portal.home'),
+            })}
+          </h1>
+        </GuideBeside>
         <span>{t('common.portal.welcomeDescription')}</span>
       </div>
       <button type="button" className="portal-home-search" onClick={() => setPaletteOpen(true)}>
@@ -123,9 +133,7 @@ export default function Home() {
         <div className="portal-home-section-heading">
           <h2>{t('common.nav.apps')}</h2>
         </div>
-        {canRequest && (
-          <RequestAppAccess key={`${user.businessId}:${user.id}`} />
-        )}
+        {canRequest && <RequestAppAccess key={`${user.businessId}:${user.id}`} />}
         {hasVisibleApps && (
           <div className="portal-home-app-grid">
             {visibleApps.map((id) => {

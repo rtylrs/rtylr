@@ -52,7 +52,11 @@ const Benefits = (): React.JSX.Element => {
     <>
       <HelmetContainer title={pageTitle(t('hrNav.benefits'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <SectionHeader title={t('hrBenefits.title')} subtitle={t('hrBenefits.subtitle')} />
+        <SectionHeader
+          guide="hr.benefits"
+          title={t('hrBenefits.title')}
+          subtitle={t('hrBenefits.subtitle')}
+        />
 
         {queryError ? (
           <QueryError onRetry={retry} isRetrying={plansFetching || enrollmentsFetching} />
