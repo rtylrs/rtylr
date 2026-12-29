@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
@@ -20,7 +22,11 @@ import {
   User,
 } from 'lucide-react';
 import { Tier, tierColor, getTier, getCustomerTier, pointsToNextTier } from '../lib/tiers';
-import { getSegmentRuleOperators, SEGMENT_RULE_FIELDS } from '../lib/segmentRules';
+import {
+  getSegmentRuleOperators,
+  SEGMENT_OPERATOR_LABEL_KEYS,
+  SEGMENT_RULE_FIELDS,
+} from '../lib/segmentRules';
 import { ACCENT, Input, Select, Button } from './ui';
 import type { TimelineEntry, Customer } from '../services/crmApi';
 
@@ -345,9 +351,11 @@ export const EmailEditor: React.FC<{
         placeholder={t('crm.composer.subjectPlaceholder')}
       />
       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
-          {t('crm.composer.insert')}
-        </span>
+        <GuideBeside guide="crm.email.variables" className="min-h-11 gap-4 pe-4 mb-3">
+          <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
+            {t('crm.composer.insert')}
+          </span>
+        </GuideBeside>
         {['first_name', 'last_name', 'points', 'tier', 'business_name'].map((v) => (
           <button
             type="button"
@@ -414,9 +422,11 @@ export const SMSComposer: React.FC<{
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
-          {t('crm.composer.insert')}
-        </span>
+        <GuideBeside guide="crm.sms.message" className="min-h-11 gap-4 pe-4 mb-3">
+          <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)', marginRight: '4px' }}>
+            {t('crm.composer.insert')}
+          </span>
+        </GuideBeside>
         {['first_name', 'points', 'business_name'].map((v) => (
           <button
             type="button"
@@ -472,13 +482,6 @@ export const SMSComposer: React.FC<{
 };
 
 // ── 24. SegmentRule ─────────────────────────────────────────────
-// Keys, not labels: module scope runs before i18next has a language.
-const OPERATOR_LABEL_KEYS: Record<string, string> = {
-  '>': 'crm.segmentOperators.gt',
-  '<': 'crm.segmentOperators.lt',
-  '=': 'crm.segmentOperators.eq',
-  '!=': 'crm.segmentOperators.ne',
-};
 export const SegmentRuleRow: React.FC<{
   rule: { field: string; operator: string; value: string };
   onChange: (rule: { field: string; operator: string; value: string }) => void;
@@ -528,7 +531,7 @@ export const SegmentRuleRow: React.FC<{
         >
           {getSegmentRuleOperators(rule.field).map((operator) => (
             <option key={operator} value={operator}>
-              {OPERATOR_LABEL_KEYS[operator] ? t(OPERATOR_LABEL_KEYS[operator]) : operator}
+              {t(SEGMENT_OPERATOR_LABEL_KEYS[operator])}
             </option>
           ))}
         </Select>
@@ -637,12 +640,13 @@ export const AutomationNode: React.FC<{
 
 // ── 26. CampaignStatsCard ───────────────────────────────────────
 export const CampaignStatsCard: React.FC<{
+  guide?: GuideTopicId;
   label: string;
   value: number | string;
   subValue?: string;
   sparkline?: number[];
   color?: string;
-}> = ({ label, value, subValue, sparkline, color = ACCENT }) => {
+}> = ({ guide, label, value, subValue, sparkline, color = ACCENT }) => {
   const max = sparkline ? Math.max(...sparkline, 1) : 1;
   return (
     <div
@@ -653,18 +657,20 @@ export const CampaignStatsCard: React.FC<{
         padding: '14px',
       }}
     >
-      <div
-        style={{
-          fontSize: '11px',
-          color: 'var(--hub-text-dim)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
-          fontWeight: 600,
-          marginBottom: '6px',
-        }}
-      >
-        {label}
-      </div>
+      <GuideBeside guide={guide} className="gap-4 min-h-11">
+        <div
+          style={{
+            fontSize: '11px',
+            color: 'var(--hub-text-dim)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            fontWeight: 600,
+            marginBottom: '6px',
+          }}
+        >
+          {label}
+        </div>
+      </GuideBeside>
       <div style={{ fontSize: '22px', fontWeight: 700, color: 'var(--hub-text)' }}>{value}</div>
       {subValue && (
         <div style={{ fontSize: '11px', color: 'var(--hub-text-muted)', marginTop: '2px' }}>
@@ -715,18 +721,20 @@ export const LoyaltyPointsInput: React.FC<{
         gap: '10px',
       }}
     >
-      <h4
-        style={{
-          fontSize: '12px',
-          fontWeight: 600,
-          color: 'var(--hub-text)',
-          margin: 0,
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
-        }}
-      >
-        {t('crm.components.adjustPoints')}
-      </h4>
+      <GuideBeside guide="crm.customer.points" className="gap-4 min-h-11 mb-2">
+        <h4
+          style={{
+            fontSize: '12px',
+            fontWeight: 600,
+            color: 'var(--hub-text)',
+            margin: 0,
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+          }}
+        >
+          {t('crm.components.adjustPoints')}
+        </h4>
+      </GuideBeside>
       <Input
         type="number"
         placeholder={t('crm.components.amount')}

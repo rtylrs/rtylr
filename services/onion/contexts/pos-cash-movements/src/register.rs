@@ -1,5 +1,6 @@
 mod api;
 mod application;
+mod delivery;
 mod domain;
 mod goods;
 mod history;
@@ -93,6 +94,7 @@ fn validate(r: &Input) -> Result<(), Response> {
         ("reference_number", &r.reference_number, 100),
         ("receipt_name", &r.receipt_name, 255),
         ("supplier_name", &r.supplier_name, 255),
+        ("due_date", &r.due_date, 10),
         ("attachment_url", &r.attachment_url, 1024),
         ("description", &r.description, 2000),
         ("reason", &r.reason, 2000),
@@ -113,7 +115,7 @@ fn failure(e: Failure) -> Response {
         }
         Failure::Expense => ApiError::new(
             StatusCode::CONFLICT,
-            "Expenses are not available at this till",
+            "Expenses and deliveries on account are not available at this till",
         ),
         Failure::Storage | Failure::Duplicate => {
             ApiError::internal("Failed to record register entry")
@@ -132,7 +134,13 @@ async fn create(
     let kind = domain::text(&r.r#type);
     if !matches!(
         kind,
-        "cash_in" | "cash_out" | "expense" | "customer_payment" | "customer_deposit" | "drop"
+        "cash_in"
+            | "cash_out"
+            | "expense"
+            | "customer_payment"
+            | "customer_deposit"
+            | "drop"
+            | delivery::KIND
     ) {
         return Err(bad("Unknown register entry type"));
     }
@@ -167,10 +175,11 @@ async fn create(
     };
     let employee = actor.employee;
     let roster = actor.roster;
+    let due = domain::due_date(&r);
     let mut draft =
         domain::draft(r, business, u.user_id, actor, amount, occurred).map_err(failure)?;
     draft.attachment_url = photo.clone();
-    let (mut entry, duplicate) = infrastructure::record(&s.ledger.0, draft, amount, occurred)
+    let (mut entry, duplicate) = infrastructure::record(&s.ledger.0, draft, amount, occurred, due)
         .await
         .map_err(failure)?;
     if !duplicate {

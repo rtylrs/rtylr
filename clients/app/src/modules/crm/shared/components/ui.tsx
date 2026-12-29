@@ -238,14 +238,29 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement> & Fi
 /** How long a second tap of a double tap on the opener can still arrive. */
 const SECOND_TAP_MS = 500;
 
+/**
+ * An open dialog turns pointer events off outside it, so a tap on a toast goes through to the
+ * backdrop. Only the place of the tap tells the two apart.
+ */
+function isOnToast({ clientX, clientY }: PointerEvent): boolean {
+  return Array.from(document.querySelectorAll('[data-sonner-toast]')).some((toast) => {
+    const box = toast.getBoundingClientRect();
+    return (
+      clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom
+    );
+  });
+}
+
 export const Modal: React.FC<{
+  guide?: GuideTopicId;
+  guideEnabled?: boolean;
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
-}> = ({ open, onClose, title, children, footer, size = 'md' }) => {
+}> = ({ guide, guideEnabled, open, onClose, title, children, footer, size = 'md' }) => {
   const widths = { sm: '400px', md: '560px', lg: '760px' };
   const [wasOpen, setWasOpen] = useState(false);
   const [opener, setOpener] = useState<Element | null>(null);
@@ -275,6 +290,9 @@ export const Modal: React.FC<{
           flexDirection: 'column',
           overflow: 'hidden',
         }}
+        onPointerDownOutside={(event) => {
+          if (isOnToast(event.detail.originalEvent)) event.preventDefault();
+        }}
         // Radix returns the focus to a `DialogTrigger`, which these dialogs do not have.
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -294,7 +312,9 @@ export const Modal: React.FC<{
         }}
       >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <GuideBeside guide={guide} enabled={guideEnabled} className="min-h-11 gap-4 pe-8">
+            <DialogTitle>{title}</DialogTitle>
+          </GuideBeside>
         </DialogHeader>
         {/* The top padding, taken back by the margin, keeps a focus ring from being clipped. */}
         <div className="-mt-2 min-h-0 overflow-y-auto px-6 pb-6 pt-2">{children}</div>

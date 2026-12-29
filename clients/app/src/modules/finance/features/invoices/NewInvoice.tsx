@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useRef, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
@@ -9,7 +10,9 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import type { CreateInvoiceRequest } from '@voxire/voxie/finance/invoices/v1/types';
 import PageHeader from '../../shared/components/PageHeader';
 import ClientSelect, { Client } from '../../shared/components/ClientSelect';
-import LineItemRow, { LineItem } from '../../shared/components/LineItemRow';
+import ConfirmDialog from '../../shared/components/ConfirmDialog';
+import { hasEmail } from '../../shared/lib/sendChecks';
+import LineItemRow, { LineItem, type MissingField } from '../../shared/components/LineItemRow';
 import {
   useSignedContracts,
   type SignedContract,
@@ -47,6 +50,14 @@ const LINE_COLUMNS = [
   { key: 'remove', label: '', align: 'start' },
 ] as const;
 
+/** What a line needs before its invoice can be saved. */
+const missingFields = (item: LineItem): MissingField[] => [
+  ...(item.description.trim() ? [] : (['description'] as const)),
+  // The server keeps three decimals of a quantity.
+  ...(Number(item.quantity.toFixed(3)) > 0 ? [] : (['quantity'] as const)),
+  ...(item.unitPrice > 0 ? [] : (['price'] as const)),
+];
+
 const NewInvoice: React.FC = () => {
   const { t } = useTranslation('finance');
   const navigate = useNavigate();
@@ -64,6 +75,11 @@ const NewInvoice: React.FC = () => {
   const [items, setItems] = useState<LineItem[]>([
     { id: 'l1', description: '', quantity: 1, unitPrice: 0, taxRate: settings.defaultTaxRate },
   ]);
+  // Lines a refused save pointed at. A line added later is not marked before
+  // anything was typed in it.
+  const [refusedLines, setRefusedLines] = useState<string[]>([]);
+  const [refusals, setRefusals] = useState(0);
+  const linesRef = useRef<HTMLTableSectionElement>(null);
   const [notes, setNotes] = useState(settings.invoiceNotes);
   const [discount, setDiscount] = useState(0);
   const [discountType, setDiscountType] = useState<'fixed' | 'percentage' | 'none'>('none');
@@ -73,6 +89,7 @@ const NewInvoice: React.FC = () => {
   // Optional Work project the invoice bills; '' leaves it untagged.
   const { data: workProjects } = useWorkProjects();
   const [projectId, setProjectId] = useState('');
+  const [asksEmail, setAsksEmail] = useState(false);
   const createInvoice = useCreateInvoice();
   const updateInvoiceStatus = useUpdateInvoiceStatus();
   const { data: sourceInvoice } = useInvoiceDetail(clone);
@@ -87,6 +104,16 @@ const NewInvoice: React.FC = () => {
     if (!strip || strip.scrollWidth <= strip.clientWidth) return;
     currentStepRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [step]);
+
+  // The first field to correct takes the focus once its step is on screen, so
+  // the page goes there and a screen reader reads its message.
+  useEffect(() => {
+    if (refusals === 0) return;
+    const field = linesRef.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]');
+    // Focusing alone stops at the field's edge, with its message still below.
+    field?.focus({ preventScroll: true });
+    field?.closest('tr')?.scrollIntoView?.({ block: 'center' });
+  }, [refusals]);
 
   useEffect(() => {
     if (sourceInvoice) {
@@ -183,20 +210,30 @@ const NewInvoice: React.FC = () => {
 
   const removeItem = (i: number) => setItems((prev) => prev.filter((_, idx) => idx !== i));
 
+  const missingIn = (item: LineItem): MissingField[] =>
+    refusedLines.includes(item.id) ? missingFields(item) : [];
+
   const canProceed = () => {
     if (step === 0) return !!client;
-    if (step === 1)
-      return (
-        items.length > 0 &&
-        items.every((it) => it.description && it.unitPrice > 0 && (it.quantity ?? 1) > 0)
-      );
+    if (step === 1) return items.length > 0 && items.every((it) => missingFields(it).length === 0);
     return true;
   };
 
-  const handleSave = (status: 'Draft' | 'Sent'): void => {
+  const handleSave = (status: 'Draft' | 'Sent', confirmed = false): void => {
     if (saving || !settingsReady) return;
     if (!client) {
       toast.error(t('financeInvoices.new.selectClientFirst'));
+      return;
+    }
+    const incomplete = items.filter((it) => missingFields(it).length > 0);
+    if (incomplete.length > 0) {
+      setRefusedLines(incomplete.map((it) => it.id));
+      setRefusals((count) => count + 1);
+      setStep(STEPS.indexOf('items'));
+      return;
+    }
+    if (status === 'Sent' && !confirmed && !hasEmail(client.email)) {
+      setAsksEmail(true);
       return;
     }
     const mappedItems = items.map((it, idx) => ({
@@ -213,7 +250,7 @@ const NewInvoice: React.FC = () => {
       customerId: client.crmCustomerId,
       projectId: projectId || undefined,
       clientName: client.name,
-      clientEmail: client.email ?? '',
+      clientEmail: client.email?.trim() ?? '',
       clientAddress: '',
       clientTaxId: '',
       issueDate: issuedDate,
@@ -269,6 +306,7 @@ const NewInvoice: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.newInvoice'))} />
       <PageHeader
+        guide="finance.new-invoice"
         title={t('financeInvoices.new.title')}
         breadcrumbs={[
           { label: t('financeNav.invoices'), to: '/finance/invoices' },
@@ -344,7 +382,9 @@ const NewInvoice: React.FC = () => {
           {step === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label style={labelStyle}>{t('financeInvoices.new.client')}</label>
+                <GuideBeside guide="finance.new-invoice.client" className="gap-4 pe-5 min-h-11">
+                  <label style={labelStyle}>{t('financeInvoices.new.client')}</label>
+                </GuideBeside>
                 <div style={{ marginTop: 6 }}>
                   <ClientSelect value={client} onChange={setClient} />
                 </div>
@@ -376,9 +416,11 @@ const NewInvoice: React.FC = () => {
                 </div>
               </div>
               <div>
-                <label htmlFor="invoice-project" style={labelStyle}>
-                  {t('financeInvoices.new.project')}
-                </label>
+                <GuideBeside guide="finance.new-invoice.project" className="gap-4 pe-5 min-h-11">
+                  <label htmlFor="invoice-project" style={labelStyle}>
+                    {t('financeInvoices.new.project')}
+                  </label>
+                </GuideBeside>
                 <select
                   id="invoice-project"
                   value={projectId}
@@ -423,12 +465,14 @@ const NewInvoice: React.FC = () => {
                     flexWrap: 'wrap',
                   }}
                 >
-                  <label
-                    htmlFor="contract-prefill"
-                    style={{ fontSize: 12, color: 'var(--hub-text-muted)', fontWeight: 500 }}
-                  >
-                    {t('finance.invoices.prefillFromContract')}
-                  </label>
+                  <GuideBeside guide="finance.new-invoice.contract" className="gap-4 pe-5 min-h-11">
+                    <label
+                      htmlFor="contract-prefill"
+                      style={{ fontSize: 12, color: 'var(--hub-text-muted)', fontWeight: 500 }}
+                    >
+                      {t('finance.invoices.prefillFromContract')}
+                    </label>
+                  </GuideBeside>
                   <select
                     id="contract-prefill"
                     value={prefilledContractId}
@@ -461,6 +505,22 @@ const NewInvoice: React.FC = () => {
                   </select>
                 </div>
               )}
+              {items.some((it) => missingIn(it).length > 0) && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '10px 12px',
+                    marginBottom: 14,
+                    borderRadius: 8,
+                    border: '1px solid var(--finance-danger-border)',
+                    background: 'var(--finance-danger-subtle)',
+                    fontSize: 13,
+                    color: 'var(--hub-text)',
+                  }}
+                >
+                  {t('financeInvoices.new.linesIncomplete')}
+                </div>
+              )}
               <div className="sm:overflow-x-auto">
                 <table
                   role="table"
@@ -487,12 +547,13 @@ const NewInvoice: React.FC = () => {
                       ))}
                     </tr>
                   </thead>
-                  <tbody role="rowgroup" className="block sm:table-row-group">
+                  <tbody ref={linesRef} role="rowgroup" className="block sm:table-row-group">
                     {items.map((it, i) => (
                       <LineItemRow
                         key={it.id}
                         item={it}
                         lineNumber={i + 1}
+                        missing={missingIn(it)}
                         onChange={(v) => updateItem(i, v)}
                         onRemove={() => removeItem(i)}
                       />
@@ -500,9 +561,11 @@ const NewInvoice: React.FC = () => {
                   </tbody>
                 </table>
               </div>
-              <button type="button" style={{ ...ghostBtn, marginTop: 12 }} onClick={addItem}>
-                <Plus size={13} /> Add line item
-              </button>
+              <GuideBeside guide="finance.new-invoice.tax" className="gap-4 pe-5 min-h-11">
+                <button type="button" style={{ ...ghostBtn, marginTop: 12 }} onClick={addItem}>
+                  <Plus size={13} /> Add line item
+                </button>
+              </GuideBeside>
             </div>
           )}
 
@@ -510,7 +573,9 @@ const NewInvoice: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <TaxBreakdown items={items} discount={discount} discountType={discountType} />
               <div>
-                <label style={labelStyle}>{t('financeInvoices.new.discount')}</label>
+                <GuideBeside guide="finance.new-invoice.discount" className="gap-4 pe-5 min-h-11">
+                  <label style={labelStyle}>{t('financeInvoices.new.discount')}</label>
+                </GuideBeside>
                 <input
                   type="number"
                   value={discount}
@@ -537,16 +602,18 @@ const NewInvoice: React.FC = () => {
           )}
 
           {step === 3 && (
-            <div style={{ color: 'var(--hub-text-muted)', fontSize: 12 }}>
-              <Trans
-                t={t}
-                i18nKey="financeInvoices.wizard.previewHint"
-                components={{
-                  draft: <strong>{t('financeInvoices.new.saveDraft')}</strong>,
-                  send: <strong>{t('financeInvoices.new.saveAndSend')}</strong>,
-                }}
-              />
-            </div>
+            <GuideBeside guide="finance.new-invoice.send" className="gap-4 pe-5 min-h-11">
+              <div style={{ color: 'var(--hub-text-muted)', fontSize: 12 }}>
+                <Trans
+                  t={t}
+                  i18nKey="financeInvoices.wizard.previewHint"
+                  components={{
+                    draft: <strong>{t('financeInvoices.new.saveDraft')}</strong>,
+                    send: <strong>{t('financeInvoices.new.saveAndSend')}</strong>,
+                  }}
+                />
+              </div>
+            </GuideBeside>
           )}
         </div>
 
@@ -613,6 +680,15 @@ const NewInvoice: React.FC = () => {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={asksEmail}
+        onClose={() => setAsksEmail(false)}
+        onConfirm={() => handleSave('Sent', true)}
+        title={t('financeInvoices.send.noEmailTitle')}
+        message={t('financeInvoices.new.noEmail')}
+        confirmLabel={t('financeInvoices.send.markSent')}
+        focusCancel
+      />
     </motion.div>
   );
 };

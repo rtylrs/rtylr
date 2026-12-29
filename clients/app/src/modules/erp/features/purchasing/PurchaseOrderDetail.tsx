@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertCircle, ArrowLeft, FileQuestion } from 'lucide-react';
@@ -159,12 +160,14 @@ const PurchaseOrderDetail: React.FC = () => {
         <div className="flex min-w-0 items-center gap-3">
           {backLink}
           <div className="min-w-0">
-            <h2
-              className="text-lg sm:text-xl font-semibold font-mono break-all"
-              style={{ color: 'var(--hub-text)' }}
-            >
-              {label}
-            </h2>
+            <GuideBeside guide="erp.order" className="gap-4 pe-5 min-h-11">
+              <h2
+                className="text-lg sm:text-xl font-semibold font-mono break-all"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                {label}
+              </h2>
+            </GuideBeside>
             <div className="mt-1">
               <PurchaseOrderStatusBadge status={order.status} />
             </div>
@@ -173,17 +176,19 @@ const PurchaseOrderDetail: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <PurchaseOrderActions order={order} large />
           {canReceive && order.id ? (
-            <Link
-              to="/erp/receiving"
-              search={{ order: order.id }}
-              className="inline-flex items-center rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2"
-              style={{
-                background: 'color-mix(in srgb, var(--erp-success) 15%, transparent)',
-                color: 'var(--erp-success)',
-              }}
-            >
-              {t('erp.purchasing.detail.receive')}
-            </Link>
+            <GuideBeside guide="erp.order.receive" className="gap-4 pe-5 min-h-11">
+              <Link
+                to="/erp/receiving"
+                search={{ order: order.id }}
+                className="inline-flex items-center rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2"
+                style={{
+                  background: 'color-mix(in srgb, var(--erp-success) 15%, transparent)',
+                  color: 'var(--erp-success)',
+                }}
+              >
+                {t('erp.purchasing.detail.receive')}
+              </Link>
+            </GuideBeside>
           ) : null}
           <PrintPOButton
             order={order}
@@ -233,14 +238,16 @@ const PurchaseOrderDetail: React.FC = () => {
             {t('erp.purchasing.detail.lines')}
           </h3>
           {canEditLines && !editing ? (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2"
-              style={{ background: 'var(--hub-hover)', color: 'var(--hub-text)' }}
-            >
-              {t('erp.purchasing.detail.editLines')}
-            </button>
+            <GuideBeside guide="erp.order.edit" className="gap-4 pe-5 min-h-11">
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2"
+                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text)' }}
+              >
+                {t('erp.purchasing.detail.editLines')}
+              </button>
+            </GuideBeside>
           ) : null}
         </div>
         {editing && canEditLines ? (

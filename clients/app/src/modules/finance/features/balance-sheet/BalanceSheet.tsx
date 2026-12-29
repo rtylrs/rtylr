@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
@@ -21,7 +22,7 @@ interface Row {
 }
 
 const Section: React.FC<{
-  title: string;
+  title: React.ReactNode;
   totalLabel: string;
   rows: Row[];
   total: number;
@@ -107,6 +108,7 @@ const BalanceSheet: React.FC = () => {
 
   const header = (
     <PageHeader
+      guide="finance.balance-sheet"
       title={t('finance.balanceSheet.title')}
       subtitle={t('finance.balanceSheet.subtitle')}
       breadcrumbs={[{ label: t('financeNav.reports') }, { label: t('financeNav.balanceSheet') }]}
@@ -235,7 +237,12 @@ const BalanceSheet: React.FC = () => {
         }}
       >
         <Section
-          title={t('finance.balanceSheet.assets')}
+          title={
+            <>
+              {t('finance.balanceSheet.assets')}
+              <GuideMarker topic="finance.balance-sheet.assets" className="ms-4 me-5" />
+            </>
+          }
           totalLabel={t('finance.balanceSheet.totalAssets')}
           rows={toRows(data.lines, 'asset')}
           total={data.totalAssets}
@@ -249,7 +256,12 @@ const BalanceSheet: React.FC = () => {
           emptyText={t('finance.balanceSheet.noBalances')}
         />
         <Section
-          title={t('finance.balanceSheet.equity')}
+          title={
+            <>
+              {t('finance.balanceSheet.equity')}
+              <GuideMarker topic="finance.balance-sheet.equity" className="ms-4 me-5" />
+            </>
+          }
           totalLabel={t('finance.balanceSheet.totalEquity')}
           rows={equityRows}
           total={data.totalEquity}
@@ -282,6 +294,7 @@ const BalanceSheet: React.FC = () => {
           : t('finance.balanceSheet.outOfBalance', {
               difference: formatMoney(difference, currency),
             })}
+        <GuideMarker topic="finance.balance-sheet.balance" className="ms-4 me-5" />
       </div>
 
       <div style={{ ...cardStyle, padding: 20 }}>

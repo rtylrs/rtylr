@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../shared/components/ui';
@@ -68,9 +69,11 @@ const SendCampaignModal: React.FC<{
             {t('crm.campaignSend.nobody')}
           </p>
         )}
-        <p style={{ margin: 0, color: 'var(--hub-text-muted)', lineHeight: 1.5 }}>
-          {t('crm.campaignSend.footerNote')}
-        </p>
+        <GuideBeside guide="crm.email.send" className="gap-4 pe-5 min-h-11">
+          <p style={{ margin: 0, color: 'var(--hub-text-muted)', lineHeight: 1.5 }}>
+            {t('crm.campaignSend.footerNote')}
+          </p>
+        </GuideBeside>
       </div>
     </Modal>
   );

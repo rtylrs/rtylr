@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Timer, Trash2, RotateCcw } from 'lucide-react';
@@ -182,13 +183,15 @@ const TimePanel = ({
     <section className="mb-5" aria-labelledby={`time-panel-${taskId}`}>
       <div className="mb-1.5 flex items-center gap-1.5">
         <Timer size={11} aria-hidden="true" />
-        <h3
-          id={`time-panel-${taskId}`}
-          className="text-flow-meta font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          {t('flow.time.heading')}
-        </h3>
+        <GuideBeside guide="flow.task.time" className="min-h-11 gap-4 pe-3.5">
+          <h3
+            id={`time-panel-${taskId}`}
+            className="text-flow-meta font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            {t('flow.time.heading')}
+          </h3>
+        </GuideBeside>
       </div>
 
       {/* Running total. aria-live so a screen reader hears the new figure after

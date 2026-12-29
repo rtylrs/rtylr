@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useParams, useNavigate } from '@tanstack/react-router';
@@ -62,6 +63,7 @@ const EmployeeDetail = (): React.JSX.Element => {
   }
 
   const tabStyle = (tab: Tab): React.CSSProperties => ({
+    minHeight: '44px',
     padding: '8px 16px',
     fontSize: '13px',
     fontWeight: 500,
@@ -101,9 +103,11 @@ const EmployeeDetail = (): React.JSX.Element => {
             <ArrowLeft size={16} />
           </button>
           <div>
-            <h1 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
-              {employee.displayName || employee.jobTitle || employee.email || `#${employee.id}`}
-            </h1>
+            <GuideBeside guide="hr.employee" className="gap-4 pe-5 min-h-11">
+              <h1 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
+                {employee.displayName || employee.jobTitle || employee.email || `#${employee.id}`}
+              </h1>
+            </GuideBeside>
             <span
               className="rounded-full px-2 py-0.5 text-xs font-medium"
               style={{
@@ -119,7 +123,10 @@ const EmployeeDetail = (): React.JSX.Element => {
           </div>
         </div>
 
-        <div className="flex gap-1 rounded-lg p-1" style={{ background: 'var(--hr-hover)' }}>
+        <div
+          className="flex flex-wrap gap-1 rounded-lg p-1"
+          style={{ background: 'var(--hr-hover)' }}
+        >
           <button
             type="button"
             onClick={() => setActiveTab('personal')}
@@ -167,15 +174,21 @@ const EmployeeDetail = (): React.JSX.Element => {
               )}
               {infoRow(t('hrEmployees.hireDate'), employee.hireDate)}
               {infoRow(t('hrEmployees.form.probationEndDate'), employee.probationEndDate)}
-              {showCompensation &&
-                infoRow(
-                  t('hrEmployees.salary'),
-                  employee.monthlySalary != null && employee.currency
-                    ? `${employee.monthlySalary} ${employee.currency}/mo`
-                    : employee.hourlyRate != null && employee.currency
-                      ? `${employee.hourlyRate} ${employee.currency}/hr`
-                      : '-'
-                )}
+              {showCompensation && (
+                <GuideBeside
+                  guide="hr.employee.compensation"
+                  className="gap-4 pe-5 min-h-11 [&>div]:flex-1"
+                >
+                  {infoRow(
+                    t('hrEmployees.salary'),
+                    employee.monthlySalary != null && employee.currency
+                      ? `${employee.monthlySalary} ${employee.currency}/mo`
+                      : employee.hourlyRate != null && employee.currency
+                        ? `${employee.hourlyRate} ${employee.currency}/hr`
+                        : '-'
+                  )}
+                </GuideBeside>
+              )}
               {infoRow(t('hrEmployees.form.accountCreationMode'), employee.accountCreationMode)}
             </div>
           )}

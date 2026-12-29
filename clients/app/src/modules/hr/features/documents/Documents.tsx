@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useTranslation } from 'react-i18next';
@@ -64,7 +65,11 @@ const Documents: React.FC = () => {
     <>
       <HelmetContainer title={pageTitle(t('hrNav.documents'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <SectionHeader title={t('hrDocuments.title')} subtitle={t('hrDocuments.subtitle')} />
+        <SectionHeader
+          guide="hr.documents"
+          title={t('hrDocuments.title')}
+          subtitle={t('hrDocuments.subtitle')}
+        />
 
         {expiring.length > 0 && (
           <Card
@@ -107,7 +112,7 @@ const Documents: React.FC = () => {
               }}
             >
               <div>
-                <Label>{t('hrDocuments.filterEmployee')}</Label>
+                <Label guide="hr.documents.upload">{t('hrDocuments.filterEmployee')}</Label>
                 <Select
                   aria-label={t('hrDocuments.filterEmployee')}
                   value={employeeId}
@@ -162,7 +167,7 @@ const Documents: React.FC = () => {
                       t('hrDocuments.table.employee'),
                       t('hrDocuments.table.type'),
                       t('hrDocuments.table.uploaded'),
-                    ].map((header) => (
+                    ].map((header, index) => (
                       <th
                         key={header}
                         style={{
@@ -174,7 +179,13 @@ const Documents: React.FC = () => {
                           fontWeight: 600,
                         }}
                       >
-                        {header}
+                        <GuideBeside
+                          guide="hr.documents.delete"
+                          enabled={canManage && index === 0}
+                          className="gap-4 pe-5 min-h-11"
+                        >
+                          {header}
+                        </GuideBeside>
                       </th>
                     ))}
                     <th style={{ textAlign: 'right', padding: '10px 12px' }}></th>

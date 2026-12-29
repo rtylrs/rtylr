@@ -1,23 +1,39 @@
+import type { GuideTopicId } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
+  guide?: GuideTopicId;
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
   width?: number;
   footer?: React.ReactNode;
+  /** Takes the focus when the dialog opens, instead of its first control. */
+  initialFocus?: React.RefObject<HTMLElement | null>;
 }
 
-const Modal: React.FC<ModalProps> = ({ open, onClose, title, children, width = 480, footer }) => {
+const Modal: React.FC<ModalProps> = ({
+  guide,
+  open,
+  onClose,
+  title,
+  children,
+  width = 480,
+  footer,
+  initialFocus,
+}) => {
   const { t } = useTranslation('financeCommon');
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const initialFocusRef = useRef(initialFocus);
   const titleId = useId();
   onCloseRef.current = onClose;
+  initialFocusRef.current = initialFocus;
 
   useEffect(() => {
     if (!open) return;
@@ -29,10 +45,14 @@ const Modal: React.FC<ModalProps> = ({ open, onClose, title, children, width = 4
 
     requestAnimationFrame(() => {
       const firstFocusable = dialog?.querySelector<HTMLElement>(focusableSelector);
-      (firstFocusable ?? dialog)?.focus();
+      (initialFocusRef.current?.current ?? firstFocusable ?? dialog)?.focus();
     });
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      // A help pop-up renders in a portal and handles its own Tab and Escape.
+      const owner =
+        event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
+      if (event.defaultPrevented || (owner && owner !== dialog)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
@@ -114,12 +134,14 @@ const Modal: React.FC<ModalProps> = ({ open, onClose, title, children, width = 4
             marginBottom: 20,
           }}
         >
-          <h2
-            id={titleId}
-            style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--hub-text)' }}
-          >
-            {title}
-          </h2>
+          <GuideBeside guide={guide} className="gap-4 pe-5 min-h-11">
+            <h2
+              id={titleId}
+              style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--hub-text)' }}
+            >
+              {title}
+            </h2>
+          </GuideBeside>
           <button
             type="button"
             aria-label={t('financeCommon.closeDialog')}
@@ -137,7 +159,15 @@ const Modal: React.FC<ModalProps> = ({ open, onClose, title, children, width = 4
         </div>
         <div>{children}</div>
         {footer && (
-          <div style={{ display: 'flex', gap: 10, marginTop: 24, justifyContent: 'flex-end' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 10,
+              marginTop: 24,
+              justifyContent: 'flex-end',
+            }}
+          >
             {footer}
           </div>
         )}

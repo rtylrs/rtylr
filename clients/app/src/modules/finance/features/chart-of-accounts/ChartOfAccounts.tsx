@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { toast } from 'sonner';
@@ -78,6 +79,7 @@ const ChartOfAccounts: React.FC = () => {
     >
       <HelmetContainer title={`${t('financeAccounts.title')} · rtylr`} />
       <PageHeader
+        guide="finance.accounts"
         title={t('financeAccounts.title')}
         subtitle={t('financeAccounts.count', { count: filtered.length })}
         actions={
@@ -89,10 +91,11 @@ const ChartOfAccounts: React.FC = () => {
         }
       />
 
-      <div style={{ display: 'flex', gap: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
         <div
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             gap: 4,
             padding: 4,
             background: 'var(--hub-surface)',
@@ -121,7 +124,7 @@ const ChartOfAccounts: React.FC = () => {
             </button>
           ))}
         </div>
-        <div style={{ position: 'relative', flex: 1, maxWidth: 280 }}>
+        <div style={{ position: 'relative', flex: '1 1 180px', maxWidth: 280 }}>
           <Search
             size={13}
             style={{
@@ -135,7 +138,7 @@ const ChartOfAccounts: React.FC = () => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('financeAccounts.search')}
-            style={{ ...inputStyle, paddingInlineStart: 30 }}
+            style={{ ...inputStyle, fontSize: 16, paddingInlineStart: 30 }}
           />
         </div>
       </div>
@@ -244,7 +247,7 @@ const ChartOfAccounts: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 9999,
+            zIndex: 50,
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCreate(false);
@@ -260,9 +263,11 @@ const ChartOfAccounts: React.FC = () => {
               gap: 14,
             }}
           >
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-              {t('financeAccounts.new')}
-            </h3>
+            <GuideBeside guide="finance.accounts.type" className="gap-4 pe-5 min-h-11">
+              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
+                {t('financeAccounts.new')}
+              </h3>
+            </GuideBeside>
             <input
               style={inputStyle}
               placeholder={t('financeAccounts.name')}
