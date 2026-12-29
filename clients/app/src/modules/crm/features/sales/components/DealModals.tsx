@@ -149,7 +149,7 @@ export const DealFormModal: React.FC<{
       onClose={onClose}
       size="lg"
       guide="crm.deals.create"
-      guideEnabled={canCrmPermission(deal ? 'crm:customers:edit' : 'crm:customers:create')}
+      guideEnabled={!deal && canCrmPermission('crm:customers:create')}
       title={deal ? t('crmSales.dealForm.editTitle') : t('crmSales.dealForm.createTitle')}
       footer={
         <>
