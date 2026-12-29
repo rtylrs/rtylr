@@ -13,7 +13,7 @@ vi.mock('../../../layouts/ScreenLayout', () => ({
 }));
 vi.mock('../../close-session/sessionCash', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../close-session/sessionCash')>()),
-  fetchSessionCash: vi.fn(async () => ({})),
+  fetchSessionCash: vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
 }));
 vi.mock('../../close-session/closeSessionWorkflow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../close-session/closeSessionWorkflow')>()),

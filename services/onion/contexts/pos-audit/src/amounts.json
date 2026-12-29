@@ -1,0 +1,383 @@
+[
+  {
+    "name": "a paid out entry",
+    "action": "register.entry.recorded",
+    "before": null,
+    "after": {
+      "type": "expense",
+      "amount": "12.500",
+      "currency": "KWD",
+      "base_amount": "40.00",
+      "base_currency": "USD"
+    },
+    "amounts": [
+      {
+        "amount": 12.5,
+        "currency": "KWD"
+      }
+    ]
+  },
+  {
+    "name": "a whole amount in another currency",
+    "action": "register.entry.recorded",
+    "before": null,
+    "after": {
+      "type": "cash_in",
+      "amount": "900000",
+      "currency": "LBP"
+    },
+    "amounts": [
+      {
+        "amount": 900000,
+        "currency": "LBP"
+      }
+    ]
+  },
+  {
+    "name": "an amount kept as a number",
+    "action": "sale.cash.rate_flagged",
+    "before": {},
+    "after": {
+      "direction": "in",
+      "currency": "LBP",
+      "amount": 450000,
+      "flag": "gap"
+    },
+    "amounts": [
+      {
+        "amount": 450000,
+        "currency": "LBP"
+      }
+    ]
+  },
+  {
+    "name": "an entry that was removed shows what it was",
+    "action": "register.entry.reviewed",
+    "before": {
+      "type": "expense",
+      "amount": "7.25",
+      "currency": "USD"
+    },
+    "after": null,
+    "amounts": [
+      {
+        "amount": 7.25,
+        "currency": "USD"
+      }
+    ]
+  },
+  {
+    "name": "the record is taken whole, never field by field",
+    "action": "register.entry.reviewed",
+    "before": {
+      "amount": "7.25",
+      "currency": "USD"
+    },
+    "after": {
+      "category": "Rent",
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "a currency swap shows both sides",
+    "action": "register.currency.swapped",
+    "before": null,
+    "after": {
+      "out": {
+        "amount": "100.00",
+        "currency": "USD"
+      },
+      "in": {
+        "amount": "8950000",
+        "currency": "LBP"
+      }
+    },
+    "amounts": [
+      {
+        "amount": 100,
+        "currency": "USD"
+      },
+      {
+        "amount": 8950000,
+        "currency": "LBP"
+      }
+    ]
+  },
+  {
+    "name": "a refund",
+    "action": "order.refunded",
+    "before": {
+      "total": 30,
+      "currency": "USD"
+    },
+    "after": {
+      "total": 30,
+      "amount": 10.5,
+      "currency": "USD"
+    },
+    "amounts": [
+      {
+        "amount": 10.5,
+        "currency": "USD"
+      }
+    ]
+  },
+  {
+    "name": "a void is what the order was worth",
+    "action": "order.voided",
+    "before": {
+      "total": 42.75,
+      "currency": "USD"
+    },
+    "after": {
+      "total": 0,
+      "currency": "USD"
+    },
+    "amounts": [
+      {
+        "amount": 42.75,
+        "currency": "USD"
+      }
+    ]
+  },
+  {
+    "name": "a void read back without its currency",
+    "action": "order.voided",
+    "before": {
+      "total": 42.75,
+      "currency": "USD"
+    },
+    "after": {
+      "partial": true
+    },
+    "amounts": [
+      {
+        "amount": 42.75,
+        "currency": null
+      }
+    ]
+  },
+  {
+    "name": "an item taken off",
+    "action": "order.item_voided",
+    "before": {
+      "total": 50,
+      "item": {
+        "name": "Tea",
+        "total": 4.5
+      }
+    },
+    "after": {
+      "total": 45.5,
+      "currency": "USD"
+    },
+    "amounts": [
+      {
+        "amount": 4.5,
+        "currency": "USD"
+      }
+    ]
+  },
+  {
+    "name": "a discount is how much it grew",
+    "action": "order.discounted",
+    "before": {
+      "total": 50,
+      "discount_amount": 0.1,
+      "currency": "USD"
+    },
+    "after": {
+      "total": 49.7,
+      "discount_amount": 0.3,
+      "currency": "USD"
+    },
+    "amounts": [
+      {
+        "amount": 0.2,
+        "currency": "USD"
+      }
+    ]
+  },
+  {
+    "name": "a discount that shrank",
+    "action": "order.discounted",
+    "before": {
+      "discount_amount": 5,
+      "currency": "USD"
+    },
+    "after": {
+      "discount_amount": 2,
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "another change to an order has no amount",
+    "action": "order.changed",
+    "before": {
+      "total": 10,
+      "amount": 10,
+      "currency": "USD"
+    },
+    "after": {
+      "total": 12,
+      "amount": 12,
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "a drawer closed short",
+    "action": "session.close.counted",
+    "before": null,
+    "after": {
+      "expected": "100.00",
+      "counted": "94.00",
+      "difference": "-6.00",
+      "currency": "USD"
+    },
+    "amounts": [
+      {
+        "amount": -6,
+        "currency": "USD"
+      }
+    ]
+  },
+  {
+    "name": "a drawer that was not counted",
+    "action": "session.close.counted",
+    "before": null,
+    "after": {
+      "expected": "100.00",
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "a flag for a short drawer",
+    "action": "history.flagged",
+    "before": null,
+    "after": {
+      "rule": "short_close",
+      "amount": "6.00",
+      "currency": "USD"
+    },
+    "amounts": [
+      {
+        "amount": 6,
+        "currency": "USD"
+      }
+    ]
+  },
+  {
+    "name": "what stock cost is never its amount",
+    "action": "stock.wasted",
+    "before": null,
+    "after": {
+      "name": "Milk",
+      "quantity": "3 l",
+      "cost": "13.000",
+      "cost_currency": "KWD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "a gift card payment names no amount",
+    "action": "gift_card.settled",
+    "before": null,
+    "after": {
+      "amount_cents": 1500
+    },
+    "amounts": []
+  },
+  {
+    "name": "no amount",
+    "action": "people.signed_in",
+    "before": null,
+    "after": {
+      "register_name": "Front"
+    },
+    "amounts": []
+  },
+  {
+    "name": "an empty amount",
+    "action": "register.entry.recorded",
+    "before": null,
+    "after": {
+      "amount": "",
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "a new driver moves no money",
+    "action": "order.driver_changed",
+    "before": {
+      "order_number": "A-12",
+      "total": 42.75,
+      "discount_amount": 2,
+      "currency": "USD",
+      "driver_user_id": 7,
+      "driver_name": "Rami"
+    },
+    "after": {
+      "order_number": "A-12",
+      "total": 42.75,
+      "discount_amount": 2,
+      "currency": "USD",
+      "driver_user_id": 8,
+      "driver_name": "Sara"
+    },
+    "amounts": []
+  },
+  {
+    "name": "flagged goods move no money",
+    "action": "register.entry.goods_flagged",
+    "before": null,
+    "after": {
+      "purchase_order_id": "77",
+      "flags": [
+        "unit_cost_zero"
+      ]
+    },
+    "amounts": []
+  },
+  {
+    "name": "an amount of null",
+    "action": "register.entry.recorded",
+    "before": null,
+    "after": {
+      "amount": null,
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "an amount in words",
+    "action": "register.entry.recorded",
+    "before": null,
+    "after": {
+      "amount": "ten",
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "an amount of true",
+    "action": "register.entry.recorded",
+    "before": null,
+    "after": {
+      "amount": true,
+      "currency": "USD"
+    },
+    "amounts": []
+  },
+  {
+    "name": "nothing at all",
+    "action": "register.entry.recorded",
+    "before": null,
+    "after": null,
+    "amounts": []
+  }
+]
