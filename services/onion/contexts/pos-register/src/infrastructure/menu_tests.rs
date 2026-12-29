@@ -40,6 +40,7 @@ async fn fixture() -> MySqlPool {
 
 async fn clean(pool: &MySqlPool) {
     for table in [
+        "stock_ledger",
         "stock_levels",
         "stock_locations",
         "erp_product_images",
@@ -156,6 +157,77 @@ async fn menu_items_take_only_the_business_categories() {
         .await
         .unwrap();
     assert_eq!(category(&pool, latte).await, None);
+    clean(&pool).await;
+}
+
+async fn stock(pool: &MySqlPool, id: i64) -> f64 {
+    sqlx::query_scalar(
+        "SELECT CAST(COALESCE(SUM(on_hand),0) AS DOUBLE) FROM stock_levels WHERE product_id=?",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// A price edit carries no count, so what a sale took stays taken. A count that
+/// is sent replaces the stock, zero included.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_menu_item_edit_without_a_count_leaves_the_stock() {
+    let _serial = SERIAL.lock().await;
+    let pool = fixture().await;
+    let catalog = Catalog(pool.clone());
+    let latte = catalog.create_menu(A, item("Latte", None)).await.unwrap();
+    let counted = |count: f64| UpdateMenuItemBody {
+        stock: Some(count),
+        ..edit("Latte", None)
+    };
+
+    catalog.update_menu(A, latte, counted(10.0)).await.unwrap();
+    assert_eq!(stock(&pool, latte).await, 10.0);
+    // A sale moves the stock while the edit screen still shows 10.
+    sqlx::query("UPDATE stock_levels SET on_hand=on_hand-3 WHERE business_id=? AND product_id=?")
+        .bind(A)
+        .bind(latte)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let priced = UpdateMenuItemBody {
+        sale_price: 5.0,
+        ..edit("Latte", None)
+    };
+    catalog.update_menu(A, latte, priced).await.unwrap();
+    assert_eq!(stock(&pool, latte).await, 7.0);
+    let price: f64 =
+        sqlx::query_scalar("SELECT CAST(sale_price AS DOUBLE) FROM erp_products WHERE id=?")
+            .bind(latte)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(price, 5.0);
+
+    // Another business cannot edit the item, with a count or without one.
+    let with_image = UpdateMenuItemBody {
+        image_url: Some("https://example.com/latte.png".into()),
+        ..edit("Taken", None)
+    };
+    for body in [with_image, counted(1.0)] {
+        assert!(matches!(
+            catalog.update_menu(B, latte, body).await,
+            Err(MenuWriteError::Storage(sqlx::Error::RowNotFound))
+        ));
+    }
+    let images: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM erp_product_images WHERE product_id=?")
+            .bind(latte)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((stock(&pool, latte).await, images), (7.0, 0));
+
+    catalog.update_menu(A, latte, counted(0.0)).await.unwrap();
+    assert_eq!(stock(&pool, latte).await, 0.0);
     clean(&pool).await;
 }
 
