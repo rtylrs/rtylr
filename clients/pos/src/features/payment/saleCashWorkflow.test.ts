@@ -108,6 +108,35 @@ describe('planSaleCash', () => {
     expect(p.stillDue).toBe(10);
   });
 
+  it.each([
+    ['LBP', '100,000'],
+    ['LBP', '8,50'],
+    ['LBP', 'abc'],
+    ['LBP', '-5'],
+    ['EUR', '\u0665'],
+  ])('stops the sale and names the row when %s %s cannot be read, although another row covers it', (currency, amountInput) => {
+    const p = plan({ rows: [{ currency: 'USD', amountInput: '20' }, { currency, amountInput }] });
+    expect(p.problem).toBe('unreadable');
+    expect(p.problemCurrency).toBe(currency);
+    expect(p.covered).toBe(false);
+    expect(p.tendered).toEqual([]);
+  });
+
+  it('stops the sale when a row holds cash in a currency the business no longer takes', () => {
+    const p = plan({ rows: [{ currency: 'USD', amountInput: '20' }, { currency: 'GBP', amountInput: '5' }] });
+    expect(p.problem).toBe('noRate');
+    expect(p.covered).toBe(false);
+  });
+
+  it('still passes over a row left empty or at zero', () => {
+    const p = plan({
+      rows: [{ currency: 'USD', amountInput: '20' }, { currency: 'LBP', amountInput: ' ' }, { currency: 'KWD', amountInput: '0.000' }],
+    });
+    expect(p.problem).toBeNull();
+    expect(p.covered).toBe(true);
+    expect(p.tendered).toHaveLength(1);
+  });
+
   it('says the total in every currency, rounded up so paying it covers the sale', () => {
     const due = (currency: string, cashPart = 10) => amountDueIn({ cashPart, drawerCurrency: 'USD', currency, currencies });
     expect(due('USD')).toBe(10);

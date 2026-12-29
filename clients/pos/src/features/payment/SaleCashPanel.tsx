@@ -87,6 +87,7 @@ const SaleCashPanel: React.FC<SaleCashPanelProps> = ({
                 className="w-full h-12 bg-pos-input border border-pos-border rounded-xl px-4 text-pos-text text-base outline-none focus:border-white/20 transition-colors"
                 type="text"
                 value={row.amountInput}
+                aria-invalid={plan.problemCurrency === row.currency || undefined}
                 onChange={(e) => updateRow(index, { amountInput: e.target.value })}
                 placeholder={due !== null ? formatCurrency(due, row.currency) : row.currency}
               />
@@ -139,6 +140,11 @@ const SaleCashPanel: React.FC<SaleCashPanelProps> = ({
       </div>
 
       <div className="text-center text-sm font-medium" aria-live="polite">
+        {plan.problem === 'unreadable' && (
+          <p className="text-destructive">
+            {t('payment.saleCash.unreadable', { currency: plan.problemCurrency })}
+          </p>
+        )}
         {plan.problem === 'decimals' && (
           <p className="text-destructive">{t('payment.saleCash.tooManyDecimals')}</p>
         )}
