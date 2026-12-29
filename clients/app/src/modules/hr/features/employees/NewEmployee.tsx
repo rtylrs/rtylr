@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useNavigate } from '@tanstack/react-router';
@@ -27,9 +28,11 @@ function TeamMemberField({ linked, style }: { linked: Set<string>; style: React.
 
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium" htmlFor="userId">
-        {t('hrEmployees.form.teamMember')}
-      </label>
+      <GuideBeside guide="hr.new-employee.member" className="gap-4 pe-5 min-h-11">
+        <label className="mb-1 block text-sm font-medium" htmlFor="userId">
+          {t('hrEmployees.form.teamMember')}
+        </label>
+      </GuideBeside>
       <select
         key={page}
         id="userId"
@@ -164,13 +167,19 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
     type: 'text' | 'number' | 'date' = 'text'
   ): React.JSX.Element => (
     <div>
-      <label
-        htmlFor={name}
-        className="mb-1 block text-sm font-medium"
-        style={{ color: 'var(--hr-text)' }}
+      <GuideBeside
+        guide="hr.new-employee.pay"
+        enabled={name === 'monthlySalary'}
+        className="gap-4 pe-5 min-h-11"
       >
-        {label}
-      </label>
+        <label
+          htmlFor={name}
+          className="mb-1 block text-sm font-medium"
+          style={{ color: 'var(--hr-text)' }}
+        >
+          {label}
+        </label>
+      </GuideBeside>
       <input
         id={name}
         type={type}
@@ -199,9 +208,11 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
           >
             <ArrowLeft size={16} />
           </button>
-          <h1 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
-            {t('hrEmployees.form.title')}
-          </h1>
+          <GuideBeside guide="hr.new-employee" className="gap-4 pe-5 min-h-11">
+            <h1 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
+              {t('hrEmployees.form.title')}
+            </h1>
+          </GuideBeside>
         </div>
 
         <form
@@ -217,13 +228,15 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
             {canReadTeam && <TeamMemberField style={inputStyle} linked={linked} />}
 
             <div>
-              <label
-                htmlFor="departmentId"
-                className="mb-1 block text-sm font-medium"
-                style={{ color: 'var(--hr-text)' }}
-              >
-                {t('hrEmployees.form.departmentId')}
-              </label>
+              <GuideBeside guide="hr.new-employee.department" className="gap-4 pe-5 min-h-11">
+                <label
+                  htmlFor="departmentId"
+                  className="mb-1 block text-sm font-medium"
+                  style={{ color: 'var(--hr-text)' }}
+                >
+                  {t('hrEmployees.form.departmentId')}
+                </label>
+              </GuideBeside>
               <select
                 id="departmentId"
                 disabled={departments.isPending || departments.isError}
@@ -261,13 +274,15 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
             </div>
 
             <div>
-              <label
-                htmlFor="locationId"
-                className="mb-1 block text-sm font-medium"
-                style={{ color: 'var(--hr-text)' }}
-              >
-                {t('hrEmployees.form.locationId')}
-              </label>
+              <GuideBeside guide="hr.new-employee.location" className="gap-4 pe-5 min-h-11">
+                <label
+                  htmlFor="locationId"
+                  className="mb-1 block text-sm font-medium"
+                  style={{ color: 'var(--hr-text)' }}
+                >
+                  {t('hrEmployees.form.locationId')}
+                </label>
+              </GuideBeside>
               <div className="flex items-center gap-2">
                 <select
                   id="locationId"
@@ -365,13 +380,15 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
             </div>
 
             <div>
-              <label
-                htmlFor="accountCreationMode"
-                className="mb-1 block text-sm font-medium"
-                style={{ color: 'var(--hr-text)' }}
-              >
-                {t('hrEmployees.form.accountCreationMode')}
-              </label>
+              <GuideBeside guide="hr.new-employee.mode" className="gap-4 pe-5 min-h-11">
+                <label
+                  htmlFor="accountCreationMode"
+                  className="mb-1 block text-sm font-medium"
+                  style={{ color: 'var(--hr-text)' }}
+                >
+                  {t('hrEmployees.form.accountCreationMode')}
+                </label>
+              </GuideBeside>
               <select
                 id="accountCreationMode"
                 value={form.accountCreationMode}
