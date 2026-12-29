@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { motion } from 'motion/react';
@@ -176,6 +177,7 @@ const Journal: React.FC = () => {
     >
       <HelmetContainer title={`${t('financeJournal.title')} · rtylr`} />
       <PageHeader
+        guide="finance.journal"
         title={t('financeJournal.title')}
         subtitle={
           !isLoading && !isError
@@ -342,7 +344,7 @@ const Journal: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 9999,
+            zIndex: 50,
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowCreate(false);
@@ -360,9 +362,11 @@ const Journal: React.FC = () => {
               gap: 12,
             }}
           >
-            <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-              {t('financeJournal.newJournalEntry')}
-            </h3>
+            <GuideBeside guide="finance.journal.entry" className="gap-4 pe-5 min-h-11">
+              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
+                {t('financeJournal.newJournalEntry')}
+              </h3>
+            </GuideBeside>
             <input
               style={inputStyle}
               type="date"
@@ -380,9 +384,11 @@ const Journal: React.FC = () => {
               <div
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
-                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--hub-text)' }}>
-                  {t('financeJournal.entryLines')}
-                </span>
+                <GuideBeside guide="finance.journal.lines" className="gap-4 pe-5 min-h-11">
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--hub-text)' }}>
+                    {t('financeJournal.entryLines')}
+                  </span>
+                </GuideBeside>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
                     type="button"

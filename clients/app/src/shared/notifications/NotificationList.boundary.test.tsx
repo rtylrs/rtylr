@@ -9,6 +9,8 @@ import type { Notification } from '../schemas/notifications';
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 
 const base: Notification = {
+  contextLabel: '',
+  contextColor: '',
   id: '10',
   read: false,
   type: 'info',

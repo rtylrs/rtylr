@@ -23,7 +23,14 @@ import PurchaseOrderStatusBadge, {
   purchaseOrderStatusStyle,
 } from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
-import PurchaseOrderLineFields, { EMPTY_LINE, type LineDraft } from './PurchaseOrderLineFields';
+import FormDialog from '../../shared/components/FormDialog';
+import LinesNotice from '../../shared/components/LinesNotice';
+import { useDraftLines } from '../../shared/hooks/useDraftLines';
+import PurchaseOrderLineFields, {
+  EMPTY_LINE,
+  purchaseLineValues,
+  withZeroCost,
+} from './PurchaseOrderLineFields';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
 import PrintPOButton from '../../shared/components/PrintPOButton';
@@ -173,7 +180,7 @@ const Purchasing: React.FC = () => {
     toIsoDate(new Date(Date.now() + 7 * 86400000))
   );
   const [newNotes, setNewNotes] = useState('');
-  const [newItems, setNewItems] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
+  const draft = useDraftLines([{ ...EMPTY_LINE }], purchaseLineValues, withZeroCost);
 
   const supplierNameById = useMemo(
     () =>
@@ -201,8 +208,9 @@ const Purchasing: React.FC = () => {
       toast.error(t('erp.purchasing.supplierAndPoRequired'));
       return;
     }
-    const validItems = newItems.filter((it) => it.productId && Number(it.quantityOrdered) > 0);
-    if (validItems.length === 0) {
+    const lines = draft.check();
+    if (!lines) return;
+    if (lines.length === 0) {
       toast.error(t('erp.purchasing.itemRequired'));
       return;
     }
@@ -213,10 +221,10 @@ const Purchasing: React.FC = () => {
         taxAmount: 0,
         expectedDelivery: newExpectedDelivery,
         notes: newNotes.trim(),
-        items: validItems.map((it) => ({
+        items: lines.map((it) => ({
           productId: it.productId,
           quantityOrdered: Number(it.quantityOrdered),
-          unitCost: it.unitCost ? Number(it.unitCost) : 0,
+          unitCost: Number(it.unitCost),
         })),
       });
       toast.success(t('erp.purchasing.draftCreated'));
@@ -225,7 +233,7 @@ const Purchasing: React.FC = () => {
       setNewPoNumber('');
       setNewExpectedDelivery(toIsoDate(new Date(Date.now() + 7 * 86400000)));
       setNewNotes('');
-      setNewItems([{ ...EMPTY_LINE }]);
+      draft.setLines([{ ...EMPTY_LINE }]);
     } catch (error) {
       toast.error(apiErrorMessage(error, t('erp.purchasing.createFailed')));
     }
@@ -400,129 +408,123 @@ const Purchasing: React.FC = () => {
         </div>
       </motion.div>
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
+      <FormDialog
+        open={showCreate}
+        title={t('erp.purchasing.newPurchaseOrder')}
+        onClose={() => setShowCreate(false)}
+      >
+        {(catalogFailed || needsSupplier || needsProduct) && (
+          <div role="status" className="space-y-2 text-sm" style={{ color: 'var(--hub-text)' }}>
+            {catalogFailed ? (
+              <p>{t('erp.purchasing.catalogFailed')}</p>
+            ) : (
+              <>
+                {needsSupplier && (
+                  <Link className="block underline" to="/erp/suppliers">
+                    {t('erp.purchasing.addSupplierFirst')}
+                  </Link>
+                )}
+                {needsProduct && (
+                  <Link className="block underline" to="/erp/inventory">
+                    {t('erp.purchasing.addProductFirst')}
+                  </Link>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        <select
+          disabled={needsSupplier}
+          value={newSupplierId}
+          onChange={(e) => setNewSupplierId(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
           }}
         >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80 max-h-[90vh] overflow-y-auto"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
-          >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.purchasing.newPurchaseOrder')}
-            </h3>
-            {(catalogFailed || needsSupplier || needsProduct) && (
-              <div role="status" className="space-y-2 text-sm" style={{ color: 'var(--hub-text)' }}>
-                {catalogFailed ? (
-                  <p>{t('erp.purchasing.catalogFailed')}</p>
-                ) : (
-                  <>
-                    {needsSupplier && (
-                      <Link className="block underline" to="/erp/suppliers">
-                        {t('erp.purchasing.addSupplierFirst')}
-                      </Link>
-                    )}
-                    {needsProduct && (
-                      <Link className="block underline" to="/erp/inventory">
-                        {t('erp.purchasing.addProductFirst')}
-                      </Link>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-            <select
-              disabled={needsSupplier}
-              value={newSupplierId}
-              onChange={(e) => setNewSupplierId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            >
-              <option value="">{t('erp.purchasing.form.selectSupplier')}</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <input
-              value={newPoNumber}
-              onChange={(e) => setNewPoNumber(e.target.value)}
-              placeholder={t('erp.purchasing.form.poNumber')}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            />
-            <input
-              type="date"
-              value={newExpectedDelivery}
-              onChange={(e) => setNewExpectedDelivery(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            />
-            <input
-              value={newNotes}
-              onChange={(e) => setNewNotes(e.target.value)}
-              placeholder={t('erpCommon.notesOptional')}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{
-                background: 'var(--hub-input-bg)',
-                border: '1px solid var(--hub-border)',
-                color: 'var(--hub-text)',
-              }}
-            />
-            <p
-              className="text-[11px] font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--hub-text-muted)' }}
-            >
-              {t('erp.purchasing.form.items')}
-            </p>
-            <PurchaseOrderLineFields items={newItems} onChange={setNewItems} products={products} />
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreatePO}
-                disabled={
-                  createMut.isPending ||
-                  needsSupplier ||
-                  needsProduct ||
-                  !newSupplierId ||
-                  !newPoNumber.trim()
-                }
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending
-                  ? t('erp.common.creating')
-                  : t('erp.purchasing.form.createDraft')}
-              </button>
-            </div>
-          </div>
+          <option value="">{t('erp.purchasing.form.selectSupplier')}</option>
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id} dir="auto">
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <input
+          value={newPoNumber}
+          onChange={(e) => setNewPoNumber(e.target.value)}
+          placeholder={t('erp.purchasing.form.poNumber')}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
+          }}
+        />
+        <input
+          type="date"
+          value={newExpectedDelivery}
+          onChange={(e) => setNewExpectedDelivery(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
+          }}
+        />
+        <input
+          value={newNotes}
+          onChange={(e) => setNewNotes(e.target.value)}
+          placeholder={t('erpCommon.notesOptional')}
+          className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+          style={{
+            background: 'var(--hub-input-bg)',
+            border: '1px solid var(--hub-border)',
+            color: 'var(--hub-text)',
+          }}
+        />
+        <p
+          className="text-[11px] font-semibold uppercase tracking-wide"
+          style={{ color: 'var(--hub-text-muted)' }}
+        >
+          {t('erp.purchasing.form.items')}
+        </p>
+        <div ref={draft.linesRef} className="space-y-4">
+          <PurchaseOrderLineFields
+            items={draft.lines}
+            onChange={draft.setLines}
+            products={products}
+          />
         </div>
-      )}
+        <LinesNotice draft={draft} />
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
+          >
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            ref={draft.submitRef}
+            type="button"
+            onClick={handleCreatePO}
+            disabled={
+              createMut.isPending ||
+              needsSupplier ||
+              needsProduct ||
+              !newSupplierId ||
+              !newPoNumber.trim()
+            }
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? t('erp.common.creating') : t('erp.purchasing.form.createDraft')}
+          </button>
+        </div>
+      </FormDialog>
 
       <PaginationControls
         page={page}

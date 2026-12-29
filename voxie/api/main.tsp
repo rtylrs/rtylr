@@ -296,6 +296,8 @@ import "./pos/expense_category/v1/models.tsp";
 import "./pos/expense_category/v1/service.tsp";
 import "./pos/reason/v1/models.tsp";
 import "./pos/reason/v1/service.tsp";
+import "./pos/register_review/v1/models.tsp";
+import "./pos/register_review/v1/service.tsp";
 import "./pos/register_slip/v1/models.tsp";
 import "./pos/register_slip/v1/service.tsp";
 import "./pos/floor/v1/models.tsp";

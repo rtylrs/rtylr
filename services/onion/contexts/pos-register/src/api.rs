@@ -5,6 +5,8 @@ mod stock;
 #[cfg(test)]
 mod discard_tests;
 #[cfg(test)]
+mod stock_actor_tests;
+#[cfg(test)]
 mod stock_use_tests;
 #[cfg(test)]
 mod waste_tests;

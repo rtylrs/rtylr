@@ -52,6 +52,16 @@ describe('listTasksToCsv', () => {
     expect(row).toBe('"WEB-1","2026-11-20","Ship it","Bug; UI","3"');
   });
 
+  it('localizes fallback default status names and preserves custom names', () => {
+    const csv = listTasksToCsv(
+      [task({ statusName: 'In Progress' }), task({ statusName: 'Design review' })],
+      ['status'],
+      { t: identity, statuses: [], labelNames: new Map() }
+    );
+    expect(csv).toContain('"flowStatus.inProgress"');
+    expect(csv).toContain('"Design review"');
+  });
+
   it('neutralises a formula in a task title', () => {
     const csv = listTasksToCsv([task({ title: '=cmd|calc' })], ['title'], {
       t: identity,

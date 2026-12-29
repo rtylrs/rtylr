@@ -10,6 +10,7 @@ pub trait EmployeeAccess: Send + Sync {
     async fn load_employee(&self, business: i64, user: i64) -> Option<AuthUser>;
 }
 pub struct Gate {
+    history: Option<sqlx::MySqlPool>,
     key: Option<[u8; 32]>,
     access: Arc<dyn EmployeeAccess>,
 }
@@ -23,6 +24,8 @@ struct Claims {
     /// The register, in tokens issued since tills name it at sign-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tid: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sid: Option<u64>,
     iat: i64,
     exp: i64,
 }
@@ -135,8 +138,8 @@ mod tests {
             Err(Refusal::Invalid)
         ));
     }
-    #[test]
-    fn a_sign_in_names_its_register_and_outlives_its_token_only_to_be_ended() {
+    #[tokio::test]
+    async fn a_sign_in_names_its_register_and_outlives_its_token_only_to_be_ended() {
         let gate = Gate::new("test-only", Arc::new(Unused));
         let (token, _) = gate.issue_at(7, 9, Some(4), 8, 10, 11).unwrap();
         let sign_in = gate.sign_in(&token, 7, 11).ok().unwrap();
@@ -149,18 +152,18 @@ mod tests {
             ),
             (9, Some(4), 8, 10)
         );
-        assert_eq!(gate.current(&token, 7, 11), Some(sign_in));
+        assert_eq!(gate.current(&token, 7, 11).await.unwrap(), Some(sign_in));
         assert!(gate.verify(&token, 7, 11, 9).is_ok());
-        let moved = gate.at_register(&token, 7, 11, 5).unwrap();
+        let moved = gate.at_register(&token, 7, 11, 5).await.unwrap().unwrap();
         assert_eq!(
-            gate.current(&moved, 7, 11),
+            gate.current(&moved, 7, 11).await.unwrap(),
             Some(SignIn {
                 terminal: Some(5),
                 ..sign_in
             })
         );
-        assert_eq!(gate.at_register(&token, 6, 11, 5), None);
-        assert_eq!(gate.at_register(&token, 7, 12, 5), None);
+        assert_eq!(gate.at_register(&token, 6, 11, 5).await.unwrap(), None);
+        assert_eq!(gate.at_register(&token, 7, 12, 5).await.unwrap(), None);
         let (older, _) = gate.issue(7, 9, 8, 10, 11).unwrap();
         assert_eq!(gate.sign_in(&older, 7, 11).ok().unwrap().terminal, None);
         for (business, device) in [(6, 11), (7, 12)] {
@@ -168,7 +171,7 @@ mod tests {
                 gate.sign_in(&token, business, device),
                 Err(Refusal::Invalid)
             ));
-            assert_eq!(gate.current(&token, business, device), None);
+            assert_eq!(gate.current(&token, business, device).await.unwrap(), None);
         }
         assert!(Gate::new("another", Arc::new(Unused))
             .sign_in(&token, 7, 11)
@@ -184,9 +187,9 @@ mod tests {
             .unwrap()
         };
         let ended = sign(now - 6 * 86400);
-        assert_eq!(gate.at_register(&ended, 7, 11, 5), None);
+        assert_eq!(gate.at_register(&ended, 7, 11, 5).await.unwrap(), None);
         assert!(gate.sign_in(&ended, 7, 11).is_ok());
-        assert_eq!(gate.current(&ended, 7, 11), None);
+        assert_eq!(gate.current(&ended, 7, 11).await.unwrap(), None);
         assert!(matches!(
             gate.sign_in(&sign(now - 8 * 86400), 7, 11),
             Err(Refusal::Expired)
@@ -203,7 +206,21 @@ impl Gate {
             mac.update(b"rtylr/pos-operator/v1");
             Some(mac.finalize().into_bytes().into())
         };
-        Self { key, access }
+        Self {
+            key,
+            access,
+            history: None,
+        }
+    }
+    pub fn with_history(mut self, pool: sqlx::MySqlPool) -> Self {
+        self.history = Some(pool);
+        self
+    }
+    async fn signed_out(&self, sign_in: SignIn, business: i64, device: i64) -> sqlx::Result<bool> {
+        match &self.history {
+            Some(pool) => sign_in.signed_out(pool, business, device).await,
+            None => Ok(false),
+        }
     }
     /// The employee's current access in the business, as the gate judges a PIN token.
     pub async fn employee(&self, business: i64, user: i64) -> Option<AuthUser> {
@@ -241,6 +258,7 @@ impl Gate {
             puid,
             did,
             tid,
+            sid: Some(uuid::Uuid::new_v4().as_u64_pair().1),
             iat,
             exp,
         })?;
@@ -271,19 +289,22 @@ impl Gate {
     }
     /// The same sign-in at another register: nobody is signed in for longer, and
     /// nowhere else. The caller checks that the register is one of its location's.
-    pub fn at_register(
+    pub async fn at_register(
         &self,
         token: &str,
         business: i64,
         device: i64,
         terminal: i64,
-    ) -> Option<String> {
-        self.current(token, business, device)?;
-        let claims = self.read(token).ok()?;
-        self.sign(Claims {
-            tid: Some(terminal),
-            ..claims
-        })
+    ) -> sqlx::Result<Option<String>> {
+        if self.current(token, business, device).await?.is_none() {
+            return Ok(None);
+        }
+        Ok(self.read(token).ok().and_then(|claims| {
+            self.sign(Claims {
+                tid: Some(terminal),
+                ..claims
+            })
+        }))
     }
     #[cfg(test)]
     fn verify(
@@ -349,14 +370,18 @@ impl Gate {
         if chrono::Utc::now().timestamp() > c.exp.saturating_add(LATE_DAYS * 86400) {
             return Err(Refusal::Expired);
         }
-        Ok(SignIn {
+        Ok(Self::sign_in_from(&c))
+    }
+    fn sign_in_from(c: &Claims) -> SignIn {
+        SignIn {
+            session_id: c.sid,
             location: c.lid,
             terminal: c.tid.filter(|id| *id > 0),
             user: c.uid,
             roster: c.puid,
             issued_at: c.iat,
             expires_at: c.exp,
-        })
+        }
     }
     fn verify_at(
         &self,
@@ -386,11 +411,23 @@ impl Gate {
         Ok(c)
     }
 }
+#[async_trait::async_trait]
 impl SignIns for Gate {
-    fn current(&self, token: &str, business: i64, device: i64) -> Option<SignIn> {
-        self.sign_in(token, business, device)
-            .ok()
-            .filter(|s| s.expires_at > chrono::Utc::now().timestamp())
+    async fn current(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> sqlx::Result<Option<SignIn>> {
+        let Ok(sign_in) = self.sign_in(token, business, device) else {
+            return Ok(None);
+        };
+        if sign_in.expires_at <= chrono::Utc::now().timestamp()
+            || self.signed_out(sign_in, business, device).await?
+        {
+            return Ok(None);
+        }
+        Ok(Some(sign_in))
     }
 }
 pub struct Change<'a, T = Edit> {
@@ -436,6 +473,14 @@ impl<T> Change<'_, T> {
             location,
             occurred,
         )?;
+        if self
+            .gate
+            .signed_out(Gate::sign_in_from(&c), self.business, self.user.user_id)
+            .await
+            .map_err(|_| Refusal::Unchecked)?
+        {
+            return Err(Refusal::Invalid);
+        }
         if !device_at(self.user, location) {
             return Err(Refusal::Device);
         }

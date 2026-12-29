@@ -94,8 +94,7 @@ model AdjustStockRequest {
 
   note: string;
 
-  @Onkt.required
-  @minValueExclusive(0)
+  /** Legacy input, ignored. The PIN token or signed-in account identifies the employee. */
   @encode(string)
   employee_id?: int64;
 }
@@ -161,8 +160,7 @@ model ReceiveStockRequest {
   @Onkt.required
   note: string;
 
-  @Onkt.required
-  @minValueExclusive(0)
+  /** Legacy input, ignored. The PIN token or signed-in account identifies the employee. */
   @encode(string)
   employee_id?: int64;
 }
@@ -197,8 +195,7 @@ model TransferStockRequest {
   @Onkt.required
   note: string;
 
-  @Onkt.required
-  @minValueExclusive(0)
+  /** Legacy input, ignored. The PIN token or signed-in account identifies the employee. */
   @encode(string)
   employee_id?: int64;
 }

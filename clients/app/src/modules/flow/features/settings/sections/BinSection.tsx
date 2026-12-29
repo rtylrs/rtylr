@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -87,9 +88,11 @@ const BinSection = (): React.JSX.Element => {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flow.settings.bin.section')}
-        </h2>
+        <GuideBeside guide="flow.settings.bin" className="gap-4 pe-3.5">
+          <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flow.settings.bin.section')}
+          </h2>
+        </GuideBeside>
         <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
           {t('flow.settings.bin.description')}
         </p>

@@ -8,6 +8,7 @@ import { useBrands, useCreateBrand, useDeleteBrand } from './useBrands';
 import PageHeader from '../../shared/components/PageHeader';
 import { Skeleton } from '../../shared/components/Skeleton';
 import ConfirmModal from '../../shared/components/ConfirmModal';
+import FormDialog from '../../shared/components/FormDialog';
 import { toast } from 'sonner';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
@@ -179,55 +180,43 @@ const Brands: React.FC = () => {
         onCancel={() => setConfirmDeleteId(null)}
       />
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
-          }}
-        >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+      <FormDialog
+        open={showCreate}
+        title={t('erp.brands.newBrand')}
+        onClose={() => setShowCreate(false)}
+      >
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder={t('erp.brands.namePlaceholder')}
+          style={inputStyle}
+        />
+        <input
+          value={newDescription}
+          onChange={(e) => setNewDescription(e.target.value)}
+          placeholder={t('erp.brands.descriptionPlaceholder')}
+          style={inputStyle}
+        />
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.brands.newBrand')}
-            </h3>
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t('erp.brands.namePlaceholder')}
-              style={inputStyle}
-            />
-            <input
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              placeholder={t('erp.brands.descriptionPlaceholder')}
-              style={inputStyle}
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={createMut.isPending || !newName.trim()}
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending ? 'Creating…' : 'Create'}
-              </button>
-            </div>
-          </div>
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={createMut.isPending || !newName.trim()}
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? 'Creating…' : 'Create'}
+          </button>
         </div>
-      )}
+      </FormDialog>
     </motion.div>
   );
 };

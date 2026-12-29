@@ -181,6 +181,9 @@ async fn business() -> Business {
     let team_there = b.group(there, "Team", &[visitor, outsider]).await;
     for (app, permission) in APPS {
         let role = b.role(here, app, "does", 0, permission).await;
+        if app == "crm" {
+            insert(&b.pool, format!("INSERT INTO authorization_role_permissions (role_id,permission_key) VALUES ({role},'crm:customers:view')")).await;
+        }
         let child = b.role(here, app, "child", role, "").await;
         let looks = if app == "finance" {
             "finance:invoices:view"
@@ -377,6 +380,10 @@ async fn events_notify_only_people_whose_access_allows_it_now() {
         "role",
         "role and group",
     ];
+    for name in ["admin", "role", "viewer", "owner", "group"] {
+        sqlx::query("INSERT INTO hub_notification_preferences (business_id,user_id,event_type,channel,enabled) VALUES (?,?,'crm.lead.team_assigned','in_app',TRUE)")
+            .bind(b.id).bind(b.people[name]).execute(&b.pool).await.unwrap();
+    }
     for subject in 1..=2 {
         // The same rule, asked about one person at a time.
         for (app, permission) in APPS {
@@ -425,6 +432,43 @@ async fn events_notify_only_people_whose_access_allows_it_now() {
             .await
             .unwrap();
         assert_eq!(b.notified("crm.lead.captured", subject).await, allowed);
+
+        sales
+            .assigned(
+                b.id,
+                b.people["owner"],
+                subject,
+                b.people["group"],
+                "Lead".into(),
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            b.notified("crm.lead.team_assigned", subject).await,
+            if subject == 1 {
+                vec!["admin", "role"]
+            } else {
+                vec![]
+            }
+        );
+        assert_eq!(
+            b.notified("crm.lead.assigned", subject).await,
+            vec!["group"]
+        );
+
+        if subject == 1 {
+            let leads = (1000..=1200).map(|id| (id, "Lead".into())).collect();
+            sales
+                .leads_assigned(b.id, b.people["owner"], b.people["group"], leads)
+                .await
+                .unwrap();
+            assert_eq!(
+                b.notified("crm.lead.team_assigned", 1200).await,
+                vec!["admin", "role"]
+            );
+            assert!(b.notified("crm.lead.assigned", 1200).await.is_empty());
+        }
 
         careers
             .notify_new_application(onion_recruit_careers::domain::ApplicationNotice {

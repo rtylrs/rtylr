@@ -78,6 +78,73 @@ describe('RecordPaymentModal', () => {
     );
   });
 
+  // JPY has no decimals, but tax can leave an invoice owing half a yen.
+  const openYenBalance = (amount: number) => {
+    render(
+      <RecordPaymentModal open onClose={vi.fn()} invoiceId="INV-1" amount={amount} currency="JPY" />
+    );
+    fireEvent.change(screen.getByPlaceholderText('Transaction ID or receipt number'), {
+      target: { value: 'TXN-1' },
+    });
+  };
+  const record = () => fireEvent.click(screen.getByRole('button', { name: /Record Payment/ }));
+
+  it.each([115.5, 0.4])('offers and sends the exact JPY balance of %s', (amount) => {
+    openYenBalance(amount);
+
+    expect(screen.getByDisplayValue(String(amount))).toBeInTheDocument();
+    record();
+
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ amount, currency: 'JPY' }),
+      expect.any(Object)
+    );
+  });
+
+  it('sends a typed JPY amount as typed', () => {
+    openYenBalance(115.5);
+
+    fireEvent.change(screen.getByDisplayValue('115.5'), { target: { value: '100' } });
+    record();
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 100 }),
+      expect.any(Object)
+    );
+  });
+
+  it('rejects a typed JPY amount just above the balance', () => {
+    openYenBalance(115.5);
+
+    fireEvent.change(screen.getByDisplayValue('115.5'), { target: { value: '116' } });
+    record();
+
+    expect(mocks.toastError).toHaveBeenCalledWith('Payment cannot exceed the remaining amount due');
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it('sends a two decimal balance without floating point noise', () => {
+    render(
+      <RecordPaymentModal
+        open
+        onClose={vi.fn()}
+        invoiceId="INV-1"
+        amount={100.1 - 98.95}
+        currency="USD"
+      />
+    );
+    fireEvent.change(screen.getByPlaceholderText('Transaction ID or receipt number'), {
+      target: { value: 'TXN-1' },
+    });
+    record();
+
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 1.15 }),
+      expect.any(Object)
+    );
+  });
+
   it('rejects a payment larger than the remaining balance', () => {
     render(
       <RecordPaymentModal open onClose={vi.fn()} invoiceId="INV-1" amount={500} currency="USD" />

@@ -15,7 +15,7 @@ voxie/
     hub/config/v1/    # references business/v1.Business - a cross-package reference
     ...
   gen/rust/          # generated Rust types, validation and HTTP server (gitignored)
-  gen/ts/            # generated TypeScript types, HTTP client, and validation metadata (gitignored)
+  gen/ts/            # generated TypeScript types, HTTP client, validation and UI metadata (gitignored)
   gen/openapi/       # generated OpenAPI 3.1 specs, YAML and JSON (gitignored)
 ```
 
@@ -24,6 +24,25 @@ The base HTTP path for a service is its interface's `@route`, or, without one, i
 `pos/orders/v1`'s `OrderService` deliberately has no `@route`: `pos/orders/compat/v1` re-declares its `GET /pos/orders/v1/orders` with a different request shape for Dash, and onkt only lets two services share a route when one of them takes its base path from the directory. Don't add `@route("/pos/orders/v1")` back to it.
 
 In `/** */` doc comments, write a literal `@` as `\@` (`\@http`, `\@required`): TypeSpec reads an unescaped `@word` as a doc tag and drops the rest of the comment from the generated docs.
+
+### Default screen metadata
+
+`make generate` exposes `uiMetadata` from `@voxire/voxie/ui/metadata`, keyed by
+`namespace.Interface.operation`. Add hints to `list…` or `get…` operations:
+
+```tsp
+@Onkt.meta("ui.label", "catalog.products")
+@Onkt.meta("ui.titleField", "display_name")
+@Onkt.meta("ui.columns", "status, display_name")
+listProducts(): ListProductsResponse;
+```
+
+Use TypeSpec field names. Output uses client camelCase. The label defaults to the
+operation subject, the title to the first available `name`, `title`, `id` or
+`null`, and columns to available `id`, `name`, `title`, `status` fields.
+Lists need one record array; gets support a direct model or a single model wrapper.
+Only scalar and enum fields are selectable. Metadata grants no permissions.
+Run `node --test scripts/ui-metadata.test.mjs` from `voxie` after toolchain installation.
 
 `voxie/` is an in-tree module of the rtylr monorepo. The Rust backend consumes `gen/rust` through the `voxie-contracts` crate at `services/onion/crates/voxie`; the frontends consume the TypeScript half through the `@voxire/voxie` workspace package at `clients/packages/contracts` (`make generate` copies it there). Neither output is committed — `make generate` produces it locally and CI produces it before building.
 

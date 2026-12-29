@@ -30,7 +30,7 @@
         "tone": "good"
       },
       {
-        "label": "Chiffre d’affaires comptabilisé",
+        "label": "Dans les chiffres du jour",
         "value": "14 h 02",
         "tone": "good"
       },
@@ -159,7 +159,7 @@
     },
     {
       "type": "p",
-      "text": "Faites un audit d’une semaine avant de parler à un éditeur. C’est l’heure la plus utile que vous consacrerez au sujet."
+      "text": "Faites un audit d’une semaine avant de parler à un éditeur. C’est le temps le plus utile que vous consacrerez au sujet."
     },
     {
       "type": "ul",
@@ -180,7 +180,7 @@
     },
     {
       "type": "p",
-      "text": "rtylr est conçu comme un système unique de gestion pour les petites et moyennes entreprises : POS, stock et ERP, RH et paie, CRM, Finance, et Flow pour les opérations écrivent tous dans la même base de données. La vente du samedi soir qui ouvre cet article sort donc ses articles du stock et apparaît dans les chiffres du jour, le tout en un seul enregistrement. Les ventes en espèces continuent si internet tombe, tandis que les paiements par carte exigent une connexion. Les pourboires ne sont pas encore transmis à la paie : ils se saisissent toujours à la main. rtylr est le plus à l’aise dans les restaurants, les cafés, les bars, le commerce de détail, l’alimentation et les services, là où ces raccords coûtent le plus cher. Si votre audit est ennuyeux, gardez ce que vous avez. S’il donne une page de ressaisies, c’est ce vide que rtylr a été conçu pour combler. Voyez comment il fonctionne sur rtylr.com."
+      "text": "rtylr est conçu comme un système unique de gestion pour les petites et moyennes entreprises : POS, stock et ERP, RH et paie, CRM, Finance, et Flow pour les opérations écrivent tous dans la même base de données. La vente du samedi soir qui ouvre cet article sort donc ses articles du stock et apparaît dans les chiffres du jour, le tout en un seul enregistrement. Les ventes en espèces continuent si internet tombe, tandis que les paiements par carte exigent une connexion. Les pourboires ne sont pas encore transmis à la paie : ils se saisissent toujours à la main. Les ventes en caisse apparaissent dans Insights et ne sont pas encore passées dans le grand livre de Finance. rtylr est le plus à l’aise dans les restaurants, les cafés, les bars, le commerce de détail, l’alimentation et les services, là où ces raccords coûtent le plus cher. Si votre audit est ennuyeux, gardez ce que vous avez. S’il donne une page de ressaisies, c’est ce vide que rtylr a été conçu pour combler. Voyez comment il fonctionne sur rtylr.com."
     }
   ]
 }

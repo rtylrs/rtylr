@@ -73,7 +73,7 @@ const FAKE_USER = {
  */
 async function installHrStubs(
   page: Page,
-  initial: { staff?: StubStaff[]; shifts?: StubShift[] } = {}
+  initial: { staff?: StubStaff[]; shifts?: StubShift[]; permissions?: string[] } = {}
 ): Promise<void> {
   const apiHost = 'http://localhost:9999';
 
@@ -106,7 +106,11 @@ async function installHrStubs(
   );
 
   // (3) AppGuard expects /hub/user/v1/users/me to resolve with a user who has HR access.
-  await stubPortalSession(page, page.context(), { isOwner: true, appIds: ['hr'] });
+  await stubPortalSession(page, page.context(), {
+    isOwner: initial.permissions === undefined,
+    appIds: ['hr'],
+    permissions: initial.permissions ?? [],
+  });
 
   // (4) HR config/settings - HRConfigRoute loads this before rendering features.
   await page.route(`${apiHost}/hr/dashboard/v1/dashboard`, async (route: Route) => {
@@ -251,7 +255,17 @@ async function installHrStubs(
     await route.fulfill({
       status: member ? 200 : 404,
       contentType: 'application/json',
-      body: JSON.stringify(member ? { staff: toApiStaff(member) } : { message: 'not found' }),
+      body: JSON.stringify(
+        member
+          ? {
+              staff: toApiStaff(member),
+              assignments: {
+                course_names: ['Kitchen safety'],
+                benefit_names: ['Dental coverage'],
+              },
+            }
+          : { message: 'not found' }
+      ),
     });
   });
 
@@ -276,6 +290,20 @@ test.describe('HR staff list', () => {
   // enough because we stub /hub/user/v1/users/me - the guard only checks presence.
   test.beforeEach(async ({ context }) => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: HR_URL }]);
+  });
+
+  test('HR sidebar keeps leave access without offering staff pages to a restricted member', async ({
+    page,
+  }) => {
+    await installHrStubs(page, { permissions: ['hr:time_off:request'] });
+    await page.goto(`${HR_URL}/my-schedule`);
+    const phone = page.viewportSize()!.width <= 900;
+    if (phone) await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
+    const nav = page.locator(phone ? '#portal-mobile-navigation' : '#portal-app-navigation');
+    await expect(nav.locator('a[href="/hr/leave"]')).toBeVisible({ timeout: 15000 });
+    for (const path of ['staff', 'reports', 'org-chart', 'documents', 'benefits', 'one-on-ones']) {
+      await expect(nav.locator(`a[href="/hr/${path}"]`)).toHaveCount(0);
+    }
   });
 
   test('smoke - HR app mounts without crashing', async ({ page }) => {
@@ -340,7 +368,7 @@ test.describe('HR staff detail', () => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: HR_URL }]);
   });
 
-  test('staff detail page renders the employee name', async ({ page }) => {
+  test('staff detail loads assignments without legacy requests', async ({ page }) => {
     const fakeStaff: StubStaff[] = [
       {
         id: 10,
@@ -354,11 +382,19 @@ test.describe('HR staff detail', () => {
     ];
 
     await installHrStubs(page, { staff: fakeStaff });
+    const legacy: string[] = [];
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/hr/training' || path === '/hr/benefits') legacy.push(path);
+    });
     await page.goto(`${HR_URL}/staff/10`);
 
     await expect(page.getByRole('heading', { name: 'Diana Prince' })).toBeVisible({
       timeout: 10_000,
     });
+    await expect(page.getByText('Kitchen safety', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dental coverage', { exact: true })).toBeVisible();
+    expect(legacy).toEqual([]);
   });
 
   test('staff detail page renders the employee role and department', async ({ page }) => {

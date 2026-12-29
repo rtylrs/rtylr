@@ -79,6 +79,7 @@ const WorkScheduleStep = ({
 
   return (
     <StepContainer
+      guide="hr.setup.schedule"
       title={t('hrSetup.workSchedule.title')}
       description={t('hrSetup.workSchedule.description')}
       onBack={onBack}

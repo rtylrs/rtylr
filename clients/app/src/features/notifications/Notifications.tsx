@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -61,6 +62,7 @@ const Notifications: React.FC = () => {
       <HelmetContainer title="Notifications · rtylr" />
       <div className="portal-management-page notif-ui space-y-4 max-w-3xl">
         <PageHeader
+          guide="hub.notifications"
           title={t('common.nav.notifications')}
           // Counts only once the list has loaded, so it never claims zero first.
           description={
@@ -73,12 +75,16 @@ const Notifications: React.FC = () => {
           }
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <PauseControl />
+              <GuideBeside guide="hub.notifications.pause" className="gap-4 pe-3.5">
+                <PauseControl />
+              </GuideBeside>
               {unreadCount > 0 && (
-                <Button variant="outline" onClick={() => markAll.mutate()}>
-                  <CheckCheck />
-                  {t('notifications.markAllRead')}
-                </Button>
+                <GuideBeside guide="hub.notifications.read" className="gap-4 pe-3.5">
+                  <Button variant="outline" onClick={() => markAll.mutate()}>
+                    <CheckCheck />
+                    {t('notifications.markAllRead')}
+                  </Button>
+                </GuideBeside>
               )}
             </div>
           }

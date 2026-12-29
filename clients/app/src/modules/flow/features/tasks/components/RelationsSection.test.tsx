@@ -29,9 +29,6 @@ vi.mock('../useTaskRelations', () => ({
 vi.mock('../useTasks', () => ({
   useUpdateTaskStatus: () => ({ mutate: closeMutate, isPending: false }),
 }));
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-}));
 vi.mock('../../../shared/hooks/queries/useTaskSearch', async () => {
   const actual = await vi.importActual<
     typeof import('../../../shared/hooks/queries/useTaskSearch')

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -88,7 +89,11 @@ export default function AutomationBuilder() {
         <Breadcrumbs
           items={[{ label: t('common.nav.automations'), to: '/automations' }, { label: title }]}
         />
-        <PageHeader title={title} subtitle={t('automations.setupDescription')} />
+        <PageHeader
+          guide="hub.automation"
+          title={title}
+          subtitle={t('automations.setupDescription')}
+        />
         {isEditPending ? (
           isLoading ? (
             <SkeletonList count={4} />
@@ -126,15 +131,19 @@ export default function AutomationBuilder() {
               placeholder={t('crm.automationBuilder.namePlaceholder')}
               required
             />
-            <label className="automation-trigger">
-              <span>{t('automations.when')}</span>
-              <select value={trigger} onChange={(event) => setTrigger(event.target.value)}>
-                <option value="order_created">{t('crm.automationTriggers.order_created')}</option>
-                {trigger !== 'order_created' && (
-                  <option value={trigger}>{t(`crm.automationTriggers.${trigger}`, trigger)}</option>
-                )}
-              </select>
-            </label>
+            <GuideBeside guide="hub.automation.trigger" className="gap-4 pe-3.5">
+              <label className="automation-trigger">
+                <span>{t('automations.when')}</span>
+                <select value={trigger} onChange={(event) => setTrigger(event.target.value)}>
+                  <option value="order_created">{t('crm.automationTriggers.order_created')}</option>
+                  {trigger !== 'order_created' && (
+                    <option value={trigger}>
+                      {t(`crm.automationTriggers.${trigger}`, trigger)}
+                    </option>
+                  )}
+                </select>
+              </label>
+            </GuideBeside>
             {trigger !== 'order_created' && (
               <p className="automation-note">{t('automations.legacyTrigger')}</p>
             )}
@@ -176,19 +185,21 @@ export default function AutomationBuilder() {
               </section>
             ))}
             <div>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  setActions((current) => [
-                    ...current,
-                    { id: nextId.current++, type: 'send_email', config: {} },
-                  ])
-                }
-              >
-                <Plus size={16} />
-                <Mail size={16} />
-                {t('crm.automationActions.send_email')}
-              </Button>
+              <GuideBeside guide="hub.automation.actions" className="gap-4 pe-3.5">
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    setActions((current) => [
+                      ...current,
+                      { id: nextId.current++, type: 'send_email', config: {} },
+                    ])
+                  }
+                >
+                  <Plus size={16} />
+                  <Mail size={16} />
+                  {t('crm.automationActions.send_email')}
+                </Button>
+              </GuideBeside>
             </div>
             <p className="automation-note">{t('automations.saveNote')}</p>
             <div>

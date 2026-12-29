@@ -105,6 +105,7 @@ const Shifts = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.shifts'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.shifts"
           title={t('hrShifts.title')}
           subtitle={t('hrShifts.weekOf', {
             start: formatDate(week.start),

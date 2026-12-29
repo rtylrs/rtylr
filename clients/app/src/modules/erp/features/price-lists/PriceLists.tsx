@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { usePriceLists, useCreatePriceList } from './usePriceLists';
 import PageHeader from '../../shared/components/PageHeader';
 import { Skeleton } from '../../shared/components/Skeleton';
+import FormDialog from '../../shared/components/FormDialog';
 import { canErpPermission } from '../../shared/lib/erpPermissions';
 import { toast } from 'sonner';
 import { pageTitle } from '../../shared/lib/pageTitle';
@@ -149,66 +150,54 @@ const PriceLists: React.FC = () => {
         </div>
       )}
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
-          }}
+      <FormDialog
+        open={showCreate}
+        title={t('erp.priceLists.newPriceList')}
+        onClose={() => setShowCreate(false)}
+      >
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder={t('erpCommon.name')}
+          style={inputStyle}
+        />
+        <input
+          value={newCurrency}
+          onChange={(e) => setNewCurrency(e.target.value)}
+          placeholder={t('erp.priceLists.currencyPlaceholder')}
+          style={inputStyle}
+        />
+        <label
+          className="flex items-center gap-2 text-xs"
+          style={{ color: 'var(--hub-text-muted)' }}
         >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+          <input
+            type="checkbox"
+            checked={newIsDefault}
+            onChange={(e) => setNewIsDefault(e.target.checked)}
+          />
+          {t('erp.priceLists.setDefault')}
+        </label>
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.priceLists.newPriceList')}
-            </h3>
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t('erpCommon.name')}
-              style={inputStyle}
-            />
-            <input
-              value={newCurrency}
-              onChange={(e) => setNewCurrency(e.target.value)}
-              placeholder={t('erp.priceLists.currencyPlaceholder')}
-              style={inputStyle}
-            />
-            <label
-              className="flex items-center gap-2 text-xs"
-              style={{ color: 'var(--hub-text-muted)' }}
-            >
-              <input
-                type="checkbox"
-                checked={newIsDefault}
-                onChange={(e) => setNewIsDefault(e.target.checked)}
-              />
-              {t('erp.priceLists.setDefault')}
-            </label>
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={createMut.isPending || !newName.trim()}
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending ? 'Creating…' : 'Create'}
-              </button>
-            </div>
-          </div>
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={createMut.isPending || !newName.trim()}
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? 'Creating…' : 'Create'}
+          </button>
         </div>
-      )}
+      </FormDialog>
     </motion.div>
   );
 };

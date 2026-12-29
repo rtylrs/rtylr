@@ -13,6 +13,9 @@ const { createMutateMock, updateMutateAsyncMock, useBillsMock, useUserStoreMock 
   })
 );
 
+vi.mock('../../../../shared/hooks/queries/useBusinesses', () => ({
+  useBusinessTimezone: () => ({ data: 'UTC', isLoading: false }),
+}));
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 vi.mock('motion/react', () => ({
   motion: { div: ({ children }: { children?: React.ReactNode }) => <div>{children}</div> },

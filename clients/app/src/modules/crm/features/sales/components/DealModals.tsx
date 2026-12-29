@@ -30,6 +30,9 @@ export const DealFormModal: React.FC<{
   const { data: reps, isLoading: loadingReps } = useReps();
   const create = useCreateDeal();
   const update = useUpdateDeal();
+  const [products, setProducts] = useState<{ name: string; quantity: string }[]>([]);
+  const changeProduct = (index: number, change: Partial<(typeof products)[number]>) =>
+    setProducts((rows) => rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
   const [form, setForm] = useState({
     title: '',
     contactName: '',
@@ -47,6 +50,12 @@ export const DealFormModal: React.FC<{
 
   useEffect(() => {
     if (!open) return;
+    setProducts(
+      (deal?.products?.items ?? []).map((item) => ({
+        name: item.name ?? '',
+        quantity: String(item.quantity ?? 1),
+      }))
+    );
     setForm({
       title: deal?.title ?? '',
       contactName: deal?.contactName ?? '',
@@ -88,9 +97,26 @@ export const DealFormModal: React.FC<{
     }
     const value = parseAmountInput(form.value);
     if (value === null) next.value = t('crmSales.leadForm.badAmount');
+    if (
+      products.some(
+        (row) =>
+          !row.name.trim() || !/^[1-9]\d*$/.test(row.quantity) || Number(row.quantity) > 2147483647
+      )
+    )
+      next.products = t('crmSales.dealForm.badProducts');
     setError(next);
     if (Object.keys(next).length > 0) return;
     const fields = {
+      ...(products.length || deal?.products
+        ? {
+            products: {
+              items: products.map((row) => ({
+                name: row.name.trim(),
+                quantity: Number(row.quantity),
+              })),
+            },
+          }
+        : {}),
       title: form.title.trim(),
       contactName: form.contactName.trim(),
       companyName: form.companyName.trim(),
@@ -188,7 +214,65 @@ export const DealFormModal: React.FC<{
               )}
             </Field>
           )}
-          <Field label={t('crmSales.fields.value')} error={error.value}>
+          <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 8, minWidth: 0 }}>
+            {products.map((row, index) => (
+              <div
+                key={index}
+                style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'end' }}
+              >
+                <div style={{ flex: '2 1 145px', minWidth: 0 }}>
+                  <Field label={t('crmSales.dealForm.product')}>
+                    {(id) => (
+                      <TextInput
+                        id={id}
+                        maxLength={255}
+                        value={row.name}
+                        onChange={(name) => changeProduct(index, { name })}
+                      />
+                    )}
+                  </Field>
+                </div>
+                <div style={{ flex: '1 1 80px', minWidth: 0 }}>
+                  <Field label={t('crmSales.dealForm.quantity')}>
+                    {(id) => (
+                      <TextInput
+                        id={id}
+                        inputMode="numeric"
+                        value={row.quantity}
+                        onChange={(quantity) => changeProduct(index, { quantity })}
+                      />
+                    )}
+                  </Field>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setProducts((rows) => rows.filter((_, i) => i !== index))}
+                >
+                  {t('crmSales.dealForm.removeProduct')}
+                </Button>
+              </div>
+            ))}
+            {error.products && <span role="alert">{error.products}</span>}
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={products.length >= 100}
+                onClick={() => setProducts((rows) => [...rows, { name: '', quantity: '1' }])}
+              >
+                {t('crmSales.dealForm.addProduct')}
+              </Button>
+            </div>
+          </div>
+          <Field
+            label={
+              form.billing === 'monthly'
+                ? t('crmSales.dealForm.monthlyValue')
+                : t('crmSales.fields.value')
+            }
+            error={error.value}
+          >
             {(id) => (
               <TextInput id={id} inputMode="decimal" value={form.value} onChange={set('value')} />
             )}

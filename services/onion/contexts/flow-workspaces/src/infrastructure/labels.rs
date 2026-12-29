@@ -230,7 +230,7 @@ impl Store {
     pub async fn mutate_label(
         &self,
         b: i64,
-        user: i64,
+        workspace: Option<i64>,
         id: i64,
         fields: Option<(String, String)>,
     ) -> sqlx::Result<bool> {
@@ -248,9 +248,14 @@ impl Store {
         } else {
             q.push("DELETE FROM flow_labels WHERE ");
         }
-        q.push("id=").push_bind(id).push(" AND ((business_id<>0 AND business_id=").push_bind(b)
-            .push(") OR EXISTS(SELECT 1 FROM flow_workspaces w WHERE w.id=flow_labels.workspace_id AND w.owner_id=").push_bind(user)
-            .push(") OR EXISTS(SELECT 1 FROM flow_workspace_members m WHERE m.workspace_id=flow_labels.workspace_id AND m.user_id=").push_bind(user).push("))");
+        q.push("id=").push_bind(id);
+        if let Some(w) = workspace {
+            // Only v1 can address legacy labels without a business ID.
+            q.push(" AND workspace_id=").push_bind(w);
+            q.push(" AND business_id IN (0,").push_bind(b).push(")");
+        } else {
+            q.push(" AND business_id=").push_bind(b);
+        }
         Ok(q.build().execute(&self.0).await?.rows_affected() > 0)
     }
 }

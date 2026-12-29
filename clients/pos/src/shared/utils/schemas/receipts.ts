@@ -28,13 +28,18 @@ const paymentEntrySchema = z.object({
   createdAt: z.string().default(() => new Date().toISOString()),
 });
 
+const optionalText = z.string().trim().nullish().transform((value) => value || undefined);
+
 const receiptItemSchema = z.object({
+  note: optionalText,
   name: z.string().default('Item'),
   qty: z.coerce.number().catch(1),
   price: z.coerce.number().catch(0),
 });
 
 const receiptObjectSchema = z.object({
+  note: optionalText,
+  deliveryAddress: optionalText,
   id: z.union([z.string(), z.number()]).transform(String),
   orderId: z.union([z.string(), z.number()]).transform(String),
   total: z.coerce.number().catch(0),
@@ -72,6 +77,7 @@ export const receiptSchema = z.preprocess((value) => {
     total,
     paymentStatus,
     customerName: raw.customerName ?? raw.customer_name,
+    deliveryAddress: raw.deliveryAddress ?? raw.delivery_address,
     printedAt: printedAt ?? raw.printedAt,
     items: Array.isArray(raw.items) ? raw.items : [],
     payments:

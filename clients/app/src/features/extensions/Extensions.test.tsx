@@ -122,7 +122,7 @@ async function openExtensions() {
   return userEvent.setup();
 }
 function item(name: string) {
-  const article = screen.getByRole('heading', { name, exact: true }).closest('article');
+  const article = screen.getByRole('heading', { name }).closest('article');
   if (!article) throw new Error(`Missing extension item ${name}`);
   return within(article);
 }
@@ -151,7 +151,7 @@ describe('Unified Extensions', () => {
     const ui = await openExtensions();
     expect(screen.queryByRole('heading', { name: 'Insights' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Documentation' })).toBeNull();
-    await ui.click(screen.getByRole('button', { name: 'Added', exact: true }));
+    await ui.click(screen.getByRole('button', { name: 'Added' }));
     expect(screen.getByRole('status')).toHaveTextContent('1 item');
     expect(api.disable).not.toHaveBeenCalled();
   });
@@ -176,7 +176,7 @@ describe('Unified Extensions', () => {
   it('shows enabled features and connected providers together under Added', async () => {
     connections = [{ id: 17, provider: 'stripe', status: 'connected' }];
     const ui = await openExtensions();
-    await ui.click(screen.getByRole('button', { name: 'Added', exact: true }));
+    await ui.click(screen.getByRole('button', { name: 'Added' }));
     expect(screen.getByRole('heading', { name: 'Custom domain' })).toBeVisible();
     expect(item('Custom domain').getByText('Included')).toBeVisible();
     expect(screen.getAllByRole('heading', { name: 'Stripe' })).toHaveLength(1);
@@ -188,9 +188,7 @@ describe('Unified Extensions', () => {
     const ui = await openExtensions();
     await ui.click(item('Digital menu').getByRole('button', { name: 'Activate' }));
     expect(api.enable).not.toHaveBeenCalled();
-    await ui.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Activate', exact: true })
-    );
+    await ui.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Activate' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.enable).toHaveBeenCalledWith('menu');
     expect(item('Digital menu').getByText('Added')).toBeVisible();
@@ -202,7 +200,7 @@ describe('Unified Extensions', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/Paid features require an active entitlement/)).toBeVisible();
     expect(dialog.getByText('Catalogue price: $10.00 per month.')).toBeVisible();
-    await ui.click(dialog.getByRole('button', { name: 'Activate', exact: true }));
+    await ui.click(dialog.getByRole('button', { name: 'Activate' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('Unable to activate');
     await ui.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(item('Email marketing').queryByText('Added')).toBeNull();
