@@ -1,11 +1,12 @@
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
+  detail: vi.fn(),
 }));
 
 vi.mock('@voxire/api', () => ({
@@ -14,13 +15,15 @@ vi.mock('@voxire/api', () => ({
 
 vi.mock('../../lib/clients', () => ({
   rest: { get: mocks.get, put: mocks.put },
+  orderClient: { getOrderDetail: mocks.detail },
 }));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-import { useOrders } from './useOrders';
+import { toast } from 'sonner';
+import { useCancelOrder, useOrders } from './useOrders';
 
 function createWrapper() {
   const client = new QueryClient({
@@ -81,5 +84,58 @@ describe('useOrders', () => {
       pageSize: 25,
     });
     expect(result.current.data?.orders[0].items?.[0].total).toBe(9);
+  });
+});
+
+describe('useCancelOrder', () => {
+  const cancel = async () => {
+    const { result } = renderHook(() => useCancelOrder(), { wrapper: createWrapper() });
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current
+        .mutateAsync({ id: '14', seenStatus: 'pending' })
+        .catch(() => 'failed');
+    });
+    return outcome;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.detail.mockResolvedValue({ order: { id: '14', status: 'pending' } });
+    mocks.put.mockResolvedValue({});
+  });
+
+  it('cancels an order that is still as the person saw it', async () => {
+    expect(await cancel()).toEqual({ status: 'cancelled' });
+    expect(mocks.detail).toHaveBeenCalledWith({ orderId: '14' });
+    expect(mocks.put.mock.calls).toEqual([
+      ['/pos/orders/v1/orders/14/status', { status: 'cancelled' }],
+    ]);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an order alone that moved on, and says so', async () => {
+    mocks.detail.mockResolvedValue({ order: { id: '14', status: 'paid' } });
+    expect(await cancel()).toEqual({ status: 'paid' });
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when someone else cancelled the order already', async () => {
+    mocks.detail.mockResolvedValue({ order: { id: '14', status: 'cancelled' } });
+    expect(await cancel()).toEqual({ status: 'cancelled' });
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['cannot be read', () => mocks.detail.mockRejectedValue(new Error('no'))],
+    ['comes without a status', () => mocks.detail.mockResolvedValue({ order: { id: '14' } })],
+  ])('sends nothing and shows the error when the order %s', async (_case, arrange) => {
+    arrange();
+    expect(await cancel()).toBe('failed');
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 });

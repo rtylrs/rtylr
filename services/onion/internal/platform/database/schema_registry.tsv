@@ -11,6 +11,7 @@ shared/feature_support.sql	internal/modules/organization/sql/schema/shared/featu
 shared/feature_support_desktop_mode_default.sql	internal/modules/organization/sql/schema/shared/feature_support_desktop_mode_default.sql
 shared/feature_flags_flow.sql	internal/modules/organization/sql/schema/shared/feature_flags_flow.sql
 shared/feature_flags_pos.sql	internal/modules/organization/sql/schema/shared/feature_flags_pos.sql
+shared/feature_flags_guide.sql	internal/modules/organization/sql/schema/shared/feature_flags_guide.sql
 shared/invite_tokens.sql	internal/modules/organization/sql/schema/shared/invite_tokens.sql
 shared/sessions.sql	internal/modules/organization/sql/schema/shared/sessions.sql
 shared/subscriptions.sql	internal/modules/organization/sql/schema/shared/subscriptions.sql
@@ -30,6 +31,7 @@ shared/zz_authorization_finance_expense_approve.sql	internal/modules/organizatio
 shared/zz_authorization_hr_manager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_manager.sql
 shared/zz_authorization_hr_employee_leave.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_leave.sql
 shared/zz_authorization_insights_settings.sql	internal/modules/insights/sql/schema/shared/zz_authorization_insights_settings.sql
+shared/zz_authorization_menu_resources.sql	internal/modules/organization/sql/schema/shared/zz_authorization_menu_resources.sql
 shared/zz_authorization_pos_register.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_register.sql
 shared/zz_authorization_pos_pager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_pager.sql
 shared/zz_authorization_pos_history.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_history.sql
@@ -249,6 +251,7 @@ internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	inter
 finance/zz_finance_money_precision.sql	internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql
 pos/zz_pos_session_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql
 internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql	internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
+internal/modules/crm/crm_sales/sql/migration_20261226_crm_deal_products.sql	internal/modules/crm/crm_sales/sql/migration_20261226_crm_deal_products.sql
 pos/zz_pos_order_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_money_precision.sql
 internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
 internal/modules/erp/sql/migration_20261224_category_position.sql	internal/modules/erp/sql/migration_20261224_category_position.sql

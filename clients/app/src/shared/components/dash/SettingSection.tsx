@@ -1,7 +1,9 @@
+import { GuideBeside } from '../GuideBeside';
 import React from 'react';
 import { cn } from '../../lib/utils';
 
 export interface SettingSectionProps {
+  guide?: import('@voxire/guide').GuideTopicId;
   title: string;
   description?: string;
   children: React.ReactNode;
@@ -10,6 +12,7 @@ export interface SettingSectionProps {
 }
 
 export const SettingSection: React.FC<SettingSectionProps> = ({
+  guide,
   title,
   description,
   children,
@@ -19,7 +22,9 @@ export const SettingSection: React.FC<SettingSectionProps> = ({
   return (
     <section className={cn('portal-settings-section', className)}>
       <div className="portal-settings-section-header">
-        <h2>{title}</h2>
+        <GuideBeside guide={guide}>
+          <h2>{title}</h2>
+        </GuideBeside>
         {description && <p>{description}</p>}
       </div>
       <div className="portal-settings-section-body">{children}</div>

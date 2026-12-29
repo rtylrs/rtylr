@@ -1,3 +1,4 @@
+import { GuideHelpButton } from '../../shell/GuideHelpButton';
 import type { ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -61,6 +62,7 @@ export default function InsightsHeader({ actions }: { actions: ReactNode }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <GuideHelpButton className="ms-auto -me-2" />
       {actions}
     </header>
   );

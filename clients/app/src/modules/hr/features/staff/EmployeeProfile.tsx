@@ -18,24 +18,18 @@ import {
   Pencil,
 } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
-import {
-  useStaffById,
-  useDocuments,
-  useTrainingProgress,
-  useBenefitEnrollments,
-  useMyEmployeeId,
-} from '../../shared/hooks/useHrExtras';
+import { useStaffById, useDocuments, useMyEmployeeId } from '../../shared/hooks/useHrExtras';
 import { useAllEmployees } from '../../shared/hooks/queries/useEmployees';
 import {
   Card,
   SectionHeader,
   Pill,
   Skeleton,
+  QueryError,
   Breadcrumbs,
   ACCENT,
   useIsMobile,
 } from '../../shared/components/ui';
-import TrainingProgress from '../../shared/components/TrainingProgress';
 import { initials, paletteFor } from '../../shared/components/EmployeeCard';
 import LeaveBalances from '../leave/LeaveBalances';
 import { canHrPermission, canViewEveryDocument } from '../../shared/lib/hrPermissions';
@@ -50,10 +44,8 @@ const EmployeeProfile: React.FC = () => {
   // /hr/staff/detail, which no onion module serves, for phone, address,
   // start date and the emergency contact - all of which getStaff already
   // returns. See #875.
-  const { data: staff, isLoading } = useStaffById(staffId);
+  const { data: staff, isLoading, isError, isFetching, refetch } = useStaffById(staffId);
   const { data: docs = [] } = useDocuments();
-  const { data: training = [] } = useTrainingProgress();
-  const { data: enrollments = [] } = useBenefitEnrollments();
   const canManageStaff = canHrPermission('hr:employees:manage');
   const canViewLeaveBalances =
     canHrPermission('hr:time_off:approve') && canHrPermission('hr:employees:view');
@@ -80,6 +72,7 @@ const EmployeeProfile: React.FC = () => {
     );
   }
 
+  if (isError) return <QueryError onRetry={() => refetch()} isRetrying={isFetching} />;
   if (!staff) {
     return (
       <EmptyState
@@ -101,8 +94,8 @@ const EmployeeProfile: React.FC = () => {
   const documentsLoading = employeesLoading || (!canViewDocuments && myEmployeeIdLoading);
   // A document's staffId holds the hr_employees id, not the hr_staff id.
   const myDocs = docs.filter((d) => d.staffId === profileEmployeeId);
-  const myTraining = training.filter((t) => t.staffId === staff.id);
-  const myBenefits = enrollments.filter((e) => e.staffId === staff.id);
+  const myTraining = staff.assignments?.courseNames;
+  const myBenefits = staff.assignments?.benefitNames;
 
   return (
     <>
@@ -336,60 +329,64 @@ const EmployeeProfile: React.FC = () => {
           </div>
         </Card>
 
-        {/* Training */}
-        <Card>
-          <SectionHeader title={t('hrStaff.profile.training')} />
-          <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {myTraining.length === 0 && (
-              <EmptyState
-                icon={GraduationCap}
-                title={t('hrStaff.profile.noCourses')}
-                action={{
-                  label: t('hrStaff.profile.goToTraining'),
-                  onClick: () => navigate({ to: '/hr/training' }),
-                }}
-                size="compact"
-              />
-            )}
-            {myTraining.map((t) => (
-              <TrainingProgress key={t.id} progress={t.progress} label={t.courseName} />
-            ))}
-          </div>
-        </Card>
+        {myTraining && (
+          <Card>
+            <SectionHeader title={t('hrStaff.profile.training')} />
+            <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {myTraining.length === 0 && (
+                <EmptyState
+                  icon={GraduationCap}
+                  title={t('hrStaff.profile.noCourses')}
+                  action={{
+                    label: t('hrStaff.profile.goToTraining'),
+                    onClick: () => navigate({ to: '/hr/training' }),
+                  }}
+                  size="compact"
+                />
+              )}
+              {myTraining.map((course) => (
+                <div key={course} style={{ fontSize: 13, color: 'var(--hr-text)' }}>
+                  {course}
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
 
-        {/* Benefits */}
-        <Card>
-          <SectionHeader title={t('hrStaff.profile.benefits')} />
-          <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {myBenefits.length === 0 && (
-              <EmptyState
-                icon={Shield}
-                title={t('hrStaff.profile.noBenefits')}
-                action={{
-                  label: t('hrStaff.profile.goToBenefits'),
-                  onClick: () => navigate({ to: '/hr/benefits' }),
-                }}
-                size="compact"
-              />
-            )}
-            {myBenefits.map((b) => (
-              <div
-                key={b.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '6px 10px',
-                  background: 'var(--hr-hover)',
-                  borderRadius: 8,
-                  fontSize: 11,
-                }}
-              >
-                <Shield size={12} style={{ color: ACCENT }} /> {b.planName}
-              </div>
-            ))}
-          </div>
-        </Card>
+        {myBenefits && (
+          <Card>
+            <SectionHeader title={t('hrStaff.profile.benefits')} />
+            <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {myBenefits.length === 0 && (
+                <EmptyState
+                  icon={Shield}
+                  title={t('hrStaff.profile.noBenefits')}
+                  action={{
+                    label: t('hrStaff.profile.goToBenefits'),
+                    onClick: () => navigate({ to: '/hr/benefits' }),
+                  }}
+                  size="compact"
+                />
+              )}
+              {myBenefits.map((plan) => (
+                <div
+                  key={plan}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 10px',
+                    background: 'var(--hr-hover)',
+                    borderRadius: 8,
+                    fontSize: 11,
+                  }}
+                >
+                  <Shield size={12} style={{ color: ACCENT }} /> {plan}
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
       </div>
     </>
   );

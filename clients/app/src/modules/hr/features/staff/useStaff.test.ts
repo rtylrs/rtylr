@@ -117,7 +117,7 @@ describe('useSetStaffManager', () => {
   it('echoes photoUrl and bio in the replacement body', async () => {
     mockStaffClient.updateStaff.mockResolvedValue({ staff: { id: 1 } });
     const staff = {
-      id: 1,
+      id: '1',
       firstName: 'Ada',
       lastName: 'Lovelace',
       email: 'ada@example.com',

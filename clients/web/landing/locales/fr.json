@@ -2414,7 +2414,7 @@
       "meta": {
         "name": "Stocks et achats",
         "short": "Stock, bons de commande, transferts, inventaires et recettes.",
-        "title": "Logiciel de gestion des stocks et des achats | rtylr",
+        "title": "Logiciel de gestion des stocks et achats au Liban | rtylr",
         "description": "Suivez le stock par succursale, créez et réceptionnez vos bons de commande, transférez et comptez le stock, chiffrez vos recettes. Un logiciel conçu au Liban.",
         "schemaDescription": "Stocks et achats dans rtylr : produits et variantes, bons de commande avec approbation, fournisseurs, transferts entre entrepôts, inventaires, recettes et valorisation."
       },
@@ -2494,7 +2494,7 @@
       "meta": {
         "name": "Clients et CRM",
         "short": "Clients, prospects, affaires, fidélité et campagnes par e-mail.",
-        "title": "Logiciel CRM avec fidélité et campagnes e-mail | rtylr",
+        "title": "Logiciel CRM au Liban : fidélité et campagnes | rtylr",
         "description": "Réunissez clients, prospects et affaires au même endroit, gérez fidélité et campagnes par e-mail, et voyez ce que chaque client vous doit. CRM conçu au Liban.",
         "schemaDescription": "Le CRM de rtylr : profils clients, prospects, pipelines de vente, contrats, niveaux de fidélité et récompenses, segments et campagnes par e-mail, avec des fiches partagées avec les ventes et la finance."
       },
@@ -2575,8 +2575,8 @@
       "meta": {
         "name": "RH et paie",
         "short": "Personnel, plannings, pointage, congés, paie et recrutement.",
-        "title": "Logiciel RH : pointage, planning et paie | rtylr",
-        "description": "Gérez le personnel et les plannings, le pointage par application ou code PIN, les congés et les heures supplémentaires, la paie et le recrutement avec rtylr.",
+        "title": "Logiciel RH au Liban : pointage, planning et paie | rtylr",
+        "description": "Gérez le personnel et les plannings, le pointage par application ou code PIN, les congés et les heures supplémentaires, la paie et le recrutement. Conçu au Liban.",
         "schemaDescription": "Les RH dans rtylr : dossiers du personnel, départements, créneaux et plannings, pointage à l’arrivée et au départ, congés et heures supplémentaires, cycles de paie et bulletins de paie, évaluations, intégration et recrutement."
       },
       "hero": {
@@ -2656,8 +2656,8 @@
       "meta": {
         "name": "Finance et facturation",
         "short": "Factures, devis, dépenses, achats et états financiers.",
-        "title": "Logiciel de facturation et comptabilité pour PME | rtylr",
-        "description": "Créez devis et factures, enregistrez vos dépenses et lisez compte de résultat, bilan et trésorerie. Données partagées avec le stock et la paie.",
+        "title": "Logiciel de comptabilité et facturation au Liban | rtylr",
+        "description": "Comptabilité pour les entreprises au Liban : devis et factures, dépenses, compte de résultat, bilan et trésorerie, avec des données partagées avec le stock et la paie.",
         "schemaDescription": "Facturation et comptabilité dans rtylr : factures, devis, factures récurrentes, dépenses, factures fournisseurs, journal et plan comptable, états financiers."
       },
       "hero": {
@@ -3125,8 +3125,8 @@
       "meta": {
         "name": "Sociétés de services et agences",
         "short": "Projets, temps, devis, factures et pipeline commercial.",
-        "title": "Logiciel de gestion pour agences et services | rtylr",
-        "description": "Gérez votre agence ou société de services avec un seul système : prospects, devis, factures, projets avec temps saisi, congés de l’équipe et cycles de paie.",
+        "title": "Logiciel pour agences et services au Liban | rtylr",
+        "description": "Gérez votre agence ou société de services au Liban avec un seul système : prospects, devis, factures, projets avec temps saisi, congés de l’équipe et cycles de paie.",
         "schemaDescription": "Comment les agences et sociétés de services utilisent rtylr : un pipeline commercial, des devis et factures, des projets avec saisie du temps et les RH, sur les mêmes données."
       },
       "hero": {
@@ -3206,8 +3206,8 @@
       "meta": {
         "name": "Salles de sport et studios",
         "short": "Équipe, paie, facturation et caisse à l’accueil.",
-        "title": "Logiciel pour salle de sport : équipe et factures | rtylr",
-        "description": "rtylr pour une salle de sport ou un studio : plannings, paie, factures récurrentes, fiches des membres, caisse à l’accueil. Pas encore de contrôle des entrées.",
+        "title": "Logiciel salle de sport au Liban : équipe, factures | rtylr",
+        "description": "rtylr pour une salle de sport ou un studio au Liban : plannings, paie, factures récurrentes, fiches des membres, caisse à l’accueil. Pas encore de contrôle des entrées.",
         "schemaDescription": "Comment les salles de sport et studios peuvent utiliser rtylr aujourd’hui pour l’équipe, les plannings, les cycles de paie, la facturation, les fiches clients et les ventes à l’accueil, et ce qui n’existe pas encore."
       },
       "hero": {

@@ -6,6 +6,7 @@ import { EmptyState } from '@voxire/ui';
 import { useTranslation } from 'react-i18next';
 import { parseVariantAttributes, useVariants, useCreateVariant } from '../products/useVariants';
 import { useProducts } from '../products/useProducts';
+import { useProductChoices } from '../../shared/hooks/useProductChoices';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import { formatCurrency } from '../../shared/lib/format';
@@ -50,6 +51,8 @@ const Variants: React.FC = () => {
     isError: productsError,
   } = useProducts({ page: productPage, pageSize: PRODUCT_PAGE_SIZE, search: productSearch });
   const products = productResult?.products ?? [];
+  const { remember, optionsFor } = useProductChoices(products);
+  const productOptions = optionsFor(newProductId);
   const productsHaveMore = productResult?.hasMore ?? false;
   const productsTotal = productResult?.total;
 
@@ -228,8 +231,11 @@ const Variants: React.FC = () => {
         />
         <select
           value={newProductId}
-          onChange={(event) => setNewProductId(event.target.value)}
-          disabled={productsLoading || productsError || products.length === 0}
+          onChange={(event) => {
+            remember(event.target.value);
+            setNewProductId(event.target.value);
+          }}
+          disabled={productsLoading || productsError || productOptions.length === 0}
           aria-label={t('erp.variants.selectProduct')}
           style={inputStyle}
         >
@@ -242,7 +248,7 @@ const Variants: React.FC = () => {
                   ? t('erp.variants.noProducts')
                   : t('erp.variants.selectProduct')}
           </option>
-          {products.map((product) => (
+          {productOptions.map((product) => (
             <option key={product.id} value={product.id} dir="auto">
               {product.name} {product.sku ? `(${product.sku})` : ''}
             </option>

@@ -50,6 +50,20 @@ function createWrapper() {
 describe('status mutation cache invalidation', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('refreshes only lists containing a rejected destination without replaying the write', async () => {
+    const { client, wrapper } = createWrapper();
+    client.setQueryData(['statuses', 'p-1'], [{ id: '9' }]);
+    client.setQueryData(['statuses', 'p-2'], [{ id: '10' }]);
+    vi.mocked(flowApi.setTaskStatus).mockRejectedValueOnce(new Error('Missing status'));
+    const { result } = renderHook(() => useSetTaskStatus(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync({ taskId: '1', statusId: '9' })).rejects.toThrow();
+    });
+    expect(client.getQueryState(['statuses', 'p-1'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['statuses', 'p-2'])?.isInvalidated).toBe(false);
+    expect(flowApi.setTaskStatus).toHaveBeenCalledTimes(1);
+  });
+
   it('invalidates task projections after a status update', async () => {
     vi.mocked(flowApi.updateStatus).mockResolvedValue({ status: { id: 's-1' } } as never);
     const { client, wrapper } = createWrapper();
@@ -225,15 +239,31 @@ describe('History of an open task', () => {
   // The panel reads History from its own query, and ignores the realtime event
   // of a change its reader made.
   it.each([
-    ['a status change', () => useSetTaskStatus(), { taskId: 't-1', statusId: '2' }],
-    ['a deleted status', () => useDeleteStatus('p-1'), { id: '1', moveToStatusId: '2' }],
-  ])('is asked for again after %s', async (_name, hook, input) => {
+    [
+      'a status change',
+      function useChange() {
+        const mutation = useSetTaskStatus();
+        return async () => {
+          await mutation.mutateAsync({ taskId: 't-1', statusId: '2' });
+        };
+      },
+    ],
+    [
+      'a deleted status',
+      function useChange() {
+        const mutation = useDeleteStatus('p-1');
+        return async () => {
+          await mutation.mutateAsync({ id: '1', moveToStatusId: '2' });
+        };
+      },
+    ],
+  ])('is asked for again after %s', async (_name, useChange) => {
     vi.mocked(flowApi.setTaskStatus).mockResolvedValue({ status: 'done' } as never);
     vi.mocked(flowApi.deleteStatus).mockResolvedValue({ reassignedTaskCount: 1 } as never);
     const { client, wrapper } = createWrapper();
     client.setQueryData(['task-activity', 't-1'], []);
-    const { result } = renderHook(hook, { wrapper });
-    await act(() => result.current.mutateAsync(input as never));
+    const { result } = renderHook(useChange, { wrapper });
+    await act(result.current);
     expect(client.getQueryState(['task-activity', 't-1'])?.isInvalidated).toBe(true);
   });
 });

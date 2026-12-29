@@ -73,7 +73,10 @@ describe("useCaretStream", () => {
       void api!.sendMessage("Revenue?");
     });
     pushSseEvent('{"type":"text_delta","messageId":"m","delta":"Private amount"}');
-    await waitFor(() => expect(useCaretStore.getState().messages.at(-1)?.content).toBe("Private amount"));
+    await waitFor(() => {
+      const { messages } = useCaretStore.getState();
+      expect(messages[messages.length - 1]?.content).toBe("Private amount");
+    });
     expect(syncCaretAccess("business A: manager")).toBe(false);
     act(() => {
       syncCaretAccess("business A: restricted");
