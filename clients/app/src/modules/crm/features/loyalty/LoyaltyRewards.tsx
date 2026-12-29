@@ -3,10 +3,10 @@ import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useUserStore } from '../../../../shared/stores/userStore';
-import { Gift, Package, Plus, X } from 'lucide-react';
+import { Gift, Package, Plus } from 'lucide-react';
 import { EmptyState } from '@voxire/ui';
 import { useLoyaltyRewards, useUpsertReward } from '../../shared/hooks/queries/useLoyalty';
-import { PageHeader, Card, Button, SkeletonList } from '../../shared/components/ui';
+import { PageHeader, Card, Button, SkeletonList, Modal } from '../../shared/components/ui';
 import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import { hasQueryFailed } from '../../../../shared/lib/queryFailureUtils';
 
@@ -49,57 +49,35 @@ const AddRewardModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     border: '1px solid var(--hub-border)',
     background: 'var(--hub-input-bg, var(--hub-card))',
     color: 'var(--hub-text)',
-    fontSize: '13px',
+    fontSize: '16px',
     outline: 'none',
     width: '100%',
     boxSizing: 'border-box',
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9999,
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        style={{
-          background: 'var(--hub-card)',
-          border: '1px solid var(--hub-border)',
-          borderRadius: '16px',
-          padding: '24px',
-          width: '420px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '12px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-            {t('crm.rewards.newReward')}
-          </h3>
-          <button
-            type="button"
-            aria-label={t('crmCommon.close')}
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--hub-text-muted)',
-            }}
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      guide="crm.rewards.create"
+      title={t('crm.rewards.newReward')}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {t('crmCommon.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={upsert.isPending || !form.name.trim()}
           >
-            <X size={16} />
-          </button>
-        </div>
+            {upsert.isPending ? 'Saving…' : 'Create reward'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
         <input
           placeholder={t('crm.rewards.nameLabel')}
           value={form.name}
@@ -158,20 +136,8 @@ const AddRewardModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             />
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-          <Button variant="outline" onClick={onClose}>
-            {t('crmCommon.cancel')}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handleSubmit}
-            disabled={upsert.isPending || !form.name.trim()}
-          >
-            {upsert.isPending ? 'Saving…' : 'Create reward'}
-          </Button>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 
@@ -190,6 +156,7 @@ const LoyaltyRewards: React.FC = () => {
       <HelmetContainer title={`${t('crm.rewards.pageTitle')} · rtylr`} />
       <div style={{ maxWidth: '1100px' }}>
         <PageHeader
+          guide="crm.rewards"
           title={t('crm.rewards.pageTitle')}
           subtitle={t('crm.rewards.subtitle')}
           actions={

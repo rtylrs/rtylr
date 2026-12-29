@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -82,46 +83,52 @@ const Loyalty: React.FC = () => {
           }}
         >
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-              {t('crm.loyalty.programTitle')}
-            </h2>
+            <GuideBeside guide="crm.loyalty" className="gap-4 pe-5 min-h-11">
+              <h2
+                style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
+              >
+                {t('crm.loyalty.programTitle')}
+              </h2>
+            </GuideBeside>
             <p style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: '2px 0 0' }}>
               {t('crm.loyalty.programSubtitle')}
             </p>
           </div>
           {canConfigureLoyalty && (
-            <button
-              type="button"
-              disabled={!config || updateConfig.isPending}
-              onClick={() => {
-                const next = !programEnabled;
-                updateConfig.mutate(
-                  { programEnabled: next },
-                  {
-                    onSuccess: () => setProgramEnabled(next),
-                    onError: () => setProgramEnabled(!next),
-                  }
-                );
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                fontSize: '13px',
-                fontWeight: 600,
-                background: programEnabled ? 'rgba(16,185,129,0.12)' : 'var(--hub-card)',
-                color: programEnabled ? '#10b981' : 'var(--hub-text-muted)',
-                border: `1px solid ${programEnabled ? 'rgba(16,185,129,0.3)' : 'var(--hub-border)'}`,
-                cursor: !config || updateConfig.isPending ? 'not-allowed' : 'pointer',
-                opacity: !config || updateConfig.isPending ? 0.7 : 1,
-                transition: 'all 0.2s',
-              }}
-            >
-              {programEnabled ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
-              {programEnabled ? 'Program Active' : 'Program Paused'}
-            </button>
+            <GuideBeside guide="crm.loyalty.enable" className="gap-5 min-h-11 pe-4">
+              <button
+                type="button"
+                disabled={!config || updateConfig.isPending}
+                onClick={() => {
+                  const next = !programEnabled;
+                  updateConfig.mutate(
+                    { programEnabled: next },
+                    {
+                      onSuccess: () => setProgramEnabled(next),
+                      onError: () => setProgramEnabled(!next),
+                    }
+                  );
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  background: programEnabled ? 'rgba(16,185,129,0.12)' : 'var(--hub-card)',
+                  color: programEnabled ? '#10b981' : 'var(--hub-text-muted)',
+                  border: `1px solid ${programEnabled ? 'rgba(16,185,129,0.3)' : 'var(--hub-border)'}`,
+                  cursor: !config || updateConfig.isPending ? 'not-allowed' : 'pointer',
+                  opacity: !config || updateConfig.isPending ? 0.7 : 1,
+                  transition: 'all 0.2s',
+                }}
+              >
+                {programEnabled ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
+                {programEnabled ? 'Program Active' : 'Program Paused'}
+              </button>
+            </GuideBeside>
           )}
         </div>
 
@@ -156,19 +163,25 @@ const Loyalty: React.FC = () => {
             }}
           >
             <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text-muted)',
-                  marginBottom: '8px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
+              <GuideBeside
+                enabled={canConfigureLoyalty}
+                guide="crm.loyalty.earn"
+                className="gap-4 min-h-11 mb-3"
               >
-                Points per $1 spent
-              </label>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text-muted)',
+                    marginBottom: '8px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  Points per $1 spent
+                </label>
+              </GuideBeside>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   type="button"
@@ -222,19 +235,25 @@ const Loyalty: React.FC = () => {
               </div>
             </div>
             <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text-muted)',
-                  marginBottom: '8px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
+              <GuideBeside
+                enabled={canConfigureLoyalty}
+                guide="crm.loyalty.expiry"
+                className="gap-4 min-h-11 mb-3"
               >
-                Points expiry (days)
-              </label>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text-muted)',
+                    marginBottom: '8px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  Points expiry (days)
+                </label>
+              </GuideBeside>
               <select
                 value={pointsExpiry}
                 onChange={(e) => setPointsExpiry(Number(e.target.value))}
@@ -258,19 +277,21 @@ const Loyalty: React.FC = () => {
               </select>
             </div>
             <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text-muted)',
-                  marginBottom: '8px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                {t('crm.loyalty.redemptionRate')}
-              </label>
+              <GuideBeside guide="crm.loyalty.redemption" className="gap-4 min-h-11 mb-3">
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text-muted)',
+                    marginBottom: '8px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  {t('crm.loyalty.redemptionRate')}
+                </label>
+              </GuideBeside>
               <div style={{ fontSize: '13px', color: 'var(--hub-text)', lineHeight: '36px' }}>
                 {config && config.redemptionRate > 0
                   ? `${Math.round(1 / config.redemptionRate)} pts = $1.00`
