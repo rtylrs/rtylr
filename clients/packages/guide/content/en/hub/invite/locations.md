@@ -1,6 +1,6 @@
 ---
 title: POS locations
-summary: Assign locations after the person joins.
+summary: Assign locations once the member is active.
 sources:
   - clients/app/src/features/team/InviteUser.tsx
   - clients/app/src/features/team/PermissionProfilePicker.tsx
@@ -19,4 +19,4 @@ sources:
   - services/onion/crates/platform/src/auth.rs
 ---
 
-Locations selected here are not saved while the invitation is pending. Once the member is active, open their details in Team and save their POS locations. Without an assignment, a member who can operate a till can use it at any active location in this business. If you cannot save locations, ask someone who can edit members, manage licenses and manage POS staff across the business.
+Whether you send an invitation or set a temporary password, the locations you select here are not saved while membership is pending. Once the member is active, open their details in Team and save their POS locations. Without an assignment, a member who can operate a till can use it at any active location in this business. If you cannot save locations, ask someone who can edit members, manage licenses and manage POS staff across the business.
