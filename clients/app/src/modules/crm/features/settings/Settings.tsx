@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { TIMEZONES, type TimezoneOption } from '@voxire/config';
@@ -99,33 +100,37 @@ const GeneralTab: React.FC = () => {
       )}
 
       <Card style={{ marginBottom: '16px' }}>
-        <h4
-          style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: 'var(--hub-text)',
-            margin: '0 0 14px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-          }}
-        >
-          {t('crm.settings.business')}
-        </h4>
+        <GuideBeside guide="crm.settings" className="gap-4 min-h-11 mb-3">
+          <h4
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: 'var(--hub-text)',
+              margin: '0 0 14px',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+            }}
+          >
+            {t('crm.settings.business')}
+          </h4>
+        </GuideBeside>
         {/* minmax(0, 1fr): the zone names are long, and a native select is as wide as
             its longest option, which pushed the field past the card at 390px. */}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '12px' }}>
-          <Select
-            label={t('crm.settings.timezone')}
-            value={form.timezone}
-            disabled={!canEdit || update.isPending}
-            onChange={(e) => set('timezone', e.target.value)}
-          >
-            {timezones.map((zone) => (
-              <option key={zone.value} value={zone.value}>
-                {zone.label}
-              </option>
-            ))}
-          </Select>
+          <GuideBeside enabled={canEdit} guide="crm.settings.timezone" className="gap-5 min-h-11">
+            <Select
+              label={t('crm.settings.timezone')}
+              value={form.timezone}
+              disabled={!canEdit || update.isPending}
+              onChange={(e) => set('timezone', e.target.value)}
+            >
+              {timezones.map((zone) => (
+                <option key={zone.value} value={zone.value}>
+                  {zone.label}
+                </option>
+              ))}
+            </Select>
+          </GuideBeside>
           <p style={{ margin: 0, fontSize: '11px', color: 'var(--hub-text-muted)' }}>
             {t('crm.settings.businessInPortal')}
           </p>
@@ -133,18 +138,20 @@ const GeneralTab: React.FC = () => {
       </Card>
 
       <Card style={{ marginBottom: '16px' }}>
-        <h4
-          style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: 'var(--hub-text)',
-            margin: '0 0 14px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-          }}
-        >
-          {t('crm.settings.messaging')}
-        </h4>
+        <GuideBeside enabled={canEdit} guide="crm.settings.sender" className="gap-4 min-h-11 mb-3">
+          <h4
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: 'var(--hub-text)',
+              margin: '0 0 14px',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+            }}
+          >
+            {t('crm.settings.messaging')}
+          </h4>
+        </GuideBeside>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
           <Input
             label={t('crm.settings.fromEmail')}
@@ -169,18 +176,20 @@ const GeneralTab: React.FC = () => {
       </Card>
 
       <Card>
-        <h4
-          style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            color: 'var(--hub-text)',
-            margin: '0 0 14px',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-          }}
-        >
-          {t('crm.settings.consentDefaults')}
-        </h4>
+        <GuideBeside enabled={canEdit} guide="crm.settings.consent" className="gap-4 min-h-11 mb-3">
+          <h4
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: 'var(--hub-text)',
+              margin: '0 0 14px',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+            }}
+          >
+            {t('crm.settings.consentDefaults')}
+          </h4>
+        </GuideBeside>
         <label
           style={{
             display: 'flex',

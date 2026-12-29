@@ -28,6 +28,7 @@ import {
   labelStyle,
   primaryBtn,
 } from '../../shared/lib/tokens';
+import { linesToAskAbout } from '../../shared/lib/sendChecks';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { useWorkProjects, type WorkProject } from '../../shared/hooks/queries/useWorkProjects';
 
@@ -488,7 +489,13 @@ const InvoiceDetail: React.FC = () => {
         </div>
       </div>
 
-      <SendInvoiceModal open={showSend} onClose={() => setShowSend(false)} invoiceId={invoice.id} />
+      <SendInvoiceModal
+        open={showSend}
+        onClose={() => setShowSend(false)}
+        invoiceId={invoice.id}
+        clientEmail={invoice.clientEmail}
+        incomplete={linesToAskAbout(invoice)}
+      />
       <RecordPaymentModal
         open={showPayment}
         onClose={() => setShowPayment(false)}

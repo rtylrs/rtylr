@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useParams, useNavigate } from '@tanstack/react-router';
@@ -117,7 +118,7 @@ const CampaignDetail: React.FC = () => {
         </button>
 
         <Card style={{ marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
             <div
               style={{
                 width: '48px',
@@ -132,12 +133,14 @@ const CampaignDetail: React.FC = () => {
             >
               <Mail size={20} />
             </div>
-            <div style={{ flex: 1 }}>
-              <h2
-                style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
-              >
-                {campaign.name}
-              </h2>
+            <div className="min-w-0 flex-[1_1_180px] wrap-anywhere">
+              <GuideBeside guide="crm.campaign" className="gap-4 pe-5 min-h-11">
+                <h2
+                  style={{ fontSize: '20px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
+                >
+                  {campaign.name}
+                </h2>
+              </GuideBeside>
               <p style={{ fontSize: '12px', color: 'var(--hub-text-muted)', margin: '2px 0 0' }}>
                 {campaign.subject ?? ''}
               </p>
@@ -182,12 +185,13 @@ const CampaignDetail: React.FC = () => {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(6, 1fr)',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
                 gap: '12px',
                 marginBottom: '20px',
               }}
             >
               <CampaignStatsCard
+                guide="crm.campaign.engagement"
                 label={t('crm.campaignDetail.statSent')}
                 value={stats.sent.toLocaleString()}
                 subValue={t('crm.campaignDetail.subDelivered', { count: stats.delivered })}
@@ -219,6 +223,7 @@ const CampaignDetail: React.FC = () => {
                 color="#ef4444"
               />
               <CampaignStatsCard
+                guide="crm.campaign.revenue"
                 label={t('crm.campaignDetail.statRevenue')}
                 value={`$${stats.revenue.toLocaleString()}`}
                 subValue={t('crm.campaignDetail.subFromCampaign')}
@@ -240,7 +245,13 @@ const CampaignDetail: React.FC = () => {
                 {t('crm.campaignDetail.engagementByDay')}
               </h4>
               <div
-                style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', height: '160px' }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-end',
+                  gap: '10px',
+                  height: '160px',
+                  overflowX: 'auto',
+                }}
               >
                 {stats.timeline.map((t) => {
                   const max = Math.max(1, ...stats.timeline.map((x) => x.opens));

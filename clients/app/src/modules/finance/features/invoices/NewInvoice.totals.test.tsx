@@ -162,6 +162,6 @@ describe('NewInvoice totals', () => {
     created.onSuccess?.({ id: '32', number: 'INV-2026-0008' });
     const [, marked] = mocks.updateStatusMock.mock.calls[0] as [unknown, Callbacks];
     marked.onSuccess?.(undefined);
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Invoice INV-2026-0008 sent');
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Invoice INV-2026-0008 marked as sent');
   });
 });

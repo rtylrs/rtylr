@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -194,6 +195,8 @@ function RuleBuilder({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
+      guide="crm.segments.quick"
+      guideEnabled={canCrmPermission('crm:segments:manage')}
       open
       onClose={onClose}
       title={t('crm.segmentBuilder.title')}
@@ -602,9 +605,13 @@ const Segments: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-              {t('crm.segments.pageTitle')}
-            </h2>
+            <GuideBeside guide="crm.segments" className="gap-4 pe-5 min-h-11">
+              <h2
+                style={{ fontSize: '18px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}
+              >
+                {t('crm.segments.pageTitle')}
+              </h2>
+            </GuideBeside>
             <p style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: '2px 0 0' }}>
               {segmentsLoadFailed
                 ? t('crmErrors.refreshAndTryAgain')
@@ -673,19 +680,22 @@ const Segments: React.FC = () => {
           </div>
         )}
 
-        <ConfirmModal
-          open={confirmDeleteId !== null}
-          onClose={() => setConfirmDeleteId(null)}
-          onConfirm={() => confirmDeleteId !== null && handleDelete(confirmDeleteId)}
-          title={t('crm.segments.deleteConfirmTitle')}
-          description={
-            deleteTarget
-              ? `Are you sure you want to delete "${deleteTarget.name}"? This action cannot be undone.`
-              : ''
-          }
-          confirmLabel={t('crmCommon.delete')}
-          variant="danger"
-        />
+        {canDeleteSegment && (
+          <ConfirmModal
+            guide="crm.segments.delete"
+            open={confirmDeleteId !== null}
+            onClose={() => setConfirmDeleteId(null)}
+            onConfirm={() => confirmDeleteId !== null && handleDelete(confirmDeleteId)}
+            title={t('crm.segments.deleteConfirmTitle')}
+            description={
+              deleteTarget
+                ? `Are you sure you want to delete "${deleteTarget.name}"? This action cannot be undone.`
+                : ''
+            }
+            confirmLabel={t('crmCommon.delete')}
+            variant="danger"
+          />
+        )}
 
         {builderOpen && <RuleBuilder onClose={() => setBuilderOpen(false)} />}
       </div>
