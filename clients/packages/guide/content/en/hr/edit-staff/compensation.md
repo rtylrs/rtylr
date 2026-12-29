@@ -12,4 +12,4 @@ sources:
   - clients/app/src/modules/hr/features/staff/StaffEdit.tsx
 ---
 
-Review salary, hourly rate and overtime rate separately. Enter a nonnegative amount for each one you want to keep. When you can edit these fields, leaving one blank sends zero when you save. Check all three before saving other profile changes.
+Review salary, hourly rate and overtime rate separately. Enter a nonnegative amount for each one you want to keep. To remove an amount, enter 0: a cleared field is not accepted when an amount was saved. Check all three before saving other profile changes.
