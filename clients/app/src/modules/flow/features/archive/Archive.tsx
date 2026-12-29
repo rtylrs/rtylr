@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useMemo } from 'react';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
@@ -39,9 +40,11 @@ const Archive: React.FC = () => {
     <div className="flex flex-col h-full">
       <HelmetContainer title={`${t('flowArchive.title')} · Flow`} />
       <div className="px-6 py-4 shrink-0" style={{ borderBottom: '1px solid var(--flow-border)' }}>
-        <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-          {t('flowArchive.title')}
-        </h1>
+        <GuideBeside guide="flow.archive" className="gap-4 pe-3.5">
+          <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+            {t('flowArchive.title')}
+          </h1>
+        </GuideBeside>
         {resolved && (
           <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
             {t('flowArchive.count', { count: archived.length })}

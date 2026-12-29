@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, UsersRound } from 'lucide-react';
@@ -134,9 +135,11 @@ const TeamTasks: React.FC = () => {
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
-          <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.shell.teamTasks')}
-          </h1>
+          <GuideBeside guide="flow.team-tasks" className="gap-4 pe-3.5">
+            <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.shell.teamTasks')}
+            </h1>
+          </GuideBeside>
           {!loadFailed && (
             <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
               {isLoading
