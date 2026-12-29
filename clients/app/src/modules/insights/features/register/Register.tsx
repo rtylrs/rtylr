@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useCallback, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Calendar, Globe, MapPin } from 'lucide-react';
@@ -74,9 +75,11 @@ const Register: React.FC = (): React.JSX.Element => {
 
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-            {t('insights.register.title')}
-          </h1>
+          <GuideBeside guide="insights.register" className="gap-4 pe-5 min-h-11">
+            <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+              {t('insights.register.title')}
+            </h1>
+          </GuideBeside>
           <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--hub-text-muted)' }}>
             {t('insights.register.subtitle')}
           </p>
@@ -104,26 +107,28 @@ const Register: React.FC = (): React.JSX.Element => {
         style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <label
-            className="flex flex-col gap-1 text-xs font-medium"
-            style={{ color: 'var(--hub-text-muted)' }}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar size={13} aria-hidden="true" />
-              {t('insights.register.filters.from')}
-            </span>
-            <input
-              type="date"
-              value={displayedFrom}
-              onChange={(e) => handleFromChange(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg px-3 py-2 text-sm"
-              style={{
-                background: 'var(--hub-bg)',
-                color: 'var(--hub-text)',
-                border: '1px solid var(--hub-border)',
-              }}
-            />
-          </label>
+          <GuideBeside guide="insights.register.range" className="gap-4 pe-5 min-h-11">
+            <label
+              className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-medium"
+              style={{ color: 'var(--hub-text-muted)' }}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar size={13} aria-hidden="true" />
+                {t('insights.register.filters.from')}
+              </span>
+              <input
+                type="date"
+                value={displayedFrom}
+                onChange={(e) => handleFromChange(e.target.value)}
+                className="min-h-[44px] w-full rounded-lg px-3 py-2 text-sm"
+                style={{
+                  background: 'var(--hub-bg)',
+                  color: 'var(--hub-text)',
+                  border: '1px solid var(--hub-border)',
+                }}
+              />
+            </label>
+          </GuideBeside>
 
           <label
             className="flex flex-col gap-1 text-xs font-medium"
