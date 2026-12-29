@@ -14,6 +14,8 @@ const queueLength = (): number => queues.reduce((sum, store) => sum + store.getS
 
 const slipCount = (): number => useRegisterSlipStore.getState().prints.length;
 
+const discardCount = (): number => useStockUseQueueStore.getState().discards.length;
+
 export interface ResendTimer {
   /** Sends now and starts again from the shortest gap. */
   sendNow: () => void;
@@ -32,11 +34,14 @@ export function startResending(): ResendTimer {
   let stopped = false;
   let photosWaiting = false;
   let slipsWaiting = false;
+  let discardsWaiting = false;
   let length = queueLength();
   let slips = slipCount();
+  let discards = discardCount();
 
   const schedule = (): void => {
-    if (stopped || sending || timer !== undefined || !(photosWaiting || slipsWaiting || hasWaiting())) return;
+    if (stopped || sending || timer !== undefined) return;
+    if (!(photosWaiting || slipsWaiting || discardsWaiting || hasWaiting())) return;
     timer = setTimeout(() => void send(), GAPS_MS[Math.min(gap, GAPS_MS.length - 1)]);
     gap += 1;
   };
@@ -53,6 +58,7 @@ export function startResending(): ResendTimer {
     sending = false;
     photosWaiting = result.photosWaiting;
     slipsWaiting = result.slipsWaiting;
+    discardsWaiting = result.discardsWaiting;
     if (result.synced > 0) gap = 0;
     schedule();
   };
@@ -69,19 +75,30 @@ export function startResending(): ResendTimer {
     })
   );
 
-  // A slip print noted while online is sent at once; if that fails, the
-  // timer keeps trying it like any other waiting write.
+  const startOver = (): void => {
+    if (!sending) {
+      gap = 0;
+      cancel();
+    }
+    schedule();
+  };
+
+  // A slip print or a discard noted while online is sent at once; if that
+  // fails, the timer keeps trying it like any other waiting write.
   unsubscribes.push(
     useRegisterSlipStore.subscribe(() => {
       const added = slipCount() > slips;
       slips = slipCount();
       if (!added) return;
       slipsWaiting = true;
-      if (!sending) {
-        gap = 0;
-        cancel();
-      }
-      schedule();
+      startOver();
+    }),
+    useStockUseQueueStore.subscribe(() => {
+      const added = discardCount() > discards;
+      discards = discardCount();
+      if (!added) return;
+      discardsWaiting = true;
+      startOver();
     })
   );
 

@@ -55,6 +55,7 @@ const Barcodes: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/barcodes'].title))} />
       <PageHeader
+        guide="erp.barcodes"
         title={t(routeLabels['/erp/barcodes'].title)}
         description={t('erp.barcodes.subtitle')}
         actions={

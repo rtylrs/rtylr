@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React, { useId, useState } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -206,6 +207,7 @@ const StockTransfers: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/transfers'].title))} />
       <PageHeader
+        guide="erp.transfers"
         title={t(routeLabels['/erp/transfers'].title)}
         description={t('erp.stockTransfers.subtitle')}
         actions={
@@ -241,7 +243,15 @@ const StockTransfers: React.FC = () => {
           <span>{t('erp.stockTransfers.items')}</span>
           <span>{t('erp.stockTransfers.created')}</span>
           <span>{t('erpCommon.status')}</span>
-          <span></span>
+          <span>
+            {canCreateTransfer &&
+              !isLoading &&
+              !transfersError &&
+              transfers.some(
+                (transfer) =>
+                  transfer.id && (transfer.status === 'draft' || transfer.status === 'in_transit')
+              ) && <GuideMarker topic="erp.transfers.receive" />}
+          </span>
         </div>
         <div className="divide-y" style={{ borderColor: 'var(--hub-border)' }}>
           {isLoading ? (
@@ -346,6 +356,7 @@ const StockTransfers: React.FC = () => {
         onPageChange={setPage}
       />
       <FormDialog
+        guide="erp.transfers.draft"
         open={showCreate}
         title={t('erp.stockTransfers.newTransferTitle')}
         onClose={() => setShowCreate(false)}

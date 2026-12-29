@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isTillAccount,
   lineSummary,
   personName,
   reasonKey,
@@ -495,5 +496,33 @@ describe('stock used without a sale', () => {
     expect(lineSummary(line).amount).toBeNull();
     expect(reasonKey({ action: 'stock.wasted' }, 'expired')).toBe('reasons.waste.expired');
     expect(reasonKey({ action: 'stock.staff_meal' }, 'shift_meal')).toBe('reasons.staff_meal.shift_meal');
+  });
+
+  it('says who discarded a refused entry, whose it was and why', () => {
+    const discarded = {
+      name: 'Milk',
+      quantity: '1.5 l',
+      use_kind: 'staff_meal',
+      actor_state: 'unproven',
+      claimed_by: 'Rana',
+      made_by: 'Karim',
+      made_by_state: 'told',
+      discarded_at: '2026-12-26T09:00:00Z',
+      refusal: 'The Register is not turned on for this business',
+      entry_state: 'recorded',
+      stock_use_id: 71,
+    };
+    const line = { action: 'stock.entry_discarded', before: null, after: discarded };
+    expect(lineSummary(line).description).toBe('1.5 l Milk');
+    const rows = recordRows(line).map((row) => row.field);
+    expect(rows).toEqual([
+      'name', 'quantity', 'actor_state', 'claimed_by', 'use_kind', 'made_by', 'made_by_state',
+      'discarded_at', 'refusal', 'entry_state',
+    ]);
+    expect(valueKey('entry_state', 'recorded')).toBe('history.values.entry_state.recorded');
+    expect(reasonKey(line, 'shift_meal')).toBe('reasons.staff_meal.shift_meal');
+    expect(reasonKey({ ...line, after: { use_kind: 'waste' } }, 'expired')).toBe('reasons.waste.expired');
+    expect(isTillAccount(line)).toBe(true);
+    expect(isTillAccount({ after: {} })).toBe(false);
   });
 });

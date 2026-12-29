@@ -1,3 +1,5 @@
+import type { GuideTopicId } from '@voxire/guide';
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -38,12 +40,13 @@ export const FilteredListLink: React.FC<{
 
 /** A titled dashboard card. */
 export const SummaryCard: React.FC<{
+  guide?: GuideTopicId;
   title: string;
   children: React.ReactNode;
   className?: string;
   /** A control on the right of the title, such as a mode picker. */
   action?: React.ReactNode;
-}> = ({ title, children, className, action }) => {
+}> = ({ title, children, className, action, guide }) => {
   const heading = (
     <h3
       className={[
@@ -68,7 +71,9 @@ export const SummaryCard: React.FC<{
           {action}
         </div>
       ) : (
-        heading
+        <GuideBeside guide={guide} className="gap-4 pe-3.5">
+          {heading}
+        </GuideBeside>
       )}
       {children}
     </section>
@@ -350,7 +355,7 @@ export const HoursVsEstimateCard: React.FC<{ hours: HoursSummary }> = ({ hours }
   const pct = hours.estimated > 0 ? (hours.loggedOnEstimated / hours.estimated) * 100 : 0;
   const over = pct > 100;
   return (
-    <SummaryCard title={t('flow.projectDashboard.summary.hoursTitle')}>
+    <SummaryCard guide="flow.dashboard.hours" title={t('flow.projectDashboard.summary.hoursTitle')}>
       <p className="text-flow-body" style={{ color: 'var(--flow-text)' }}>
         <span className="font-semibold tabular-nums" data-hours-logged>
           {t('flow.projectDashboard.summary.hoursValue', {

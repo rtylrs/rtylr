@@ -28,6 +28,11 @@ interface StockService {
   @route("/waste")
   wasteStock(...WasteStockRequest): WasteStockResponse;
 
+  /** Writes one History line for an entry a till discarded after the server refused it, by the employee of the X-POS-Operator-Token header. Moves no stock. */
+  @post
+  @route("/discards")
+  discardStockUse(...DiscardStockUseRequest): DiscardStockUseResponse;
+
   /** Transfers stock between branches. */
   @post
   @route("/transfer")

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -108,6 +109,7 @@ const SegmentBuilder: React.FC = () => {
           ]}
         />
         <PageHeader
+          guide="crm.segment-builder"
           title={t('crm.segmentBuilder.pageTitle')}
           subtitle={t('crm.segmentBuilder.subtitle')}
           actions={
@@ -182,18 +184,20 @@ const SegmentBuilder: React.FC = () => {
                 marginBottom: '12px',
               }}
             >
-              <h4
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text)',
-                  margin: 0,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                {t('crm.segmentBuilder.rules')}
-              </h4>
+              <GuideBeside guide="crm.segment-builder.rules" className="gap-4 pe-5 min-h-11">
+                <h4
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text)',
+                    margin: 0,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  {t('crm.segmentBuilder.rules')}
+                </h4>
+              </GuideBeside>
               <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)' }}>
                 {t('crm.segmentBuilder.matchAll')}
               </span>

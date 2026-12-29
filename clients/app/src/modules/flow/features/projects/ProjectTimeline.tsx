@@ -200,6 +200,7 @@ const ProjectTimeline: React.FC = () => {
     <div className="flex flex-col h-full">
       <HelmetContainer title={t('flow.projectTimeline.pageTitle')} />
       <ProjectViewTabs
+        guide="flow.project-timeline"
         project={project}
         projectId={projectId}
         taskCount={activeTasks(apiTasks).length}
