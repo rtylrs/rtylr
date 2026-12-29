@@ -10,6 +10,8 @@ import { formatCurrency } from '../../shared/utils/format';
 import { parseLocalizedAmount, sanitiseAmountInput } from '../../shared/utils/amount';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
+import { splitEvenly } from '../../shared/utils/orderCalc';
 import { DrawerTradeError } from '../close-session/drawerTrade';
 import { useOrderTrade } from '../orders/useOrderTrade';
 import {
@@ -21,7 +23,12 @@ import {
 } from '../orders/orderCompatWorkflow';
 import { buildCreateOrderPayload } from './checkoutWorkflow';
 import { resetAfterCheckout } from './checkoutState';
-import { confirmSplitBillOrder } from './splitBillWorkflow';
+import {
+  confirmSplitBillOrder,
+  DiscountedSplitError,
+  exactAmountParts,
+  saveOrderToSplit,
+} from './splitBillWorkflow';
 import {
   findFailingCartItems,
   formatFailingItemNames,
@@ -73,20 +80,31 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
   );
 
   const evenSplit = total / seats;
+  // Lira are paid without decimals, so an even split of whole lira stays whole.
+  const whole = useTillCurrencyStore((s) => {
+    const currency = s.drawerCurrency ?? s.currencies[0]?.code;
+    return !!currency && isoMinorUnits(currency) === 0;
+  });
 
   const amountSplits = useMemo(
     () =>
       amountInputs.length === seats
         ? amountInputs
-        : Array.from({ length: seats }, () => evenSplit.toFixed(2)),
-    [amountInputs, seats, evenSplit],
+        : splitEvenly(total, seats, whole).map((part) => part.toFixed(2)),
+    [amountInputs, seats, total, whole],
   );
 
-  const amountSum = useMemo(
-    () => amountSplits.reduce((sum, raw) => sum + parseLocalizedAmount(raw, locale), 0),
+  const amounts = useMemo(
+    () => amountSplits.map((raw) => parseLocalizedAmount(raw, locale)),
     [amountSplits, locale],
   );
+  const amountSum = amounts.reduce((sum, amount) => sum + amount, 0);
   const amountMatchesTotal = total > 0 && Math.abs(amountSum - total) < 0.005;
+  const amountParts = useMemo(() => exactAmountParts(total, amounts), [total, amounts]);
+  const hasEmptyPart = amounts.some((amount) => amount <= 0);
+  const usedSplits = new Set(items.map((item) => assignments[item.id] ?? 0)).size;
+  const ready = mode === 'amount' ? amountParts !== null : usedSplits >= 2;
+  const splitLabel = (n: number) => t(mode === 'seat' ? 'payment.split.seat' : 'payment.split.splitN', { n });
 
   const seatTotals = useMemo(() => {
     const result: number[] = Array.from({ length: seats }, () => 0);
@@ -122,11 +140,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
   };
 
   const confirm = async (): Promise<void> => {
-    if (confirming) return;
-    if (mode !== 'seat') {
-      toast.error(t('payment.split.onlySeat'));
-      return;
-    }
+    if (confirming || !ready) return;
     setConfirming(true);
     setUnresolvedPriceIds(null);
     try {
@@ -139,31 +153,46 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
           orderType, customerId, customerName, notes, kitchenNotes,
         };
         let checkedId: number | undefined;
-        const result = await confirmSplitBillOrder({
+        const saving = {
           routeOrderId: orderId,
           serverOrderId,
-          seats,
-          items,
-          assignments,
           onOrderCreated: rememberOrder,
           createOrder: () => write(options => requiresCompatOrder(items)
             ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: 'cash' }), options)
             : orderClient.createOrder(buildCreateOrderPayload({ ...input, sessionId, method: 'cash' }), options)),
-          persistExistingOrder: async existingId => {
+          persistExistingOrder: async (existingId: number) => {
             const saved = await detail(existingId);
             const payload = buildResumeOrderPayload({
               ...input, orderId: existingId, locationId: Number(saved.locationId ?? 0),
             });
             await write(options => persistResumedOrder(payload, options));
           },
-          getOrderDetail: async id => {
-            const order = await detail(id);
-            checkedId = id;
-            return { order };
-          },
+        };
+        // The parts of one order are charged together, so none can be paid
+        // while another fails, and the server keeps one order and one total.
+        if (mode === 'amount') {
+          const id = await saveOrderToSplit(saving);
+          check();
+          resetAfterCheckout({ newOrder, clearCart });
+          toast.success(t('payment.split.saved'));
+          navigate(`/payment/${id}`, { state: { amountParts } });
+          return;
+        }
+        const read = async (id: number) => {
+          const order = await detail(id);
+          if ((order.discountAmount ?? 0) > 0) throw new DiscountedSplitError();
+          checkedId = id;
+          return order;
+        };
+        const result = await confirmSplitBillOrder({
+          ...saving,
+          seats,
+          items,
+          assignments,
+          getOrderDetail: async id => ({ order: await read(id) }),
           splitOrder: async payload => {
             const id = Number(payload.orderId);
-            if (checkedId !== id) await detail(id);
+            if (checkedId !== id) await read(id);
             return write(options => orderSplitClient.splitOrder(payload, options));
           },
         });
@@ -187,7 +216,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
             : t('payment.unresolved.toast'),
         );
       } else {
-        toast.error(t('payment.split.failed'));
+        toast.error(t(error instanceof DiscountedSplitError ? 'payment.split.discounted' : 'payment.split.failed'));
       }
     } finally {
       setConfirming(false);
@@ -276,8 +305,9 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
             </span>
           </div>
 
-          {mode === 'seat' && (
+          {mode !== 'amount' && (
             <div className="space-y-3">
+              {mode === 'items' && <p className="text-sm text-pos-muted">{t('payment.split.itemsHint')}</p>}
               {items.map((it) => (
                 <div
                   key={it.id}
@@ -292,6 +322,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
                     </div>
                   </div>
                   <select
+                    aria-label={it.name}
                     disabled={confirming}
                     value={assignments[it.id] ?? 0}
                     onChange={(e) =>
@@ -301,7 +332,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
                   >
                     {Array.from({ length: seats }).map((_, i) => (
                       <option key={i} value={i}>
-                        {t('payment.split.seat', { n: i + 1 })}
+                        {splitLabel(i + 1)}
                       </option>
                     ))}
                   </select>
@@ -313,13 +344,12 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
                     key={i}
                     className="p-3 rounded-lg bg-white/6 border border-pos-border text-center"
                   >
-                    <div className="text-xs text-pos-muted">
-                      {t('payment.split.seat', { n: i + 1 })}
-                    </div>
+                    <div className="text-xs text-pos-muted">{splitLabel(i + 1)}</div>
                     <div className="text-lg font-bold text-pos-text">{formatCurrency(seatTotal)}</div>
                   </div>
                 ))}
               </div>
+              {!ready && <p className="text-xs text-amber-300">{t('payment.split.needsTwo')}</p>}
             </div>
           )}
 
@@ -333,9 +363,11 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
                   <input
                     type="number"
                     inputMode="decimal"
+                    aria-label={t('payment.split.splitN', { n: idx + 1 })}
+                    disabled={confirming}
                     value={raw}
                     onChange={(e) => updateAmount(idx, e.target.value)}
-                    className="flex-1 h-11 px-3 rounded-lg bg-white/10 text-pos-text"
+                    className="min-w-0 flex-1 h-11 px-3 rounded-lg bg-white/10 text-pos-text"
                   />
                 </div>
               ))}
@@ -350,19 +382,13 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
                 })}
                 {amountMatchesTotal ? '' : ` ${t('payment.split.mustMatch')}`}
               </p>
-            </div>
-          )}
-
-          {mode === 'items' && (
-            <div className="text-sm text-pos-muted">
-              {t('payment.split.itemsHint')}
+              {hasEmptyPart && <p className="text-xs text-amber-300">{t('payment.split.emptyPart')}</p>}
             </div>
           )}
         </div>
         <button
           onClick={() => void confirm()}
-          disabled={confirming || mode !== 'seat'}
-          title={mode !== 'seat' ? t('payment.split.switchToSeat') : undefined}
+          disabled={confirming || !ready}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold text-base hover:opacity-90 transition disabled:opacity-40"
         >
           {confirming ? t('payment.split.splitting') : t('payment.split.confirm')}
