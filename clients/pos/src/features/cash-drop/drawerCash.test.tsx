@@ -21,6 +21,7 @@ vi.mock('../register/useRegisterTypeSelection', () => ({
 
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { switchLanguage } from '../../test/i18n';
 import RegisterScreen from '../register/index';
@@ -61,6 +62,7 @@ describe.each([
 
   afterEach(async () => {
     cleanup();
+    useOfflineQueueStore.setState({ queue: [] });
     resetTradeDrawer();
     await switchLanguage('en');
   });
@@ -123,17 +125,28 @@ describe.each([
     expect(screen.queryByText('Expected cash, this device only')).toBeNull();
   });
 
-  it('says when entries on this device are not in it yet', async () => {
-    useCashMovementQueueStore.setState({
+  // A sale whose answer was lost may be in the server's figure already.
+  it.each([
+    ['an entry that was never sent', () => useCashMovementQueueStore.setState({
       queue: [{
         id: 'q1', action: 'drop', status: 'pending', businessId: '101', retries: 0, queuedAt: '2026-12-29T08:00:00.000Z',
         payload: { session_id: 10, branch_id: 1, terminal_id: 2, employee_id: 3, amount: 20 },
       }],
-    });
+    })],
+    ['a sale whose answer was lost', () => {
+      const store = useOfflineQueueStore.getState();
+      const sale = store.enqueue({ sessionId: '10', locationId: '1' } as Parameters<typeof store.enqueue>[0], {
+        businessId: '101', sessionId: 10, locationId: 1,
+      });
+      store.markFailed(sale.id, 'Failed to fetch', true);
+    }],
+  ])('says that it may lack %s', async (_what, queue) => {
+    queue();
     render(<Screen />);
 
     await screen.findByText('$61.00');
-    expect(screen.getByText(/still waiting on this device/)).toBeTruthy();
+    const note = screen.getByText(/still waiting on this device/).textContent;
+    expect(note).toBe('Sales and entries still waiting on this device may be missing from this figure.');
   });
 
   it('is in lira when the drawer is', async () => {

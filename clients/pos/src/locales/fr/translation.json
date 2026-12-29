@@ -925,7 +925,7 @@
   "drawerCash": {
     "thisDevice": "Espèces attendues, cet appareil uniquement",
     "thisDeviceNote": "Le montant du serveur n’a pas pu être lu. Celui-ci ne compte que ce qui a été enregistré sur cet appareil.",
-    "waiting": "Les ventes et mouvements encore en attente sur cet appareil ne sont pas encore comptés dans ce montant.",
+    "waiting": "Les ventes et mouvements encore en attente sur cet appareil peuvent manquer dans ce montant.",
     "reading": "Lecture des espèces du tiroir"
   },
   "cashDrop": {

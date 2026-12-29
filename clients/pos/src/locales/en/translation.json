@@ -912,7 +912,7 @@
   "drawerCash": {
     "thisDevice": "Expected cash, this device only",
     "thisDeviceNote": "The server's figure could not be read. This counts only what was recorded on this device.",
-    "waiting": "Sales and entries still waiting on this device are not in this figure yet.",
+    "waiting": "Sales and entries still waiting on this device may be missing from this figure.",
     "reading": "Reading the drawer's cash"
   },
   "cashDrop": {

@@ -19,7 +19,7 @@ export interface DrawerCash {
   openingFloat: number;
   expectedCash: number;
   currency?: string;
-  /** Something on this device has not reached the server, so its count lacks it. */
+  /** Something is still on this device. The server may have it all the same, when only its answer was lost. */
   waiting: boolean;
 }
 
