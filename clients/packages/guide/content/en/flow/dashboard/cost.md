@@ -16,4 +16,4 @@ sources:
   - services/onion/contexts/hr-timesheets/src/infrastructure.rs
 ---
 
-This figure uses billable time entries for the project and the hourly rates recorded in HR. A partial cost means some time has no hourly rate. Check employee rates before using the figure as a total.
+Labour cost uses billable time and hourly rates from HR. A missing rate makes the cost partial. Time without a matching employee record is left out without triggering that warning. Check both employee links and rates before using the total.
