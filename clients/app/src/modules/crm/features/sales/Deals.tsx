@@ -1,3 +1,6 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -361,7 +364,9 @@ const Deals: React.FC = () => {
       <HelmetContainer title={`${t('crmSales.deals.title')} · rtylr`} />
       <header className="sales-header">
         <div>
-          <h1>{t('crmSales.deals.title')}</h1>
+          <GuideBeside guide="crm.deals" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crmSales.deals.title')}</h1>
+          </GuideBeside>
           <p>{t('crmSales.deals.subtitle')}</p>
         </div>
         <div className="sales-actions">
@@ -378,6 +383,7 @@ const Deals: React.FC = () => {
 
       <div className="sales-stats">
         <StatTile
+          guide="crm.deals.metrics"
           label={t('crmSales.deals.stats.open')}
           value={amountOrDash(figures?.openAmount, figures?.openDeals)}
           hint={
@@ -430,6 +436,11 @@ const Deals: React.FC = () => {
           <PipelinePicker value={pipeline?.id} onChange={setPipelineId} />
         )}
         <span className="sales-spacer" />
+        {view === 'board' &&
+          pipeline?.stages?.some((stage) => stage.kind === 'open') &&
+          canCrmPermission('crm:customers:edit') && (
+            <GuideMarker topic="crm.deals.move" className="mx-4" />
+          )}
         <div className="sales-chip-row" role="group" aria-label={t('crmSales.deals.view')}>
           <button
             type="button"

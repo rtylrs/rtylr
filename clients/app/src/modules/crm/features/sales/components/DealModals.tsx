@@ -1,3 +1,4 @@
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '../../../../../shared/stores/userStore';
@@ -147,6 +148,8 @@ export const DealFormModal: React.FC<{
       open={open}
       onClose={onClose}
       size="lg"
+      guide="crm.deals.create"
+      guideEnabled={canCrmPermission(deal ? 'crm:customers:edit' : 'crm:customers:create')}
       title={deal ? t('crmSales.dealForm.editTitle') : t('crmSales.dealForm.createTitle')}
       footer={
         <>
@@ -271,6 +274,8 @@ export const DealFormModal: React.FC<{
                 ? t('crmSales.dealForm.monthlyValue')
                 : t('crmSales.fields.value')
             }
+            guide="crm.deals.value"
+            guideEnabled={canCrmPermission(deal ? 'crm:customers:edit' : 'crm:customers:create')}
             error={error.value}
           >
             {(id) => (
@@ -387,6 +392,8 @@ export const WinDealModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.deal.win"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.win.title')}
       footer={
         <>
@@ -483,6 +490,8 @@ export const LoseDealModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.deal.lose"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.lose.title')}
       footer={
         <>
