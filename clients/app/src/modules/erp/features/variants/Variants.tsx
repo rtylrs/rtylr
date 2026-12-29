@@ -104,6 +104,7 @@ const Variants: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/variants'].title))} />
       <PageHeader
+        guide="erp.variants"
         title={t(routeLabels['/erp/variants'].title)}
         description={t('erp.variants.subtitle')}
         actions={
@@ -215,6 +216,7 @@ const Variants: React.FC = () => {
       </div>
 
       <FormDialog
+        guide="erp.variants.create"
         open={showCreate}
         title={t('erp.variants.newVariant')}
         onClose={() => setShowCreate(false)}
