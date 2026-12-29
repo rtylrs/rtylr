@@ -119,16 +119,17 @@ model ListPublicMenuItemsResponse {
   items: MenuItem[];
 }
 
+/** Every field is optional: one that is left out keeps its value, so a screen sends only what was changed. */
 model UpdateMenuItemBody {
-  /** Display name for the menu item. */
-  name: string;
+  /** Optional display name; omitted or empty keeps the existing name. */
+  name?: string;
 
-  /** Sell price for the menu item. */
+  /** Optional sell price, zero included; omitted keeps the existing price. */
   @minValue(0)
-  sale_price: float64;
+  sale_price?: float64;
 
-  /** Controls whether the item can be sold. */
-  is_active: boolean;
+  /** Optional switch for whether the item can be sold; omitted keeps it as it is. */
+  is_active?: boolean;
 
   /** Optional counted stock, which replaces the current count; omitted leaves the stock as sales and deliveries have it. */
   @minValue(0)

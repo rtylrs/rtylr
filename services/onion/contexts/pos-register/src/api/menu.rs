@@ -18,9 +18,12 @@ fn can_edit_items(user: &AuthUser) -> bool {
 fn bad(message: &'static str) -> Response {
     ApiError::bad_request(message).into_response()
 }
-fn write_failed(error: MenuWriteError, message: &'static str) -> Response {
+pub(super) fn write_failed(error: MenuWriteError, message: &'static str) -> Response {
     match error {
         MenuWriteError::Category => bad("Choose one of your business's categories"),
+        MenuWriteError::Storage(sqlx::Error::RowNotFound) => {
+            ApiError::not_found("Menu item not found").into_response()
+        }
         MenuWriteError::Storage(_) => ApiError::internal(message).into_response(),
     }
 }
@@ -134,24 +137,42 @@ pub(super) async fn create(
         },
     ))
 }
+/// Reads and checks an edit. A field that is left out keeps its value, so a
+/// null in these is refused rather than read as left out.
+pub(super) async fn edit(
+    raw: &str,
+    req: Request,
+) -> Result<(i64, Option<UpdateMenuItemBody>), Response> {
+    let sent: serde_json::Value = contract_body(req).await?;
+    if ["name", "sale_price", "is_active", "stock"]
+        .iter()
+        .any(|field| sent.get(field).is_some_and(serde_json::Value::is_null))
+    {
+        return Err(bad("invalid request body"));
+    }
+    let body: Option<UpdateMenuItemBody> =
+        serde_json::from_value(sent).map_err(|_| bad("invalid request body"))?;
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", raw)?;
+    if let Some(r) = &body {
+        let mut fields = ContractChecks::default();
+        for (key, value) in [("sale_price", r.sale_price), ("stock", r.stock)] {
+            if value.is_some() {
+                fields.required_nonnegative(key, value);
+            }
+        }
+        checks.nested("body", fields);
+    }
+    checks.finish()?;
+    Ok((id, body))
+}
 pub(super) async fn update(
     State(s): State<Arc<Register>>,
     Extension(u): Extension<AuthUser>,
     Path(raw): Path<String>,
     req: Request,
 ) -> Result<Response, Response> {
-    let body: Option<UpdateMenuItemBody> = contract_body(req).await?;
-    let mut checks = ContractChecks::default();
-    let id = checks.positive_path_id("id", &raw)?;
-    if let Some(r) = &body {
-        let mut fields = ContractChecks::default();
-        fields.required_nonnegative("sale_price", Some(r.sale_price));
-        if r.stock.is_some() {
-            fields.required_nonnegative("stock", r.stock);
-        }
-        checks.nested("body", fields);
-    }
-    checks.finish()?;
+    let (id, body) = edit(&raw, req).await?;
     if !can_edit_items(&u) {
         return Err(denied());
     }
