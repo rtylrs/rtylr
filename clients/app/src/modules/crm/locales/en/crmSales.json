@@ -187,7 +187,7 @@
     "sourceHint": "Where the lead came from, such as a list or an event.",
     "needsName": "Enter a company or a person's name.",
     "badEmail": "That doesn't look like an email address.",
-    "badAmount": "Enter an amount like 1500 or 1500.50."
+    "badAmount": "Enter a number with at most two decimals, like 8.50 or 1500."
   },
   "leadDetail": {
     "contact": "Contact",
