@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -91,10 +92,18 @@ const FormFieldsEditor: React.FC<Props> = ({ careerId }) => {
     >
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <div className="text-sm font-semibold">{t('recruitAdmin.questions.heading')}</div>
-          <div className="text-xs text-[var(--dash-text-dim)]">
-            {t('recruitAdmin.questions.hint')}
-          </div>
+          <GuideBeside guide="recruit.role.questions" className="gap-4 pe-5 min-h-11">
+            <div className="text-sm font-semibold">{t('recruitAdmin.questions.heading')}</div>
+          </GuideBeside>
+          <GuideBeside
+            guide="recruit.role.remove"
+            enabled={fields.length > 0}
+            className="gap-4 pe-5 min-h-11"
+          >
+            <div className="text-xs text-[var(--dash-text-dim)]">
+              {t('recruitAdmin.questions.hint')}
+            </div>
+          </GuideBeside>
         </div>
       </div>
 
