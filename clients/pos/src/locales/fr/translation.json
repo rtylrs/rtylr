@@ -147,6 +147,13 @@
     "varianceInCurrency": "Écart en {{currency}} : {{amount}}"
   },
   "payment": {
+    "alreadyPaid": {
+      "finished": "La commande #{{number}} est payée. Son reçu se trouve dans Reçus.",
+      "closed": "La commande #{{number}} était déjà payée. Rien n’a été encaissé de nouveau. Son reçu se trouve dans Reçus.",
+      "changedTitle": "La commande #{{number}} est déjà payée",
+      "changedText": "La commande en cours a été modifiée après le paiement, donc rien n’a été encaissé. Commencez une nouvelle commande et n’y saisissez que ce qui a été ajouté.",
+      "startNew": "Commencer une nouvelle commande"
+    },
     "title": "Paiement",
     "orderRef": "Commande #{{id}}",
     "splitPayment": "Paiement partagé",
