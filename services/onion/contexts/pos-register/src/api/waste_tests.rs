@@ -31,7 +31,7 @@ pub(super) const SECRET: &str = "waste-test-secret";
 /// The tests share one database and reset the same two businesses.
 pub(super) static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-struct Access;
+pub(super) struct Access;
 #[async_trait::async_trait]
 impl TenantResolver for Access {
     async fn resolve_business_id(&self, business: i64, _: i64) -> Result<i64, String> {
@@ -92,7 +92,7 @@ pub(super) fn service(pool: &sqlx::MySqlPool, secret: &str) -> Arc<Register> {
             repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(pool.clone())),
             backplane: Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
         },
-        gate: Arc::new(Gate::new(secret, Arc::new(Access))),
+        gate: Arc::new(Gate::new(secret, Arc::new(Access)).with_history(pool.clone())),
         catalog: crate::infrastructure::Catalog(pool.clone()),
     })
 }
