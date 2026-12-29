@@ -169,6 +169,33 @@ describe('Register what arrived', () => {
     expect(screen.queryByText('Sugar')).toBeNull();
   });
 
+  it('sends lira and large quantities typed with commas at their full value', async () => {
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    const sugar = lineOf('Sugar');
+    fireEvent.change(within(sugar).getByLabelText('Quantity'), { target: { value: '1,000' } });
+    fireEvent.change(within(sugar).getByLabelText('Unit cost'), { target: { value: '1,500' } });
+    save();
+
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    expect(sent().items).toEqual([{ product_id: '52', quantity: '1000', unit_cost: '1500' }]);
+  });
+
+  it('keeps an order quantity with three decimals in French', async () => {
+    listOrders.mockResolvedValue({
+      purchaseOrders: [{ ...ORDER, items: [{ ...ORDER.items[0], quantityExpected: '10.125' }] }],
+      hasMore: false,
+    });
+    openPaySupplier();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick an open order' }));
+    fireEvent.click(await screen.findByRole('button', { name: /PO-0077/ }));
+    await switchLanguage('fr');
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    expect(sent().items).toEqual([expect.objectContaining({ product_id: '51', quantity: '10.125' })]);
+  });
+
   it('sends no goods when nothing arrived', async () => {
     openPaySupplier();
     save();

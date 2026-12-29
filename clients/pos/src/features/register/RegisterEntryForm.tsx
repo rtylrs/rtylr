@@ -75,7 +75,8 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   takesNotes,
   slipFor,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const cashDrop = useCashDrawerStore((s) => s.cashDrop);
   const paidOut = useCashDrawerStore((s) => s.paidOut);
@@ -134,7 +135,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
       toast.error(t('register.errors.supplierRequired'));
       return;
     }
-    const goodsError = type.supplier ? goodsProblem(goods) : null;
+    const goodsError = type.supplier ? goodsProblem(goods, locale) : null;
     if (goodsError) {
       toast.error(t(goodsError));
       return;
@@ -179,7 +180,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
           : undefined,
         categoryId: type.category ? categoryId || null : null,
         supplier: type.supplier ? supplier : null,
-        goods: type.supplier ? entryGoods(goods) : null,
+        goods: type.supplier ? entryGoods(goods, locale) : null,
         action: type.action,
         amountInput: amount,
         // An older server drops a note without a word, so it gets the words as the reason.
