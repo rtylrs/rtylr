@@ -33,6 +33,14 @@ pub(super) async fn approves_at(
         .await?)
 }
 
+/// Who a drawer action is recorded under, and which registers they may use.
+pub(super) struct Acting {
+    pub business: i64,
+    pub actor: Actor,
+    pub approved_by: Option<i64>,
+    pub policy: SessionLocation,
+}
+
 pub(super) enum SessionLocation {
     Optional,
     Required,
@@ -69,30 +77,23 @@ impl Register {
     }
     pub(super) async fn legacy(
         &self,
-        b: i64,
         device: i64,
         input: Input,
         amount: CurrencyAmount,
-        policy: SessionLocation,
+        acting: Acting,
     ) -> Result<i64, Failure> {
-        let mut draft = domain::draft(
-            input,
-            b,
-            device,
-            Actor {
-                employee: device,
-                roster: None,
-            },
+        let b = acting.business;
+        let mut draft = domain::draft(input, b, device, acting.actor, amount, None)?;
+        draft.review_status = "none".into();
+        draft.approved_by = acting.approved_by;
+        let (entry, _) = infrastructure::record_with_session_policy(
+            &self.ledger.0,
+            draft,
             amount,
             None,
-        )?;
-        draft.review_status = "none".into();
-        if draft.r#type == "cash_in" {
-            draft.approved_by = Some(device)
-        }
-        let (entry, _) =
-            infrastructure::record_with_session_policy(&self.ledger.0, draft, amount, None, policy)
-                .await?;
+            acting.policy,
+        )
+        .await?;
         self.orders
             .backplane
             .invalidate(&[format!("cache:pos_cash_movements:{b}:*")])

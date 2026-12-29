@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -108,6 +109,7 @@ const SegmentBuilder: React.FC = () => {
           ]}
         />
         <PageHeader
+          guide="crm.segment-builder"
           title={t('crm.segmentBuilder.pageTitle')}
           subtitle={t('crm.segmentBuilder.subtitle')}
           actions={
@@ -124,18 +126,13 @@ const SegmentBuilder: React.FC = () => {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <Card>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '2fr 1fr',
-                gap: '12px',
-                marginBottom: '12px',
-              }}
-            >
+            <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-[2fr_1fr]">
               <Input
                 label={t('crmCommon.name')}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                dir="auto"
+                className="text-left [[dir='rtl']_&]:text-right"
                 placeholder={t('crm.segmentBuilder.namePlaceholder')}
               />
               <div>
@@ -151,15 +148,14 @@ const SegmentBuilder: React.FC = () => {
                 >
                   {t('crm.segmentBuilder.color')}
                 </div>
-                <div style={{ display: 'flex', gap: '6px' }}>
+                <div className="flex flex-wrap gap-1.5">
                   {['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#e879f9'].map((c) => (
                     <button
                       type="button"
                       key={c}
                       onClick={() => setColor(c)}
+                      className="h-11 w-11 sm:h-7 sm:w-7"
                       style={{
-                        width: '28px',
-                        height: '28px',
                         borderRadius: '8px',
                         border: color === c ? '2px solid var(--hub-text)' : '2px solid transparent',
                         background: c,
@@ -188,18 +184,20 @@ const SegmentBuilder: React.FC = () => {
                 marginBottom: '12px',
               }}
             >
-              <h4
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--hub-text)',
-                  margin: 0,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                {t('crm.segmentBuilder.rules')}
-              </h4>
+              <GuideBeside guide="crm.segment-builder.rules" className="gap-4 pe-5 min-h-11">
+                <h4
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: 'var(--hub-text)',
+                    margin: 0,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  {t('crm.segmentBuilder.rules')}
+                </h4>
+              </GuideBeside>
               <span style={{ fontSize: '11px', color: 'var(--hub-text-dim)' }}>
                 {t('crm.segmentBuilder.matchAll')}
               </span>

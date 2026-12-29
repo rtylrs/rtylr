@@ -43,10 +43,128 @@ async fn submit(
     let response = match action {
         DROP => drop_cash(state, Extension(user), request).await,
         PICKUP => pickup(state, Extension(user), request).await,
-        APPROVE => adjust(state, Extension(user), request).await,
+        // The user is the manager behind the PIN, at a till signed in with
+        // an account that may not approve anything.
+        APPROVE => {
+            let s = links::service(&service.ledger.0, user);
+            let staff = [(2, 19), (3, 21), (4, 20)];
+            let (_, staff) = staff.into_iter().find(|(id, _)| *id == branch).unwrap();
+            let token = s.gate.issue(1, branch, 9, staff, 7).unwrap().0;
+            let till = member("pos:orders:view", &branch.to_string(), None);
+            adjust(State(s), Extension(till), pinned(request, &token)).await
+        }
         _ => unreachable!(),
     };
     response.unwrap_or_else(|error| error).status()
+}
+
+fn pinned(mut request: Request, token: &str) -> Request {
+    request
+        .headers_mut()
+        .insert(onion_platform::posoperator::HEADER, token.parse().unwrap());
+    request
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_adjustment_needs_a_managers_pin_and_is_recorded_under_them() -> sqlx::Result<()> {
+    let pool = migrated_pool().await?;
+    links::manager_roster(&pool).await?;
+    let body = || {
+        Request::new(axum::body::Body::from(
+            serde_json::json!({
+                "branch_id":"2", "terminal_id":"12", "session_id":"22",
+                "employee_id":"7", "amount":1.25, "reason":"count_correction"
+            })
+            .to_string(),
+        ))
+    };
+    let send = |s: Arc<Register>, till: AuthUser, request: Request| async move {
+        let answer = adjust(State(s), Extension(till), request).await;
+        answer.unwrap_or_else(|error| error).status()
+    };
+    let manager = || links::service(&pool, member(APPROVE, "2", Some("2")));
+    let token = |s: &Register, person, staff| s.gate.issue(1, 2, person, staff, 7).unwrap().0;
+    let till = member("pos:orders:view", "2", None);
+
+    // Not even an owner's till adjusts without a PIN.
+    for account in [
+        till.clone(),
+        member(APPROVE, "2", Some("2")),
+        actor(1, true, false, None),
+    ] {
+        assert_eq!(
+            send(manager(), account, body()).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let cashier = links::service(&pool, member(DROP, "2", Some("2")));
+    let pin = token(&cashier, 9, 19);
+    assert_eq!(
+        send(cashier, till.clone(), pinned(body(), &pin)).await,
+        StatusCode::FORBIDDEN
+    );
+    // A PIN of another location, a person off the staff list, a foreign till.
+    let s = manager();
+    let elsewhere = s.gate.issue(1, 3, 9, 21, 7).unwrap().0;
+    let gone = token(&s, 9, 99);
+    let good = token(&s, 9, 19);
+    for (account, pin) in [
+        (till.clone(), &elsewhere),
+        (till.clone(), &gone),
+        (member("pos:orders:view", "3", None), &good),
+        (actor(2, true, false, None), &good),
+    ] {
+        assert_eq!(
+            send(s.clone(), account, pinned(body(), pin)).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+    // Taken off the location in Team during the shift, with the same PIN.
+    let team = "FROM pos_member_locations WHERE business_id=1 AND user_id=9 AND location_id=2";
+    sqlx::query(sqlx::AssertSqlSafe(format!("DELETE {team}")))
+        .execute(&pool)
+        .await?;
+    let roaming = links::service(&pool, member(APPROVE, "", Some("")));
+    // Managing staff everywhere lets a person approve everywhere, but
+    // managing staff at this location does not replace the assignment.
+    let staff_manager = |location: &str| {
+        let mut user = member(APPROVE, "2", Some("2"));
+        let app = &mut user.effective_access.as_mut().unwrap().apps[0];
+        let other = member("pos:employees:manage", location, None);
+        let other = &other.effective_access.as_ref().unwrap().apps[0];
+        let key = "pos:employees:manage".to_owned();
+        app.permission_scopes
+            .insert(key.clone(), other.permission_scopes[&key].clone());
+        app.permissions.push(key);
+        links::service(&pool, user)
+    };
+    for s in [s.clone(), roaming, staff_manager("2")] {
+        assert_eq!(
+            send(s, till.clone(), pinned(body(), &good)).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let recorded = "SELECT COUNT(*) FROM pos_cash_movements";
+    let none: i64 = sqlx::query_scalar(recorded).fetch_one(&pool).await?;
+    assert_eq!(none, 0);
+    let everywhere = send(staff_manager(""), till.clone(), pinned(body(), &good));
+    assert_eq!(everywhere.await, StatusCode::OK);
+    sqlx::query("DELETE FROM pos_cash_movements")
+        .execute(&pool)
+        .await?;
+    sqlx::query("INSERT INTO pos_member_locations(business_id,user_id,location_id) VALUES (1,9,2)")
+        .execute(&pool)
+        .await?;
+
+    assert_eq!(send(s, till, pinned(body(), &good)).await, StatusCode::OK);
+    let entry: (i64, i64, Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT employee_id,recorded_by_user_id,pos_user_id,approved_by FROM pos_cash_movements",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(entry, (9, 7, Some(19), Some(9)));
+    Ok(())
 }
 
 #[tokio::test]
@@ -54,9 +172,11 @@ async fn action_and_view_grants_must_cover_the_submitted_branch() {
     let pool = MySqlPoolOptions::new().connect_lazy_with(Default::default());
     pool.close().await;
     let service = register(pool);
-    let actions = [DROP, PICKUP, APPROVE];
-    for permission in actions {
-        for other in actions.into_iter().filter(|&action| action != permission) {
+    for permission in [DROP, PICKUP, APPROVE] {
+        for other in [DROP, PICKUP] {
+            if other == permission {
+                continue;
+            }
             let user = member(permission, "2", Some("2"));
             assert_eq!(
                 submit(&service, user, other, 2, 12, 22).await,
@@ -64,6 +184,8 @@ async fn action_and_view_grants_must_cover_the_submitted_branch() {
                 "{permission} must not authorize {other}"
             );
         }
+    }
+    for permission in [DROP, PICKUP] {
         for user in [
             member(permission, "2", Some("3")),
             actor(1, false, false, Some("3")),
@@ -73,12 +195,6 @@ async fn action_and_view_grants_must_cover_the_submitted_branch() {
                 StatusCode::FORBIDDEN
             );
         }
-    }
-    for view in [None, Some("2")] {
-        assert_eq!(
-            submit(&service, member(APPROVE, "3", view), APPROVE, 3, 13, 23).await,
-            StatusCode::FORBIDDEN
-        );
     }
 }
 
@@ -100,6 +216,7 @@ async fn migrated_pool() -> sqlx::Result<sqlx::MySqlPool> {
 async fn legacy_actions_recheck_access_and_preserve_session_and_terminal_checks() -> sqlx::Result<()>
 {
     let pool = migrated_pool().await?;
+    links::manager_roster(&pool).await?;
     let service = register(pool.clone());
     for permission in [DROP, PICKUP, APPROVE] {
         let user = member(permission, "2", Some("3"));
@@ -108,18 +225,18 @@ async fn legacy_actions_recheck_access_and_preserve_session_and_terminal_checks(
             StatusCode::FORBIDDEN
         );
     }
-    assert_eq!(
-        submit(
-            &service,
-            member(APPROVE, "3", Some("2")),
-            APPROVE,
-            3,
-            13,
-            23
-        )
-        .await,
-        StatusCode::FORBIDDEN
-    );
+    // Approving also needs the cash itself in view, at the same location.
+    for user in [
+        member(APPROVE, "3", Some("2")),
+        member(APPROVE, "3", None),
+        member(DROP, "3", Some("3")),
+        member(PICKUP, "3", Some("3")),
+    ] {
+        assert_eq!(
+            submit(&service, user, APPROVE, 3, 13, 23).await,
+            StatusCode::FORBIDDEN
+        );
+    }
     for (action, user) in [
         (DROP, member(DROP, "2", None)),
         (PICKUP, member(PICKUP, "2", None)),

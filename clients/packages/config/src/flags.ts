@@ -56,6 +56,7 @@ export const FLAG_KEYS = {
    * (onion feature_flags_pos.sql).
    */
   APP_POS_REGISTER: 'app.pos.register',
+  APP_GUIDE_ALL_AREAS: 'app.guide.allAreas',
 } as const;
 
 export type FlagKey = (typeof FLAG_KEYS)[keyof typeof FLAG_KEYS];
@@ -93,6 +94,7 @@ export const FLAG_PROD_DEFAULTS: Record<FlagKey, boolean> = {
   [FLAG_KEYS.APP_FLOW_CHANGELOG]: false,
   // Off until launch; turned on per business (feature_flags_pos.sql).
   [FLAG_KEYS.APP_POS_REGISTER]: false,
+  [FLAG_KEYS.APP_GUIDE_ALL_AREAS]: false,
 };
 
 /**

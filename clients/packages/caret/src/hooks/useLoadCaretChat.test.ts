@@ -9,7 +9,7 @@ vi.mock("../lib/memoryClient", () => ({
 import { useLoadCaretChat } from "./useLoadCaretChat";
 
 describe("useLoadCaretChat", () => {
-  it("restores a saved reply's search step, text order, and reply time", async () => {
+  it("omits the entire saved tool answer including its prose", async () => {
     getChatMessages.mockResolvedValue({
       messages: [
         { role: "user", content: "news?" },
@@ -21,7 +21,7 @@ describe("useLoadCaretChat", () => {
             { type: "text", content: "I'll search." },
             {
               type: "tool_call",
-              name: "web.search",
+              name: "erp.list_products",
               status: "success",
               summary: "3 results",
               input: { query: "news" },
@@ -39,17 +39,7 @@ describe("useLoadCaretChat", () => {
     const [user, assistant] = await result.current("session-1");
 
     expect(user?.blocks).toHaveLength(1);
-    expect(assistant?.responseMs).toBe(7600);
-    expect(assistant?.blocks.map((block) => block.type)).toEqual([
-      "text",
-      "tool_call",
-      "text",
-    ]);
-    expect(assistant?.blocks[1]).toMatchObject({
-      name: "web.search",
-      status: "success",
-      summary: "3 results",
-    });
+    expect(assistant).toBeUndefined();
   });
 
   it("keeps a failed reply's notice, also when the reply has no text", async () => {

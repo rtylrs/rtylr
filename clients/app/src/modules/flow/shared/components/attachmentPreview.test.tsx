@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 
@@ -114,6 +114,70 @@ describe('removing attachments', () => {
     expect(
       screen.getAllByRole('button', { name: 'flow.taskDetail.removeAttachmentLabel' })
     ).toHaveLength(1);
+  });
+});
+
+describe('asking before a file is removed', () => {
+  const REMOVE = { name: 'flow.taskDetail.removeAttachmentLabel' };
+  const other = { ...image, id: 'a2', name: 'floor-plan.pdf', mime: 'application/pdf' };
+  const onRemove = vi.fn();
+  const list = (attachments: unknown[]) => (
+    <AttachmentUpload attachments={attachments as never} onAdd={vi.fn()} onRemove={onRemove} />
+  );
+  const askAbout = async (index: number) => {
+    const button = screen.getAllByRole('button', REMOVE)[index];
+    fireEvent.click(button);
+    const question = await screen.findByRole('dialog', REMOVE);
+    return { button, question };
+  };
+  const answer = (name: string) => screen.getByRole('button', { name });
+
+  beforeEach(() => {
+    onRemove.mockReset();
+    signAssetUrl.mockResolvedValue({ url: SIGNED, expiresAt: 1 });
+  });
+
+  it('names the file, starts on Cancel and hands the focus back', async () => {
+    renderWithQuery(list([image, other]));
+    const { button, question } = await askAbout(1);
+    expect(question).toHaveTextContent('floor-plan.pdf');
+    expect(screen.getByText('floor-plan.pdf', { selector: 'strong' })).toHaveAttribute(
+      'dir',
+      'auto'
+    );
+    await waitFor(() => expect(answer('flowCommon.cancel')).toHaveFocus());
+
+    fireEvent.click(answer('flowCommon.cancel'));
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it('removes once for a double click, then moves on when the file is gone', async () => {
+    const view = renderWithQuery(list([image, other]));
+    const { button } = await askAbout(1);
+    const confirm = answer('flowCommon.delete');
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(onRemove.mock.calls).toEqual([['a2']]);
+    await waitFor(() => expect(button).toHaveFocus());
+
+    view.rerender(list([image]));
+    expect(screen.queryByText('floor-plan.pdf')).toBeNull();
+    expect(answer('flow.taskDetail.addAttachment')).toHaveFocus();
+  });
+
+  it('can be asked again when the file could not be removed', async () => {
+    renderWithQuery(list([other]));
+    for (const times of [1, 2]) {
+      await askAbout(0);
+      fireEvent.click(answer('flowCommon.delete'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(onRemove).toHaveBeenCalledTimes(times);
+      expect(screen.getByText('floor-plan.pdf')).toBeInTheDocument();
+    }
   });
 });
 

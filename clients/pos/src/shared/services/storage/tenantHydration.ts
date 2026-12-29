@@ -83,7 +83,7 @@ function resetBusinessStoresInMemory(): void {
     useReasonListStore.setState({ businessId: null, lists: {} });
     useRegisterTypeStore.setState({ businessId: null, enabled: null });
     useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
-    useStockUseQueueStore.setState({ queue: [] });
+    useStockUseQueueStore.setState({ queue: [], discards: [] });
     useStockPickStore.setState({ locationId: null, products: [], staff: [], loading: false, failed: false });
   });
 }

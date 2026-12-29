@@ -605,7 +605,7 @@
       "deleteConfirmSuffix": "? It is removed from every task it is attached to.",
       "editLabel": "Edit label",
       "editNamed": "Edit {{name}}",
-      "readOnlyReason": "Only people who manage the Work team, or this project's admins, can change labels."
+      "readOnlyReason": "Only people who manage the Work team can change labels."
     },
     "chooseColorLabel": "Choose color {{color}}",
     "deleteLabelLabel": "Delete label",
@@ -618,12 +618,12 @@
       "selectAll": "Select all {{count}}",
       "purgeSelected": "Delete {{count}} permanently",
       "selectProject": "Select {{name}}",
-      "purgesOn": "Deletes {{date}}",
+      "purgesOn": "Reminder for {{date}}",
       "truncated": "Showing {{shown}} of {{total}}. Restore or delete some to see the rest.",
       "purgeTitle": "Delete permanently",
       "purgeConfirm": "This permanently deletes the selected projects ({{count}}) and everything inside them. This cannot be undone.",
       "purgeKeyword": "delete",
-      "retentionNote": "Projects are deleted automatically once their retention period ends."
+      "retentionNote": "Dates are reminders. Projects are not deleted automatically."
     },
     "statuses": {
       "section": "Statuses",
@@ -1197,7 +1197,7 @@
     "addMemberHeading": "Add a member to this project",
     "archiveAction": "Archive",
     "archiveConfirm": "Archive project",
-    "archiveNotice": "Archiving moves the project to the recycle bin. It stays restorable until retention expires.",
+    "archiveNotice": "Archiving moves the project to the recycle bin. It can be restored until someone deletes it permanently.",
     "deleteDialogPrefix": "This moves",
     "deleteDialogSuffix": " and all its tasks to the recycle bin. You can restore it from there. To confirm, retype the project name below.",
     "deleteGateReason": "Only project admins can delete this project.",
@@ -1324,12 +1324,12 @@
     "restore": "Restore {{name}}",
     "restored": "Project restored",
     "projectNotice": "This project is in the recycle bin.",
-    "projectDeletedOn": "It will be permanently deleted on {{date}}.",
+    "projectDeletedOn": "The date {{date}} is a reminder. Deletion is not automatic.",
     "projectAskAdmin": "A project admin can restore it.",
     "restoreProject": "Restore project",
     "purged": "Project permanently deleted",
     "purgeConfirm": "This permanently deletes {{name}} and everything inside it. This cannot be undone.",
-    "retention": "Projects stay in the bin for {{days}} days before automatic deletion.",
+    "retention": "The reminder date is {{days}} days after archiving. Projects are not deleted automatically.",
     "purge": "Permanently delete {{name}}",
     "purgeTitle": "Delete permanently",
     "purgeCta": "Delete permanently"

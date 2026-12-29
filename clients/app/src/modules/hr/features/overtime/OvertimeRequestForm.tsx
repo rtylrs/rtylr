@@ -1,3 +1,4 @@
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -18,6 +19,7 @@ interface Props {
 
 const OvertimeRequestForm = ({ open, onClose }: Props): React.JSX.Element => {
   const { t } = useTranslation('hrCommon');
+  const hasGuide = useTopicAvailable('hr.overtime.planned');
   const { data: myEmployeeId } = useMyEmployeeId();
   const employeeId = myEmployeeId !== undefined ? String(myEmployeeId) : undefined;
   const createRequest = useCreateOvertimeRequest();
@@ -59,7 +61,7 @@ const OvertimeRequestForm = ({ open, onClose }: Props): React.JSX.Element => {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={t('hrOvertime.form.title')}>
+    <Modal hasGuide={hasGuide} open={open} onClose={onClose} title={t('hrOvertime.form.title')}>
       <form onSubmit={handleSubmit}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
@@ -78,7 +80,7 @@ const OvertimeRequestForm = ({ open, onClose }: Props): React.JSX.Element => {
           </div>
 
           <div>
-            <Label>{t('hrOvertime.form.plannedMinutes')}</Label>
+            <Label guide="hr.overtime.planned">{t('hrOvertime.form.plannedMinutes')}</Label>
             <Input
               type="number"
               min={1}

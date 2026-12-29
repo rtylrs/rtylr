@@ -1,4 +1,4 @@
-use onion_platform::money::{format_cents, from_string};
+use onion_platform::money::{cents_from_column, format_cents};
 use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
 
 const NOTE: &str = "Paid at the POS till";
@@ -38,7 +38,7 @@ pub async fn apply(pool: &MySqlPool, p: Payment<'_>) -> sqlx::Result<i64> {
     let mut left = p.cents;
     if let Some(r) = recorded {
         if r.try_get::<i64, _>("customer_id")? != c
-            || from_string(r.try_get("amount")?) != Some(p.cents)
+            || cents_from_column(r.try_get("amount")?) != Some(p.cents)
             || !r
                 .try_get::<&str, _>("currency")?
                 .eq_ignore_ascii_case(p.currency)
@@ -53,7 +53,7 @@ pub async fn apply(pool: &MySqlPool, p: Payment<'_>) -> sqlx::Result<i64> {
                 return Err(invalid());
             }
             left = left
-                .checked_sub(from_string(row.try_get("amount")?).ok_or_else(invalid)?)
+                .checked_sub(cents_from_column(row.try_get("amount")?).ok_or_else(invalid)?)
                 .ok_or_else(invalid)?;
         }
         return Ok(left.max(0));
@@ -73,7 +73,7 @@ pub async fn apply(pool: &MySqlPool, p: Payment<'_>) -> sqlx::Result<i64> {
             break;
         }
         let id: i64 = row.try_get("id")?;
-        let cents = |key: &str| from_string(row.try_get(key)?).ok_or_else(invalid);
+        let cents = |key: &str| cents_from_column(row.try_get(key)?).ok_or_else(invalid);
         let share = left.min(cents("due")?);
         let paid = cents("paid")?.checked_add(share).ok_or_else(invalid)?;
         let due = cents("total")?.checked_sub(paid).ok_or_else(invalid)?;

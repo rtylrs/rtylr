@@ -81,7 +81,8 @@ function setAccess(effectiveAccess: ReturnType<typeof createEffectiveAccess>): v
 describe('Operations empty states', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((m) => {
-      if (typeof m === 'function' && 'mockReset' in m) m.mockReset();
+      if (typeof m === 'function' && 'mockReset' in m && typeof m.mockReset === 'function')
+        m.mockReset();
     });
 
     setAccess(createEffectiveAccess('hr', { isOwner: true }));
@@ -179,7 +180,8 @@ describe('Operations empty states', () => {
 describe('Operations department labor cost', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((m) => {
-      if (typeof m === 'function' && 'mockReset' in m) m.mockReset();
+      if (typeof m === 'function' && 'mockReset' in m && typeof m.mockReset === 'function')
+        m.mockReset();
     });
 
     setAccess(createEffectiveAccess('hr', { isOwner: true }));

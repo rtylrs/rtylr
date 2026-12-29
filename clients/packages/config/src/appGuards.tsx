@@ -23,6 +23,15 @@ import { resolveApiBase } from './serviceUrls';
 const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
 let serverFlags: Record<string, boolean> | null = null;
+// Scope of the pending read and its flags. Never retain credentials or session objects.
+let serverFlagsOwner: string | null = null;
+// A public rollout cannot establish eligibility for a signed-in Flow user.
+const closedFlowFlags = {
+  [FLAG_KEYS.APP_FLOW_LABEL_CREATE]: false,
+  [FLAG_KEYS.APP_FLOW_PREVIEWS]: false,
+  [FLAG_KEYS.APP_FLOW_RELEASES]: false,
+  [FLAG_KEYS.APP_FLOW_CHANGELOG]: false,
+};
 let serverFlagsPromise: Promise<void> | null = null;
 const serverFlagListeners = new Set<() => void>();
 
@@ -35,6 +44,11 @@ export interface ServerFlagSource {
   fetch: typeof fetch;
   /** Whether a user is signed in. */
   signedIn: () => boolean;
+  /**
+   * The person and business signed in, or null if unknown. The last known flags
+   * outlive a failed read only while this stays the same.
+   */
+  owner?: () => string | null;
 }
 
 let serverFlagSource: ServerFlagSource | null = null;
@@ -57,6 +71,16 @@ function notifyServerFlagListeners(): void {
 
 function isTestRuntime(): boolean {
   return viteEnv.MODE === 'test' || Boolean(viteEnv.VITEST);
+}
+
+/** Drop the previous user's flags and invalidate pending reads before redirecting. */
+export function clearServerFlags(): void {
+  serverFlagsGeneration++;
+  serverFlagsPromise = null;
+  serverFlags = null;
+  serverFlagsOwner = null;
+  lastPublicFetch = undefined;
+  notifyServerFlagListeners();
 }
 
 /**
@@ -106,23 +130,47 @@ async function readFlags(fetchImpl: typeof fetch, endpoint: string, body: unknow
  * Fails open silently if offline or unreachable.
  */
 export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
+  const source = serverFlagSource;
+  const signedIn = source?.signedIn() ?? false;
+  const owner = signedIn ? (source?.owner?.() ?? null) : null;
+  if (signedIn && !owner) {
+    serverFlagsGeneration++;
+    serverFlagsOwner = null;
+    serverFlags = closedFlowFlags;
+    lastPublicFetch = customFetch;
+    serverFlagsPromise = Promise.resolve();
+    notifyServerFlagListeners();
+    return serverFlagsPromise;
+  }
+  if (owner !== serverFlagsOwner || serverFlags === closedFlowFlags) clearServerFlags();
   if (serverFlagsPromise) return serverFlagsPromise;
   const fetchImpl = customFetch ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
   if (!fetchImpl) return Promise.resolve();
   lastPublicFetch = customFetch;
 
   const base = resolveApiBase();
-  const source = serverFlagSource;
   const generation = ++serverFlagsGeneration;
-  const readMine = (): Promise<Record<string, boolean> | null> =>
-    source && source.signedIn()
-      ? readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, { attributes: {} }).catch(() => null)
-      : Promise.resolve(null);
+  serverFlagsOwner = owner;
+  const readPublic = () =>
+    readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} });
+  const resolveSession = async () => {
+    if (!source || !signedIn) return readPublic();
+    const mine = await readFlags(source.fetch, `${base}/hub/feature/v1/features/me`, {
+      attributes: {},
+    }).catch(() => null);
+    if (mine !== null) return mine;
+    const fallback = await readPublic().catch(() => null);
+    return { ...(fallback ?? serverFlags), ...closedFlowFlags };
+  };
 
-  serverFlagsPromise = readMine()
-    .then((mine) => mine ?? readFlags(fetchImpl, `${base}/hub/feature/v1/features`, { subject: 'web', attributes: {} }))
+  serverFlagsPromise = resolveSession()
     .then((resolved) => {
-      if (resolved === null || generation !== serverFlagsGeneration) return;
+      if (generation !== serverFlagsGeneration) return;
+      if ((source?.signedIn() ?? false) !== signedIn || (signedIn && source?.owner?.() !== owner)) {
+        clearServerFlags();
+        return;
+      }
+      if (resolved === null) return;
       serverFlags = resolved;
       notifyServerFlagListeners();
     })
@@ -134,6 +182,7 @@ export function hydrateServerFlags(customFetch?: typeof fetch): Promise<void> {
 
 export function resetServerFlagsForTest(): void {
   serverFlags = null;
+  serverFlagsOwner = null;
   serverFlagsPromise = null;
   serverFlagSource = null;
   serverFlagsGeneration = 0;

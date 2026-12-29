@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -103,9 +104,11 @@ const StatusTemplateSection = (): React.JSX.Element => {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flow.settings.statuses.section')}
-        </h2>
+        <GuideBeside guide="flow.settings.statuses" className="gap-4 pe-3.5">
+          <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flow.settings.statuses.section')}
+          </h2>
+        </GuideBeside>
         <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
           {t('flow.settings.statuses.subtitle')}
         </p>

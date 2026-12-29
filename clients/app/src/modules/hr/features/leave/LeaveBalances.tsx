@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Wallet } from 'lucide-react';
@@ -99,23 +100,29 @@ const LeaveBalances = ({
         gap: 12,
       }}
     >
-      {balances.map((balance) => {
+      {balances.map((balance, index) => {
         const typeName =
           leaveTypesById.get(String(balance.leaveTypeId)) || `#${balance.leaveTypeId}`;
         return (
           <Card key={balance.leaveTypeId}>
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: 'var(--hr-text-muted)',
-                marginBottom: 8,
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-              }}
+            <GuideBeside
+              guide="hr.leave.balance"
+              enabled={index === 0}
+              className="gap-4 pe-5 min-h-11"
             >
-              {typeName}
-            </div>
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: 'var(--hr-text-muted)',
+                  marginBottom: 8,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                }}
+              >
+                {typeName}
+              </div>
+            </GuideBeside>
             <div
               style={{ fontSize: 28, fontWeight: 700, color: 'var(--hr-text)', marginBottom: 12 }}
             >

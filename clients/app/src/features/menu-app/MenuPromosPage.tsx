@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { Plus, Tag, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '../../shared/components/dash/ConfirmDialog';
 import { Badge, Button, Input, Select } from '../../shared/components/ui';
 import {
   useCreateMenuBanner,
@@ -9,6 +10,7 @@ import {
   useMenuBanners,
 } from '../../shared/hooks/queries/useMenu';
 import { useStampCards, useUpsertStampCard } from '../../shared/hooks/queries/useMenuBuilder';
+import { useTapRest } from '../../shared/hooks/useTapRest';
 import { useMenuBranchProfile } from './useMenuBranchProfile';
 
 const MenuPromosPage: React.FC = () => {
@@ -21,6 +23,23 @@ const MenuPromosPage: React.FC = () => {
 
   const { data: stampCards = [] } = useStampCards(selectedLocationId);
   const upsertStampCard = useUpsertStampCard();
+
+  const [bannerToDelete, setBannerToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [askingToDelete, setAskingToDelete] = useState(false);
+  const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const bannersHeadingRef = useRef<HTMLHeadingElement>(null);
+  const deleteTapRest = useTapRest();
+
+  const deleteChosenBanner = async (): Promise<void> => {
+    if (!bannerToDelete) return;
+    try {
+      await deleteBanner.mutateAsync(bannerToDelete.id);
+      // Its button goes with the banner, once the list is read again.
+      deleteButtonRef.current = null;
+    } catch {
+      // The mutation shows the error, and the banner stays.
+    }
+  };
 
   const [bannerTitle, setBannerTitle] = useState('');
   const [bannerBody, setBannerBody] = useState('');
@@ -67,45 +86,57 @@ const MenuPromosPage: React.FC = () => {
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
             <div>
-              <h2 className="text-sm font-semibold">{t('design.studio.promoBanners')}</h2>
+              <h2 ref={bannersHeadingRef} tabIndex={-1} className="text-sm font-semibold">
+                {t('design.studio.promoBanners')}
+              </h2>
             </div>
 
             <div className="space-y-2">
-              {banners.map((banner) => (
-                <div
-                  key={banner.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                  style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
-                >
-                  <div className="min-w-0">
-                    <div
-                      dir="auto"
-                      className="text-sm font-medium break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
-                    >
-                      {banner.title}
-                    </div>
-                    {banner.body && (
+              {banners.map((banner, index) => {
+                const name =
+                  banner.title?.trim() ||
+                  banner.body?.trim() ||
+                  t('design.studio.bannerPlace', { place: index + 1, total: banners.length });
+                return (
+                  <div
+                    key={banner.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                    style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
+                  >
+                    <div className="min-w-0">
                       <div
                         dir="auto"
-                        className="text-xs break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
-                        style={{ color: 'var(--dash-text-muted)' }}
+                        className="text-sm font-medium break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
                       >
-                        {banner.body}
+                        {banner.title}
                       </div>
-                    )}
+                      {banner.body && (
+                        <div
+                          dir="auto"
+                          className="text-xs break-words text-left [[dir='rtl']_&]:text-right sm:truncate"
+                          style={{ color: 'var(--dash-text-muted)' }}
+                        >
+                          {banner.body}
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-11 w-11 p-0 text-red-500 shrink-0 sm:h-7 sm:w-7"
+                      aria-label={t('design.studio.deleteBanner', { title: name })}
+                      onClick={(event) => {
+                        if (deleteTapRest.isResting()) return;
+                        deleteButtonRef.current = event.currentTarget;
+                        setBannerToDelete({ id: String(banner.id), name });
+                        setAskingToDelete(true);
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-11 w-11 p-0 text-red-500 shrink-0 sm:h-7 sm:w-7"
-                    aria-label={t('design.studio.deleteBanner', { title: banner.title })}
-                    disabled={deleteBanner.isPending}
-                    onClick={() => deleteBanner.mutate(String(banner.id))}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="space-y-2 pt-2">
@@ -225,6 +256,39 @@ const MenuPromosPage: React.FC = () => {
           </section>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={askingToDelete}
+        onOpenChange={(open) => {
+          setAskingToDelete(open);
+          // Closing uncovers the list again, with another banner under the finger.
+          deleteTapRest.start();
+        }}
+        title={t('design.studio.askDeleteBanner.title')}
+        description={
+          <>
+            <span
+              dir="auto"
+              className="block break-words text-left font-medium text-[var(--dash-text)] [[dir='rtl']_&]:text-right"
+            >
+              {bannerToDelete?.name}
+            </span>
+            <span className="mt-1 block">{t('design.studio.askDeleteBanner.description')}</span>
+          </>
+        }
+        cancelLabel={t('design.studio.askDeleteBanner.keep')}
+        confirmLabel={t('design.studio.askDeleteBanner.confirm')}
+        destructive
+        guardTaps
+        isLoading={deleteBanner.isPending}
+        onConfirm={deleteChosenBanner}
+        onCloseAutoFocus={(event) => {
+          const back = deleteButtonRef.current ?? bannersHeadingRef.current;
+          if (!back) return;
+          event.preventDefault();
+          back.focus();
+        }}
+      />
     </>
   );
 };

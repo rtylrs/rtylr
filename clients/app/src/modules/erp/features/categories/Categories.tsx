@@ -29,6 +29,7 @@ const Categories: React.FC = () => {
   const access = useUserStore((state) => state.user?.effectiveAccess);
   const canDelete =
     canEffectiveAccess(access, 'erp:products:delete') ||
+    canEffectiveAccess(access, 'menu:categories:edit') ||
     canEffectiveAccess(access, 'menu:menus:edit');
   const updateMut = useUpdateCategory();
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -60,6 +61,7 @@ const Categories: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/categories'].title))} />
       <PageHeader
+        guide="erp.categories"
         title={t(routeLabels['/erp/categories'].title)}
         description={t('erp.categories.subtitle')}
       />
@@ -266,6 +268,7 @@ const Categories: React.FC = () => {
       </div>
 
       <ConfirmModal
+        guide="erp.categories.delete"
         open={canDelete && confirmDelete !== null}
         title={t('erp.categories.confirmDeleteTitle')}
         description={t('erp.categories.confirmDeleteBody')}

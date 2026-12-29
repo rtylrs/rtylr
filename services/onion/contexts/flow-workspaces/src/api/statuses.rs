@@ -143,7 +143,7 @@ pub async fn set(
         },
     ))
 }
-async fn scope(s: &Workspaces, u: &AuthUser, permission: &str) -> Result<i64, Response> {
+pub(super) async fn scope(s: &Workspaces, u: &AuthUser, permission: &str) -> Result<i64, Response> {
     if !u.has_app_permission(APP_FLOW, permission) || !u.has_any_app_scope(APP_FLOW) {
         return Err(denied());
     }

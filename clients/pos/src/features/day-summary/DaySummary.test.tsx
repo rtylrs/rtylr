@@ -73,6 +73,18 @@ describe('DaySummaryScreen', () => {
 
   afterEach(cleanup);
 
+  it('shows separate Register totals for the same type in different currencies', () => {
+    const { summary } = useDaySummaryMock();
+    useDaySummaryMock.mockReturnValue({ summary: { ...summary, movementTotals: [
+      { currency: 'USD', kind: 'expense', paymentMethod: 'cash', amount: '7.250' },
+      { currency: 'LBP', kind: 'expense', paymentMethod: 'cash', amount: '10000.100' },
+    ] } });
+    render(<DaySummaryScreen />);
+    expect(screen.getAllByText('Expense')).toHaveLength(2);
+    expect(screen.getByText('USD 7.25')).toBeTruthy();
+    expect(screen.getByText('LBP 10,000.1')).toBeTruthy();
+  });
+
   it('shows every figure of a lira session in lira, never with a dollar sign', () => {
     useDaySummaryMock.mockReturnValue({
       loading: false,

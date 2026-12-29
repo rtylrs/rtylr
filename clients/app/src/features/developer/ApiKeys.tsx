@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
@@ -90,6 +91,7 @@ const ApiKeys: React.FC = () => {
       <HelmetContainer title="API keys · rtylr" />
       <div className="portal-management-page space-y-5 max-w-4xl">
         <PageHeader
+          guide="hub.api-keys"
           title={t('common.nav.apiKeys')}
           description={t('common.management.apiKeysDescription')}
           actions={
@@ -150,7 +152,7 @@ const ApiKeys: React.FC = () => {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Scopes</Label>
+                <Label guide="hub.api-keys.scopes">Scopes</Label>
                 {SCOPE_OPTIONS.map((opt) => (
                   <label
                     key={opt.key}
@@ -190,7 +192,9 @@ const ApiKeys: React.FC = () => {
         <Dialog open={!!showKey} onOpenChange={(o) => !o && setShowKey(null)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Your new API key</DialogTitle>
+              <GuideBeside guide="hub.api-keys.copy">
+                <DialogTitle>Your new API key</DialogTitle>
+              </GuideBeside>
               <DialogDescription>
                 Copy it now, you won&apos;t be able to see it again.
               </DialogDescription>
@@ -230,6 +234,7 @@ const ApiKeys: React.FC = () => {
         </Dialog>
 
         <ConfirmDialog
+          guide="hub.api-keys.revoke"
           open={!!toRevoke}
           onOpenChange={(o) => !o && setToRevoke(null)}
           title="Revoke API key?"

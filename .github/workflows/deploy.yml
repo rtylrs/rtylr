@@ -8,6 +8,9 @@ name: Deploy release
 on:
   workflow_call:
     inputs:
+      allow_rollback:
+        type: boolean
+        default: false
       release_tag:
         description: GitHub release tag to build, for example rtylr-v6.1.2
         required: true
@@ -53,6 +56,7 @@ jobs:
       dist_dir: ${{ matrix.dist_dir }}
       working_directory: ${{ matrix.working_directory }}
       project_name: ${{ matrix.project_name }}
+      allow_rollback: ${{ inputs.allow_rollback }}
       node_version: ${{ matrix.node_version }}
       post_deploy_script: ${{ matrix.post_deploy_script }}
     secrets: inherit
@@ -137,6 +141,7 @@ jobs:
       source_ref: ${{ inputs.release_tag }}
       version: ${{ inputs.version }}
       containers: ${{ toJSON(matrix.containers) }}
+      allow_rollback: ${{ inputs.allow_rollback }}
       cluster: ${{ matrix.cluster }}
       service: ${{ matrix.service }}
       desired_count: ${{ matrix.desired_count }}

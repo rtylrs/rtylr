@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -74,9 +75,11 @@ const TimeReports = (): React.JSX.Element => {
       <HelmetContainer title={`${t('flow.time.reports')} · Flow`} />
       <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
         <header className="mb-6">
-          <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.time.reports')}
-          </h1>
+          <GuideBeside guide="flow.reports" className="gap-4 pe-3.5">
+            <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
+              {t('flow.time.reports')}
+            </h1>
+          </GuideBeside>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <label htmlFor="reports-from" className="sr-only">
               {t('flow.time.reportsFrom')}
@@ -158,7 +161,12 @@ const TimeReports = (): React.JSX.Element => {
                     </th>
                   )}
                   <th className="pb-2 text-end text-flow-meta font-semibold uppercase tracking-wider">
-                    {t('flow.time.logged')}
+                    <GuideBeside
+                      guide="flow.reports.totals"
+                      className="justify-end gap-4 pe-3.5 min-h-11"
+                    >
+                      {t('flow.time.logged')}
+                    </GuideBeside>
                   </th>
                   {trackAttendance && (
                     <th className="pb-2 text-end text-flow-meta font-semibold uppercase tracking-wider">

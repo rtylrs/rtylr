@@ -560,11 +560,61 @@ impl SessionRepository for SqlxSessionRepository {
         Ok(counts)
     }
 
-    async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError> {
+    async fn count_cash(&self, session: &Session) -> Result<SessionCash, SessionError> {
         let mut tx = self.lock_session(session, &session.status).await?;
         let cash = self
             .session_cash_on(&mut tx, session.business_id, session.id)
             .await?;
+        tx.commit()
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        Ok(cash)
+    }
+
+    async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError> {
+        if !session.is_open() {
+            return self.count_cash(session).await;
+        }
+        let mut tx = self.lock_session(session, &session.status).await?;
+        let mut cash = self
+            .session_cash_on(&mut tx, session.business_id, session.id)
+            .await?;
+        // Read the same locked snapshot as the expected amounts. The Register list
+        // is limited to 200 rows; grouping here includes the whole session. Never
+        // feed these display totals back into the calculation used to close it.
+        let rows = sqlx::query_as::<_, (String, String, String, String)>(
+            "SELECT UPPER(TRIM(currency)) AS code, \
+                    CASE WHEN type = 'expense' AND supplier_id > 0 THEN 'supplier_payment' \
+                         WHEN type = 'cash_in' AND from_place = 'safe' THEN 'top_up' \
+                         ELSE type END AS kind, payment_method, CAST(SUM(amount) AS CHAR) \
+             FROM (SELECT currency, type, supplier_id, from_place, payment_method, amount, review_status, \
+                          COUNT(void_of_id) OVER (PARTITION BY COALESCE(void_of_id, id)) AS reversals \
+                   FROM pos_cash_movements \
+                   WHERE business_id = ? AND session_id = ? AND branch_id = ?) scoped \
+             WHERE reversals = 0 AND type <> 'void' AND review_status <> 'voided' \
+             GROUP BY code, kind, payment_method ORDER BY code, kind, payment_method",
+        )
+        .bind(session.business_id)
+        .bind(session.id)
+        .bind(session.location_id)
+        .fetch_all(&mut *tx)
+        .await;
+        // Only the display query is optional. Drop this read-only transaction
+        // on failure; the authorized cash snapshot was already read successfully.
+        let Ok(rows) = rows else {
+            return Ok(cash);
+        };
+        cash.movement_totals = rows
+            .into_iter()
+            .map(
+                |(currency, kind, payment_method, amount)| crate::domain::MovementTotal {
+                    currency,
+                    kind,
+                    payment_method,
+                    amount,
+                },
+            )
+            .collect();
         tx.commit()
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?;

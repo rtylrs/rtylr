@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -185,6 +186,7 @@ const Domain: React.FC = () => {
       <HelmetContainer title={t('settings.domain.pageTitle')} />
       <div className="portal-management-page space-y-6">
         <PageHeader
+          guide="hub.domain"
           title={t('common.nav.customDomain')}
           description={t('common.management.domainDescription')}
         />
@@ -237,7 +239,9 @@ const Domain: React.FC = () => {
           </CardHeader>
           <CardContent className="pt-0 space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="custom-domain">{t('settings.domain.domainLabel')}</Label>
+              <Label htmlFor="custom-domain" guide="hub.domain.host">
+                {t('settings.domain.domainLabel')}
+              </Label>
               <div className="flex items-center gap-2">
                 <Input
                   id="custom-domain"
@@ -265,9 +269,11 @@ const Domain: React.FC = () => {
 
                 {!isVerified && verificationToken && (
                   <div className="space-y-3">
-                    <h3 className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
-                      {t('settings.domain.verifyTitle')}
-                    </h3>
+                    <GuideBeside guide="hub.domain.verify">
+                      <h3 className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
+                        {t('settings.domain.verifyTitle')}
+                      </h3>
+                    </GuideBeside>
                     <p className="text-sm" style={{ color: 'var(--dash-text-muted)' }}>
                       {t('settings.domain.verifyIntro')}
                     </p>
@@ -312,9 +318,11 @@ const Domain: React.FC = () => {
                 )}
 
                 <div className="space-y-3">
-                  <h3 className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
-                    {t('settings.domain.routeTitle')}
-                  </h3>
+                  <GuideBeside guide="hub.domain.routing">
+                    <h3 className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
+                      {t('settings.domain.routeTitle')}
+                    </h3>
+                  </GuideBeside>
                   <p className="text-sm" style={{ color: 'var(--dash-text-muted)' }}>
                     {t('settings.domain.routeIntro')}
                   </p>
@@ -324,16 +332,18 @@ const Domain: React.FC = () => {
                 </div>
 
                 <div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => removeDomain.mutate()}
-                    disabled={removeDomain.isPending}
-                  >
-                    {removeDomain.isPending
-                      ? t('settings.domain.removing')
-                      : t('settings.domain.removeButton')}
-                  </Button>
+                  <GuideBeside guide="hub.domain.remove" className="gap-4 pe-3.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => removeDomain.mutate()}
+                      disabled={removeDomain.isPending}
+                    >
+                      {removeDomain.isPending
+                        ? t('settings.domain.removing')
+                        : t('settings.domain.removeButton')}
+                    </Button>
+                  </GuideBeside>
                 </div>
               </>
             )}

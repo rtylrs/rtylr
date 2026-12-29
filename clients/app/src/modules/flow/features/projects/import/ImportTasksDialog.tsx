@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -159,7 +160,9 @@ const ImportTasksDialog: React.FC<{
     >
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{t('flow.taskImport.title')}</DialogTitle>
+          <GuideBeside guide="flow.import" className="gap-4 pe-3.5">
+            <DialogTitle>{t('flow.taskImport.title')}</DialogTitle>
+          </GuideBeside>
           <DialogDescription>
             {t('flow.taskImport.description', { max: MAX_IMPORT_ROWS })}
           </DialogDescription>
@@ -200,9 +203,11 @@ const ImportTasksDialog: React.FC<{
               {t('flow.taskImport.sampleFile')}
             </button>
           </div>
-          <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
-            {t('flow.taskImport.columns')}
-          </p>
+          <GuideBeside guide="flow.import.columns" className="gap-4 pe-3.5">
+            <p className="text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
+              {t('flow.taskImport.columns')}
+            </p>
+          </GuideBeside>
 
           {preview?.missingTitle && (
             <p role="alert" className="text-flow-meta" style={{ color: 'var(--flow-danger-fg)' }}>
@@ -211,22 +216,24 @@ const ImportTasksDialog: React.FC<{
           )}
           {preview && !preview.missingTitle && (
             <>
-              <p
-                role="status"
-                className="text-flow-meta"
-                style={{
-                  color: rowsWithIssues > 0 ? 'var(--flow-danger-fg)' : 'var(--flow-text-muted)',
-                }}
-              >
-                {rowsWithIssues > 0
-                  ? t('flow.taskImport.summaryIssues', {
-                      count: preview.rows.length,
-                      issues: rowsWithIssues,
-                    })
-                  : t('flow.taskImport.summary', { count: preview.rows.length })}
-                {preview.truncated &&
-                  ` ${t('flow.taskImport.truncated', { max: MAX_IMPORT_ROWS })}`}
-              </p>
+              <GuideBeside guide="flow.import.summary" className="gap-4 pe-3.5">
+                <p
+                  role="status"
+                  className="text-flow-meta"
+                  style={{
+                    color: rowsWithIssues > 0 ? 'var(--flow-danger-fg)' : 'var(--flow-text-muted)',
+                  }}
+                >
+                  {rowsWithIssues > 0
+                    ? t('flow.taskImport.summaryIssues', {
+                        count: preview.rows.length,
+                        issues: rowsWithIssues,
+                      })
+                    : t('flow.taskImport.summary', { count: preview.rows.length })}
+                  {preview.truncated &&
+                    ` ${t('flow.taskImport.truncated', { max: MAX_IMPORT_ROWS })}`}
+                </p>
+              </GuideBeside>
               <div
                 className="max-h-[320px] overflow-auto rounded-md"
                 style={{ border: '1px solid var(--flow-border)' }}

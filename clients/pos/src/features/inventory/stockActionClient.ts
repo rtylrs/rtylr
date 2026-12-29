@@ -28,9 +28,9 @@ export const listLowStock = (branchId: string) => stockClient.lowStock({ branchI
 export function sendStockAction({ action, payload, idempotencyKey }: StockActionSubmission) {
   switch (action) {
     case 'receive':
-      return stockClient.receiveStock(payload);
+      return stockClient.receiveStock(payload, { headers: operatorTokenHeader() });
     case 'adjust':
-      return stockClient.adjustStock(payload);
+      return stockClient.adjustStock(payload, { headers: operatorTokenHeader() });
     case 'waste':
       return stockClient.wasteStock(
         { ...payload, clientKey: idempotencyKey },
@@ -38,7 +38,7 @@ export function sendStockAction({ action, payload, idempotencyKey }: StockAction
       );
     case 'transfer':
       return stockClient.transferStock(payload, {
-        headers: { 'Idempotency-Key': idempotencyKey },
+        headers: { ...operatorTokenHeader(), 'Idempotency-Key': idempotencyKey },
       });
   }
 }

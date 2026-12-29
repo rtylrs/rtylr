@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useUserStore } from '../../../../shared/stores/userStore';
@@ -82,18 +83,21 @@ const Payroll = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.payroll'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.payroll"
           title={t('hrPayroll.title')}
           subtitle={t('hrPayroll.subtitle')}
           right={
             canRunPayroll ? (
-              <Button
-                variant="primary"
-                icon={<Play size={13} />}
-                onClick={handleTriggerRun}
-                disabled={triggerRun.isPending}
-              >
-                {t('hrPayroll.triggerRun')}
-              </Button>
+              <GuideBeside guide="hr.payroll.trigger" className="gap-4 pe-5 min-h-11">
+                <Button
+                  variant="primary"
+                  icon={<Play size={13} />}
+                  onClick={handleTriggerRun}
+                  disabled={triggerRun.isPending}
+                >
+                  {t('hrPayroll.triggerRun')}
+                </Button>
+              </GuideBeside>
             ) : undefined
           }
         />
@@ -108,6 +112,7 @@ const Payroll = (): React.JSX.Element => {
         >
           {[
             {
+              gross: true,
               label: t('hrPayroll.stats.totalGross'),
               value: formatCurrency(totalGross, settings?.currency),
               icon: DollarSign,
@@ -147,9 +152,15 @@ const Payroll = (): React.JSX.Element => {
               <div
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
               >
-                <span style={{ fontSize: 12, fontWeight: 500, color: card.color }}>
-                  {card.label}
-                </span>
+                <GuideBeside
+                  guide="hr.payroll.totals"
+                  enabled={'gross' in card}
+                  className="gap-4 pe-5 min-h-11"
+                >
+                  <span style={{ fontSize: 12, fontWeight: 500, color: card.color }}>
+                    {card.label}
+                  </span>
+                </GuideBeside>
                 <card.icon size={16} style={{ color: card.color }} />
               </div>
               <p style={{ margin: 0, fontSize: 22, fontWeight: 700, color: card.color }}>

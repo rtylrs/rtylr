@@ -37,6 +37,7 @@ const Groups = (): React.JSX.Element => {
       <NewGroupDialog open={creating} onOpenChange={setCreating} />
       <div className="portal-management-page space-y-6">
         <PageHeader
+          guide="hub.groups"
           title={t('team.groups.title')}
           description={t('team.groups.subtitle')}
           actions={
@@ -94,7 +95,7 @@ const Groups = (): React.JSX.Element => {
             <>
               {/* Header */}
               <div
-                className="portal-list-heading grid grid-cols-12 min-w-[620px] gap-3 items-center px-5 py-3"
+                className="portal-list-heading hidden lg:grid lg:grid-cols-12 gap-3 items-center px-5 py-3"
                 style={{
                   color: 'var(--dash-text-dim)',
                   borderBottom: '1px solid var(--dash-border)',
@@ -115,12 +116,12 @@ const Groups = (): React.JSX.Element => {
                 return (
                   <div
                     key={g.id}
-                    className="grid grid-cols-12 min-w-[620px] gap-3 items-center px-5 py-4.5 cursor-pointer hover:bg-[var(--dash-hover)] transition-colors"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-12 gap-3 items-center px-3 lg:px-5 py-4.5 cursor-pointer hover:bg-[var(--dash-hover)] transition-colors"
                     style={{ borderBottom: '1px solid var(--dash-border)' }}
                     onClick={() => navigate({ to: `/team/groups/${g.id}` })}
                   >
                     {/* Name */}
-                    <div className="col-span-5 flex items-center gap-3 min-w-0">
+                    <div className="lg:col-span-5 flex items-center gap-3 min-w-0">
                       <div
                         className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
                         style={{
@@ -149,7 +150,7 @@ const Groups = (): React.JSX.Element => {
                     </div>
 
                     {/* Licensed apps and permission profile count */}
-                    <div className="col-span-4 flex items-center gap-1 flex-wrap">
+                    <div className="col-start-1 lg:col-start-auto lg:col-span-4 flex items-center gap-1 flex-wrap">
                       {activeAppIds.length === 0 ? (
                         <span className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
                           {t('team.groups.noneLabel')}
@@ -179,7 +180,7 @@ const Groups = (): React.JSX.Element => {
                     </div>
 
                     {/* Members */}
-                    <div className="col-span-2">
+                    <div className="col-start-1 lg:col-start-auto lg:col-span-2">
                       <span className="text-sm font-medium" style={{ color: 'var(--dash-text)' }}>
                         {g.memberCount}
                       </span>
@@ -191,7 +192,7 @@ const Groups = (): React.JSX.Element => {
                     </div>
 
                     {/* Actions */}
-                    <div className="col-span-1 flex justify-end items-center gap-1">
+                    <div className="col-start-2 row-start-1 lg:col-start-auto lg:row-start-auto lg:col-span-1 flex justify-end items-center gap-1">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -199,7 +200,7 @@ const Groups = (): React.JSX.Element => {
                           setConfirmDelete(g);
                         }}
                         aria-label={t('team.groups.deleteConfirm')}
-                        className="h-7 w-7 rounded-lg flex items-center justify-center hover:bg-[var(--dash-hover)] transition-colors"
+                        className="size-11 shrink-0 rounded-lg flex items-center justify-center hover:bg-[var(--dash-hover)] transition-colors"
                         style={{ color: 'var(--dash-text-muted)' }}
                       >
                         <Trash2 size={13} />
@@ -214,6 +215,7 @@ const Groups = (): React.JSX.Element => {
         </div>
 
         <ConfirmDialog
+          guide="hub.groups.delete"
           open={!!confirmDelete}
           onOpenChange={(o) => !o && setConfirmDelete(null)}
           title={t('team.groups.deleteTitle', { name: confirmDelete?.name ?? '' })}

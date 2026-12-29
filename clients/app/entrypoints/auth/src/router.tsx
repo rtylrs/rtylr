@@ -8,7 +8,7 @@ import {
   Outlet,
   useRouterState,
 } from '@tanstack/react-router';
-import { FullScreenLoader } from '@voxire/components';
+import { FullScreenLoader } from '../../../src/shared/components/FullScreenLoader';
 import { ErrorBoundary } from '@voxire/ui';
 import { AnimatedRoutes } from '@voxire/components';
 import Public from './layouts/Public/public';
@@ -169,6 +169,9 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export const router = createRouter({
+  defaultPendingComponent: FullScreenLoader,
+  defaultPendingMs: 0,
+  defaultPendingMinMs: 0,
   routeTree,
   // Verification tokens look like decimals. JSON parsing would round long IDs
   // and strip trailing zeros from the ten-digit code before the route sees it.

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +31,7 @@ const Feedback: React.FC = () => {
       <HelmetContainer title={`${t('crm.feedback.pageTitle')} · rtylr`} />
       <div style={{ maxWidth: '1100px' }}>
         <PageHeader
+          guide="crm.feedback"
           title={t('crm.feedback.title')}
           subtitle={
             isError
@@ -44,23 +46,25 @@ const Feedback: React.FC = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 165px), 1fr))',
               gap: '12px',
               marginBottom: '20px',
             }}
           >
             <Card>
-              <div
-                style={{
-                  fontSize: '10px',
-                  color: 'var(--hub-text-dim)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  fontWeight: 700,
-                }}
-              >
-                {t('crm.feedback.npsScore')}
-              </div>
+              <GuideBeside guide="crm.feedback.score" className="gap-4 pe-5 min-h-11">
+                <div
+                  style={{
+                    fontSize: '10px',
+                    color: 'var(--hub-text-dim)',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    fontWeight: 700,
+                  }}
+                >
+                  {t('crm.feedback.npsScore')}
+                </div>
+              </GuideBeside>
               <div
                 style={{
                   fontSize: '28px',

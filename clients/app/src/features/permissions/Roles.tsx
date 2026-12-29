@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -125,6 +126,7 @@ const Roles: React.FC = () => {
       <HelmetContainer title={`${t('common.permissionProfiles.title')} · rtylr`} />
       <div className="portal-management-page space-y-5 max-w-5xl">
         <PageHeader
+          guide="hub.permissions"
           title={t('common.permissionProfiles.title')}
           description={t('common.permissionProfiles.description')}
           actions={
@@ -261,13 +263,15 @@ const Roles: React.FC = () => {
             </DialogHeader>
             <div className="grid gap-5 px-6 pb-6">
               <div className="space-y-2">
-                <label
-                  htmlFor="permission-profile-app"
-                  className="block text-xs font-medium"
-                  style={{ color: 'var(--dash-text-dim)' }}
-                >
-                  {t('common.roleManagement.application')}
-                </label>
+                <GuideBeside guide="hub.permissions.application" className="gap-4 pe-3.5 pb-1.5">
+                  <label
+                    htmlFor="permission-profile-app"
+                    className="block text-xs font-medium"
+                    style={{ color: 'var(--dash-text-dim)' }}
+                  >
+                    {t('common.roleManagement.application')}
+                  </label>
+                </GuideBeside>
                 <Select
                   id="permission-profile-app"
                   value={roleAppId}
@@ -413,6 +417,7 @@ const Roles: React.FC = () => {
       </Dialog>
 
       <ConfirmDialog
+        guide="hub.permissions.archive"
         open={archivingRole !== null}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) setArchivingRole(null);

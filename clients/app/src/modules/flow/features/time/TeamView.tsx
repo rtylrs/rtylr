@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -54,9 +55,11 @@ const TeamView = (): React.JSX.Element => {
       >
         <header className="mb-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
-              {t('flow.time.team')}
-            </h1>
+            <GuideBeside guide="flow.team-time" className="gap-4 pe-3.5">
+              <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
+                {t('flow.time.team')}
+              </h1>
+            </GuideBeside>
             <div
               className="inline-flex rounded-md p-0.5"
               role="group"
@@ -85,18 +88,20 @@ const TeamView = (): React.JSX.Element => {
               <label htmlFor="team-view-date" className="sr-only">
                 {t('flow.time.date')}
               </label>
-              <DatePicker
-                id="team-view-date"
-                value={date}
-                onChange={setDate}
-                locale={i18n.language}
-                wrapperClassName="mt-2"
-                className="w-auto"
-                labels={{
-                  previousMonth: t('flowCommon.datePicker.previousMonth'),
-                  nextMonth: t('flowCommon.datePicker.nextMonth'),
-                }}
-              />
+              <GuideBeside guide="flow.team-time.unaccounted" className="pt-2 gap-4 pe-3.5">
+                <DatePicker
+                  id="team-view-date"
+                  value={date}
+                  onChange={setDate}
+                  locale={i18n.language}
+                  wrapperClassName="mt-2"
+                  className="w-auto"
+                  labels={{
+                    previousMonth: t('flowCommon.datePicker.previousMonth'),
+                    nextMonth: t('flowCommon.datePicker.nextMonth'),
+                  }}
+                />
+              </GuideBeside>
             </>
           )}
         </header>

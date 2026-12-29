@@ -114,6 +114,7 @@ const Leave = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.leave'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.leave"
           title={t('hrLeave.title')}
           subtitle={t('hrLeave.subtitle')}
           right={

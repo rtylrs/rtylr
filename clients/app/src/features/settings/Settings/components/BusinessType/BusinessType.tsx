@@ -67,6 +67,7 @@ const BusinessTypeSettings: React.FC = () => {
       <HelmetContainer title={`${t('common.nav.industry')} · rtylr`} />
       <div className={cn('portal-management-page space-y-6', hasChanges && 'pb-24')}>
         <PageHeader
+          guide="hub.industry"
           title={t('common.nav.industry')}
           description={t('common.management.industryDescription')}
         />

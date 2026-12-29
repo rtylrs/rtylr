@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -30,36 +31,40 @@ const RecycleBinNotice = ({
         color: 'var(--flow-text)',
       }}
     >
-      <p className="flex min-w-0 items-start gap-2">
-        <Trash2
-          size={14}
-          aria-hidden="true"
-          className="mt-0.5 shrink-0"
-          style={{ color: 'var(--flow-warn-fg)' }}
-        />
-        <span>
-          <strong className="font-semibold">{t('flow.bin.projectNotice')}</strong>
-          {purgeAt && (
-            <>
-              {' '}
-              {t('flow.bin.projectDeletedOn', {
-                date: formatLongDate(purgeAt.slice(0, 10), i18n.language),
-              })}
-            </>
-          )}
-          {!canRestore && <> {t('flow.bin.projectAskAdmin')}</>}
-        </span>
-      </p>
+      <GuideBeside guide="flow.project" className="gap-4 pe-3.5">
+        <p className="flex min-w-0 items-start gap-2">
+          <Trash2
+            size={14}
+            aria-hidden="true"
+            className="mt-0.5 shrink-0"
+            style={{ color: 'var(--flow-warn-fg)' }}
+          />
+          <span>
+            <strong className="font-semibold">{t('flow.bin.projectNotice')}</strong>
+            {purgeAt && (
+              <>
+                {' '}
+                {t('flow.bin.projectDeletedOn', {
+                  date: formatLongDate(purgeAt.slice(0, 10), i18n.language),
+                })}
+              </>
+            )}
+            {!canRestore && <> {t('flow.bin.projectAskAdmin')}</>}
+          </span>
+        </p>
+      </GuideBeside>
       {canRestore && (
-        <button
-          type="button"
-          onClick={() => restore.mutate(projectId)}
-          disabled={restore.isPending}
-          className="flow-focus flex min-h-[44px] shrink-0 items-center justify-center rounded-md px-3 font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:min-h-8"
-          style={{ background: 'var(--flow-action-bg)', color: 'var(--flow-on-accent)' }}
-        >
-          {t('flow.bin.restoreProject')}
-        </button>
+        <GuideBeside guide="flow.project.restore" className="gap-4 pe-3.5">
+          <button
+            type="button"
+            onClick={() => restore.mutate(projectId)}
+            disabled={restore.isPending}
+            className="flow-focus flex min-h-[44px] shrink-0 items-center justify-center rounded-md px-3 font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 sm:min-h-8"
+            style={{ background: 'var(--flow-action-bg)', color: 'var(--flow-on-accent)' }}
+          >
+            {t('flow.bin.restoreProject')}
+          </button>
+        </GuideBeside>
       )}
     </div>
   );

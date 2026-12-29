@@ -149,7 +149,7 @@ const MyReview = (): React.JSX.Element => {
   if (!selfReview) {
     return (
       <div>
-        <SectionHeader title={t('hrPerformance.myReview.title')} />
+        <SectionHeader guide="hr.my-review" title={t('hrPerformance.myReview.title')} />
         <EmptyState
           icon={ClipboardList}
           title={t('hrPerformance.myReview.emptyTitle')}
@@ -170,6 +170,7 @@ const MyReview = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.myReview'))} />
       <div>
         <SectionHeader
+          guide="hr.my-review"
           title={t('hrPerformance.myReview.title')}
           subtitle={t('hrPerformance.myReview.subtitle')}
         />

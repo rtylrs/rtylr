@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useRef, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useNavigate } from '@tanstack/react-router';
@@ -71,9 +72,11 @@ const Employees = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.employees'))} />
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
-            {t('hrEmployees.directory')}
-          </h1>
+          <GuideBeside guide="hr.employees" className="gap-4 pe-5 min-h-11">
+            <h1 className="text-lg font-semibold" style={{ color: 'var(--hr-text)' }}>
+              {t('hrEmployees.directory')}
+            </h1>
+          </GuideBeside>
           <button
             type="button"
             onClick={() => navigate({ to: '/hr/employees/new' })}

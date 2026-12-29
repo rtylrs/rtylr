@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker, type GuideTopicId } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
 import { useNavigate, useParams } from '@tanstack/react-router';
@@ -626,21 +628,23 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
           <div className="flow-task-detail-body max-w-3xl mx-auto px-4 py-6 sm:px-8 sm:py-8">
             <BlockedBadge taskId={String(task.id)} />
             {/* Title */}
-            <TaskTextField
-              aria-label={t('flow.taskDetail.taskTitle')}
-              key={`${task.id}-title`}
-              wrap
-              value={task.title}
-              required
-              onSave={(title) => updateTask(task.id, { title })}
-              disabled={!canEdit}
-              // 20px at every width. S-12 asks for 20px; `sm:text-2xl` took it
-              // to 24 on desktop, and the review measured 30px before that.
-              className="w-full bg-transparent font-bold mb-4 text-xl resize-none disabled:opacity-70"
-              style={{
-                color: 'var(--flow-text)',
-              }}
-            />
+            <GuideBeside guide="flow.task" className="items-start gap-4 pe-3.5 pt-3.5">
+              <TaskTextField
+                aria-label={t('flow.taskDetail.taskTitle')}
+                key={`${task.id}-title`}
+                wrap
+                value={task.title}
+                required
+                onSave={(title) => updateTask(task.id, { title })}
+                disabled={!canEdit}
+                // 20px at every width. S-12 asks for 20px; `sm:text-2xl` took it
+                // to 24 on desktop, and the review measured 30px before that.
+                className="w-full bg-transparent font-bold mb-4 text-xl resize-none disabled:opacity-70"
+                style={{
+                  color: 'var(--flow-text)',
+                }}
+              />
+            </GuideBeside>
             {/* Description */}
             <DescriptionEditor
               key={`${task.id}-description`}
@@ -866,6 +870,9 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
             label={t(`flow.crmFollowUp.${task.crmTask.recordKind === 'deal' ? 'deal' : 'lead'}`)}
           >
             <CrmRecordLink crmTask={task.crmTask} />
+            {task.crmTask.type === 'call' && (
+              <GuideMarker topic="flow.task.call" className="mx-4 my-3.5" />
+            )}
           </DetailField>
         )}
 
@@ -976,7 +983,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
           />
         </DetailField>
 
-        <DetailField icon={Clock} label={t('flow.taskDetail.estimate')}>
+        <DetailField icon={Clock} guide="flow.task.estimate" label={t('flow.taskDetail.estimate')}>
           <TaskTextField
             type="number"
             min={0}
@@ -1088,7 +1095,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
           />
         </DetailField>
 
-        <DetailField icon={Pin} label={t('flow.taskDetail.today')}>
+        <DetailField icon={Pin} guide="flow.task.pin" label={t('flow.taskDetail.today')}>
           <button
             type="button"
             onClick={() => updateTask(task.id, { focusPin: !task.focusPin })}
@@ -1165,7 +1172,11 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
           />
         )}
 
-        <DetailField icon={Link2} label={t('flow.taskDetail.relations')}>
+        <DetailField
+          icon={Link2}
+          guide="flow.task.relations"
+          label={t('flow.taskDetail.relations')}
+        >
           <RelationsSection
             taskId={String(task.id)}
             identifier={task.identifier ?? String(task.id)}
@@ -1262,6 +1273,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
         pending={createStatus.isPending}
       />
       <ConfirmDialog
+        guide="flow.task.delete"
         open={confirmingDelete}
         onOpenChange={setConfirmingDelete}
         title={t('flow.taskMenu.deleteTitle')}
@@ -1301,10 +1313,11 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
 // ── DetailField ───────────────────────────────────────────────────────────────
 
 const DetailField: React.FC<{
+  guide?: GuideTopicId;
   icon: React.ComponentType<{ size?: number }>;
   label: string;
   children: React.ReactNode;
-}> = ({ icon: Icon, label, children }) => (
+}> = ({ icon: Icon, label, children, guide }) => (
   <div className="flow-task-detail-field mb-5">
     <div className="flex items-center gap-1.5 mb-1.5">
       <Icon size={11} />
@@ -1314,6 +1327,7 @@ const DetailField: React.FC<{
       >
         {label}
       </span>
+      {guide && <GuideMarker topic={guide} className="mx-3.5 my-3.5 shrink-0" />}
     </div>
     <div>{children}</div>
   </div>
