@@ -1,6 +1,6 @@
 use super::{history, resume, SqlOrders};
 use crate::{
-    application::resume::Change,
+    application::resume::{person_may, Change, REFUND, VOID},
     domain::{
         resume::Failure,
         settlement::{refundable, voidable, Reversal},
@@ -94,8 +94,8 @@ pub(super) async fn reverse(
     // With or without an operator token, the account must hold the action at
     // the order's location; the locked read below confirms the location.
     change.edit.authorize(branch)?;
-    let actor = change
-        .identify(repo, branch)
+    let (actor, person) = change
+        .identify_at(repo, branch)
         .await
         .map_err(Failure::Actor)?;
     let mut tx = repo.0.begin().await?;
@@ -113,22 +113,16 @@ pub(super) async fn reverse(
     let terminal = row
         .try_get::<Option<i64>, _>("terminal_id")?
         .filter(|v| *v > 0);
-    // With a PIN sign-in, the PIN user's own settings decide too.
-    let pin = if change.edit.own() {
-        resume::Pin::of(&change, &actor, branch)?
-    } else {
-        None
-    };
+    // With a PIN sign-in, the Team role of the person behind it decides too.
+    let pin = change.edit.own() && resume::Pin::of(&change, &actor, branch)?.is_some();
     let refund_id = if let Some(refund) = &change.edit.refund {
         if let Some(key) = refund.key.as_deref() {
             if let Some(refund_id) = replayed(&mut tx, business, id, key, refund.cents()).await? {
                 return Ok(Some(refund_id));
             }
         }
-        if let Some(pin) = pin {
-            if !resume::settings(&mut tx, business, pin).await?.refund {
-                return Err(Failure::Setting(NO_REFUNDS));
-            }
+        if pin && !person_may(&person, REFUND, branch) {
+            return Err(Failure::Setting(NO_REFUNDS));
         }
         let method = row
             .try_get::<Option<String>, _>("payment_method")?
@@ -219,10 +213,8 @@ pub(super) async fn reverse(
         Some(refund_id)
     } else {
         if voidable(&before.status, &payment)? {
-            if let Some(pin) = pin {
-                if !resume::settings(&mut tx, business, pin).await?.void {
-                    return Err(Failure::Setting(NO_VOIDS));
-                }
+            if pin && !person_may(&person, VOID, branch) {
+                return Err(Failure::Setting(NO_VOIDS));
             }
             sqlx::query("UPDATE pos_orders SET status='voided',notes=CONCAT(COALESCE(notes,''),?) WHERE business_id=? AND id=? AND status<>'voided'")
                 .bind(format!(" [Voided: {}]",change.edit.reason)).bind(business).bind(id).execute(&mut *tx).await?;
