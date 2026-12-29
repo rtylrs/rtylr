@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { motion, type Variants } from 'motion/react';
 import { HelmetContainer } from '@voxire/components';
@@ -191,9 +192,11 @@ const Dashboard: React.FC = () => {
         className="flex flex-wrap items-start justify-between gap-4"
       >
         <div>
-          <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-            {t('erp.dashboard.inventoryOverview')}
-          </h2>
+          <GuideBeside guide="erp.dashboard" className="gap-4 pe-5 min-h-11">
+            <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+              {t('erp.dashboard.inventoryOverview')}
+            </h2>
+          </GuideBeside>
           <p className="text-sm mt-0.5" style={{ color: 'var(--hub-text-muted)' }}>
             {today}
           </p>
@@ -389,9 +392,11 @@ const Dashboard: React.FC = () => {
         <motion.div variants={itemVariants} className={CARD_CLASS} style={CARD_STYLE}>
           <div className="flex items-center gap-2 mb-3">
             <TrendingDown size={15} style={{ color: 'var(--erp-danger)' }} />
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.dashboard.lowStockAlert')}
-            </h3>
+            <GuideBeside guide="erp.dashboard.attention" className="gap-4 pe-5 min-h-11">
+              <h3 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
+                {t('erp.dashboard.lowStockAlert')}
+              </h3>
+            </GuideBeside>
             <span
               className="ml-auto text-xs px-2 py-0.5 rounded-full font-medium"
               style={{

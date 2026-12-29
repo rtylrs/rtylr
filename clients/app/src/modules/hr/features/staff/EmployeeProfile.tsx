@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { formatDate } from '../../shared/lib/dateUtils';
@@ -132,9 +133,11 @@ const EmployeeProfile: React.FC = () => {
             {initials(staff.name)}
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--hr-text)' }}>
-              {staff.name}
-            </h1>
+            <GuideBeside guide="hr.profile" className="gap-4 pe-5 min-h-11">
+              <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: 'var(--hr-text)' }}>
+                {staff.name}
+              </h1>
+            </GuideBeside>
             <p style={{ margin: '4px 0', fontSize: 13, color: 'var(--hr-text-muted)' }}>
               {staff.role} • {staff.department}
             </p>
@@ -269,7 +272,7 @@ const EmployeeProfile: React.FC = () => {
         {/* Leave balances (HR approvers) */}
         {canViewLeaveBalances && matchedEmployeeId && (
           <Card>
-            <SectionHeader title={t('hrStaff.profile.leaveBalances')} />
+            <SectionHeader guide="hr.profile.balances" title={t('hrStaff.profile.leaveBalances')} />
             <div style={{ marginTop: 12 }}>
               <LeaveBalances employeeId={matchedEmployeeId} />
             </div>

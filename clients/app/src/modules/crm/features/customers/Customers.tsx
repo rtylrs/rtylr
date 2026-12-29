@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
@@ -244,6 +245,7 @@ const Customers: React.FC = () => {
       <HelmetContainer title={`${t('crm.customers.pageTitle')} · rtylr`} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1280px' }}>
         <PageHeader
+          guide="crm.customers"
           title={t('crm.customers.pageTitle')}
           subtitle={t('crm.customers.loadedCount', { count: customers.length })}
           actions={
@@ -255,9 +257,11 @@ const Customers: React.FC = () => {
                 </Button>
               )}
               {canExport && (
-                <Button variant="outline" onClick={exportCsv}>
-                  {t('crm.customers.exportCsv')}
-                </Button>
+                <GuideBeside guide="crm.customers.export" className="gap-4 pe-4 min-h-11">
+                  <Button variant="outline" onClick={exportCsv}>
+                    {t('crm.customers.exportCsv')}
+                  </Button>
+                </GuideBeside>
               )}
               {canCreate && (
                 <Button variant="primary" onClick={() => navigate({ to: '/crm/customers/new' })}>
@@ -357,18 +361,30 @@ const Customers: React.FC = () => {
           <div
             style={{
               display: 'flex',
+              flexWrap: 'wrap',
               alignItems: 'center',
-              gap: '10px',
+              gap: '16px',
               padding: '10px 14px',
               background: 'var(--dash-hover)',
               border: '1px solid var(--dash-border)',
               borderRadius: '10px',
             }}
           >
-            <span style={{ fontSize: '12px', color: 'var(--hub-text)', fontWeight: 600 }}>
-              {selected.size} selected
-            </span>
-            <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginLeft: 'auto' }}>
+            <GuideBeside guide="crm.customers.tags" className="gap-4 pe-5 min-h-11">
+              <span style={{ fontSize: '12px', color: 'var(--hub-text)', fontWeight: 600 }}>
+                {selected.size} selected
+              </span>
+            </GuideBeside>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '6px',
+                alignItems: 'center',
+                marginInlineStart: 'auto',
+                minWidth: 0,
+              }}
+            >
               <TagIcon size={12} style={{ color: 'var(--hub-text-muted)' }} />
               <input
                 value={bulkTag}
@@ -376,15 +392,17 @@ const Customers: React.FC = () => {
                 placeholder={t('crm.customers.addTagPlaceholder')}
                 onKeyDown={(e) => e.key === 'Enter' && applyBulkTag()}
                 style={{
-                  height: '30px',
+                  height: '44px',
                   padding: '0 10px',
                   borderRadius: '6px',
                   background: 'var(--hub-input-bg)',
                   border: '1px solid var(--hub-border)',
                   color: 'var(--hub-text)',
-                  fontSize: '12px',
+                  fontSize: '16px',
                   outline: 'none',
                   width: '160px',
+                  minWidth: 0,
+                  flex: '1 1 130px',
                 }}
               />
               <Button variant="primary" onClick={applyBulkTag} style={{ padding: '6px 12px' }}>
@@ -553,6 +571,7 @@ const Customers: React.FC = () => {
                           </div>
                         </td>
                         <td
+                          className="min-w-36 wrap-anywhere"
                           style={{
                             padding: '12px 16px',
                             fontSize: '12px',

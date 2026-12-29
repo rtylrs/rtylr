@@ -24,6 +24,7 @@ const LowStockAlerts: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/alerts'].title))} />
       <PageHeader
+        guide="erp.alerts"
         title="Low Stock Alerts"
         description={`${items.length} items below minimum stock levels`}
       />

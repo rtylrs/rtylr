@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DatePicker } from '@voxire/ui';
@@ -62,7 +63,9 @@ export const StartCycleDialog: React.FC<StartCycleDialogProps> = ({
     <Dialog open={cycle !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('flow.backlog.start.title', { name: cycle?.name ?? '' })}</DialogTitle>
+          <GuideBeside guide="flow.backlog.start" className="gap-4 pe-3.5">
+            <DialogTitle>{t('flow.backlog.start.title', { name: cycle?.name ?? '' })}</DialogTitle>
+          </GuideBeside>
           <DialogDescription>{t('flow.backlog.start.description')}</DialogDescription>
         </DialogHeader>
         {blocked ? (
@@ -225,7 +228,11 @@ export const CompleteCycleDialog: React.FC<CompleteCycleDialogProps> = ({
     <Dialog open={cycle !== null} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t('flow.backlog.complete.title', { name: cycle?.name ?? '' })}</DialogTitle>
+          <GuideBeside guide="flow.backlog.complete" className="gap-4 pe-3.5">
+            <DialogTitle>
+              {t('flow.backlog.complete.title', { name: cycle?.name ?? '' })}
+            </DialogTitle>
+          </GuideBeside>
           <DialogDescription>{summary}</DialogDescription>
         </DialogHeader>
         <p

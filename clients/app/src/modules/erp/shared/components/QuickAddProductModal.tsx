@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X, PackagePlus, Plus, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -408,14 +409,16 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
           style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
         >
           <div className="flex items-center justify-between mb-4">
-            <h3
-              id={titleId}
-              className="text-sm font-semibold flex items-center gap-2"
-              style={{ color: 'var(--hub-text)' }}
-            >
-              <PackagePlus size={14} style={{ color: 'var(--erp-accent)' }} />
-              {t('erp.products.new')}
-            </h3>
+            <GuideBeside guide="erp.item" className="gap-4 pe-4 min-h-11">
+              <h3
+                id={titleId}
+                className="text-sm font-semibold flex items-center gap-2"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                <PackagePlus size={14} style={{ color: 'var(--erp-accent)' }} />
+                {t('erp.products.new')}
+              </h3>
+            </GuideBeside>
             <button
               type="button"
               onClick={requestClose}
@@ -504,39 +507,44 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               className={`${inputClass} resize-none`}
               style={inputStyle}
             />
-            <div className="grid grid-cols-[1fr_auto] gap-2">
-              <input
-                aria-label="Product image URL"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="Product image URL"
-                className={inputClass}
-                style={inputStyle}
-              />
-              <button
-                type="button"
-                onClick={() => imageInputRef.current?.click()}
-                disabled={uploadingImage}
-                className="px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"
-                style={{
-                  background: 'var(--hub-hover)',
-                  border: '1px solid var(--hub-border)',
-                  color: 'var(--hub-text)',
-                }}
-              >
-                <Upload size={14} />
-                {uploadingImage ? 'Uploading...' : 'Upload'}
-              </button>
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  void handleImageUpload(e.target.files?.[0]);
-                }}
-              />
-            </div>
+            <GuideBeside
+              guide="erp.item.image"
+              className="gap-4 pe-4 min-h-11 [&>div]:min-w-0 [&>div]:flex-1"
+            >
+              <div className="grid grid-cols-[1fr_auto] gap-2">
+                <input
+                  aria-label="Product image URL"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="Product image URL"
+                  className={inputClass}
+                  style={inputStyle}
+                />
+                <button
+                  type="button"
+                  onClick={() => imageInputRef.current?.click()}
+                  disabled={uploadingImage}
+                  className="px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2"
+                  style={{
+                    background: 'var(--hub-hover)',
+                    border: '1px solid var(--hub-border)',
+                    color: 'var(--hub-text)',
+                  }}
+                >
+                  <Upload size={14} />
+                  {uploadingImage ? 'Uploading...' : 'Upload'}
+                </button>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleImageUpload(e.target.files?.[0]);
+                  }}
+                />
+              </div>
+            </GuideBeside>
             {imageUrl && (
               <img
                 src={cdnImageUrl(imageUrl)}
@@ -546,7 +554,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               />
             )}
 
-            <SectionLabel>{t('erp.products.sections.pricing')}</SectionLabel>
+            <GuideBeside guide="erp.item.pricing" className="gap-4 pe-5 min-h-11">
+              <SectionLabel>{t('erp.products.sections.pricing')}</SectionLabel>
+            </GuideBeside>
             <div className="grid grid-cols-2 gap-3">
               <label
                 className="min-w-0 flex flex-col gap-1.5 text-xs font-medium"
@@ -615,7 +625,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               />
             </div>
 
-            <SectionLabel>{t('erp.products.sections.inventory')}</SectionLabel>
+            <GuideBeside guide="erp.item.stock" className="gap-4 pe-5 min-h-11">
+              <SectionLabel>{t('erp.products.sections.inventory')}</SectionLabel>
+            </GuideBeside>
             <div className="grid grid-cols-2 gap-3">
               <input
                 aria-label={t('erp.products.fields.stock')}
@@ -662,50 +674,60 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
                 )}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                aria-label={t('erp.products.fields.lowStock')}
-                value={lowStock}
-                onChange={(e) => setLowStock(e.target.value)}
-                placeholder={t('erp.products.fields.lowStock')}
-                type="number"
-                className={inputClass}
-                style={inputStyle}
-              />
-              <input
-                aria-label={t('erp.products.fields.reorderPoint')}
-                value={reorderPoint}
-                onChange={(e) => setReorderPoint(e.target.value)}
-                placeholder={t('erp.products.fields.reorderPoint')}
-                type="number"
-                className={inputClass}
-                style={inputStyle}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <label
-                className="flex items-center gap-2 text-xs cursor-pointer"
-                style={{ color: 'var(--hub-text)' }}
-              >
+            <GuideBeside
+              guide="erp.item.thresholds"
+              className="gap-4 pe-4 min-h-11 [&>div]:min-w-0 [&>div]:flex-1"
+            >
+              <div className="grid grid-cols-2 gap-3">
                 <input
-                  type="checkbox"
-                  checked={trackInventory}
-                  onChange={(e) => setTrackInventory(e.target.checked)}
+                  aria-label={t('erp.products.fields.lowStock')}
+                  value={lowStock}
+                  onChange={(e) => setLowStock(e.target.value)}
+                  placeholder={t('erp.products.fields.lowStock')}
+                  type="number"
+                  className={inputClass}
+                  style={inputStyle}
                 />
-                {t('erp.products.fields.trackInventory')}
-              </label>
-              <label
-                className="flex items-center gap-2 text-xs cursor-pointer"
-                style={{ color: 'var(--hub-text)' }}
-              >
                 <input
-                  type="checkbox"
-                  checked={active}
-                  onChange={(e) => setActive(e.target.checked)}
+                  aria-label={t('erp.products.fields.reorderPoint')}
+                  value={reorderPoint}
+                  onChange={(e) => setReorderPoint(e.target.value)}
+                  placeholder={t('erp.products.fields.reorderPoint')}
+                  type="number"
+                  className={inputClass}
+                  style={inputStyle}
                 />
-                {t('erp.products.fields.statusActive')}
-              </label>
-            </div>
+              </div>
+            </GuideBeside>
+            <GuideBeside
+              guide="erp.item.tracking"
+              className="gap-4 pe-4 min-h-11 [&>div]:min-w-0 [&>div]:flex-1"
+            >
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <label
+                  className="flex items-center gap-2 text-xs cursor-pointer"
+                  style={{ color: 'var(--hub-text)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={trackInventory}
+                    onChange={(e) => setTrackInventory(e.target.checked)}
+                  />
+                  {t('erp.products.fields.trackInventory')}
+                </label>
+                <label
+                  className="flex items-center gap-2 text-xs cursor-pointer"
+                  style={{ color: 'var(--hub-text)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
+                  />
+                  {t('erp.products.fields.statusActive')}
+                </label>
+              </div>
+            </GuideBeside>
             <label
               className="flex min-h-11 items-start gap-2 text-xs cursor-pointer py-2"
               style={{ color: 'var(--hub-text)' }}
@@ -725,7 +747,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               </span>
             </label>
 
-            <SectionLabel>{t('erp.products.sections.logistics')}</SectionLabel>
+            <GuideBeside guide="erp.item.logistics" className="gap-4 pe-5 min-h-11">
+              <SectionLabel>{t('erp.products.sections.logistics')}</SectionLabel>
+            </GuideBeside>
             <input
               aria-label={t('erp.products.fields.weight')}
               value={weight}
@@ -800,28 +824,33 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
                 style={inputStyle}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3 items-center">
-              <input
-                aria-label={t('erp.products.fields.leadTime')}
-                value={leadTimeDays}
-                onChange={(e) => setLeadTimeDays(e.target.value)}
-                placeholder={t('erp.products.fields.leadTime')}
-                type="number"
-                className={inputClass}
-                style={inputStyle}
-              />
-              <label
-                className="flex items-center gap-2 text-xs cursor-pointer"
-                style={{ color: 'var(--hub-text)' }}
-              >
+            <GuideBeside
+              guide="erp.item.backorder"
+              className="gap-4 pe-4 min-h-11 [&>div]:min-w-0 [&>div]:flex-1"
+            >
+              <div className="grid grid-cols-2 gap-3 items-center">
                 <input
-                  type="checkbox"
-                  checked={allowBackorder}
-                  onChange={(e) => setAllowBackorder(e.target.checked)}
+                  aria-label={t('erp.products.fields.leadTime')}
+                  value={leadTimeDays}
+                  onChange={(e) => setLeadTimeDays(e.target.value)}
+                  placeholder={t('erp.products.fields.leadTime')}
+                  type="number"
+                  className={inputClass}
+                  style={inputStyle}
                 />
-                {t('erp.products.fields.allowBackorder')}
-              </label>
-            </div>
+                <label
+                  className="flex items-center gap-2 text-xs cursor-pointer"
+                  style={{ color: 'var(--hub-text)' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={allowBackorder}
+                    onChange={(e) => setAllowBackorder(e.target.checked)}
+                  />
+                  {t('erp.products.fields.allowBackorder')}
+                </label>
+              </div>
+            </GuideBeside>
 
             <SectionLabel>{t('erp.products.sections.attributes')}</SectionLabel>
             {attributes.map((a, i) => (

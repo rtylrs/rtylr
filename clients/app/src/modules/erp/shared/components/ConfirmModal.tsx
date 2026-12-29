@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React, { useId } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -5,6 +7,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 interface ConfirmModalProps {
   open: boolean;
   title: string;
+  guide?: GuideTopicId;
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
@@ -15,6 +18,7 @@ interface ConfirmModalProps {
 
 const ConfirmModal: React.FC<ConfirmModalProps> = ({
   open,
+  guide,
   title,
   description,
   confirmLabel = 'Confirm',
@@ -62,13 +66,15 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </div>
           <div className="flex-1">
             <div className="flex items-center justify-between">
-              <h3
-                id={titleId}
-                className="text-sm font-semibold"
-                style={{ color: 'var(--hub-text)' }}
-              >
-                {title}
-              </h3>
+              <GuideBeside guide={guide} className="gap-4 pe-5 min-h-11">
+                <h3
+                  id={titleId}
+                  className="text-sm font-semibold"
+                  style={{ color: 'var(--hub-text)' }}
+                >
+                  {title}
+                </h3>
+              </GuideBeside>
               <button
                 type="button"
                 onClick={onCancel}

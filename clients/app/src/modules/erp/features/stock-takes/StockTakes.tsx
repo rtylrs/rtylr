@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Plus, ClipboardList, CheckCircle2 } from 'lucide-react';
@@ -81,6 +83,7 @@ const StockTakes: React.FC = () => {
   const updateMut = useUpdateStockTake();
   const effectiveAccess = useUserStore((state) => state.user?.effectiveAccess);
   const canCreateStockTakes = canErpPermission('erp:inventory:adjust');
+  const showCountHelp = useTopicAvailable('erp.stock-takes.count');
   const canCompleteStockTakes = canErpPermission('erp:inventory:approve', effectiveAccess);
   const [showCreate, setShowCreate] = useState(false);
   const [newWarehouseId, setNewWarehouseId] = useState('');
@@ -182,6 +185,7 @@ const StockTakes: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t(routeLabels['/erp/stock-takes'].title))} />
       <PageHeader
+        guide="erp.stock-takes"
         title={t(routeLabels['/erp/stock-takes'].title)}
         description={t('erp.stockTakes.subtitle')}
         actions={
@@ -199,6 +203,15 @@ const StockTakes: React.FC = () => {
         }
       />
 
+      {showCountHelp &&
+        canCompleteStockTakes &&
+        !stockTakesError &&
+        !isLoading &&
+        stockTakes.some((st) => st.status !== 'completed') && (
+          <GuideBeside guide="erp.stock-takes.count" className="gap-4 min-h-11">
+            <h3 className="text-sm font-semibold">{t('erp.stockTakes.completeAria')}</h3>
+          </GuideBeside>
+        )}
       <div className="space-y-3">
         {isLoading ? (
           Array.from({ length: 3 }).map((_, i) => <SkeletonRow key={i} cols={5} />)
@@ -416,6 +429,7 @@ const StockTakes: React.FC = () => {
       />
 
       <FormDialog
+        guide="erp.stock-takes.scope"
         open={showCreate}
         title={t('erp.stockTakes.newStockTake')}
         onClose={() => setShowCreate(false)}

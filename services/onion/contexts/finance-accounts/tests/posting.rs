@@ -249,3 +249,45 @@ async fn bank_import_adds_only_new_feeds_to_each_connected_account() {
         .unwrap();
     clean(&pool, b).await;
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn payments_kept_with_three_decimals_post_exactly() {
+    let b = 9_601_006;
+    let mut create = String::from(
+        "DROP DATABASE IF EXISTS threedecimaljournal; CREATE DATABASE threedecimaljournal;",
+    );
+    for table in [
+        "finance_invoices",
+        "finance_payments",
+        "finance_expenses",
+        "finance_accounts",
+        "finance_journal_entries",
+        "finance_journal_lines",
+    ] {
+        create += &format!("CREATE TABLE threedecimaljournal.{table} LIKE {table};");
+    }
+    create +=
+        "ALTER TABLE threedecimaljournal.finance_payments MODIFY amount decimal(19,3) NOT NULL";
+    sqlx::raw_sql(sqlx::AssertSqlSafe(create))
+        .execute(&pool().await)
+        .await
+        .unwrap();
+    let options: sqlx::mysql::MySqlConnectOptions = std::env::var("ONION_TEST_DATABASE_URL")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let pool = MySqlPool::connect_with(options.database("threedecimaljournal"))
+        .await
+        .unwrap();
+    seed(&pool, b).await;
+    sqlx::query("INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference) VALUES (?,?,?,1.235,'KWD','2026-01-03','card','fils')")
+        .bind(b).bind(b).bind(b).execute(&pool).await.unwrap();
+    assert!(Store(pool.clone()).sync(b).await.unwrap());
+    assert_eq!(entries(&pool, b).await, 541);
+    assert_exact(&pool, b).await;
+    sqlx::raw_sql("DROP DATABASE threedecimaljournal")
+        .execute(&pool)
+        .await
+        .unwrap();
+}

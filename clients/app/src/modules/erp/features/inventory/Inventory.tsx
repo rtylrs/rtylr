@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { motion, type Variants } from 'motion/react';
 import { HelmetContainer } from '@voxire/components';
@@ -112,9 +113,11 @@ const Inventory: React.FC = () => {
         variants={itemVariants}
         className="flex flex-wrap items-center justify-between gap-3"
       >
-        <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('erp.inventory.title')}
-        </h2>
+        <GuideBeside guide="erp.inventory" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('erp.inventory.title')}
+          </h2>
+        </GuideBeside>
         <div className="flex flex-wrap items-center gap-2">
           {canCreateProduct && <ProductImport />}
           <button
@@ -187,13 +190,19 @@ const Inventory: React.FC = () => {
               }}
             >
               {columns.map((col) => (
-                <span
+                <GuideBeside
+                  guide="erp.inventory.locations"
+                  enabled={col === 'Stock'}
                   key={col}
-                  className="text-[10px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--hub-text-dim)' }}
+                  className="gap-4 min-h-11"
                 >
-                  {col}
-                </span>
+                  <span
+                    className="text-[10px] font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--hub-text-dim)' }}
+                  >
+                    {col}
+                  </span>
+                </GuideBeside>
               ))}
             </div>
 

@@ -81,6 +81,7 @@ const Warehouses: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('erp.warehouses.title'))} />
       <PageHeader
+        guide="erp.warehouses"
         title={t('erp.warehouses.title')}
         description={
           isError ? undefined : t('erp.warehouses.count', { count: warehouseList.length })
@@ -232,6 +233,7 @@ const Warehouses: React.FC = () => {
       )}
 
       <ConfirmModal
+        guide="erp.warehouses.delete"
         open={confirmDeleteId !== null}
         title={t('erp.warehouses.deleteConfirm.title')}
         description={t('erp.warehouses.deleteConfirm.description')}
@@ -252,6 +254,7 @@ const Warehouses: React.FC = () => {
       />
 
       <FormDialog
+        guide="erp.warehouses.capacity"
         open={showCreate}
         title={t('erp.warehouses.new')}
         onClose={() => setShowCreate(false)}
