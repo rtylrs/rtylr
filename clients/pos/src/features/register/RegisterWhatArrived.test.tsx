@@ -201,6 +201,26 @@ describe('Register what arrived', () => {
     }
   });
 
+  it.each([
+    ['en', 'Save', null],
+    ['ar', 'حفظ', null],
+    ['fr', 'Enregistrer', 'Une quantité comme 1,125 peut se lire de deux façons. Saisissez 1125 pour mille cent vingt-cinq, ou 1.125 pour un peu plus d’un.'],
+  ] as const)('sends a quantity of 1,000 only when it reads one way (%s)', async (language, saveLabel, refused) => {
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    fireEvent.change(within(lineOf('Sugar')).getByLabelText('Quantity'), { target: { value: '1,000' } });
+    await switchLanguage(language);
+    fireEvent.click(screen.getByRole('button', { name: saveLabel }));
+
+    if (refused) {
+      expect(toastMock.error).toHaveBeenCalledWith(refused);
+      expect(syncMovement).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+      expect(sent().items).toEqual([{ product_id: '52', quantity: '1000' }]);
+    }
+  });
+
   it('keeps an order quantity with three decimals in French', async () => {
     listOrders.mockResolvedValue({
       purchaseOrders: [{ ...ORDER, items: [{ ...ORDER.items[0], quantityExpected: '10.125' }] }],

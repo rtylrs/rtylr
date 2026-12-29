@@ -69,6 +69,7 @@ export function goodsProblem(goods: ArrivedGoods, locale: string): string | null
   if (goods.lines.length > MAX_LINES) return 'register.goods.errors.tooManyLines';
   const totals = new Map<string, number>();
   for (const line of goods.lines) {
+    if (readsTwoWays(line.quantity, locale)) return 'register.goods.errors.quantityTwoWays';
     const quantity = typedDecimal(line.quantity, locale);
     if (quantity === null || Number(quantity) <= 0) return 'register.goods.errors.quantity';
     const total = (totals.get(line.productId) ?? 0) + Number(quantity);

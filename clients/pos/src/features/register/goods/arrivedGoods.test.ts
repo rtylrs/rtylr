@@ -54,10 +54,20 @@ describe('arrivedGoods', () => {
     expect(goodsProblem({ order: null, lines: [line({ unitCost })] }, 'ar')).toBeNull();
   });
 
+  it.each(['1,000', '1,125', '\u0661,\u0660\u0660\u0660'])('refuses the quantity %s in French, where it reads two ways', (quantity) => {
+    expect(goodsProblem({ order: null, lines: [line({ quantity })] }, 'fr')).toBe('register.goods.errors.quantityTwoWays');
+    expect(goodsProblem({ order: null, lines: [line({ quantity })] }, 'en')).toBeNull();
+    expect(goodsProblem({ order: null, lines: [line({ quantity })] }, 'ar')).toBeNull();
+  });
+
+  it.each(['1000', '1.125', '2,5', '0,125'])('takes the quantity %s in French, which reads one way', (quantity) => {
+    expect(goodsProblem({ order: null, lines: [line({ quantity })] }, 'fr')).toBeNull();
+  });
+
   it.each([['1500', '1500'], ['1.500', '1.500'], ['8,50', '8.50'], ['0,125', '0.125'], ['1234,500', '1234.500']])(
     'takes the unit cost %s in French, which reads one way',
     (unitCost, sent) => {
-      const lines = [line({ quantity: '1,125', unitCost })];
+      const lines = [line({ quantity: '1.125', unitCost })];
       expect(goodsProblem({ order: null, lines }, 'fr')).toBeNull();
       expect(entryGoods({ order: null, lines }, 'fr')?.items[0]).toEqual({ product_id: '51', quantity: '1.125', unit_cost: sent });
     }
