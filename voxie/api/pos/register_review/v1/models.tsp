@@ -20,7 +20,7 @@ model ListRegisterReviewsRequest {
   cursor?: int64;
 
   /**
-   * types are the entry types the caller can show, separated by commas: expense, cash_in, cash_out, drop, swap_out, customer_payment, customer_deposit. swap_out stands for both legs of a currency swap. A type that is not reviewed is left out. Without types only expenses are read, so a till never gets an entry it has no words for.
+   * types are the entry types the caller can show, separated by commas: expense, cash_in, cash_out, drop, swap_out, customer_payment, customer_deposit, delivery_on_account. swap_out stands for both legs of a currency swap. A type that is not reviewed is left out. Without types only expenses are read, so a till never gets an entry it has no words for.
    */
   @query("types")
   types?: string;
