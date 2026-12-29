@@ -9,7 +9,7 @@ import { useRegisterSessionStore } from '../../shared/stores/registerSessionStor
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useDaySummary } from './useDaySummary';
 import MovementTotals from '../close-session/MovementTotals';
-import { localDate } from './cashDrawerSummary';
+import { useDrawerOpened } from '../open-session/useDrawerOpened';
 import { formatCurrency } from '../../shared/utils/format';
 
 const Stat: React.FC<{ label: string; value: string; tone?: 'positive' | 'negative' }> = ({
@@ -38,13 +38,11 @@ const DaySummaryScreen: React.FC = () => {
   const navigate = useNavigate();
   const { summary, loading, error } = useDaySummary();
   const registerStatus = useRegisterSessionStore((s) => s.status);
-  const activeSession = useRegisterSessionStore((s) => s.activeSession);
   const cashDrawerEnabled = useSettingsStore((s) => s.features.cashDrawer);
 
-  const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
-  const openedDate = openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
+  const opened = useDrawerOpened();
   const hasPriorDayOpenSession = Boolean(
-    registerStatus === 'open' && openedDate && summary?.date && openedDate < summary.date
+    registerStatus === 'open' && opened.day && summary?.date && opened.day < summary.date
   );
 
   const headerActions =
@@ -92,7 +90,7 @@ const DaySummaryScreen: React.FC = () => {
             role="status"
             className="flex flex-wrap items-center justify-between gap-3 max-w-5xl rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
           >
-            <span>{t('daySummary.priorDayOpen', { date: openedDate })}</span>
+            <span>{t('daySummary.priorDayOpen', { date: opened.text })}</span>
             <button
               type="button"
               onClick={() => navigate('/close-session')}

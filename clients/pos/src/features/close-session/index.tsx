@@ -37,6 +37,7 @@ import { unresolvedLegacyCash } from '../offline-queue/sessionQueue';
 import { canSendTwice, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
+import { useDrawerOpened } from '../open-session/useDrawerOpened';
 
 const CloseSessionScreen: React.FC = () => <CloseSessionForm key={useCloseIdentity()} />;
 
@@ -135,10 +136,8 @@ const CloseSessionForm: React.FC = () => {
   const dirty = !!draft && JSON.stringify(lines) !== JSON.stringify(draft.counts);
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
-  const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
-  const openedDate =
-    openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
-  const openedEarlier = openedDate !== undefined && openedDate !== localDate(new Date());
+  const opened = useDrawerOpened();
+  const openedEarlier = opened.day !== undefined && opened.day !== localDate(new Date());
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
   const [confirmUnsent, setConfirmUnsent] = useState(false);
@@ -343,13 +342,13 @@ const CloseSessionForm: React.FC = () => {
   return (
     <ScreenLayout
       title={<span className="whitespace-normal break-words">{t('closeSession.title')}</span>}
-      subtitle={openedDate ? t('closeSession.openedOn', { date: openedDate }) : undefined}
+      subtitle={opened.text ? t('closeSession.openedOn', { date: opened.text }) : undefined}
     >
       <div className="p-5 max-w-xl space-y-5">
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
         {openedEarlier && (
           <p role="status" className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
-            {t('closeSession.openedEarlier', { date: openedDate })}
+            {t('closeSession.openedEarlier', { date: opened.text })}
           </p>
         )}
         {(offline || draft) && (
