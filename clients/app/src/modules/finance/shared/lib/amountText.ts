@@ -161,3 +161,29 @@ export function readQuantity(typed: string, decimal: string): number | undefined
   const pointIsDecimal = text.includes('.') && !text.includes(',');
   return amountToNumber(text, pointIsDecimal ? '.' : decimal);
 }
+
+/** A whole part as it may be typed: digits only, or complete groups of three. */
+const WHOLE_PART = /^(\d*|[1-9]\d{0,2}([.,\s])\d{3}(\2\d{3})*)$/;
+
+/**
+ * Reads an amount for a field that asks again when it is not sure: the plain
+ * decimal text with exactly `decimals` decimals, or undefined. It reads the
+ * same in every language and never passes the amount through a float.
+ *
+ * A comma before three digits groups thousands and any other comma is the
+ * decimal mark, so "1,500" is 1500 and "8,50" is 8.50. A single point is always
+ * the decimal mark, so "1.500" has one decimal too many for a field with two
+ * and is refused. So is every mark in a place where it neither groups nor
+ * starts the decimals.
+ */
+export function readExactAmount(typed: string, decimals: number): string | undefined {
+  // An Arabic thousands mark groups as a space does, and has to group as well.
+  const text = plainAmount(typed.replace(/\u066C/g, ' '), '.').trim();
+  const at = decimalAt(text, '.');
+  const whole = at === -1 ? text : text.slice(0, at);
+  const fraction = at === -1 ? '' : text.slice(at + 1);
+  if (!/\d/.test(text) || !WHOLE_PART.test(whole)) return undefined;
+  if (!/^\d*$/.test(fraction) || fraction.length > decimals) return undefined;
+  const units = digitsOf(whole).replace(/^0+(?=\d)/, '') || '0';
+  return decimals === 0 ? units : `${units}.${fraction.padEnd(decimals, '0')}`;
+}
