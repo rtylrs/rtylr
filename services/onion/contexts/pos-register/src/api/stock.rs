@@ -43,13 +43,41 @@ async fn changed(s: &Register, b: i64) {
 async fn change(
     s: &Register,
     u: &AuthUser,
-    input: StockChange,
+    token: &str,
+    mut input: StockChange,
     fallback: &'static str,
 ) -> Result<i64, Response> {
-    if !u.has_app_permission(APP_POS, "pos:employees:manage") {
+    let allowed = |user: &AuthUser| {
+        let at = |location: i64| {
+            has_scoped_app_permission(
+                user,
+                APP_POS,
+                "pos:employees:manage",
+                "pos_location",
+                &location.to_string(),
+            )
+        };
+        at(input.branch) && !matches!(input.action, StockAction::Transfer(to) if !at(to))
+    };
+    if !allowed(u) {
         return Err(ApiError::permission_denied().into_response());
     }
     let b = business(s, u).await?;
+    let (actor, employee) = Change {
+        business: b,
+        user: u,
+        id: 0,
+        edit: (),
+        token,
+        gate: &s.gate,
+    }
+    .identify_at(s.orders.repository.as_ref(), input.branch)
+    .await
+    .map_err(refused)?;
+    if !allowed(&employee) {
+        return Err(ApiError::permission_denied().into_response());
+    }
+    input.employee = actor.employee;
     let id = record(&s.catalog.0, b, input)
         .await
         .map_err(|e| failure(e, fallback))?;
@@ -63,6 +91,7 @@ macro_rules! action {
             Extension(u): Extension<AuthUser>,
             req: Request,
         ) -> Result<Response, Response> {
+            let token = operator_header(&req);
             let r: $req = contract_body(req).await?;
             let mut checks = ContractChecks::default();
             checks.required_positive("branch_id", r.branch_id);
@@ -71,7 +100,6 @@ macro_rules! action {
             if StockAction::$kind != StockAction::Adjust {
                 checks.required("note", &r.note)
             }
-            checks.required_positive("employee_id", r.employee_id);
             checks.finish()?;
             let input = StockChange {
                 action: StockAction::$kind,
@@ -79,9 +107,9 @@ macro_rules! action {
                 product: r.product_id.unwrap_or_default(),
                 quantity: r.quantity.unwrap_or_default(),
                 note: r.note,
-                employee: r.employee_id.unwrap_or_default(),
+                employee: u.user_id,
             };
-            let movement_id = change(&s, &u, input, $fallback).await?;
+            let movement_id = change(&s, &u, &token, input, $fallback).await?;
             Ok(json_response(
                 StatusCode::OK,
                 &$res {
@@ -362,6 +390,7 @@ pub(super) async fn transfer(
     Extension(u): Extension<AuthUser>,
     req: Request,
 ) -> Result<Response, Response> {
+    let token = operator_header(&req);
     let r: TransferStockRequest = contract_body(req).await?;
     let mut checks = ContractChecks::default();
     checks.required_positive("from_branch_id", r.from_branch_id);
@@ -369,7 +398,6 @@ pub(super) async fn transfer(
     checks.required_positive("product_id", r.product_id);
     checks.required_positive_amount("quantity", r.quantity);
     checks.required("note", &r.note);
-    checks.required_positive("employee_id", r.employee_id);
     checks.finish()?;
     let input = StockChange {
         action: StockAction::Transfer(r.to_branch_id.unwrap_or_default()),
@@ -377,9 +405,9 @@ pub(super) async fn transfer(
         product: r.product_id.unwrap_or_default(),
         quantity: r.quantity.unwrap_or_default(),
         note: r.note,
-        employee: r.employee_id.unwrap_or_default(),
+        employee: u.user_id,
     };
-    let movement_id = change(&s, &u, input, "Failed to transfer stock").await?;
+    let movement_id = change(&s, &u, &token, input, "Failed to transfer stock").await?;
     Ok(json_response(
         StatusCode::OK,
         &TransferStockResponse {

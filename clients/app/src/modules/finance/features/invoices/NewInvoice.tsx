@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useRef, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
@@ -298,6 +299,7 @@ const NewInvoice: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.newInvoice'))} />
       <PageHeader
+        guide="finance.new-invoice"
         title={t('financeInvoices.new.title')}
         breadcrumbs={[
           { label: t('financeNav.invoices'), to: '/finance/invoices' },
@@ -373,7 +375,9 @@ const NewInvoice: React.FC = () => {
           {step === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label style={labelStyle}>{t('financeInvoices.new.client')}</label>
+                <GuideBeside guide="finance.new-invoice.client" className="gap-4 pe-5 min-h-11">
+                  <label style={labelStyle}>{t('financeInvoices.new.client')}</label>
+                </GuideBeside>
                 <div style={{ marginTop: 6 }}>
                   <ClientSelect value={client} onChange={setClient} />
                 </div>
@@ -405,9 +409,11 @@ const NewInvoice: React.FC = () => {
                 </div>
               </div>
               <div>
-                <label htmlFor="invoice-project" style={labelStyle}>
-                  {t('financeInvoices.new.project')}
-                </label>
+                <GuideBeside guide="finance.new-invoice.project" className="gap-4 pe-5 min-h-11">
+                  <label htmlFor="invoice-project" style={labelStyle}>
+                    {t('financeInvoices.new.project')}
+                  </label>
+                </GuideBeside>
                 <select
                   id="invoice-project"
                   value={projectId}
@@ -452,12 +458,14 @@ const NewInvoice: React.FC = () => {
                     flexWrap: 'wrap',
                   }}
                 >
-                  <label
-                    htmlFor="contract-prefill"
-                    style={{ fontSize: 12, color: 'var(--hub-text-muted)', fontWeight: 500 }}
-                  >
-                    {t('finance.invoices.prefillFromContract')}
-                  </label>
+                  <GuideBeside guide="finance.new-invoice.contract" className="gap-4 pe-5 min-h-11">
+                    <label
+                      htmlFor="contract-prefill"
+                      style={{ fontSize: 12, color: 'var(--hub-text-muted)', fontWeight: 500 }}
+                    >
+                      {t('finance.invoices.prefillFromContract')}
+                    </label>
+                  </GuideBeside>
                   <select
                     id="contract-prefill"
                     value={prefilledContractId}
@@ -546,9 +554,11 @@ const NewInvoice: React.FC = () => {
                   </tbody>
                 </table>
               </div>
-              <button type="button" style={{ ...ghostBtn, marginTop: 12 }} onClick={addItem}>
-                <Plus size={13} /> Add line item
-              </button>
+              <GuideBeside guide="finance.new-invoice.tax" className="gap-4 pe-5 min-h-11">
+                <button type="button" style={{ ...ghostBtn, marginTop: 12 }} onClick={addItem}>
+                  <Plus size={13} /> Add line item
+                </button>
+              </GuideBeside>
             </div>
           )}
 
@@ -556,7 +566,9 @@ const NewInvoice: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <TaxBreakdown items={items} discount={discount} discountType={discountType} />
               <div>
-                <label style={labelStyle}>{t('financeInvoices.new.discount')}</label>
+                <GuideBeside guide="finance.new-invoice.discount" className="gap-4 pe-5 min-h-11">
+                  <label style={labelStyle}>{t('financeInvoices.new.discount')}</label>
+                </GuideBeside>
                 <input
                   type="number"
                   value={discount}
@@ -583,16 +595,18 @@ const NewInvoice: React.FC = () => {
           )}
 
           {step === 3 && (
-            <div style={{ color: 'var(--hub-text-muted)', fontSize: 12 }}>
-              <Trans
-                t={t}
-                i18nKey="financeInvoices.wizard.previewHint"
-                components={{
-                  draft: <strong>{t('financeInvoices.new.saveDraft')}</strong>,
-                  send: <strong>{t('financeInvoices.new.saveAndSend')}</strong>,
-                }}
-              />
-            </div>
+            <GuideBeside guide="finance.new-invoice.send" className="gap-4 pe-5 min-h-11">
+              <div style={{ color: 'var(--hub-text-muted)', fontSize: 12 }}>
+                <Trans
+                  t={t}
+                  i18nKey="financeInvoices.wizard.previewHint"
+                  components={{
+                    draft: <strong>{t('financeInvoices.new.saveDraft')}</strong>,
+                    send: <strong>{t('financeInvoices.new.saveAndSend')}</strong>,
+                  }}
+                />
+              </div>
+            </GuideBeside>
           )}
         </div>
 

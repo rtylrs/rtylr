@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useRef, useState, useEffect } from 'react';
 import { useParams, useNavigate } from '@tanstack/react-router';
@@ -40,6 +41,8 @@ import GateNotice from '../../shared/components/GateNotice';
 import AddProjectMemberDialog from './components/AddProjectMemberDialog';
 import { displayDescription } from '../../shared/lib/stringUtils';
 import { useCanAdministerProject, useCurrentUserId } from '../../shared/lib/currentUser';
+import { canFlowPermission } from '../../shared/lib/roleUtils';
+import { useUserStore } from '../../../../shared/stores/userStore';
 import ProjectVisibilityField from './components/ProjectVisibilityField';
 import ProjectDeveloperModeField from './components/ProjectDeveloperModeField';
 import ProjectPointsScaleField from './components/ProjectPointsScaleField';
@@ -103,8 +106,11 @@ const ProjectSettings: React.FC = () => {
   const canManageProject = useCanAdministerProject(projectId);
   const currentUserId = useCurrentUserId();
   const isDeveloperProject = useIsDeveloperProject(projectId);
-  // Labels are business-wide; the tab ships behind app.flow.labelCreate (T-338).
+  // Labels are business-wide, so changing them takes the Work team permission,
+  // not this project's admin role. The tab ships behind app.flow.labelCreate (T-338).
   const labelsTabOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE);
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canManageLabels = canFlowPermission('flow:team:manage', access);
 
   const transferRef = useRef<HTMLSelectElement>(null);
   const [confirmTransfer, setConfirmTransfer] = useState(false);
@@ -176,9 +182,11 @@ const ProjectSettings: React.FC = () => {
           // two lines (#1097, D-029).
           items={[{ label: project.name, to: `/flow/p/${project.id}` }]}
         />
-        <h1 className="text-flow-title font-bold mt-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flowNav.settings')}
-        </h1>
+        <GuideBeside guide="flow.project-settings" className="gap-4 pe-3.5">
+          <h1 className="text-flow-title font-bold mt-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flowNav.settings')}
+          </h1>
+        </GuideBeside>
         <div className="-mx-6 -mb-1 mt-2 flex scroll-px-6 gap-4 overflow-x-auto px-6 py-1">
           {shownTabs.map((t) => (
             <button
@@ -305,7 +313,7 @@ const ProjectSettings: React.FC = () => {
             <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
               {t('flow.projectSettings.labelsShared')}
             </p>
-            <LabelsSection canManage={canManageProject} />
+            <LabelsSection canManage={canManageLabels} />
           </>
         )}
 
@@ -324,12 +332,14 @@ const ProjectSettings: React.FC = () => {
               />
             )}
             <div className="flex items-center justify-between">
-              <p
-                className="text-flow-meta font-semibold uppercase tracking-wider"
-                style={{ color: 'var(--flow-text-muted)' }}
-              >
-                {t('flow.projectSettings.memberCount', { count: members.length })}
-              </p>
+              <GuideBeside guide="flow.project-settings.members" className="gap-4 pe-3.5">
+                <p
+                  className="text-flow-meta font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--flow-text-muted)' }}
+                >
+                  {t('flow.projectSettings.memberCount', { count: members.length })}
+                </p>
+              </GuideBeside>
               {canManageProject && (
                 <button
                   type="button"
@@ -506,12 +516,14 @@ const ProjectSettings: React.FC = () => {
             <div className="pt-4 space-y-4" style={{ borderTop: '1px solid var(--flow-border)' }}>
               {/* Transfer ownership */}
               <div>
-                <p
-                  className="text-flow-meta font-semibold mb-1"
-                  style={{ color: 'var(--flow-text-muted)' }}
-                >
-                  {t('flow.projectSettings.transferHeading')}
-                </p>
+                <GuideBeside guide="flow.project-settings.transfer" className="gap-4 pe-3.5">
+                  <p
+                    className="text-flow-meta font-semibold mb-1"
+                    style={{ color: 'var(--flow-text-muted)' }}
+                  >
+                    {t('flow.projectSettings.transferHeading')}
+                  </p>
+                </GuideBeside>
                 {isProjectOwner ? (
                   <>
                     <p className="text-flow-meta mb-2" style={{ color: 'var(--flow-text-dim)' }}>
@@ -690,12 +702,14 @@ const ProjectSettings: React.FC = () => {
             >
               <Trash2 size={14} style={{ color: 'var(--flow-danger-fg)' }} className="mt-0.5" />
               <div className="flex-1">
-                <p
-                  className="text-flow-meta font-semibold"
-                  style={{ color: 'var(--flow-danger-fg)' }}
-                >
-                  {t('flow.projectSettings.deleteHeading')}
-                </p>
+                <GuideBeside guide="flow.project-settings.archive" className="gap-4 pe-3.5">
+                  <p
+                    className="text-flow-meta font-semibold"
+                    style={{ color: 'var(--flow-danger-fg)' }}
+                  >
+                    {t('flow.projectSettings.deleteHeading')}
+                  </p>
+                </GuideBeside>
                 <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
                   {t('flow.projectSettings.archiveNotice')}
                 </p>

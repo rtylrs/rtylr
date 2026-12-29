@@ -6,7 +6,7 @@ import type { CaretEmptyStateModel, CaretStarter } from '../lib/suggestions';
 
 export interface WelcomeHeroProps {
   emptyState: CaretEmptyStateModel;
-  onStarter?: (starter: CaretStarter) => void;
+  onStarter: (starter: CaretStarter) => void;
   /** 'lg' for the full-screen/overlay home experience, 'sm' for the inline side panel. */
   size?: 'sm' | 'lg';
 }
@@ -71,7 +71,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({ emptyState, onStarter,
         )}
       </div>
 
-      {onStarter && rows.length > 0 && (
+      {rows.length > 0 && (
         <div
           className="caret-hero-rise"
           style={{

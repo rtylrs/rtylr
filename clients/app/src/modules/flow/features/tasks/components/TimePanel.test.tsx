@@ -111,7 +111,13 @@ describe('TimePanel: loading', () => {
 
 describe('TimePanel: empty', () => {
   it('states there is nothing logged and offers the first entry', () => {
-    timeLogsState.value = { data: { timeLogs: [] }, isLoading: false, isError: false, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: { timeLogs: [] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
 
     renderPanel();
 
@@ -120,7 +126,13 @@ describe('TimePanel: empty', () => {
   });
 
   it('hides the estimate bar entirely rather than drawing it at zero', () => {
-    timeLogsState.value = { data: { timeLogs: [] }, isLoading: false, isError: false, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: { timeLogs: [] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
 
     renderPanel();
 
@@ -128,7 +140,13 @@ describe('TimePanel: empty', () => {
   });
 
   it('offers a refresh instead of the log form to a viewer who cannot log', () => {
-    timeLogsState.value = { data: { timeLogs: [] }, isLoading: false, isError: false, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: { timeLogs: [] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
 
     renderPanel({ canLog: false });
 
@@ -141,7 +159,13 @@ describe('TimePanel: empty', () => {
 
 describe('TimePanel: read error', () => {
   it('says the read failed and offers a retry', () => {
-    timeLogsState.value = { data: undefined, isLoading: false, isError: true, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    };
 
     renderPanel();
 
@@ -151,7 +175,13 @@ describe('TimePanel: read error', () => {
   });
 
   it('leaves the write path live, because reading and writing are separate endpoints', () => {
-    timeLogsState.value = { data: undefined, isLoading: false, isError: true, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    };
 
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'flow.time.logTime' }));
@@ -163,6 +193,7 @@ describe('TimePanel: read error', () => {
 describe('TimePanel: entries', () => {
   it('totals logged minutes against the estimate in a padded clock figure', () => {
     timeLogsState.value = {
+      isPending: false,
       data: {
         timeLogs: [
           makeLog({ id: 1, durationMinutes: 195 }),
@@ -184,6 +215,7 @@ describe('TimePanel: entries', () => {
     // Two entries, so the total differs from either row. With rows now in the
     // same clock notation, a single entry makes the total ambiguous.
     timeLogsState.value = {
+      isPending: false,
       data: {
         timeLogs: [
           makeLog({ id: 1, durationMinutes: 195 }),
@@ -202,6 +234,7 @@ describe('TimePanel: entries', () => {
 
   it('names the author from the team rather than showing a raw user id', () => {
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ userId: 9 })] },
       isLoading: false,
       isError: false,
@@ -216,6 +249,7 @@ describe('TimePanel: entries', () => {
   it('names the author from the entry when the team list is not readable', () => {
     teamState.data = undefined;
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ userId: 12, actorName: 'Rami Haddad' })] },
       isLoading: false,
       isError: false,
@@ -231,6 +265,7 @@ describe('TimePanel: entries', () => {
   it('still says the author is unknown when nobody can name them', () => {
     teamState.data = undefined;
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ userId: 12, actorName: '' })] },
       isLoading: false,
       isError: false,
@@ -244,6 +279,7 @@ describe('TimePanel: entries', () => {
 
   it('renders entry durations in clock notation, so the column aligns', () => {
     timeLogsState.value = {
+      isPending: false,
       data: {
         timeLogs: [
           makeLog({ id: 1, durationMinutes: 195 }),
@@ -264,6 +300,7 @@ describe('TimePanel: entries', () => {
 
   it('offers delete on your own entry, labelled by what it removes', () => {
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ id: 5, userId: 7 })] },
       isLoading: false,
       isError: false,
@@ -278,6 +315,7 @@ describe('TimePanel: entries', () => {
 
   it('does not offer delete to a viewer, even on their own entry', () => {
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ id: 5, userId: 7 })] },
       isLoading: false,
       isError: false,
@@ -293,6 +331,7 @@ describe('TimePanel: entries', () => {
 
   it('does not offer delete to a project member, because the server requires project admin', () => {
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ id: 5, userId: 7 })] },
       isLoading: false,
       isError: false,
@@ -308,6 +347,7 @@ describe('TimePanel: entries', () => {
 
   it('does not offer delete on someone else’s entry', () => {
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ id: 5, userId: 9 })] },
       isLoading: false,
       isError: false,
@@ -324,7 +364,13 @@ describe('TimePanel: entries', () => {
 
 describe('TimePanel: optimistic save', () => {
   it('shows the in-flight entry before the server confirms it', () => {
-    timeLogsState.value = { data: { timeLogs: [] }, isLoading: false, isError: false, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: { timeLogs: [] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
     logTimeState.value = {
       mutate: logTimeMutate,
       isPending: true,
@@ -344,7 +390,13 @@ describe('TimePanel: optimistic save', () => {
 
 describe('TimePanel: the log form', () => {
   beforeEach(() => {
-    timeLogsState.value = { data: { timeLogs: [] }, isLoading: false, isError: false, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: { timeLogs: [] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
   });
 
   function openForm() {
@@ -424,7 +476,13 @@ describe('TimePanel: the log form', () => {
 
 describe('TimePanel: workspace rounding', () => {
   beforeEach(() => {
-    timeLogsState.value = { data: { timeLogs: [] }, isLoading: false, isError: false, refetch };
+    timeLogsState.value = {
+      isPending: false,
+      data: { timeLogs: [] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
     useTimeSettingsStore.setState({ roundingMinutes: 15 });
   });
 
@@ -474,6 +532,7 @@ describe('TimePanel: workspace rounding', () => {
 describe('TimePanel: over estimate', () => {
   it('flags the overrun as one pill and caps the bar at full width', () => {
     timeLogsState.value = {
+      isPending: false,
       data: { timeLogs: [makeLog({ durationMinutes: 1440 })] },
       isLoading: false,
       isError: false,

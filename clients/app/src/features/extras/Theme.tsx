@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { uploadAsset, getOneKitErrorMessage } from '@voxire/api';
@@ -57,9 +58,11 @@ const ThemeCustomizer: React.FC = () => {
               <Palette size={16} style={{ color: '#4583C4' }} />
             </div>
             <div>
-              <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
-                Theme
-              </h1>
+              <GuideBeside guide="hub.theme">
+                <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
+                  Theme
+                </h1>
+              </GuideBeside>
               <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
                 Your workspace branding.
               </p>

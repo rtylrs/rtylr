@@ -19,28 +19,72 @@ pub struct SignIn {
     pub terminal: Option<i64>,
     pub user: i64,
     pub roster: i64,
+    pub session_id: Option<u64>,
     pub issued_at: i64,
     pub expires_at: i64,
 }
 
+impl SignIn {
+    pub fn history_key(&self, action: &str, device: i64) -> String {
+        // Tokens issued before session IDs used only whole seconds.
+        let mut key = format!(
+            "{action}:{}:{}:{device}:{}",
+            self.location, self.user, self.issued_at
+        );
+        if let Some(id) = self.session_id {
+            key.push_str(&format!(":{id}"));
+        }
+        key
+    }
+
+    pub async fn signed_out(
+        &self,
+        pool: &sqlx::MySqlPool,
+        business: i64,
+        device: i64,
+    ) -> sqlx::Result<bool> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=? LIMIT 1",
+        )
+        .bind(business)
+        .bind(self.history_key("people.signed_out", device))
+        .fetch_optional(pool)
+        .await
+        .map(|row| row.is_some())
+    }
+}
+
 /// Names the person whose PIN sign-in a request carries. It grants nothing.
+#[async_trait::async_trait]
 pub trait SignIns: Send + Sync {
     /// The sign-in when it is still valid for this business and device account.
-    fn current(&self, token: &str, business: i64, device: i64) -> Option<SignIn>;
+    async fn current(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> sqlx::Result<Option<SignIn>>;
 
     /// Who a request is by: the PIN employee when it carries their sign-in, else
     /// the signed-in account.
-    fn who(&self, token: &str, business: i64, device: i64) -> (Who, Option<SignIn>) {
+    async fn who(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> sqlx::Result<(Who, Option<SignIn>)> {
         let account = Who::account(device);
-        let sign_in = (!token.is_empty())
-            .then(|| self.current(token, business, device))
-            .flatten();
+        let sign_in = if token.is_empty() {
+            None
+        } else {
+            self.current(token, business, device).await?
+        };
         let who = sign_in.map_or(account, |s| Who {
             employee: s.user,
             roster: Some(s.roster),
             ..account
         });
-        (who, sign_in)
+        Ok((who, sign_in))
     }
 }
 

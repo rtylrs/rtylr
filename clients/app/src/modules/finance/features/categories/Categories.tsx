@@ -99,6 +99,7 @@ const Categories: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeCommon.pageTitles.expenseCategories'))} />
       <PageHeader
+        guide="finance.categories"
         title={t('financeCategories.title')}
         subtitle={`${data.length} categories`}
         actions={
@@ -285,6 +286,7 @@ const Categories: React.FC = () => {
 
       {/* Delete Confirmation */}
       <ConfirmDialog
+        guide="finance.categories.delete"
         open={deletingCategoryId != null}
         title={t('financeCategories.deleteTitle')}
         message={t('financeCategories.deleteConfirm')}

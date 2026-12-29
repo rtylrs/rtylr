@@ -54,6 +54,7 @@ const SendInvoiceModal: React.FC<SendInvoiceModalProps> = ({
 
   return (
     <Modal
+      guide="finance.invoice.send"
       open={open}
       onClose={onClose}
       title={asks ? t('financeInvoices.send.anywayTitle') : `Send ${invoiceId}`}

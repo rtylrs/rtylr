@@ -29,6 +29,11 @@ vi.mock('../tasks/useTasks', () => ({
   useUpdateTask: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+const editableProjects = vi.hoisted(() => ({ ids: ['p1'] }));
+vi.mock('../../shared/lib/currentUser', () => ({
+  useCanEditTaskIn: () => (projectId: string) => editableProjects.ids.includes(projectId),
+}));
+
 import Archive from './Archive';
 
 function archivedTask(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -45,6 +50,7 @@ function archivedTask(over: Record<string, unknown> = {}): Record<string, unknow
 }
 
 beforeEach(() => {
+  editableProjects.ids = ['p1'];
   tasksState.data = [];
   tasksState.isLoading = false;
   tasksState.isPending = false;
@@ -113,5 +119,26 @@ describe('Archive screen (#1089)', () => {
     // Restore sits outside the dimmed wrapper, so it stays legible.
     expect(dimmed?.textContent).not.toContain('flowArchive.restore');
     expect(screen.getByText(/flowArchive\.restore/)).toBeInTheDocument();
+  });
+
+  it('offers Restore only in projects where the user may edit tasks', () => {
+    tasksState.data = [
+      archivedTask({ id: '1', projectId: 'p1', title: 'Old gate hinge' }),
+      archivedTask({ id: '2', projectId: 'p2', title: 'Old menu board' }),
+    ];
+    render(<Archive />);
+
+    expect(screen.getByText('Old gate hinge')).toBeInTheDocument();
+    expect(screen.getByText('Old menu board')).toBeInTheDocument();
+    expect(screen.getAllByText('flowArchive.restore')).toHaveLength(1);
+  });
+
+  it('shows archived tasks without Restore to someone who may only read', () => {
+    editableProjects.ids = [];
+    tasksState.data = [archivedTask()];
+    render(<Archive />);
+
+    expect(screen.getByText('Old gate hinge')).toBeInTheDocument();
+    expect(screen.queryByText('flowArchive.restore')).not.toBeInTheDocument();
   });
 });

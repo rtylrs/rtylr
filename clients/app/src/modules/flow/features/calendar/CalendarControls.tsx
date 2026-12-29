@@ -1,3 +1,4 @@
+import { GuideMarker } from '@voxire/guide';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
@@ -10,6 +11,7 @@ interface CalendarControlsProps {
   label: string;
   onStep: (direction: -1 | 1) => void;
   onToday: () => void;
+  canSchedule: boolean;
   unscheduledCount: number;
   unscheduledOpen: boolean;
   onToggleUnscheduled: () => void;
@@ -30,6 +32,7 @@ export function CalendarControls({
   label,
   onStep,
   onToday,
+  canSchedule,
   unscheduledCount,
   unscheduledOpen,
   onToggleUnscheduled,
@@ -59,6 +62,7 @@ export function CalendarControls({
       >
         {label}
       </h2>
+      {canSchedule && <GuideMarker topic="flow.calendar.schedule" className="mx-2 my-3.5" />}
       <button
         type="button"
         onClick={() => onStep(1)}
@@ -112,6 +116,7 @@ export function CalendarControls({
         <Inbox size={13} />
         {t('flow.calendar.unscheduled.toggle', { count: unscheduledCount })}
       </button>
+      <GuideMarker topic="flow.calendar.unscheduled" className="mx-2 my-3.5" />
     </div>
   );
 }

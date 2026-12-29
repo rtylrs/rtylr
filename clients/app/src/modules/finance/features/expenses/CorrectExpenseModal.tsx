@@ -92,6 +92,7 @@ const CorrectExpenseModal: React.FC<CorrectExpenseModalProps> = ({
 
   return (
     <Modal
+      guide="finance.expense.correct"
       open
       onClose={onClose}
       title={t('financeExpenses.register.correctTitle')}

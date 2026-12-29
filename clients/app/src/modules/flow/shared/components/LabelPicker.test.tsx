@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { initTestI18n } from '../testing/i18n';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 
 const flags = vi.hoisted(() => ({ labelCreate: true }));
 vi.mock('@voxire/config', async (importOriginal) => ({
@@ -15,6 +16,11 @@ const createLabel = vi.hoisted(() => vi.fn());
 vi.mock('../../features/tasks/useLabels', () => ({
   useLabels: () => ({ data: labels.data }),
   useCreateLabel: () => ({ mutate: createLabel, isPending: false }),
+}));
+
+const user = vi.hoisted(() => ({ effectiveAccess: undefined as unknown }));
+vi.mock('../../../../shared/stores/userStore', () => ({
+  useUserStore: (select: (state: { user: typeof user }) => unknown) => select({ user }),
 }));
 
 import LabelPicker from './LabelPicker';
@@ -37,6 +43,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   await initTestI18n();
   flags.labelCreate = true;
+  user.effectiveAccess = createEffectiveAccess('flow', { permissions: ['flow:team:manage'] });
   labels.data = [
     { id: 8, name: 'Feature', color: '#3b82f6' },
     { id: 9, name: 'Bug', color: 'url(//x.example/a)' },
@@ -85,6 +92,18 @@ describe('LabelPicker (T-338)', () => {
 
   it('only selects when app.flow.labelCreate is off', () => {
     flags.labelCreate = false;
+    open();
+    const search = screen.getByRole('textbox', { name: 'Search labels' });
+    fireEvent.change(search, { target: { value: 'Urgent' } });
+    expect(screen.queryByRole('menuitem', { name: /Create “/ })).toBeNull();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(createLabel).not.toHaveBeenCalled();
+  });
+
+  it('only selects for a member who does not manage the Work team', () => {
+    user.effectiveAccess = createEffectiveAccess('flow', {
+      permissions: ['flow:tasks:edit', 'flow:projects:edit'],
+    });
     open();
     const search = screen.getByRole('textbox', { name: 'Search labels' });
     fireEvent.change(search, { target: { value: 'Urgent' } });

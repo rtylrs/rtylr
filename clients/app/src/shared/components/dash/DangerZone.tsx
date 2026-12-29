@@ -4,7 +4,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Button } from '../ui';
 
 export interface DangerAction {
-  label: string;
+  label: React.ReactNode;
   description: string;
   buttonLabel: string;
   onClick: () => void;

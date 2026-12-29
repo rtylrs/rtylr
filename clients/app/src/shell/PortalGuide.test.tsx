@@ -129,3 +129,19 @@ describe('PortalGuide', () => {
     expect(guide).toBe(before);
   });
 });
+
+const flags = vi.hoisted(() => new Set<string>());
+vi.mock('@voxire/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/config')>()),
+  useFeatureFlag: (key: string) => flags.has(key),
+}));
+
+it('follows the server rollout without changing guide preferences', async () => {
+  const view = renderGuide();
+  await waitFor(() => expect(guide?.enabled).toBe(true));
+  expect(guide?.showUnreleased).toBe(false);
+  flags.add('app.guide.allAreas');
+  view.navigate();
+  flags.clear();
+  expect(guide?.showUnreleased).toBe(true);
+});

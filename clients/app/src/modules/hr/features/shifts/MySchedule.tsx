@@ -48,6 +48,7 @@ const MySchedule = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.mySchedule'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.my-schedule"
           title={t('hrNav.mySchedule')}
           subtitle={t('hrShifts.mySchedule.subtitle')}
           right={

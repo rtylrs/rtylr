@@ -22,7 +22,8 @@ use crate::domain::{
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 const VIEW_PERMISSION: &str = "hub:business:settings:view";
 const MANAGE_PERMISSION: &str = "hub:business:settings:manage";
-const RATE_OVERRIDE_PERMISSION: &str = "pos:cash:approve";
+/// Held for the whole business only: a rate applies to every location.
+const RATE_OVERRIDE_PERMISSION: &str = "pos:rates:manage";
 const POS_APP: &str = "pos";
 
 pub fn router(service: Arc<CurrencyService>) -> Router {
