@@ -8,10 +8,15 @@ export function isPaidOrder(order: Order): boolean {
   return order.paymentStatus === 'paid' || order.status === 'paid';
 }
 
-function lines(items: Array<{ name?: string; quantity?: number }>): string {
-  return JSON.stringify(
-    items.map((item) => [(item.name ?? '').trim().toLowerCase(), item.quantity ?? 1]).sort()
-  );
+/** The server keeps its own name for a product, and tells no id for a combo. */
+function lineKey(productId: number, name: string | undefined): string {
+  return productId > 0 ? `product:${productId}` : `combo:${(name ?? '').trim().toLowerCase()}`;
+}
+
+function quantities(lines: Array<[key: string, quantity: number]>): string {
+  const sums = new Map<string, number>();
+  for (const [key, quantity] of lines) sums.set(key, (sums.get(key) ?? 0) + quantity);
+  return JSON.stringify([...sums].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 /** Whether the cart still is what was paid: the same lines for the same money. */
@@ -19,8 +24,15 @@ export function isCartOfOrder(order: Order, items: readonly CartItem[], total: n
   // The server rounds each amount to a cent, the cart does not round at all.
   const rounding = 0.005 * (items.length + 1);
   return (
-    lines([...items]) === lines(order.items ?? []) &&
-    Math.abs((order.total ?? 0) - total) <= rounding
+    quantities(
+      items.map((item) => [lineKey(item.comboId ? 0 : item.productId, item.name), item.quantity])
+    ) ===
+      quantities(
+        (order.items ?? []).map((item) => [
+          lineKey(Number(item.menuItemId ?? 0), item.name),
+          item.quantity ?? 1,
+        ])
+      ) && Math.abs((order.total ?? 0) - total) <= rounding
   );
 }
 
