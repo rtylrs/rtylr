@@ -17,7 +17,8 @@ import { EmptyState } from '@voxire/ui';
 import { InvoicesServiceClient } from '@voxire/voxie/finance/invoices/v1/client';
 import type { InvoiceSummary } from '@voxire/voxie/finance/invoices/v1/types';
 import { Invoice } from '../../shared/services/financeApi';
-import { useCreateInvoice, useInvoices } from './useInvoices';
+import { useCreateInvoice, useInvoices, useReadInvoices } from './useInvoices';
+import BulkSendDialog from './BulkSendDialog';
 import PageHeader from '../../shared/components/PageHeader';
 import { useSettings } from '../../shared/lib/settings';
 import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
@@ -35,6 +36,7 @@ import InvoiceStatusBadge from '../../shared/components/InvoiceStatusBadge';
 import { exportQuickbooksInvoices, exportXeroInvoices } from '../../shared/lib/exports';
 import type { InvoiceExport } from '../../shared/lib/exports';
 import { cardStyle, ghostBtn, primaryBtn, ACCENT } from '../../shared/lib/tokens';
+import { hasEmail, linesToAskAbout } from '../../shared/lib/sendChecks';
 import { toLocalIso, todayIso } from '../../shared/lib/date';
 
 let invoiceExportClient: InvoicesServiceClient | undefined;
@@ -172,6 +174,15 @@ const Invoices: React.FC = () => {
   const [bulkSendIndex, setBulkSendIndex] = useState(0);
   const bulkSendAdvance = useRef(false);
   const [sendTarget, setSendTarget] = useState<Invoice | null>(null);
+  // The selected invoices as they were read when Send was pressed: the list
+  // itself knows neither their lines nor their email address.
+  const [checked, setChecked] = useState<Invoice[]>([]);
+  const [asksWhich, setAsksWhich] = useState(false);
+  const checkSelected = useReadInvoices();
+  const checkRow = useReadInvoices();
+  const checking = checkSelected.isPending || checkRow.isPending;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
   const [page, setPage] = useState(1);
   const statusFilter = activeTab === 'All' ? undefined : activeTab.toLowerCase();
@@ -274,11 +285,37 @@ const Invoices: React.FC = () => {
       toast.error(t('financeErrors.generic'));
       return;
     }
+    if (checking) return;
+    checkSelected.mutate(ids, {
+      onSuccess: (read) => {
+        // These answers are about invoices that are no longer the selected ones.
+        if (selectedRef.current !== selected) return;
+        setChecked(read);
+        if (read.length > 1 && read.some((inv) => !isReady(inv))) setAsksWhich(true);
+        else openBulkSend(ids);
+      },
+    });
+  };
+
+  const isReady = (inv: Invoice): boolean =>
+    hasEmail(inv.clientEmail) && linesToAskAbout(inv).length === 0;
+
+  const openBulkSend = (ids: string[]): void => {
     bulkSendAdvance.current = false;
+    setAsksWhich(false);
     setBulkSendIds(ids);
     setBulkSendIndex(0);
     setShowBulkSend(true);
   };
+
+  const startRowSend = (inv: Invoice): void => {
+    if (checking) return;
+    checkRow.mutate([inv.id], {
+      onSuccess: ([read]) => setSendTarget(read),
+    });
+  };
+
+  const bulkInvoice = checked.find((inv) => inv.id === bulkSendIds[bulkSendIndex]);
 
   const handleBulkSent = (): void => {
     bulkSendAdvance.current = true;
@@ -412,7 +449,10 @@ const Invoices: React.FC = () => {
             {selected.size > 0 && (
               <GuideBeside guide="finance.invoices.bulk" className="gap-4 pe-5 min-h-11">
                 <button type="button" style={ghostBtn} onClick={startBulkSend}>
-                  <Send size={13} /> Send {selected.size}
+                  <Send size={13} />{' '}
+                  {checkSelected.isPending
+                    ? t('financeInvoices.send.checking')
+                    : `Send ${selected.size}`}
                 </button>
               </GuideBeside>
             )}
@@ -682,10 +722,13 @@ const Invoices: React.FC = () => {
                             color: 'var(--finance-info)',
                             borderColor: 'var(--finance-info-border)',
                           }}
-                          onClick={() => setSendTarget(inv)}
+                          onClick={() => startRowSend(inv)}
                           aria-label={`Send invoice ${inv.id}`}
                         >
-                          <Send size={12} /> Send
+                          <Send size={12} />{' '}
+                          {checkRow.isPending && checkRow.variables?.[0] === inv.id
+                            ? t('financeInvoices.send.checking')
+                            : 'Send'}
                         </button>
                       )}
                       {(inv.status === 'Sent' || inv.status === 'Overdue') && (
@@ -742,19 +785,39 @@ const Invoices: React.FC = () => {
         </div>
       )}
 
-      {showBulkSend && bulkSendIds[bulkSendIndex] && (
+      {showBulkSend && bulkInvoice && (
         <SendInvoiceModal
-          key={bulkSendIds[bulkSendIndex]}
+          key={bulkInvoice.id}
           open
           onClose={handleBulkClose}
-          invoiceId={bulkSendIds[bulkSendIndex]}
+          invoiceId={bulkInvoice.id}
+          clientEmail={bulkInvoice.clientEmail}
           onSent={handleBulkSent}
+          // With several, the lines were asked about before the first one.
+          incomplete={checked.length === 1 ? linesToAskAbout(bulkInvoice) : undefined}
+        />
+      )}
+      {asksWhich && (
+        <BulkSendDialog
+          withoutEmail={checked.filter((inv) => !hasEmail(inv.clientEmail))}
+          incomplete={checked.filter((inv) => linesToAskAbout(inv).length > 0)}
+          total={checked.length}
+          ready={checked.filter(isReady).length}
+          emailed={checked.filter((inv) => hasEmail(inv.clientEmail)).length}
+          onCancel={() => setAsksWhich(false)}
+          onSendAll={() => openBulkSend(checked.map((inv) => inv.id))}
+          onSendEmailed={() =>
+            openBulkSend(checked.filter((inv) => hasEmail(inv.clientEmail)).map((inv) => inv.id))
+          }
+          onSendReady={() => openBulkSend(checked.filter(isReady).map((inv) => inv.id))}
         />
       )}
       <SendInvoiceModal
         open={sendTarget !== null}
         onClose={() => setSendTarget(null)}
         invoiceId={sendTarget?.id ?? ''}
+        clientEmail={sendTarget?.clientEmail}
+        incomplete={sendTarget ? linesToAskAbout(sendTarget) : undefined}
       />
       {paymentTarget && (
         <RecordPaymentModal

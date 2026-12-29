@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React from 'react';
 import { ListChecks, RotateCcw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -145,9 +146,11 @@ const BoardSettingsPanel = ({
           </button>
         </div>
 
-        <h3 className="text-flow-body font-semibold" style={{ color: 'var(--flow-text)' }}>
-          {t('flow.board.yourView')}
-        </h3>
+        <GuideBeside guide="flow.board.view" className="gap-4 pe-3.5">
+          <h3 className="text-flow-body font-semibold" style={{ color: 'var(--flow-text)' }}>
+            {t('flow.board.yourView')}
+          </h3>
+        </GuideBeside>
         <p className="mb-4 text-flow-meta leading-snug" style={{ color: 'var(--flow-text-muted)' }}>
           {t('flow.board.scopeExplained')}
         </p>
@@ -242,9 +245,11 @@ const BoardSettingsPanel = ({
         {!canManage && <GateNotice className="mb-4" reason={t('flow.board.readOnlyReason')} />}
 
         <section className="mb-6">
-          <h4 className={sectionHeading} style={{ color: 'var(--flow-text-muted)' }}>
-            {t('flow.board.columns')}
-          </h4>
+          <GuideBeside guide="flow.board.columns" className="gap-4 pe-3.5">
+            <h4 className={sectionHeading} style={{ color: 'var(--flow-text-muted)' }}>
+              {t('flow.board.columns')}
+            </h4>
+          </GuideBeside>
           <p
             className="mb-2 text-flow-meta leading-snug"
             style={{ color: 'var(--flow-text-muted)' }}

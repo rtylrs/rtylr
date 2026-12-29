@@ -194,7 +194,8 @@ async fn history_keeps_what_stock_cost_from_cashiers() -> sqlx::Result<()> {
          CREATE TEMPORARY TABLE fixture LIKE pos_audit_log;
          ALTER TABLE fixture RENAME TO pos_audit_log;
          INSERT INTO pos_audit_log(id,business_id,branch_id,employee_id,action,entity_type,entity_id,details,after_state,created_at) VALUES
-           (20,1,2,17,'stock.wasted','stock_use',5,'{}',JSON_OBJECT('name','Milk','cost','13.000','cost_currency','KWD','cost_state','full'),UTC_TIMESTAMP());",
+           (20,1,2,17,'stock.wasted','stock_use',5,'{}',JSON_OBJECT('name','Milk','cost','13.000','cost_currency','KWD','cost_state','full'),UTC_TIMESTAMP()),
+           (19,1,2,17,'stock.entry_discarded','stock_use',NULL,'{}',JSON_OBJECT('name','Salt','entry_state','recorded','stock_use_id',4471),UTC_TIMESTAMP());",
     )
     .execute(&pool)
     .await?;
@@ -214,6 +215,12 @@ async fn history_keeps_what_stock_cost_from_cashiers() -> sqlx::Result<()> {
         assert_eq!(state.contains("KWD"), sees, "{visibility}: {state}");
         // The line itself stays, and says whether the cost is known.
         assert!(state.contains("Milk") && state.contains("cost_state"));
+        // Nor does a cashier learn from their own line that the server held what they discarded.
+        let state = events[1].after_state.as_deref().unwrap();
+        assert!(state.contains("Salt"));
+        for hidden in ["entry_state", "4471"] {
+            assert_eq!(state.contains(hidden), sees, "{visibility}: {state}");
+        }
     }
     Ok(())
 }

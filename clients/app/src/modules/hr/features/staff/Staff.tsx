@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useEffect, useRef } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { motion } from 'motion/react';
@@ -107,9 +108,11 @@ const Staff: React.FC = () => {
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--hr-text)' }}>
-              {t('hrStaff.directory')}
-            </h2>
+            <GuideBeside guide="hr.staff" className="gap-4 pe-5 min-h-11">
+              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--hr-text)' }}>
+                {t('hrStaff.directory')}
+              </h2>
+            </GuideBeside>
             {!isError && (
               <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--hr-text-muted)' }}>
                 {loading ? '…' : t('hrStaff.memberCount', { count: staffData.length })}

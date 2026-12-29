@@ -121,13 +121,68 @@ pub(super) async fn movements(
     ))
 }
 
+/// Drops and pickups go by the account the till is signed in with.
+async fn by_account(
+    service: &Register,
+    user: &AuthUser,
+    branch: i64,
+    permission: &str,
+) -> Result<application::Acting, Response> {
+    let policy = application::legacy_access(user, branch, &[permission]).ok_or_else(denied)?;
+    let business = service
+        .tenant
+        .resolve_business_id(user.business_id, user.user_id)
+        .await
+        .map_err(|error| {
+            eprintln!("Failed to resolve business for cash action at branch {branch}: {error}");
+            denied()
+        })?;
+    Ok(application::Acting {
+        business,
+        actor: Actor {
+            employee: user.user_id,
+            roster: None,
+        },
+        approved_by: None,
+        policy,
+    })
+}
+
+/// An adjustment is approved by a manager with their own PIN at the location.
+/// The till's account only says which till it is.
+async fn by_manager(
+    service: &Register,
+    device: &AuthUser,
+    branch: i64,
+    token: &str,
+) -> Result<application::Acting, Response> {
+    if token.trim().is_empty() {
+        return Err(ApiError::bad_request("A PIN sign-in is required").into_response());
+    }
+    let business = till_business(service, device, branch).await?;
+    let (actor, policy) = manager_at(service, device, business, branch, token).await?;
+    Ok(application::Acting {
+        business,
+        approved_by: Some(actor.employee),
+        actor,
+        policy,
+    })
+}
+
+// Without a permission for the till's account, a manager's PIN is needed.
 macro_rules! cash_action {
-    ($handler:ident,$request:ty,$response:ident,$kind:literal,$permissions:expr,$label:literal,$error:literal) => {
+    ($handler:ident,$request:ty,$response:ident,$kind:literal,$permission:expr,$label:literal,$error:literal) => {
         pub(super) async fn $handler(
             State(s): State<Arc<Register>>,
             Extension(u): Extension<AuthUser>,
             request: Request,
         ) -> Result<Response, Response> {
+            let token = request
+                .headers()
+                .get(onion_platform::posoperator::HEADER)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
             let r: $request = contract_body(request).await?;
             let mut checks = ContractChecks::default();
             checks.required_positive("branch_id", r.branch_id);
@@ -138,11 +193,11 @@ macro_rules! cash_action {
             checks.required("reason", &r.reason);
             checks.finish()?;
             let branch = r.branch_id.ok_or_else(denied)?;
-            let policy = application::legacy_access(&u, branch, $permissions).ok_or_else(denied)?;
-            let b = s.tenant.resolve_business_id(u.business_id, u.user_id).await.map_err(|error| {
-                eprintln!("Failed to resolve business for cash action at branch {branch}: {error}");
-                denied()
-            })?;
+            let acting = match $permission {
+                Some(permission) => by_account(&s, &u, branch, permission).await?,
+                None => by_manager(&s, &u, branch, &token).await?,
+            };
+            let b = acting.business;
             if $kind == "cash_in" && r.reason.trim().is_empty() {
                 return Err(
                     ApiError::bad_request("reason is required for adjustments").into_response()
@@ -161,16 +216,16 @@ macro_rules! cash_action {
                 reason: Some(r.reason),
                 ..Default::default()
             };
-            let movement_id = s
-                .legacy(b, u.user_id, input, amount, policy)
-                .await
-                .map_err(|e| match e {
-                    Failure::Storage => {
-                        eprintln!("{} for business {b} at branch {branch}", $error);
-                        ApiError::internal($error).into_response()
-                    }
-                    other => failure(other),
-                })?;
+            let movement_id =
+                s.legacy(u.user_id, input, amount, acting)
+                    .await
+                    .map_err(|e| match e {
+                        Failure::Storage => {
+                            eprintln!("{} for business {b} at branch {branch}", $error);
+                            ApiError::internal($error).into_response()
+                        }
+                        other => failure(other),
+                    })?;
             Ok(json_response(
                 StatusCode::OK,
                 &$response {
@@ -186,7 +241,7 @@ cash_action!(
     CashDropRequest,
     CashDropResponse,
     "drop",
-    &["pos:cash:drop"],
+    Some("pos:cash:drop"),
     "Cash drop recorded successfully",
     "Failed to create cash drop"
 );
@@ -195,7 +250,7 @@ cash_action!(
     CashPickupRequest,
     CashPickupResponse,
     "cash_out",
-    &["pos:cash:pickup"],
+    Some("pos:cash:pickup"),
     "Cash pickup recorded successfully",
     "Failed to create cash pickup"
 );
@@ -204,7 +259,7 @@ cash_action!(
     CashAdjustRequest,
     CashAdjustResponse,
     "cash_in",
-    &["pos:cash:approve", application::CASH_VIEW],
+    None::<&str>,
     "Cash adjustment recorded successfully",
     "Failed to create cash adjustment"
 );
@@ -219,19 +274,32 @@ async fn authorize_legacy(
     if expected_business.is_none_or(|id| id <= 0) {
         return Err(failure(Failure::Invalid));
     }
+    let business = till_business(service, device, branch).await?;
+    if expected_business != Some(business) {
+        return Err(denied());
+    }
+    let (manager, policy) = manager_at(service, device, business, branch, token).await?;
+    Ok((business, manager, policy))
+}
+
+/// The business of a till signed in at the location.
+async fn till_business(
+    service: &Register,
+    device: &AuthUser,
+    branch: i64,
+) -> Result<i64, Response> {
     let business = service
         .tenant
         .resolve_business_id(device.business_id, device.user_id)
         .await
         .map_err(|error| {
             eprintln!(
-                "Failed to resolve cash link business for device {}: {error}",
+                "Failed to resolve the business of till account {}: {error}",
                 device.user_id
             );
             denied()
         })?;
     if business <= 0
-        || expected_business != Some(business)
         || device.user_id <= 0
         || !has_scoped_app_permission(
             device,
@@ -243,12 +311,23 @@ async fn authorize_legacy(
     {
         return Err(denied());
     }
-    let (manager, policy) = service
+    Ok(business)
+}
+
+/// The manager behind the PIN, who may approve cash at the location now.
+async fn manager_at(
+    service: &Register,
+    device: &AuthUser,
+    business: i64,
+    branch: i64,
+    token: &str,
+) -> Result<(Actor, application::SessionLocation), Response> {
+    service
         .cash_manager(device, business, branch, token)
         .await
         .map_err(|reason| {
             eprintln!(
-                "Cash link manager verification failed for business {business} at branch {branch}: {reason:?}"
+                "Cash manager verification failed for business {business} at branch {branch}: {reason:?}"
             );
             match reason {
                 onion_pos_orders::domain::resume::Refusal::Unavailable => ApiError::new(
@@ -256,10 +335,12 @@ async fn authorize_legacy(
                     "Manager verification unavailable",
                 )
                 .into_response(),
+                onion_pos_orders::domain::resume::Refusal::Unchecked => {
+                    ApiError::internal("Could not check the PIN sign-in").into_response()
+                }
                 _ => denied(),
             }
-        })?;
-    Ok((business, manager, policy))
+        })
 }
 
 pub(super) async fn review_legacy(
