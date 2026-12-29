@@ -145,6 +145,7 @@ const TEXT = {
 export interface MenuOrder {
   id: number;
   status: string;
+  payment_status?: string;
   customer_name: string;
   subtotal: number;
   discount_amount: number;

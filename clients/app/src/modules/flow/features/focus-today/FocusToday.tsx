@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { EmptyState } from '../../../../shared/components/dash/EmptyState';
 import React, { useMemo } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -119,9 +120,11 @@ const FocusToday: React.FC = () => {
         <div className="flex items-center gap-2 mb-1">
           {/* G-C2: the accent is for actions and focus, not decoration. */}
           <Sun size={22} style={{ color: 'var(--flow-text-muted)' }} strokeWidth={2} />
-          <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
-            {t('flowNav.focusToday', 'Today')}
-          </h1>
+          <GuideBeside guide="flow.today" className="gap-4 pe-3.5">
+            <h1 className="text-flow-screen font-bold" style={{ color: 'var(--flow-text)' }}>
+              {t('flowNav.focusToday', 'Today')}
+            </h1>
+          </GuideBeside>
         </div>
         {/* G-T3 caps prose at 75 characters; this ran to about 110 per line. */}
         <p

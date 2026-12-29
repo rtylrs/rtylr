@@ -25,22 +25,35 @@ describe('relation changes', () => {
   it.each([
     [
       'adding',
-      () => useAddTaskRelation(),
-      { taskId: 't-1', otherTaskId: 't-2', type: 'blocks', direction: 'outward' },
+      function useChange() {
+        const mutation = useAddTaskRelation();
+        return async () => {
+          await mutation.mutateAsync({
+            taskId: 't-1',
+            otherTaskId: 't-2',
+            type: 'blocks',
+            direction: 'outward',
+          });
+        };
+      },
     ],
     [
       'removing',
-      () => useRemoveTaskRelation(),
-      { taskId: 't-1', relationId: 'r-1', otherTaskId: 't-2' },
+      function useChange() {
+        const mutation = useRemoveTaskRelation();
+        return async () => {
+          await mutation.mutateAsync({ taskId: 't-1', relationId: 'r-1', otherTaskId: 't-2' });
+        };
+      },
     ],
-  ])('asks for the History of both tasks again after %s one', async (_name, hook, input) => {
+  ])('asks for the History of both tasks again after %s one', async (_name, useChange) => {
     const client = new QueryClient();
     for (const id of ['t-1', 't-2']) client.setQueryData(['task-activity', id], []);
-    const { result } = renderHook(hook, {
+    const { result } = renderHook(useChange, {
       wrapper: ({ children }: { children: React.ReactNode }) =>
         React.createElement(QueryClientProvider, { client }, children),
     });
-    await act(() => result.current.mutateAsync(input as never));
+    await act(result.current);
     for (const id of ['t-1', 't-2']) {
       expect(client.getQueryState(['task-activity', id])?.isInvalidated).toBe(true);
     }

@@ -266,6 +266,7 @@ impl MemoryRepository {
                     CAST(COALESCE(JSON_REMOVE(metadata, '$.images'), JSON_OBJECT()) AS CHAR), \
                     CAST(created_at AS DATETIME) AS created_at \
              FROM conversation_messages WHERE session_id = ? \
+             AND role IN ('user','assistant') AND JSON_SEARCH(metadata,'one','tool_call',NULL,'$.blocks[*].type') IS NULL \
              ORDER BY id DESC LIMIT ?",
         )
         .bind(session_id)

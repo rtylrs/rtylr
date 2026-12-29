@@ -559,17 +559,17 @@ pub(super) async fn attendance_clock_out(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let mut violations = Vec::new();
-    match req.attendance_record_id {
-        None => violations.push("attendance_record_id is required".to_string()),
-        Some(value) if value <= 0 => {
-            violations.push("attendance_record_id must be greater than 0".to_string())
+    let record_id = match req.attendance_record_id {
+        Some(id) if id > 0 => id,
+        Some(_) => {
+            return validation_error_response(vec![
+                "attendance_record_id must be greater than 0".to_string(),
+            ])
         }
-        _ => {}
-    }
-    if !violations.is_empty() {
-        return validation_error_response(violations);
-    }
+        None => {
+            return validation_error_response(vec!["attendance_record_id is required".to_string()])
+        }
+    };
     let (business_id, employee_id) = match resolve_identity(&service, &auth_user).await {
         Ok(value) => value,
         Err(response) => return response,
@@ -577,7 +577,7 @@ pub(super) async fn attendance_clock_out(
     if employee_id <= 0 {
         return permission_denied();
     }
-    match service.clock_out(business_id, employee_id).await {
+    match service.clock_out(business_id, employee_id, record_id).await {
         Ok(updated) => json_response(
             StatusCode::OK,
             &AttendanceClockOutResponse {

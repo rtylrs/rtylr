@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useCallback } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { motion } from 'motion/react';
@@ -92,9 +93,11 @@ const Reports: React.FC = () => {
       >
         {/* Header */}
         <div>
-          <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hr-text)' }}>
-            {t('hrReports.title')}
-          </h1>
+          <GuideBeside guide="hr.reports" className="gap-4 pe-5 min-h-11">
+            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--hr-text)' }}>
+              {t('hrReports.title')}
+            </h1>
+          </GuideBeside>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--hr-text-muted)' }}>
             {t('hrReports.subtitle')}
           </p>
@@ -186,16 +189,18 @@ const Reports: React.FC = () => {
                 padding: 16,
               }}
             >
-              <h3
-                style={{
-                  margin: '0 0 12px',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: 'var(--hr-text)',
-                }}
-              >
-                {t('hrReports.filters')}
-              </h3>
+              <GuideBeside guide="hr.reports.generate" className="gap-4 pe-5 min-h-11">
+                <h3
+                  style={{
+                    margin: '0 0 12px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--hr-text)',
+                  }}
+                >
+                  {t('hrReports.filters')}
+                </h3>
+              </GuideBeside>
               <div
                 style={{
                   display: 'grid',

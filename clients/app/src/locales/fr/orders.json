@@ -10,5 +10,13 @@
     "status": "Statut",
     "time": "Heure",
     "actions": "Actions"
+  },
+  "cancel": {
+    "title": "Annuler la commande <number/> ?",
+    "description": "La commande sera annulée. Cette action est irréversible.",
+    "keep": "Conserver la commande",
+    "confirm": "Annuler la commande",
+    "movedOn": "Le statut de cette commande a changé, elle n’a donc pas été annulée. Vérifiez d’abord le nouveau statut.",
+    "refundFirst": "Cette commande est déjà payée, elle ne peut donc pas être annulée. Remboursez-la d’abord à la caisse."
   }
 }

@@ -200,14 +200,15 @@ impl AttendanceService {
         &self,
         business_id: i64,
         employee_id: i64,
+        record_id: i64,
     ) -> Result<AttendanceRecord, AttendanceError> {
         let mut active = match self
             .repository
             .get_active_clock_in(business_id, employee_id)
             .await?
         {
-            Some(record) => record,
-            None => return Err(AttendanceError::NotClockedIn),
+            Some(record) if record.id == record_id => record,
+            _ => return Err(AttendanceError::NotClockedIn),
         };
         let now = Utc::now().naive_utc();
         let clock_in_at = active.clock_in_at.unwrap_or(now);

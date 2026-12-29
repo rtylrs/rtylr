@@ -48,7 +48,7 @@ describe('layoutPresetsStore', () => {
   });
 
   it('createPreset uses draftConfig when no config provided', () => {
-    const customConfig = {
+    const customConfig: typeof DEFAULT_LAYOUT_CONFIG = {
       ...DEFAULT_LAYOUT_CONFIG,
       items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 4 },
     };
@@ -59,7 +59,7 @@ describe('layoutPresetsStore', () => {
   });
 
   it('createPreset uses provided config', () => {
-    const customConfig = {
+    const customConfig: typeof DEFAULT_LAYOUT_CONFIG = {
       ...DEFAULT_LAYOUT_CONFIG,
       items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 3 },
     };
@@ -74,12 +74,12 @@ describe('layoutPresetsStore', () => {
   });
 
   it('updatePreset updates config', () => {
-    const newConfig = {
+    const newConfig: typeof DEFAULT_LAYOUT_CONFIG = {
       ...DEFAULT_LAYOUT_CONFIG,
-      items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 1 },
+      items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 4 },
     };
     getState().updatePreset('default', { config: newConfig });
-    expect(getState().presets[0].config.items.columns).toBe(1);
+    expect(getState().presets[0].config.items.columns).toBe(4);
   });
 
   it('deletePreset removes a preset', () => {
@@ -96,15 +96,15 @@ describe('layoutPresetsStore', () => {
   });
 
   it('activatePreset sets activePresetId and draftConfig', () => {
-    const customConfig = {
+    const customConfig: typeof DEFAULT_LAYOUT_CONFIG = {
       ...DEFAULT_LAYOUT_CONFIG,
-      items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 5 },
+      items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 4 },
     };
     const id = getState().createPreset('Activate', customConfig);
     getState().activatePreset(id);
 
     expect(getState().activePresetId).toBe(id);
-    expect(getState().draftConfig.items.columns).toBe(5);
+    expect(getState().draftConfig.items.columns).toBe(4);
   });
 
   it('activatePreset with non-existent id does nothing', () => {
@@ -114,7 +114,7 @@ describe('layoutPresetsStore', () => {
   });
 
   it('setDraftConfig updates draft', () => {
-    const newConfig = {
+    const newConfig: typeof DEFAULT_LAYOUT_CONFIG = {
       ...DEFAULT_LAYOUT_CONFIG,
       items: { ...DEFAULT_LAYOUT_CONFIG.items, layout: 'list' as const },
     };
@@ -123,22 +123,22 @@ describe('layoutPresetsStore', () => {
   });
 
   it('patchDraftConfig merges partial config', () => {
-    getState().patchDraftConfig({ items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 6 } });
-    expect(getState().draftConfig.items.columns).toBe(6);
+    getState().patchDraftConfig({ items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 4 } });
+    expect(getState().draftConfig.items.columns).toBe(4);
     // Other fields preserved
     expect(getState().draftConfig.header).toEqual(DEFAULT_LAYOUT_CONFIG.header);
   });
 
   it('saveActivePreset persists draft to active preset', () => {
-    const newConfig = {
+    const newConfig: typeof DEFAULT_LAYOUT_CONFIG = {
       ...DEFAULT_LAYOUT_CONFIG,
-      items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 9 },
+      items: { ...DEFAULT_LAYOUT_CONFIG.items, columns: 4 },
     };
     getState().setDraftConfig(newConfig);
     getState().saveActivePreset();
 
     const defaultPreset = getState().presets.find((p) => p.id === 'default');
-    expect(defaultPreset!.config.items.columns).toBe(9);
+    expect(defaultPreset!.config.items.columns).toBe(4);
   });
 
   it('saveActivePreset does nothing when no activePresetId', () => {

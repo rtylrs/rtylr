@@ -53,16 +53,13 @@ describe('Settings navigation search', () => {
   it('filters app settings and restores grouped links when cleared', async () => {
     const ui = userEvent.setup();
     render(<Navigation />);
-    expect(screen.queryByRole('link', { name: 'Settings', exact: true })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
     await ui.type(screen.getByRole('searchbox'), 'WORK');
-    expect(screen.getByRole('link', { name: 'Work', exact: true })).toHaveAttribute(
-      'href',
-      '/settings/flow'
-    );
-    expect(screen.queryByRole('link', { name: 'Account', exact: true })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Work' })).toHaveAttribute('href', '/settings/flow');
+    expect(screen.queryByRole('link', { name: 'Account' })).toBeNull();
     await ui.clear(screen.getByRole('searchbox'));
-    expect(screen.getByRole('link', { name: 'Account', exact: true })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Insights', exact: true })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Account' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Insights' })).toBeVisible();
   });
   it('places Flow panels in the shared sidebar and gates management links', () => {
     useUserStore.setState({ user: { effectiveAccess: createEffectiveAccess('flow') } });
@@ -70,22 +67,22 @@ describe('Settings navigation search', () => {
     // Account › Notifications holds every app's choices; Work's panel shows its rows.
     expect(
       screen
-        .getAllByRole('link', { name: 'Notifications', exact: true })
+        .getAllByRole('link', { name: 'Notifications' })
         .map((link) => link.getAttribute('href'))
     ).toEqual(['/settings/notifications', '/settings/flow?section=notifications']);
-    expect(screen.getByRole('link', { name: 'Time', exact: true })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Time' })).toHaveAttribute(
       'href',
       '/settings/flow?section=time'
     );
-    expect(screen.queryByRole('link', { name: 'Team', exact: true })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Recycle bin', exact: true })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Team' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Recycle bin' })).toBeNull();
   });
   it('supports searching by settings section', async () => {
     const ui = userEvent.setup();
     render(<Navigation />);
     await ui.type(screen.getByRole('searchbox'), 'business');
-    expect(screen.getByRole('link', { name: 'Billing', exact: true })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Work', exact: true })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Billing' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Work' })).toBeNull();
   });
   it.each([
     ['en', 'No settings found.'],

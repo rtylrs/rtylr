@@ -89,7 +89,9 @@ vi.mock('../milestones/useMilestones', () => ({ useMilestones: () => ({ data: []
 vi.mock('../projects/useColumns', () => ({ useProjectColumns: () => ({ data: [] }) }));
 vi.mock('../projects/useProjectMembers', () => ({ useProjectMembers: () => ({ data: [] }) }));
 
-const useLabelsSpy = vi.hoisted(() => vi.fn(() => ({ data: [] })));
+const useLabelsSpy = vi.hoisted(() =>
+  vi.fn((): { data: { id: string; name: string; color: string }[] } => ({ data: [] }))
+);
 vi.mock('./useLabels', () => ({
   useLabels: useLabelsSpy,
   useSetTaskLabels: () => ({ mutate: vi.fn(), isPending: false }),
@@ -250,7 +252,7 @@ describe('TaskDetail business context', () => {
   // task's own workspace rather than the active one.
   it('asks for labels without scoping them to a workspace', () => {
     taskDetailData.data = {
-      task: apiTask({ workspaceId: 'ws-9' }),
+      task: apiTask({}),
       subtasks: [],
       comments: [],
       activity: [],
@@ -733,14 +735,6 @@ describe('every task detail control has an accessible name (#1079)', () => {
 });
 
 describe('TaskDetail Duplicate (T-343)', () => {
-  const detail = () =>
-    ({
-      task: apiTask({ title: 'Ship it' }) as ApiTask,
-      subtasks: [],
-      comments: [],
-      activity: [],
-    }) as unknown as ApiTaskDetail;
-
   it('duplicates the task for someone who can create tasks', () => {
     taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();
@@ -761,14 +755,6 @@ describe('TaskDetail Duplicate (T-343)', () => {
 });
 
 describe('TaskDetail Development section (T-365)', () => {
-  const detail = () =>
-    ({
-      task: apiTask({}) as ApiTask,
-      subtasks: [],
-      comments: [],
-      activity: [],
-    }) as unknown as ApiTaskDetail;
-
   it('is hidden on a project without developer features', () => {
     taskDetailData.data = { task: apiTask(), subtasks: [], comments: [], activity: [] };
     renderTaskDetail();

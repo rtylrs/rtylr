@@ -6,6 +6,7 @@ pub enum BillError {
     ReferenceNotFound,
     InvalidStatusTransition,
     PaidBillImmutable,
+    FuturePaymentDate,
     /// The bill came from the till, whose journal entry is already posted:
     /// it cannot be deleted, nor its amount, currency or supplier changed.
     FromTill,
@@ -14,6 +15,22 @@ pub enum BillError {
     /// The amount would fall below what is already paid.
     BelowPaid,
     Other(String),
+}
+
+pub(crate) fn validate_payment_date(
+    paid_on: NaiveDate,
+    timezone: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<(), BillError> {
+    // Use the same business day and UTC fallback as Finance expense postings.
+    let zone = timezone
+        .trim()
+        .parse::<chrono_tz::Tz>()
+        .unwrap_or(chrono_tz::UTC);
+    if paid_on > now.with_timezone(&zone).date_naive() {
+        return Err(BillError::FuturePaymentDate);
+    }
+    Ok(())
 }
 
 impl From<String> for BillError {
@@ -111,6 +128,7 @@ pub struct BillChange<'a> {
 
 #[derive(Debug, Clone, Default)]
 pub struct BillInput {
+    pub payment: Option<(String, NaiveDate)>,
     pub supplier_id: i64,
     pub supplier_name: String,
     pub purchase_order_id: Option<i64>,

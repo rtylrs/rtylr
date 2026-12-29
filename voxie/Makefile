@@ -29,6 +29,7 @@ generate: install-onkt
 	rm -rf gen $(CONTRACTS_DIR)/src
 	python3 scripts/generate_validation_metadata.py --proto-root api --out-dir gen/ts/validation
 	npx --no-install onkt build
+	node scripts/ui-metadata.mjs
 	mkdir -p $(CONTRACTS_DIR)/src
 	cp -R gen/ts/. $(CONTRACTS_DIR)/src/
 

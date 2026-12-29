@@ -144,6 +144,26 @@
   }
 }
 
+/* A phone table that slides sideways: a shadow marks each edge that still hides
+   something. The first two layers move with the content and cover the shadow
+   once that edge is reached. */
+.flow-slide-cue {
+  --slide-cover: var(--flow-surface);
+  background:
+    linear-gradient(to right, var(--slide-cover) 40%, transparent) left / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--slide-cover) 40%, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to right, var(--flow-border-control), transparent) left / 14px 100% no-repeat
+      scroll,
+    linear-gradient(to left, var(--flow-border-control), transparent) right / 14px 100% no-repeat
+      scroll;
+}
+
+@media (min-width: 768px) {
+  .flow-slide-cue {
+    background: none;
+  }
+}
+
 .flow-focus:focus-visible {
   outline: 2px solid var(--flow-focus-ring);
   outline-offset: 2px;

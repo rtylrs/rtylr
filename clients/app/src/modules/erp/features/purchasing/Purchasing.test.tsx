@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18n } from '../../shared/testing/i18n';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
@@ -11,6 +11,8 @@ import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 const mocks = vi.hoisted(() => ({
   effectiveAccess: undefined as unknown,
   approveMutate: vi.fn(),
+  createOrder: vi.fn(),
+  suppliers: [] as Array<{ id: string; name: string }>,
   navigate: vi.fn(),
   productsFailed: false,
   products: [] as Array<{ id: string; name: string }>,
@@ -82,12 +84,16 @@ vi.mock('./usePurchaseOrders', () => ({
   useAllPurchaseOrders: () => ({ data: [sentOrder], isLoading: false }),
   useApprovePurchaseOrder: () => ({ mutate: mocks.approveMutate, isPending: false }),
   useUpdatePurchaseOrderStatus: () => ({ mutate: vi.fn(), isPending: false }),
-  useCreatePurchaseOrder: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useCreatePurchaseOrder: () => ({
+    mutate: vi.fn(),
+    mutateAsync: mocks.createOrder,
+    isPending: false,
+  }),
   fetchAllPurchaseOrders: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('../suppliers/useSuppliers', () => ({
-  useSuppliers: () => ({ data: { suppliers: [] } }),
+  useSuppliers: () => ({ data: { suppliers: mocks.suppliers } }),
 }));
 
 vi.mock('../products/useProducts', () => ({
@@ -222,5 +228,117 @@ describe('Purchasing list and form', () => {
     expect(id).toBe('po1');
     handlers.onSuccess();
     expect(mocks.toastSuccess).toHaveBeenCalledWith('ACME-77 approved');
+  });
+});
+
+describe('New Purchase Order lines', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.createOrder.mockResolvedValue({ purchaseOrderId: '9' });
+    mocks.effectiveAccess = createEffectiveAccess('erp', { isOwner: true });
+    mocks.productsFailed = false;
+    mocks.suppliers = [{ id: '7', name: 'Beirut Roasters' }];
+    mocks.products = [
+      { id: '40', name: 'Beans' },
+      { id: '41', name: 'Milk' },
+    ];
+    render(<Purchasing />);
+    fireEvent.click(screen.getByRole('button', { name: 'New Order' }));
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: '7' } });
+    fireEvent.change(screen.getByPlaceholderText('PO number*'), { target: { value: 'PO-1' } });
+  });
+
+  const row = (index: number) => within(screen.getAllByTestId('purchase-order-line-fields')[index]);
+  const fill = (index: number, product: string, quantity: string, cost: string): void => {
+    fireEvent.change(row(index).getByLabelText('Product'), { target: { value: product } });
+    fireEvent.change(row(index).getByLabelText('Qty'), { target: { value: quantity } });
+    fireEvent.change(row(index).getByLabelText('Cost'), { target: { value: cost } });
+  };
+  const add = () => fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Create draft' }));
+
+  it.each([
+    ['product', ['', '2', '1'], 'Product', 'Choose a product.'],
+    ['quantity', ['41', '', '1'], 'Qty', 'Enter a quantity above 0.'],
+    ['quantity of 0', ['41', '0', '1'], 'Qty', 'Enter a quantity above 0.'],
+    ['large enough quantity', ['41', '0.0004', '1'], 'Qty', 'Enter a quantity of at least 0.001.'],
+  ])(
+    'does not send an order with a line that has no %s, and says so',
+    async (_name, [product, quantity, cost], label, message) => {
+      fill(0, '40', '3', '5');
+      add();
+      fill(1, product, quantity, cost);
+      submit();
+
+      await waitFor(() => expect(row(1).getByLabelText(label)).toHaveFocus());
+      expect(mocks.createOrder).not.toHaveBeenCalled();
+      expect(row(1).getByLabelText(label)).toBeInvalid();
+      expect(row(1).getByLabelText(label)).toHaveAccessibleDescription(message);
+      expect(row(0).getByLabelText('Qty')).not.toBeInvalid();
+      expect(screen.getByRole('alert')).toHaveTextContent('Not saved yet.');
+    }
+  );
+
+  it('drops a message once its field is filled, and keeps the others', () => {
+    fill(0, '', '', '4');
+    submit();
+    expect(screen.getByText('Choose a product.')).toBeInTheDocument();
+
+    fireEvent.change(row(0).getByLabelText('Product'), { target: { value: '40' } });
+    expect(screen.queryByText('Choose a product.')).toBeNull();
+    expect(row(0).getByLabelText('Qty')).toHaveAccessibleDescription('Enter a quantity above 0.');
+  });
+
+  it('keeps a message with its line when the line above is removed', () => {
+    fill(0, '40', '3', '5');
+    add();
+    fill(1, '41', '', '1');
+    submit();
+    fireEvent.click(row(0).getByRole('button', { name: 'Remove item' }));
+    expect(row(0).getByLabelText('Qty')).toHaveAccessibleDescription('Enter a quantity above 0.');
+  });
+
+  it('asks about a blank cost, and sends 0 once the person chose it', async () => {
+    fill(0, '40', '3', '');
+    add();
+    fill(1, '41', '2', '1.25');
+    submit();
+
+    await waitFor(() => expect(row(0).getByLabelText('Cost')).toHaveFocus());
+    expect(mocks.createOrder).not.toHaveBeenCalled();
+    expect(row(0).getByLabelText('Cost')).toHaveAccessibleDescription(
+      'No cost entered. Enter a cost, or use 0.'
+    );
+    // Trying again is not an answer.
+    submit();
+    expect(mocks.createOrder).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use 0 for blank costs' }));
+    expect(row(0).getByLabelText('Cost')).toHaveValue(0);
+    expect(row(1).getByLabelText('Cost')).toHaveValue(1.25);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create draft' })).toHaveFocus();
+    submit();
+    await waitFor(() => expect(mocks.createOrder).toHaveBeenCalledTimes(1));
+    expect(mocks.createOrder.mock.calls[0][0].items).toEqual([
+      { productId: '40', quantityOrdered: 3, unitCost: 0 },
+      { productId: '41', quantityOrdered: 2, unitCost: 1.25 },
+    ]);
+  });
+
+  it('sends a complete order at once, without the line nobody used', async () => {
+    fill(0, '40', '3', '0');
+    add();
+    submit();
+
+    await waitFor(() => expect(mocks.createOrder).toHaveBeenCalledTimes(1));
+    expect(mocks.createOrder).toHaveBeenCalledWith({
+      supplierId: '7',
+      poNumber: 'PO-1',
+      taxAmount: 0,
+      expectedDelivery: expect.any(String),
+      notes: '',
+      items: [{ productId: '40', quantityOrdered: 3, unitCost: 0 }],
+    });
   });
 });
