@@ -20,4 +20,4 @@ sources:
   - services/onion/contexts/hub-menu/src/infrastructure.rs
 ---
 
-Refresh and check the name, price and stock first. Hiding sends all three again and can overwrite newer changes. It deactivates the shared product in the point of sale across branches. The item leaves this list on refresh.
+Refresh and check the name, price and stock first. Hiding sends all three again and can overwrite newer changes. It deactivates the shared product in the point of sale across branches. The item leaves this list on refresh. Once it disappears, you cannot turn it back on from Menu.
