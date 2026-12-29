@@ -1,3 +1,5 @@
+import { useGuide, useTopicAvailable, type GuideTopicId } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Dialog,
@@ -32,15 +34,18 @@ export const Card: React.FC<
 
 // ── PageHeader ───────────────────────────────────────────────────
 export const PageHeader: React.FC<{
+  guide?: GuideTopicId;
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
-}> = ({ title, subtitle, actions }) => (
+}> = ({ guide, title, subtitle, actions }) => (
   <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <div className="min-w-0">
-      <h2 style={{ fontSize: '26px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
-        {title}
-      </h2>
+      <GuideBeside guide={guide}>
+        <h2 style={{ fontSize: '26px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
+          {title}
+        </h2>
+      </GuideBeside>
       {subtitle && (
         <p style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: '6px 0 0' }}>
           {subtitle}
@@ -105,23 +110,57 @@ export const Button: React.FC<
 };
 
 // ── Input ────────────────────────────────────────────────────────
-export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement> & { label?: string }> = ({
+interface FieldProps {
+  label?: string;
+  guide?: GuideTopicId;
+}
+
+function FieldLabel({
+  guide,
+  label,
+  id,
+  children,
+}: FieldProps & { id?: string; children: React.ReactElement<{ id?: string }> }) {
+  const context = useGuide();
+  const available = useTopicAvailable(guide);
+  const generatedId = React.useId();
+  const style: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+    width: '100%',
+  };
+  const text = label && (
+    <span style={{ fontSize: '12px', color: 'var(--hub-text-muted)', fontWeight: 600 }}>
+      {label}
+    </span>
+  );
+  // Keep the field mounted while preferences and rollout flags load.
+  if (!context || !guide || !label)
+    return (
+      <label style={style}>
+        {text}
+        {children}
+      </label>
+    );
+  const fieldId = id ?? generatedId;
+  return (
+    <div style={available ? { ...style, gap: 14 } : style}>
+      <GuideBeside guide={guide}>
+        <label htmlFor={fieldId}>{text}</label>
+      </GuideBeside>
+      {React.cloneElement(children, { id: fieldId })}
+    </div>
+  );
+}
+
+export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement> & FieldProps> = ({
+  guide,
   label,
   style,
   ...props
 }) => (
-  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
-    {label && (
-      <span
-        style={{
-          fontSize: '12px',
-          color: 'var(--hub-text-muted)',
-          fontWeight: 600,
-        }}
-      >
-        {label}
-      </span>
-    )}
+  <FieldLabel guide={guide} label={label} id={props.id}>
     <input
       {...props}
       style={{
@@ -136,25 +175,17 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement> & { lab
         ...style,
       }}
     />
-  </label>
+  </FieldLabel>
 );
 
 // ── Textarea ─────────────────────────────────────────────────────
-export const Textarea: React.FC<
-  React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string }
-> = ({ label, style, ...props }) => (
-  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
-    {label && (
-      <span
-        style={{
-          fontSize: '12px',
-          color: 'var(--hub-text-muted)',
-          fontWeight: 600,
-        }}
-      >
-        {label}
-      </span>
-    )}
+export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps> = ({
+  guide,
+  label,
+  style,
+  ...props
+}) => (
+  <FieldLabel guide={guide} label={label} id={props.id}>
     <textarea
       {...props}
       style={{
@@ -171,25 +202,18 @@ export const Textarea: React.FC<
         ...style,
       }}
     />
-  </label>
+  </FieldLabel>
 );
 
 // ── Select ───────────────────────────────────────────────────────
-export const Select: React.FC<
-  React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string }
-> = ({ label, style, children, ...props }) => (
-  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
-    {label && (
-      <span
-        style={{
-          fontSize: '12px',
-          color: 'var(--hub-text-muted)',
-          fontWeight: 600,
-        }}
-      >
-        {label}
-      </span>
-    )}
+export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement> & FieldProps> = ({
+  guide,
+  label,
+  style,
+  children,
+  ...props
+}) => (
+  <FieldLabel guide={guide} label={label} id={props.id}>
     <select
       {...props}
       style={{
@@ -207,7 +231,7 @@ export const Select: React.FC<
     >
       {children}
     </select>
-  </label>
+  </FieldLabel>
 );
 
 // ── Modal ────────────────────────────────────────────────────────
@@ -298,6 +322,7 @@ export const Modal: React.FC<{
 
 // ── ConfirmModal ─────────────────────────────────────────────────
 export const ConfirmModal: React.FC<{
+  guide?: GuideTopicId;
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -305,7 +330,16 @@ export const ConfirmModal: React.FC<{
   description?: string;
   confirmLabel?: string;
   variant?: 'primary' | 'danger';
-}> = ({ open, onClose, onConfirm, title, description, confirmLabel, variant = 'primary' }) => {
+}> = ({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  guide,
+  confirmLabel,
+  variant = 'primary',
+}) => {
   const { t } = useTranslation();
   return (
     <Modal
@@ -331,9 +365,13 @@ export const ConfirmModal: React.FC<{
       }
     >
       {description && (
-        <p style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: 0, lineHeight: 1.6 }}>
-          {description}
-        </p>
+        <GuideBeside guide={guide}>
+          <p
+            style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: 0, lineHeight: 1.6 }}
+          >
+            {description}
+          </p>
+        </GuideBeside>
       )}
     </Modal>
   );

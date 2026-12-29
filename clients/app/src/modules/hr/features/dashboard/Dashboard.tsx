@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useMemo, useCallback, useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { motion } from 'motion/react';
@@ -211,6 +213,7 @@ const quickActionDefs = [
 ];
 
 const Dashboard: React.FC = () => {
+  const showDashboardGuide = useTopicAvailable('hr.dashboard');
   const { t } = useTranslation('hrCommon');
   const navigate = useNavigate();
   const isMobile = useIsMobile(900);
@@ -359,6 +362,7 @@ const Dashboard: React.FC = () => {
     ...(showCompensation
       ? [
           {
+            payroll: true,
             label: t('hrDashboard.stats.monthlyPayroll'),
             value: loading ? '…' : formatCurrency(dashData.monthlyPayroll, settings?.currency),
             change: '',
@@ -504,6 +508,11 @@ const Dashboard: React.FC = () => {
         animate="show"
         style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
       >
+        {showDashboardGuide && (
+          <GuideBeside guide="hr.dashboard" className="gap-4 pe-5 min-h-11">
+            <h1 className="text-xl font-semibold">{t('hrNav.dashboard')}</h1>
+          </GuideBeside>
+        )}
         {/* Stat cards */}
         <div
           style={{
@@ -529,9 +538,15 @@ const Dashboard: React.FC = () => {
               <div
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
               >
-                <span style={{ fontSize: 12, color: 'var(--hr-text-muted)', fontWeight: 500 }}>
-                  {s.label}
-                </span>
+                <GuideBeside
+                  guide="hr.dashboard.payroll"
+                  enabled={'payroll' in s}
+                  className="gap-4 pe-5 min-h-11"
+                >
+                  <span style={{ fontSize: 12, color: 'var(--hr-text-muted)', fontWeight: 500 }}>
+                    {s.label}
+                  </span>
+                </GuideBeside>
                 <span
                   style={{
                     display: 'flex',
@@ -857,18 +872,20 @@ const Dashboard: React.FC = () => {
                 border: '1px solid var(--hr-border)',
               }}
             >
-              <p
-                style={{
-                  margin: '0 0 8px',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  color: 'var(--hr-text-dim)',
-                }}
-              >
-                {t('hrDashboard.todayAtGlance')}
-              </p>
+              <GuideBeside guide="hr.dashboard.approvals" className="gap-4 pe-5 min-h-11">
+                <p
+                  style={{
+                    margin: '0 0 8px',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.06em',
+                    color: 'var(--hr-text-dim)',
+                  }}
+                >
+                  {t('hrDashboard.todayAtGlance')}
+                </p>
+              </GuideBeside>
               {[
                 {
                   label: t('hrDashboard.glance.shiftsScheduled'),

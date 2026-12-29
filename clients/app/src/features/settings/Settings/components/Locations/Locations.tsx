@@ -190,8 +190,10 @@ const LocationForm: React.FC<LocationFormProps> = ({
           />
         </div>
         {warehouses ? (
-          <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor={`${id}-warehouse`}>{t('settings.locations.stockFrom')}</Label>
+          <div className="space-y-1 sm:col-span-2 has-[button]:pt-1">
+            <Label htmlFor={`${id}-warehouse`} guide="hub.locations.stock">
+              {t('settings.locations.stockFrom')}
+            </Label>
             <Select
               id={`${id}-warehouse`}
               className={FIELD}
@@ -456,6 +458,7 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage, warehous
         </div>
       ) : null}
       <ConfirmDialog
+        guide="hub.locations.status"
         open={confirming}
         onOpenChange={setConfirming}
         title={t('settings.locations.deactivateTitle', { name })}
@@ -548,6 +551,7 @@ const Locations: React.FC = () => {
       <HelmetContainer title={`${t('common.nav.locations')} · rtylr`} />
       <div className="portal-management-page space-y-6">
         <PageHeader
+          guide="hub.locations"
           title={t('common.nav.locations')}
           description={t('settings.locations.description')}
         />

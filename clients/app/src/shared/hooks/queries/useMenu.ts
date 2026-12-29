@@ -1,6 +1,7 @@
 import { createOneKitClient } from '@voxire/api';
 import i18next from 'i18next';
 import { useEffect } from 'react';
+import { toast } from 'sonner';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MenuItemServiceClient } from '@voxire/voxie/pos/menu_item/v1/client';
 import type { MenuItem as ApiMenuItem } from '@voxire/voxie/pos/menu_item/v1/types';
@@ -236,6 +237,9 @@ export const useDeleteMenuBanner = () => {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['menu-builder', 'banners'] });
       void queryClient.invalidateQueries({ queryKey: ['public-menu-brand-bundle'] });
+    },
+    onError: () => {
+      toast.error(i18next.t('design.toasts.bannerDeleteFailed'));
     },
   });
 };

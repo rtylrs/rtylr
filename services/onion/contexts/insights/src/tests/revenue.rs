@@ -54,6 +54,40 @@ fn owner(store: &Store, business: i64) -> Caller {
         axum::Extension(owner),
     )
 }
+#[tokio::test]
+async fn template_detail_requires_access_and_a_resolved_business() {
+    use crate::api::reports::template;
+    use axum::{extract::Path, http::StatusCode};
+
+    struct MissingBusiness;
+    #[async_trait::async_trait]
+    impl TenantResolver for MissingBusiness {
+        async fn resolve_business_id(&self, _: i64, _: i64) -> Result<i64, String> {
+            Err("no business".into())
+        }
+    }
+
+    let store = Store(sqlx::MySqlPool::connect_lazy("mysql://localhost/unused").unwrap());
+    for business in [3, 4] {
+        let (state, user) = owner(&store, business);
+        let response = template(state, user, Path("1".into())).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    let (state, user) = owner(&store, 3);
+    let missing = template(state, user, Path("999".into())).await.unwrap_err();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+    let (state, mut user) = owner(&store, 3);
+    user.0.effective_access = None;
+    let denied = template(state, user, Path("1".into())).await.unwrap_err();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+    let (mut state, user) = owner(&store, 3);
+    Arc::get_mut(&mut state.0).unwrap().tenant = Arc::new(MissingBusiness);
+    let denied = template(state, user, Path("1".into())).await.unwrap_err();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+}
+
 /// The status of the owner's revenue export for March 2026.
 async fn export_status(store: &Store, business: i64) -> u16 {
     let (state, user) = owner(store, business);

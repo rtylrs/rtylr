@@ -988,3 +988,6 @@ fn classify_google_http_status(status: u16) -> UserError {
 
 #[cfg(test)]
 mod address_access_tests;
+
+#[cfg(test)]
+mod other_address_access_tests;

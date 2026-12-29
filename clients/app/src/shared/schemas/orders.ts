@@ -72,6 +72,8 @@ export const dashOrderSchema = z
     customerPhone: z.string().optional(),
     customer_phone: z.string().optional(),
     status: z.string().catch('pending'),
+    paymentStatus: z.string().nullish(),
+    payment_status: z.string().nullish(),
     subtotal: finiteNumber,
     tax: finiteNumber,
     taxAmount: optionalFiniteNumber,
@@ -98,6 +100,7 @@ export const dashOrderSchema = z
     customerName: raw.customerName ?? raw.customer_name ?? '',
     customerPhone: raw.customerPhone ?? raw.customer_phone ?? '',
     status: raw.status,
+    paymentStatus: raw.paymentStatus ?? raw.payment_status ?? '',
     subtotal: raw.subtotal,
     tax: raw.tax || raw.taxAmount || raw.tax_amount || 0,
     taxAmount: raw.taxAmount ?? raw.tax_amount ?? 0,
@@ -112,3 +115,7 @@ export const dashOrderSchema = z
   }));
 
 export type HubOrder = z.infer<typeof dashOrderSchema>;
+
+/** The server refuses to cancel an order that holds money. The status alone does not show it. */
+export const mustRefundFirst = (paymentStatus: string): boolean =>
+  paymentStatus === 'paid' || paymentStatus === 'partial';

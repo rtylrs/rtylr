@@ -22,6 +22,7 @@ const MyPaySlips = (): React.JSX.Element => {
       <HelmetContainer title={pageTitle(t('hrNav.myPaySlips'))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <SectionHeader
+          guide="hr.payslips"
           title={t('hrPayroll.paySlip.myPaySlips')}
           subtitle={t('hrPayroll.paySlip.myPaySlipsSubtitle')}
         />

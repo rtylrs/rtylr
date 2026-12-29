@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useRef, useState } from 'react';
 import { Pencil, Tag, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -90,9 +91,11 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
-          {t('flowCommon.settings.labels')}
-        </h2>
+        <GuideBeside guide="flow.settings.labels" className="gap-4 pe-3.5">
+          <h2 className="text-flow-title font-semibold mb-1" style={{ color: 'var(--flow-text)' }}>
+            {t('flowCommon.settings.labels')}
+          </h2>
+        </GuideBeside>
         <p className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
           {t('flow.settings.labels.subtitle')}
         </p>

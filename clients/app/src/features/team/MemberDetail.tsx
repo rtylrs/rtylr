@@ -1,3 +1,5 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PendingInvitation } from './PendingInvitation';
 import { PermissionProfilePicker } from './PermissionProfilePicker';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,7 +15,6 @@ import {
   Pencil,
   Save,
   Package,
-  Users,
   MapPin,
   UsersRound,
 } from 'lucide-react';
@@ -331,14 +332,15 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
             className="shrink-0"
             style={{ background: 'var(--accent-muted)', color: 'var(--accent-on-muted)' }}
           />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
+            <div className="flex flex-wrap items-center gap-4">
               <h1
                 className="text-[26px] font-semibold tracking-tight"
                 style={{ color: 'var(--dash-text)' }}
               >
                 {member.name}
               </h1>
+              <GuideMarker topic="hub.member" />
               <RoleBadge role={member.isOwner ? 'owner' : member.memberType} />
             </div>
             <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-dim)' }}>
@@ -346,7 +348,7 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
             </p>
           </div>
           {canEditMember && (
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ms-auto flex items-center gap-2">
               {isEditing ? (
                 <>
                   <Button
@@ -392,7 +394,9 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="member-type">{t('team.memberDetail.memberTypeLabel')}</Label>
+                <Label htmlFor="member-type" guide="hub.member.member-type">
+                  {t('team.memberDetail.memberTypeLabel')}
+                </Label>
                 <select
                   id="member-type"
                   value={memberTypeDraft}
@@ -446,7 +450,9 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
               </p>
             ) : (
               <div className="mt-4 space-y-3">
-                <Label>{t('team.memberDetail.permissionProfiles')}</Label>
+                <Label guide="hub.member.profiles">
+                  {t('team.memberDetail.permissionProfiles')}
+                </Label>
                 {licensedAppsDraft.map((appKey) => {
                   const options = customRoles.filter((profile) => profile.appId === appKey);
                   if (options.length === 0) return null;
@@ -467,7 +473,9 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
 
             {posSelected && (
               <div className="mt-4 space-y-2">
-                <Label>{t('team.memberDetail.posLocationsLabel')}</Label>
+                <Label guide="hub.member.locations">
+                  {t('team.memberDetail.posLocationsLabel')}
+                </Label>
                 <p className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
                   {t('team.memberDetail.posLocationsMemberHint')}
                 </p>
@@ -588,6 +596,7 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
         {canManageOwnerOrAdminPosLocations && !isEditing && (
           <SettingSection
             title={t('team.memberDetail.posLocationsLabel')}
+            guide="hub.member.locations"
             description={t('team.memberDetail.posLocationsMemberHint')}
           >
             {allLocations.length === 0 ? (
@@ -643,6 +652,7 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
 
         <SettingSection
           title={t('team.memberDetail.effectiveAccessTitle')}
+          guide="hub.member.effective-access"
           description={t('team.memberDetail.effectiveAccessDescription')}
         >
           <p className="mb-3 text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
@@ -711,9 +721,11 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
         >
           <div className="px-5 py-4" style={{ borderBottom: '1px solid var(--dash-border)' }}>
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-                {t('team.memberDetail.groupsTitle')}
-              </p>
+              <GuideBeside guide="hub.member.groups">
+                <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+                  {t('team.memberDetail.groupsTitle')}
+                </p>
+              </GuideBeside>
               <button
                 type="button"
                 onClick={() => navigate({ to: '/team/groups' })}
@@ -771,7 +783,12 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
           <DangerZone
             actions={[
               {
-                label: t('team.memberDetail.deactivateLabel'),
+                label: (
+                  <>
+                    {t('team.memberDetail.deactivateLabel')}
+                    <GuideMarker topic="hub.member.deactivate" />
+                  </>
+                ),
                 description: t('team.memberDetail.deactivateDescription'),
                 buttonLabel: t('team.memberDetail.deactivateButton'),
                 onClick: () => setConfirmOpen(true),

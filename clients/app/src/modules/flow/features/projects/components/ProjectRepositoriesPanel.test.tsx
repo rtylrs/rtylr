@@ -16,9 +16,15 @@ vi.mock('@tanstack/react-router', () => ({
 
 const github = vi.hoisted(() => ({
   connection: {
-    data: { configured: true, connected: true, accountLogin: 'acme', status: 'active' },
+    data: {
+      configured: true,
+      connected: true,
+      accountLogin: 'acme',
+      status: 'active',
+      lastWebhookAt: undefined as string | undefined,
+    },
     isLoading: false,
-  } as Record<string, unknown>,
+  },
   selected: [{ id: '2', fullName: 'acme/web', private: true }],
   available: [
     { id: '1', fullName: 'acme/api', private: false },

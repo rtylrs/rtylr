@@ -36,7 +36,8 @@
    one chevron for every CRM select. Inline background shorthands would reset
    the image, hence !important. */
 .portal-page.is-crm select:not([multiple]),
-.crm-popover select:not([multiple]) {
+.crm-popover select:not([multiple]),
+.crm-rule-selects select {
   appearance: none;
   background-image: var(--crm-select-chevron) !important;
   background-repeat: no-repeat !important;
@@ -46,7 +47,8 @@
   cursor: pointer;
 }
 [dir='rtl'] .portal-page.is-crm select:not([multiple]),
-[dir='rtl'] .crm-popover select:not([multiple]) {
+[dir='rtl'] .crm-popover select:not([multiple]),
+[dir='rtl'] .crm-rule-selects select {
   background-position: left 10px center !important;
 }
 .portal-crm-button:not(:disabled):hover {

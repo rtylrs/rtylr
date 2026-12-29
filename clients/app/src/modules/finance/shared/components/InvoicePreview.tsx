@@ -55,11 +55,11 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
 
   return (
     <div
+      className="min-w-0 p-3 sm:p-8 [overflow-wrap:anywhere]"
       style={{
         background: 'var(--finance-invoice-surface)',
         color: 'var(--finance-invoice-text)',
         borderRadius: 12,
-        padding: 32,
         fontFamily: 'system-ui, sans-serif',
         boxShadow: '0 8px 30px var(--finance-overlay-subtle)',
       }}
@@ -69,6 +69,7 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
+          flexWrap: 'wrap',
           marginBottom: 28,
         }}
       >
@@ -97,7 +98,14 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 24 }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
+          gap: 24,
+          marginBottom: 24,
+        }}
+      >
         <div>
           <div
             style={{
@@ -125,73 +133,79 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
         </div>
       </div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 20 }}>
-        <thead>
-          <tr style={{ borderBottom: `2px solid ${settings.brandColor}` }}>
-            <th
-              style={{
-                textAlign: 'start',
-                padding: '8px 4px',
-                fontSize: 10,
-                textTransform: 'uppercase',
-                color: 'var(--finance-invoice-muted)',
-              }}
-            >
-              {t('financeInvoices.preview.description')}
-            </th>
-            <th
-              style={{
-                textAlign: 'end',
-                padding: '8px 4px',
-                fontSize: 10,
-                textTransform: 'uppercase',
-                color: 'var(--finance-invoice-muted)',
-              }}
-            >
-              {t('financeInvoices.preview.qty')}
-            </th>
-            <th
-              style={{
-                textAlign: 'end',
-                padding: '8px 4px',
-                fontSize: 10,
-                textTransform: 'uppercase',
-                color: 'var(--finance-invoice-muted)',
-              }}
-            >
-              {t('financeInvoices.preview.price')}
-            </th>
-            <th
-              style={{
-                textAlign: 'end',
-                padding: '8px 4px',
-                fontSize: 10,
-                textTransform: 'uppercase',
-                color: 'var(--finance-invoice-muted)',
-              }}
-            >
-              {t('financeInvoices.preview.total')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((it) => (
-            <tr key={it.id} style={{ borderBottom: '1px solid var(--finance-invoice-border)' }}>
-              <td style={{ padding: '10px 4px', fontSize: 12 }}>{it.description || 'Item'}</td>
-              <td style={{ padding: '10px 4px', fontSize: 12, textAlign: 'end' }}>{it.quantity}</td>
-              <td style={{ padding: '10px 4px', fontSize: 12, textAlign: 'end' }}>
-                <MoneyDisplay amount={it.unitPrice} currency={currency} />
-              </td>
-              <td style={{ padding: '10px 4px', fontSize: 12, textAlign: 'end', fontWeight: 600 }}>
-                <MoneyDisplay amount={it.quantity * it.unitPrice} currency={currency} />
-              </td>
+      <div className="overflow-x-auto">
+        <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 20 }}>
+          <thead>
+            <tr style={{ borderBottom: `2px solid ${settings.brandColor}` }}>
+              <th
+                style={{
+                  textAlign: 'start',
+                  padding: '8px 4px',
+                  fontSize: 10,
+                  textTransform: 'uppercase',
+                  color: 'var(--finance-invoice-muted)',
+                }}
+              >
+                {t('financeInvoices.preview.description')}
+              </th>
+              <th
+                style={{
+                  textAlign: 'end',
+                  padding: '8px 4px',
+                  fontSize: 10,
+                  textTransform: 'uppercase',
+                  color: 'var(--finance-invoice-muted)',
+                }}
+              >
+                {t('financeInvoices.preview.qty')}
+              </th>
+              <th
+                style={{
+                  textAlign: 'end',
+                  padding: '8px 4px',
+                  fontSize: 10,
+                  textTransform: 'uppercase',
+                  color: 'var(--finance-invoice-muted)',
+                }}
+              >
+                {t('financeInvoices.preview.price')}
+              </th>
+              <th
+                style={{
+                  textAlign: 'end',
+                  padding: '8px 4px',
+                  fontSize: 10,
+                  textTransform: 'uppercase',
+                  color: 'var(--finance-invoice-muted)',
+                }}
+              >
+                {t('financeInvoices.preview.total')}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((it) => (
+              <tr key={it.id} style={{ borderBottom: '1px solid var(--finance-invoice-border)' }}>
+                <td style={{ padding: '10px 4px', fontSize: 12 }}>{it.description || 'Item'}</td>
+                <td style={{ padding: '10px 4px', fontSize: 12, textAlign: 'end' }}>
+                  {it.quantity}
+                </td>
+                <td style={{ padding: '10px 4px', fontSize: 12, textAlign: 'end' }}>
+                  <MoneyDisplay amount={it.unitPrice} currency={currency} />
+                </td>
+                <td
+                  style={{ padding: '10px 4px', fontSize: 12, textAlign: 'end', fontWeight: 600 }}
+                >
+                  <MoneyDisplay amount={it.quantity * it.unitPrice} currency={currency} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <div style={{ width: 260 }}>
+        <div style={{ width: 'min(100%, 260px)' }}>
           <div
             style={{
               display: 'flex',
