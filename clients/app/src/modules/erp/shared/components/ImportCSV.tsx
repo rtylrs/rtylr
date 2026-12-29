@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useRef, useState } from 'react';
 import { Upload, FileText, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -152,19 +153,21 @@ const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
           if (file) handleFile(file);
         }}
       />
-      <button
-        type="button"
-        onClick={() => fileRef.current?.click()}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium"
-        style={{
-          background: 'var(--hub-hover)',
-          color: 'var(--hub-text-muted)',
-          border: '1px solid var(--hub-border)',
-        }}
-      >
-        <Upload size={12} />
-        Import CSV
-      </button>
+      <GuideBeside guide="erp.products.import" className="gap-4 pe-2 min-h-11">
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium"
+          style={{
+            background: 'var(--hub-hover)',
+            color: 'var(--hub-text-muted)',
+            border: '1px solid var(--hub-border)',
+          }}
+        >
+          <Upload size={12} />
+          Import CSV
+        </button>
+      </GuideBeside>
       {preview && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-6"
