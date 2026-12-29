@@ -6,11 +6,15 @@ import { toast } from 'sonner';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { formatCurrency } from '../../shared/utils/format';
 import { openRegisterErrorKey, openRegisterSession } from './openSessionWorkflow';
+import { drawerOpenedText } from './useDrawerOpened';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
+/** Long enough to read before counting cash that belongs to another drawer. */
+const ALREADY_OPEN_TOAST_MS = 30_000;
+
 const OpenRegisterScreen: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const endSession = useEmployeeSessionStore((s) => s.endSession);
   const [openingFloat, setOpeningFloat] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,6 +42,12 @@ const OpenRegisterScreen: React.FC = () => {
       if (result.status === 'opened') {
         toast.success(
           t('openSession.openedToast', { amount: formatCurrency(result.openingFloat) })
+        );
+      } else if (result.refused) {
+        const date = drawerOpenedText(result.openedAt, i18n.language);
+        toast.warning(
+          date ? t('openSession.alreadyOpenSince', { date }) : t('openSession.alreadyOpenNotUsed'),
+          { duration: ALREADY_OPEN_TOAST_MS }
         );
       } else {
         toast.success(t('openSession.alreadyOpenToast'));
