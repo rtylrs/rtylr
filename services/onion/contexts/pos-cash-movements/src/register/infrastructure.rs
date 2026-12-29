@@ -494,6 +494,10 @@ async fn insert(
     if posts {
         posting::publish(&mut tx, &stored, name, zone).await?
     }
+    // Only an adjustment has an approver when it is recorded.
+    if stored.approved_by.is_some() {
+        super::history::adjusted(&mut tx, &stored).await?
+    }
     tx.commit().await?;
     Ok((stored, false))
 }
