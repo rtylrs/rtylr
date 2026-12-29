@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, Square } from 'lucide-react';
@@ -142,9 +143,11 @@ const ActiveTimer = ({ onStop }: ActiveTimerProps): React.JSX.Element => {
             </div>
           )}
         </div>
-        <Button variant="danger" onClick={handleStop} icon={<Square size={14} />}>
-          {t('hrTimeLogging.stopTimer')}
-        </Button>
+        <GuideBeside guide="hr.time.timer" className="gap-4 pe-5 min-h-11">
+          <Button variant="danger" onClick={handleStop} icon={<Square size={14} />}>
+            {t('hrTimeLogging.stopTimer')}
+          </Button>
+        </GuideBeside>
       </Card>
     );
   }
@@ -177,9 +180,11 @@ const ActiveTimer = ({ onStop }: ActiveTimerProps): React.JSX.Element => {
           if (e.key === 'Enter') handleStart();
         }}
       />
-      <Button variant="primary" onClick={handleStart} icon={<Play size={14} />}>
-        {t('hrTimeLogging.startTimer')}
-      </Button>
+      <GuideBeside guide="hr.time.timer" className="gap-4 pe-5 min-h-11">
+        <Button variant="primary" onClick={handleStart} icon={<Play size={14} />}>
+          {t('hrTimeLogging.startTimer')}
+        </Button>
+      </GuideBeside>
     </Card>
   );
 };

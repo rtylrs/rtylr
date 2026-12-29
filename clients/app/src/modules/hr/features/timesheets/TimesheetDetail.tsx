@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useTranslation } from 'react-i18next';
@@ -112,6 +113,7 @@ const TimesheetDetail = (): React.JSX.Element => {
         />
 
         <SectionHeader
+          guide="hr.timesheet"
           title={periodLabel}
           right={
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -119,14 +121,18 @@ const TimesheetDetail = (): React.JSX.Element => {
                 {t(`hrTimesheets.statuses.${timesheet.status}`)}
               </Pill>
               {timesheet.status === 'draft' && (
-                <Button
-                  variant="primary"
-                  onClick={() => submitTimesheet.mutate({ timesheetId: Number(timesheet.id ?? 0) })}
-                  disabled={submitTimesheet.isPending}
-                  icon={<Send size={13} />}
-                >
-                  {t('hrTimesheets.submit')}
-                </Button>
+                <GuideBeside guide="hr.timesheet.submit" className="gap-4 pe-5 min-h-11">
+                  <Button
+                    variant="primary"
+                    onClick={() =>
+                      submitTimesheet.mutate({ timesheetId: Number(timesheet.id ?? 0) })
+                    }
+                    disabled={submitTimesheet.isPending}
+                    icon={<Send size={13} />}
+                  >
+                    {t('hrTimesheets.submit')}
+                  </Button>
+                </GuideBeside>
               )}
             </div>
           }
