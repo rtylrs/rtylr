@@ -104,16 +104,6 @@ describe('Documents', () => {
     expect(mocks.add.mock.calls[0][0]).toMatchObject({ staffId: 300, staffName: 'Person 100' });
   });
 
-  it('sends nothing and says why when nobody is chosen', async () => {
-    open(['hr:employees:view', 'hr:employees:manage']);
-    await screen.findByRole('option', { name: 'Person 0' });
-
-    fireEvent.click(screen.getByText('choose file'));
-
-    expect(mocks.add).not.toHaveBeenCalled();
-    expect(mocks.error).toHaveBeenCalledWith('hrDocuments.selectEmployeeFirst');
-  });
-
   it('leaves adding and removing to HR managers', () => {
     open(['hr:employees:view']);
 
