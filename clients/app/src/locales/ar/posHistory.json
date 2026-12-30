@@ -121,6 +121,8 @@
     "void_count": "الطلبات الملغاة",
     "type": "النوع",
     "amount": "المبلغ",
+    "cash_amount": "نقدًا",
+    "session_id": "من جلسة الصندوق",
     "base_amount": "بالعملة الأساسية",
     "payment_method": "طريقة الدفع",
     "exchange_rate": "سعر الصرف",

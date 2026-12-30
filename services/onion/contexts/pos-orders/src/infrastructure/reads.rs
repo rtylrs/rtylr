@@ -61,6 +61,7 @@ fn order(r: MySqlRow) -> sqlx::Result<Order> {
         driver_name: r.try_get("driver_name")?,
         cash_paid: None,
         cash_refunded: None,
+        refunded: None,
     })
 }
 async fn items(pool: &MySqlPool, business: i64, orders: &mut [Order]) -> sqlx::Result<()> {
@@ -143,6 +144,7 @@ pub(super) async fn detail(pool: &MySqlPool, business: i64, id: i64) -> Result<O
     if let Some(cash) = cash {
         record.cash_paid = Some(cash.paid as f64 / 100.0);
         record.cash_refunded = Some(cash.refunded as f64 / 100.0);
+        record.refunded = Some(cash.returned as f64 / 100.0);
     }
     Ok(record)
 }
