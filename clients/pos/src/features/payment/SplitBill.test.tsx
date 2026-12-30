@@ -318,6 +318,7 @@ describe('SplitBill new order confirm flow', () => {
       getOrderDetail.mockResolvedValue({
         order: {
           ...before.order,
+          total: cartState.total(),
           items: before.order.items.map((item: { id: string }) => ({ ...item, id: `1${item.id}` })),
         },
       });
