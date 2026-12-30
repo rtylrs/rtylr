@@ -187,7 +187,7 @@ describe('reviewing Register entries at the till', () => {
     expect(screen.getByRole('tab', { selected: true }).textContent).toBe('To review1');
   });
 
-  it('rejects with the reason in words and the note', async () => {
+  it('rejects with the code of the reason and the note', async () => {
     fetchPage.mockResolvedValue(page([entry('1', { hasGoods: true })]));
     send.mockResolvedValue('rejected');
     await open();
@@ -205,11 +205,28 @@ describe('reviewing Register entries at the till', () => {
     await click(reject);
     expect(send).toHaveBeenCalledWith(SIGN_IN, expect.objectContaining({ id: '1' }), {
       action: 'reject',
-      reason: 'Wrong amount: Typed 25',
+      reason: 'wrong_amount: Typed 25',
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(toastMock.success).toHaveBeenCalledWith('Rejected: Ice, $12.50');
     expect(screen.getByText('Nothing to review')).toBeTruthy();
+  });
+
+  it.each([
+    ['ar', 'مبلغ خاطئ', 'wrong_amount'],
+    ['fr', 'Wrong till', 'Wrong till'],
+  ] as const)('sends the same reason from a till in %s: %s', async (language, name, reason) => {
+    await switchLanguage(language);
+    send.mockResolvedValue('rejected');
+    await act(async () => {
+      render(<RegisterScreen />);
+    });
+    await click(screen.getAllByRole('tab')[1]);
+    await click(within(screen.getByRole('tabpanel')).getAllByRole('button')[1]);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name }));
+    await click(within(dialog).getAllByRole('button').slice(-1)[0]);
+    expect(send.mock.calls[0]?.[2]).toEqual({ action: 'reject', reason });
   });
 
   it('offers no decision on their own entry, and no confirm without a rate', async () => {
