@@ -38,7 +38,25 @@ type Billing = {
 type HistoryMonth = { month: string; status: string; totalCents: number; lineItems: unknown[] };
 
 const subscriptionState = vi.hoisted(() => ({
-  sub: { data: undefined as { status: string } | undefined, isLoading: false },
+  checkout: { mutate: vi.fn(), isPending: false, isError: false },
+  sub: {
+    data: undefined as { status: string; whopMembershipId?: string } | undefined,
+    isLoading: false,
+  },
+  membership: {
+    details: {
+      data: {
+        status: 'active',
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: '2027-01-01T00:00:00Z',
+        retryPaymentId: 'pay_test',
+        retryAmount: 'USD 13.98',
+        seatCheckoutUrl: 'https://sandbox.whop.com/checkout/ch_test/',
+        seatAmount: '$29.94 USD',
+      },
+    },
+    change: { mutate: vi.fn() },
+  },
   billing: {
     data: undefined as Billing | undefined,
     isLoading: false,
@@ -53,6 +71,8 @@ const subscriptionState = vi.hoisted(() => ({
 }));
 
 vi.mock('../../shared/hooks/queries/useSubscription', () => ({
+  useWhopCheckout: () => subscriptionState.checkout,
+  useWhopMembership: () => subscriptionState.membership,
   useMySubscription: () => subscriptionState.sub,
   useBillingDetail: () => subscriptionState.billing,
   useListPlans: () => subscriptionState.plans,
@@ -82,6 +102,52 @@ beforeEach(() => {
   subscriptionState.billing = { data: makeBilling({}), isLoading: false, refetch: vi.fn() };
   subscriptionState.plans = { data: [], isLoading: false };
   subscriptionState.history = { data: [], isLoading: false, refetch: vi.fn() };
+});
+
+it('requests a yearly Whop checkout without sending client prices or a business ID', () => {
+  subscriptionState.sub.data = { status: 'active' };
+  subscriptionState.billing.data = makeBilling({ currentSeatCount: 12 });
+  subscriptionState.plans.data = [
+    {
+      id: 2,
+      slug: 'pro',
+      name: 'Pro',
+      pricePerSeatCents: 699,
+      annualPricePerSeatCents: 499,
+      features: [],
+      apps: [],
+    },
+  ];
+  render(<Billing />);
+  fireEvent.click(screen.getByRole('button', { name: /yearly/i }));
+  expect(screen.getByText(/119\.76\/yr/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'billing.checkout' }));
+  expect(subscriptionState.checkout.mutate).toHaveBeenCalledWith({ planSlug: 'pro', yearly: true });
+});
+
+it.each([
+  ['active', false, 'billing.cancel', 'cancel'],
+  ['active', true, 'billing.undo', 'undo'],
+  ['past_due', false, 'billing.retry', 'retry'],
+] as const)('requires confirmation for %s / %s / %s', (status, scheduled, label, action) => {
+  subscriptionState.sub.data = { status, whopMembershipId: 'mem_demo' };
+  const { details, change } = subscriptionState.membership;
+  details.data.status = status;
+  details.data.cancelAtPeriodEnd = scheduled;
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+  try {
+    render(<Billing />);
+    expect(!!screen.queryByRole('link', { name: 'billing.paySeats' })).toBe(
+      status === 'active' && !scheduled
+    );
+    const button = screen.getByRole('button', { name: label });
+    fireEvent.click(button);
+    expect(change.mutate).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(change.mutate).toHaveBeenCalledWith(action);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe('Billing: current-charges empty state', () => {

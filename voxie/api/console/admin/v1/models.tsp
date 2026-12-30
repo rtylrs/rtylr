@@ -46,8 +46,8 @@ model Subscription {
   trial_ends_at?: string;
   next_billing_date?: string;
   current_period_ends_at?: string;
-  paddle_subscription_id?: string;
-  paddle_customer_id?: string;
+  whop_membership_id?: string;
+  whop_user_id?: string;
   days_remaining?: int32;
   created_at: string;
   updated_at?: string;
@@ -293,8 +293,8 @@ model UpsertSubscriptionRequest {
   next_billing_date?: string;
   current_period_ends_at?: string;
   total_days?: int32;
-  paddle_subscription_id?: string;
-  paddle_customer_id?: string;
+  whop_membership_id?: string;
+  whop_user_id?: string;
 }
 
 model UpsertSubscriptionResponse {
@@ -332,7 +332,7 @@ model UpdatePlanResponse {
 
 /**
  * A plan's price in one region. Visitors from the region see these prices
- * instead of the plan's own, and checkout charges the paddle_price_id.
+ * instead of the plan's own, and checkout charges the whop_product_id.
  */
 model PlanRegionPrice {
   plan_id: int64;
@@ -345,7 +345,7 @@ model PlanRegionPrice {
 
   price_per_seat_cents: int32;
   annual_price_per_seat_cents: int32;
-  paddle_price_id: string;
+  whop_product_id: string;
   is_active: boolean;
 }
 
@@ -375,7 +375,7 @@ model UpsertPlanRegionPriceRequest {
 
   @minLength(0)
   @maxLength(100)
-  paddle_price_id?: string;
+  whop_product_id?: string;
 
   is_active?: boolean;
 }

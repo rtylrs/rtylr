@@ -404,7 +404,7 @@ jobs:
           for schema in businesses users user_groups subscriptions addons zz_plan_region_prices zz_authorization; do
             docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "internal/modules/organization/sql/schema/shared/$schema.sql"
           done
-          cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/subscriptions cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-support-tickets --lib -- --ignored
 
       - name: Hub team access on migrated MySQL

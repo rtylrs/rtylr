@@ -104,7 +104,7 @@ pub fn normalize_region_price(
 ) -> Result<PlanRegionPriceRow, ConsoleError> {
     row.region = normalize_region(&row.region);
     row.currency = normalize_currency(&row.currency);
-    row.paddle_price_id = row.paddle_price_id.trim().to_string();
+    row.whop_product_id = row.whop_product_id.trim().to_string();
     if row.region.is_empty()
         || row.currency.is_empty()
         || row.price_per_seat_cents < 0
@@ -242,7 +242,7 @@ impl fmt::Display for ConsoleError {
             Self::UserHasBilledPlan => {
                 write!(
                     formatter,
-                    "user has a Paddle subscription that can still bill"
+                    "user has a Whop subscription that can still bill"
                 )
             }
             Self::OwnedBusinessesInUse(businesses) => {
@@ -364,8 +364,8 @@ pub struct SubscriptionRow {
     pub trial_ends_at: Option<NaiveDateTime>,
     pub next_billing_date: Option<NaiveDateTime>,
     pub current_period_ends_at: Option<NaiveDateTime>,
-    pub paddle_subscription_id: Option<String>,
-    pub paddle_customer_id: Option<String>,
+    pub whop_membership_id: Option<String>,
+    pub whop_user_id: Option<String>,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
 }
@@ -381,8 +381,8 @@ pub struct SubscriptionWriteInput {
     pub next_billing_date: Option<NaiveDateTime>,
     pub current_period_ends_at: Option<NaiveDateTime>,
     pub total_days: Option<i64>,
-    pub paddle_subscription_id: String,
-    pub paddle_customer_id: String,
+    pub whop_membership_id: String,
+    pub whop_user_id: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -394,8 +394,8 @@ pub struct SubscriptionWriteParams {
     pub trial_ends_at: Option<NaiveDateTime>,
     pub next_billing_date: Option<NaiveDateTime>,
     pub current_period_ends_at: Option<NaiveDateTime>,
-    pub paddle_subscription_id: Option<String>,
-    pub paddle_customer_id: Option<String>,
+    pub whop_membership_id: Option<String>,
+    pub whop_user_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -423,7 +423,7 @@ pub struct PlanRegionPriceRow {
     pub currency: String,
     pub price_per_seat_cents: i64,
     pub annual_price_per_seat_cents: i64,
-    pub paddle_price_id: String,
+    pub whop_product_id: String,
     pub is_active: bool,
 }
 

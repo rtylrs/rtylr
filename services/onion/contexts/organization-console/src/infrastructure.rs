@@ -152,8 +152,8 @@ fn map_subscription_row(row: &sqlx::mysql::MySqlRow) -> Result<SubscriptionRow, 
         current_period_ends_at: row
             .try_get::<Option<NaiveDateTime>, _>(12)
             .map_err(db_error)?,
-        paddle_subscription_id: row.try_get::<Option<String>, _>(13).map_err(db_error)?,
-        paddle_customer_id: row.try_get::<Option<String>, _>(14).map_err(db_error)?,
+        whop_membership_id: row.try_get::<Option<String>, _>(13).map_err(db_error)?,
+        whop_user_id: row.try_get::<Option<String>, _>(14).map_err(db_error)?,
         created_at: row
             .try_get::<Option<NaiveDateTime>, _>(15)
             .map_err(db_error)?,
@@ -345,7 +345,7 @@ impl SqlxConsoleRepository {
             "SELECT COUNT(*) FROM subscriptions \
              WHERE business_id IN (SELECT id FROM businesses WHERE owner_id = ?) \
                AND status IN ('active', 'trial', 'past_due') \
-               AND COALESCE(paddle_subscription_id, '') <> ''",
+               AND COALESCE(whop_membership_id, '') <> ''",
         )
         .bind(id)
         .fetch_one(&mut *conn)
@@ -405,7 +405,7 @@ impl SqlxConsoleRepository {
         sqlx::query(
             "INSERT INTO subscriptions ( \
                 business_id, plan_id, status, seat_count, trial_ends_at, next_billing_date, \
-                current_period_ends_at, paddle_subscription_id, paddle_customer_id \
+                current_period_ends_at, whop_membership_id, whop_user_id \
              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
              ON DUPLICATE KEY UPDATE \
                 plan_id = VALUES(plan_id), \
@@ -414,8 +414,8 @@ impl SqlxConsoleRepository {
                 trial_ends_at = VALUES(trial_ends_at), \
                 next_billing_date = VALUES(next_billing_date), \
                 current_period_ends_at = VALUES(current_period_ends_at), \
-                paddle_subscription_id = VALUES(paddle_subscription_id), \
-                paddle_customer_id = VALUES(paddle_customer_id), \
+                whop_membership_id = VALUES(whop_membership_id), \
+                whop_user_id = VALUES(whop_user_id), \
                 updated_at = NOW()",
         )
         .bind(params.business_id)
@@ -425,8 +425,8 @@ impl SqlxConsoleRepository {
         .bind(params.trial_ends_at)
         .bind(next_billing_date)
         .bind(params.current_period_ends_at)
-        .bind(params.paddle_subscription_id.as_deref())
-        .bind(params.paddle_customer_id.as_deref())
+        .bind(params.whop_membership_id.as_deref())
+        .bind(params.whop_user_id.as_deref())
         .execute(executor)
         .await
         .map_err(db_error)?;
@@ -1408,7 +1408,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
                     CAST(s.plan_id AS SIGNED), p.name, COALESCE(CAST(s.status AS CHAR), ''), \
                     CAST(s.seat_count AS SIGNED), CAST(s.trial_ends_at AS DATETIME) AS trial_ends_at, \
                     CAST(s.next_billing_date AS DATETIME), CAST(s.current_period_ends_at AS DATETIME) AS current_period_ends_at, \
-                    s.paddle_subscription_id, s.paddle_customer_id, CAST(s.created_at AS DATETIME) AS created_at, CAST(s.updated_at AS DATETIME) AS updated_at \
+                    s.whop_membership_id, s.whop_user_id, CAST(s.created_at AS DATETIME) AS created_at, CAST(s.updated_at AS DATETIME) AS updated_at \
              FROM subscriptions s \
              JOIN plans p ON p.id = s.plan_id \
              LEFT JOIN businesses b ON b.id = s.business_id \
@@ -1454,7 +1454,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
                     CAST(s.plan_id AS SIGNED), p.name, COALESCE(CAST(s.status AS CHAR), ''), \
                     CAST(s.seat_count AS SIGNED), CAST(s.trial_ends_at AS DATETIME) AS trial_ends_at, \
                     CAST(s.next_billing_date AS DATETIME), CAST(s.current_period_ends_at AS DATETIME) AS current_period_ends_at, \
-                    s.paddle_subscription_id, s.paddle_customer_id, CAST(s.created_at AS DATETIME) AS created_at, CAST(s.updated_at AS DATETIME) AS updated_at \
+                    s.whop_membership_id, s.whop_user_id, CAST(s.created_at AS DATETIME) AS created_at, CAST(s.updated_at AS DATETIME) AS updated_at \
              FROM subscriptions s \
              JOIN plans p ON p.id = s.plan_id \
              JOIN businesses b ON b.id = s.business_id \
@@ -1536,7 +1536,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT CAST(plan_id AS SIGNED), CAST(region AS CHAR), CAST(currency AS CHAR), \
                     CAST(price_per_seat_cents AS SIGNED), \
                     CAST(annual_price_per_seat_cents AS SIGNED), \
-                    COALESCE(paddle_price_id, ''), CAST(is_active AS SIGNED) \
+                    COALESCE(whop_product_id, ''), CAST(is_active AS SIGNED) \
              FROM plan_region_prices ORDER BY region ASC, plan_id ASC",
         )
         .fetch_all(&self.pool)
@@ -1550,7 +1550,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
                 currency: row.try_get(2).map_err(db_error)?,
                 price_per_seat_cents: row.try_get(3).map_err(db_error)?,
                 annual_price_per_seat_cents: row.try_get(4).map_err(db_error)?,
-                paddle_price_id: row.try_get(5).map_err(db_error)?,
+                whop_product_id: row.try_get(5).map_err(db_error)?,
                 is_active: row.try_get::<i64, _>(6).map_err(db_error)? != 0,
             });
         }
@@ -1558,21 +1558,21 @@ impl ConsoleRepository for SqlxConsoleRepository {
     }
 
     async fn upsert_plan_region_price(&self, row: &PlanRegionPriceRow) -> Result<(), ConsoleError> {
-        let paddle_price_id = if row.paddle_price_id.is_empty() {
+        let whop_product_id = if row.whop_product_id.is_empty() {
             None
         } else {
-            Some(row.paddle_price_id.as_str())
+            Some(row.whop_product_id.as_str())
         };
         sqlx::query(
             "INSERT INTO plan_region_prices \
                 (plan_id, region, currency, price_per_seat_cents, \
-                 annual_price_per_seat_cents, paddle_price_id, is_active) \
+                 annual_price_per_seat_cents, whop_product_id, is_active) \
              VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON DUPLICATE KEY UPDATE \
                 currency = VALUES(currency), \
                 price_per_seat_cents = VALUES(price_per_seat_cents), \
                 annual_price_per_seat_cents = VALUES(annual_price_per_seat_cents), \
-                paddle_price_id = VALUES(paddle_price_id), \
+                whop_product_id = VALUES(whop_product_id), \
                 is_active = VALUES(is_active)",
         )
         .bind(row.plan_id)
@@ -1580,7 +1580,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
         .bind(&row.currency)
         .bind(row.price_per_seat_cents)
         .bind(row.annual_price_per_seat_cents)
-        .bind(paddle_price_id)
+        .bind(whop_product_id)
         .bind(row.is_active)
         .execute(&self.pool)
         .await

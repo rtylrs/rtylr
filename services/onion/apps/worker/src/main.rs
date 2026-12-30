@@ -586,12 +586,17 @@ impl Worker {
                 .expire_trial_subscriptions()
                 .await
                 .map_err(|err| err.to_string()),
-                Job::SubscriptionsReconcile => SubscriptionService::new(Arc::new(
-                    SqlxSubscriptionRepository::new(pool.clone()),
-                ))
-                .reconcile_all_subscriptions()
-                .await
-                .map_err(|err| err.to_string()),
+                Job::SubscriptionsReconcile => {
+                    let service = SubscriptionService::new(Arc::new(
+                        SqlxSubscriptionRepository::new(pool.clone()),
+                    ));
+                    match service.reconcile_all_subscriptions().await {
+                        Ok(()) => {
+                            onion_organization_subscriptions::whop::sync_seats(pool, &service).await
+                        }
+                        Err(err) => Err(err.to_string()),
+                    }
+                }
                 Job::CurrencyRefresh => onion_organization_currency::run(pool)
                     .await
                     .map_err(|err| err.to_string()),

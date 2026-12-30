@@ -22,7 +22,7 @@ model Subscription {
   grant_expires_at?: string;
   trial_ends_at?: string;
   next_billing_date?: string;
-  paddle_subscription_id: string;
+  whop_membership_id: string;
 }
 
 model Plan {
@@ -87,7 +87,7 @@ model BillingDetail {
   is_granted: boolean;
   grant_expires_at?: string;
   trial_ends_at?: string;
-  paddle_subscription_id: string;
+  whop_membership_id: string;
 }
 
 model BillingHistoryMonth {
@@ -134,4 +134,31 @@ model UpsertSubscriptionRequest {
 
 model UpsertSubscriptionResponse {
   message: string;
+}
+
+model CreateCheckoutRequest {
+  plan_slug: string;
+  yearly: boolean;
+}
+
+model CreateCheckoutResponse {
+  url: string;
+}
+
+model MembershipActionRequest {
+  action: string;
+  membership_id: string;
+  payment_id?: string;
+  retry_amount?: string;
+}
+
+model MembershipActionResponse {
+  seat_checkout_url: string;
+  seat_amount: string;
+  manage_url: string;
+  cancel_at_period_end: boolean;
+  current_period_end: string;
+  retry_payment_id: string;
+  retry_amount: string;
+  status: string;
 }

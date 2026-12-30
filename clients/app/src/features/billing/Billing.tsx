@@ -1,6 +1,7 @@
 import { GuideMarker } from '@voxire/guide';
 import { GuideBeside } from '../../shared/components/GuideBeside';
 import { PageHeader } from '../../shared/components/dash/PageHeader';
+import { isAllowedCheckoutUrl } from '../../shared/utils/checkoutUrl';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +26,8 @@ import {
   useBillingHistory,
   useListPlans,
   useMySubscription,
+  useWhopCheckout,
+  useWhopMembership,
   centsToDisplay,
   trialDaysLeft,
   type BillingDetailPayload,
@@ -56,6 +59,12 @@ const STATUS_MAP: Record<SubStatus, StatusConfig> = {
     color: 'var(--status-trial)',
     bg: 'var(--status-trial-bg)',
     Icon: Clock,
+  },
+  past_due: {
+    label: '',
+    color: 'var(--status-expired)',
+    bg: 'var(--status-expired-bg)',
+    Icon: AlertCircle,
   },
   cancelled: {
     label: 'Cancelled',
@@ -93,14 +102,14 @@ function formatDate(iso: string): string {
 
 function planPrice(plan: PlanPayload, cycle: BillingCycle): number {
   if (cycle === 'yearly' && plan.annualPricePerSeatCents > 0) {
-    return plan.annualPricePerSeatCents;
+    return plan.annualPricePerSeatCents * 12;
   }
   return plan.pricePerSeatCents;
 }
 
 function discountLabel(plan: PlanPayload): string | null {
   if (plan.pricePerSeatCents <= 0 || plan.annualPricePerSeatCents <= 0) return null;
-  const annualMonthlyEquivalent = plan.annualPricePerSeatCents / 12;
+  const annualMonthlyEquivalent = plan.annualPricePerSeatCents;
   const discount = Math.round((1 - annualMonthlyEquivalent / plan.pricePerSeatCents) * 100);
   return discount > 0 ? `Save ${discount}%` : null;
 }
@@ -144,6 +153,7 @@ const SectionHeader: React.FC<{
 );
 
 const StatusBadge: React.FC<{ status: SubStatus }> = ({ status }) => {
+  const { t } = useTranslation();
   const cfg = STATUS_MAP[status] ?? STATUS_MAP.expired;
   const { Icon } = cfg;
   return (
@@ -152,7 +162,7 @@ const StatusBadge: React.FC<{ status: SubStatus }> = ({ status }) => {
       style={{ color: cfg.color, background: cfg.bg }}
     >
       <Icon size={10} />
-      {cfg.label}
+      {status === 'past_due' ? t('billing.pastDue') : cfg.label}
     </span>
   );
 };
@@ -330,11 +340,12 @@ const BillingSummary: React.FC<{
 
 const SuitePlanCard: React.FC<{
   plan: PlanPayload;
+  action?: React.ReactNode;
   cycle: BillingCycle;
   isCurrent: boolean;
   seats: number;
   includedSeatLimit: number;
-}> = ({ plan, cycle, isCurrent, seats, includedSeatLimit }) => {
+}> = ({ plan, cycle, isCurrent, seats, includedSeatLimit, action }) => {
   const price = planPrice(plan, cycle);
   const seatSplit = splitIncludedSeats(seats, includedSeatLimit);
   const cycleTotal = price * seatSplit.billable;
@@ -414,6 +425,7 @@ const SuitePlanCard: React.FC<{
         </div>
       </div>
 
+      {action}
       {plan.features.length > 0 ? (
         <ul className="space-y-1.5">
           {plan.features.slice(0, 4).map((feature) => (
@@ -489,6 +501,8 @@ const PlansSection: React.FC<{
   );
   const seats = billing?.currentSeatCount ?? sub?.seatCount ?? 1;
   const includedSeatLimit = billing?.includedSeatLimit ?? sub?.includedSeatLimit ?? 10;
+  const checkout = useWhopCheckout();
+  const { t } = useTranslation();
   const planActionsDisabled = sub?.status === 'trial' || billing?.status === 'trial';
 
   return (
@@ -500,6 +514,7 @@ const PlansSection: React.FC<{
           description="Current plan selected, with monthly and yearly upgrade options."
           action={<CycleToggle cycle={cycle} onChange={setCycle} disabled={planActionsDisabled} />}
         />
+        {checkout.isError && <p role="alert">{t('billing.checkoutError')}</p>}
         {planActionsDisabled ? (
           <div
             className="rounded-xl px-4 py-3 flex items-start gap-2 text-xs"
@@ -533,6 +548,28 @@ const PlansSection: React.FC<{
                 key={plan.id}
                 plan={plan}
                 cycle={cycle}
+                action={
+                  !planActionsDisabled &&
+                  sub &&
+                  !sub.isGranted &&
+                  !sub.whopMembershipId &&
+                  seats > includedSeatLimit &&
+                  (!plan.maxSeats || seats <= plan.maxSeats) &&
+                  (cycle === 'yearly' ? plan.annualPricePerSeatCents : plan.pricePerSeatCents) >
+                    0 ? (
+                    <button
+                      type="button"
+                      className="rounded-lg px-3 py-2 text-sm font-semibold"
+                      style={{ background: 'var(--accent)', color: 'var(--dash-on-accent)' }}
+                      disabled={checkout.isPending}
+                      onClick={() =>
+                        checkout.mutate({ planSlug: plan.slug, yearly: cycle === 'yearly' })
+                      }
+                    >
+                      {t('billing.checkout', { plan: plan.name })}
+                    </button>
+                  ) : null
+                }
                 isCurrent={plan.slug === sub?.planSlug}
                 seats={seats}
                 includedSeatLimit={includedSeatLimit}
@@ -576,10 +613,84 @@ const PlansSection: React.FC<{
   );
 };
 
+const MembershipControls = ({ id }: { id: string }) => {
+  const { t } = useTranslation();
+  const { details, change } = useWhopMembership(id);
+  const data = details.data;
+  const pending = change.isPending || details.isFetching;
+  const button =
+    'rounded-lg px-3 py-2 text-xs font-semibold border border-current disabled:opacity-50';
+  if (details.isError)
+    return (
+      <button type="button" className={button} onClick={() => void details.refetch()}>
+        {t('billing.reload')}
+      </button>
+    );
+  if (!data) return <span role="status">{t('billing.loading')}</span>;
+  const manage =
+    data.manageUrl &&
+    /^https:\/\/(?:sandbox\.)?whop\.com\/billing\/manage\/[a-zA-Z0-9_]+\/?$/.test(data.manageUrl)
+      ? data.manageUrl
+      : null;
+  const scheduled = data.cancelAtPeriodEnd;
+  const ends = data.currentPeriodEnd ? formatDate(data.currentPeriodEnd) : '';
+  const retrySent = change.isSuccess && change.variables === 'retry';
+  return (
+    <div className="flex flex-col gap-2 min-w-0">
+      {scheduled && <p className="text-sm">{t('billing.ends', { date: ends })}</p>}
+      {!scheduled && data.status === 'active' && isAllowedCheckoutUrl(data.seatCheckoutUrl) && (
+        <a href={data.seatCheckoutUrl} className={button} target="_blank" rel="noopener noreferrer">
+          {t('billing.paySeats', { amount: data.seatAmount })}
+        </a>
+      )}
+      <div className="flex flex-wrap gap-2 items-center">
+        {manage && (
+          <a href={manage} className={button} target="_blank" rel="noopener noreferrer">
+            {t('billing.manage')}
+          </a>
+        )}
+        {data.status === 'active' && (
+          <button
+            className={button}
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              if (
+                window.confirm(
+                  t(scheduled ? 'billing.confirmUndo' : 'billing.confirmCancel', { date: ends })
+                )
+              )
+                change.mutate(scheduled ? 'undo' : 'cancel');
+            }}
+          >
+            {t(scheduled ? 'billing.undo' : 'billing.cancel')}
+          </button>
+        )}
+        {data.status === 'past_due' && data.retryPaymentId && !retrySent && (
+          <button
+            type="button"
+            className={button}
+            disabled={pending}
+            onClick={() => {
+              if (window.confirm(t('billing.confirmRetry', { amount: data.retryAmount })))
+                change.mutate('retry');
+            }}
+          >
+            {t('billing.retry', { amount: data.retryAmount })}
+          </button>
+        )}
+      </div>
+      {retrySent && data.status === 'past_due' && <p role="status">{t('billing.processing')}</p>}
+      {change.isError && <p role="alert">{t('billing.changeError')}</p>}
+    </div>
+  );
+};
+
 const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefined }> = ({
   sub,
 }) => {
-  const hasPayment = !!sub?.paddleSubscriptionId;
+  const { t } = useTranslation();
+  const hasPayment = !!sub?.whopMembershipId;
 
   return (
     <section className="space-y-3">
@@ -599,17 +710,12 @@ const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefi
             {hasPayment ? 'Payment method on file' : 'No payment method'}
           </p>
           <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-muted)' }}>
-            {hasPayment ? 'Your card is managed securely by Paddle.' : 'No payment method on file.'}
+            {hasPayment ? t('billing.whopPayment') : 'No payment method on file.'}
           </p>
         </div>
-        {hasPayment ? (
-          <span
-            className="inline-flex shrink-0 items-center justify-center whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold"
-            style={{ background: 'var(--dash-hover)', color: 'var(--dash-text-muted)' }}
-          >
-            Managed by Paddle
-          </span>
-        ) : null}
+        {sub?.whopMembershipId && (
+          <MembershipControls key={sub.whopMembershipId} id={sub.whopMembershipId} />
+        )}
       </div>
     </section>
   );
@@ -744,10 +850,7 @@ const InvoiceHistorySection: React.FC<{
   const { t } = useTranslation();
   return (
     <section className="space-y-3">
-      <SectionHeader
-        title="Invoice history"
-        description="Monthly billing totals and invoice status."
-      />
+      <SectionHeader title={t('billing.usageHistory')} description={t('billing.usageNote')} />
       <div
         className="rounded-xl overflow-hidden"
         style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
@@ -821,7 +924,7 @@ const InvoiceHistorySection: React.FC<{
                         month.status === 'paid' ? 'var(--status-active)' : 'var(--status-trial)',
                     }}
                   >
-                    {month.status}
+                    {month.status === 'estimate' ? t('billing.estimate') : month.status}
                   </span>
                   <p
                     className="text-sm font-semibold sm:text-right"

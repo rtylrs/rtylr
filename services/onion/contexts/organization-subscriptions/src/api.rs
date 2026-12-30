@@ -58,7 +58,7 @@ async fn get_my_subscription(
         Ok(sub) => {
             let mut payload = to_proto_subscription(&sub);
             if !can_view_billing(&auth_user) {
-                payload.paddle_subscription_id.clear();
+                payload.whop_membership_id.clear();
             }
             json_response(
                 StatusCode::OK,
@@ -218,7 +218,7 @@ fn to_proto_subscription(sub: &Subscription) -> wire::Subscription {
         grant_expires_at: format_optional_datetime(sub.grant_expires_at),
         trial_ends_at: format_optional_datetime(sub.trial_ends_at),
         next_billing_date: format_optional_date(sub.next_billing_date),
-        paddle_subscription_id: sub.paddle_subscription_id.clone(),
+        whop_membership_id: sub.whop_membership_id.clone(),
     }
 }
 
@@ -266,7 +266,7 @@ fn to_proto_billing_detail(detail: &BillingDetail) -> wire::BillingDetail {
         is_granted: detail.is_granted,
         grant_expires_at: format_optional_datetime(detail.grant_expires_at),
         trial_ends_at: format_optional_datetime(detail.trial_ends_at),
-        paddle_subscription_id: detail.paddle_subscription_id.clone(),
+        whop_membership_id: detail.whop_membership_id.clone(),
     }
 }
 

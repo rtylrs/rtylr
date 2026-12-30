@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { isAllowedCheckoutUrl } from '../../utils/checkoutUrl';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { subscriptionClient } from '../../lib/clients';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -9,7 +10,7 @@ export interface SubscriptionPayload {
   planSlug: string;
   apps: string[];
   pricePerSeatCents: number;
-  status: 'active' | 'trial' | 'cancelled' | 'expired';
+  status: 'active' | 'trial' | 'past_due' | 'cancelled' | 'expired';
   isGranted?: boolean;
   seatCount: number;
   includedSeatLimit: number;
@@ -18,7 +19,7 @@ export interface SubscriptionPayload {
   grantExpiresAt?: string | null;
   trialEndsAt: string | null;
   nextBillingDate: string | null;
-  paddleSubscriptionId: string | null;
+  whopMembershipId: string | null;
 }
 
 export interface PlanPayload {
@@ -71,18 +72,18 @@ export interface BillingDetailPayload {
   includedSeatCount: number;
   billableSeatCount: number;
   seatDiscountCents: number;
-  status: 'active' | 'trial' | 'cancelled' | 'expired';
+  status: 'active' | 'trial' | 'past_due' | 'cancelled' | 'expired';
   isGranted?: boolean;
   grantExpiresAt?: string | null;
   trialEndsAt: string | null;
-  paddleSubscriptionId: string | null;
+  whopMembershipId: string | null;
 }
 
 export interface BillingHistoryMonth {
   month: string;
   totalCents: number;
   lineItems: BillingLineItem[];
-  status: 'paid' | 'draft';
+  status: 'paid' | 'draft' | 'estimate';
 }
 
 type ApiScalar = string | number | boolean | null | undefined;
@@ -99,7 +100,7 @@ type RawSubscriptionPayload = Partial<SubscriptionPayload> & {
   grant_expires_at?: string | null;
   trial_ends_at?: string | null;
   next_billing_date?: string | null;
-  paddle_subscription_id?: string | null;
+  whop_membership_id?: string | null;
 };
 
 type RawPlanPayload = Partial<PlanPayload> & {
@@ -146,7 +147,7 @@ type RawBillingDetailPayload = Partial<BillingDetailPayload> & {
   is_granted?: ApiScalar;
   grant_expires_at?: string | null;
   trial_ends_at?: string | null;
-  paddle_subscription_id?: string | null;
+  whop_membership_id?: string | null;
 };
 
 type RawBillingHistoryMonth = Partial<BillingHistoryMonth> & {
@@ -212,7 +213,7 @@ function normalizeSubscription(
     grantExpiresAt: raw.grantExpiresAt ?? raw.grant_expires_at ?? null,
     trialEndsAt: raw.trialEndsAt ?? raw.trial_ends_at ?? null,
     nextBillingDate: raw.nextBillingDate ?? raw.next_billing_date ?? null,
-    paddleSubscriptionId: raw.paddleSubscriptionId ?? raw.paddle_subscription_id ?? null,
+    whopMembershipId: raw.whopMembershipId ?? raw.whop_membership_id ?? null,
   };
 }
 
@@ -279,7 +280,7 @@ function normalizeBilling(
     isGranted: bool(raw.isGranted ?? raw.is_granted),
     grantExpiresAt: raw.grantExpiresAt ?? raw.grant_expires_at ?? null,
     trialEndsAt: raw.trialEndsAt ?? raw.trial_ends_at ?? null,
-    paddleSubscriptionId: raw.paddleSubscriptionId ?? raw.paddle_subscription_id ?? null,
+    whopMembershipId: raw.whopMembershipId ?? raw.whop_membership_id ?? null,
   };
 }
 
@@ -418,3 +419,46 @@ export const useBillingHistory = () =>
         normalizeBillingHistory(month as unknown as RawBillingHistoryMonth)
       ),
   });
+
+export const useWhopCheckout = () =>
+  useMutation({
+    mutationFn: async (input: { planSlug: string; yearly: boolean }) => {
+      const { url } = await subscriptionClient.createCheckout(input);
+      if (!isAllowedCheckoutUrl(url)) throw new Error('Invalid checkout URL');
+      window.location.assign(url);
+    },
+    retry: false,
+  });
+
+export function useWhopMembership(membershipId: string) {
+  const client = useQueryClient();
+  const details = useQuery({
+    queryKey: ['subscription', 'whop', membershipId],
+    enabled: Boolean(membershipId),
+    queryFn: async () => {
+      const result = await subscriptionClient.membershipAction({ membershipId, action: 'details' });
+      const cached = client.getQueryData<MySubscriptionResponse>(['subscription']);
+      if (cached?.subscription?.status !== result.status) {
+        await client.invalidateQueries({ queryKey: ['subscription'], exact: true });
+        await client.invalidateQueries({ queryKey: ['subscription', 'billing'] });
+      }
+      return result;
+    },
+    retry: false,
+    refetchOnWindowFocus: 'always',
+    refetchInterval: (query) => (query.state.data?.status === 'past_due' ? 30000 : false),
+  });
+  const change = useMutation({
+    mutationFn: (action: 'cancel' | 'undo' | 'retry') =>
+      subscriptionClient.membershipAction({
+        membershipId,
+        action,
+        ...(action === 'retry'
+          ? { paymentId: details.data?.retryPaymentId, retryAmount: details.data?.retryAmount }
+          : {}),
+      }),
+    retry: false,
+    onSettled: () => client.invalidateQueries({ queryKey: ['subscription'] }),
+  });
+  return { details, change };
+}

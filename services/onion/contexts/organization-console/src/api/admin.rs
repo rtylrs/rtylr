@@ -95,8 +95,8 @@ fn subscription_payload(subscription: SubscriptionRow) -> Subscription {
             .next_billing_date
             .map(|time| time.format("%Y-%m-%d").to_string()),
         current_period_ends_at: optional_time(subscription.current_period_ends_at),
-        paddle_subscription_id: subscription.paddle_subscription_id,
-        paddle_customer_id: subscription.paddle_customer_id,
+        whop_membership_id: subscription.whop_membership_id,
+        whop_user_id: subscription.whop_user_id,
         days_remaining,
         created_at: format_time(subscription.created_at),
         updated_at: Some(updated),
@@ -121,7 +121,7 @@ fn region_price_payload(row: &PlanRegionPriceRow) -> PlanRegionPrice {
         currency: row.currency.clone(),
         price_per_seat_cents: row.price_per_seat_cents as i32,
         annual_price_per_seat_cents: row.annual_price_per_seat_cents as i32,
-        paddle_price_id: row.paddle_price_id.clone(),
+        whop_product_id: row.whop_product_id.clone(),
         is_active: row.is_active,
     }
 }
@@ -228,7 +228,7 @@ pub async fn delete_user_message(
                 return Err(onekit_error_response(
                     StatusCode::CONFLICT,
                     &format!(
-                        "This user's Paddle subscription can still bill. Cancel it in Paddle first.{partly}"
+                        "This user's Whop subscription can still bill. Cancel it in Whop first.{partly}"
                     ),
                 ));
             }
@@ -963,8 +963,8 @@ pub async fn upsert_subscription(
             ("next_billing_date", FieldKind::OptStr),
             ("current_period_ends_at", FieldKind::OptStr),
             ("total_days", FieldKind::OptI32),
-            ("paddle_subscription_id", FieldKind::OptStr),
-            ("paddle_customer_id", FieldKind::OptStr),
+            ("whop_membership_id", FieldKind::OptStr),
+            ("whop_user_id", FieldKind::OptStr),
         ],
     ) {
         Ok(req) => req,
@@ -1007,8 +1007,8 @@ pub async fn upsert_subscription(
             next_billing_date: next,
             current_period_ends_at: period,
             total_days: req.total_days.map(|value| value as i64),
-            paddle_subscription_id: req.paddle_subscription_id.unwrap_or_default(),
-            paddle_customer_id: req.paddle_customer_id.unwrap_or_default(),
+            whop_membership_id: req.whop_membership_id.unwrap_or_default(),
+            whop_user_id: req.whop_user_id.unwrap_or_default(),
         })
         .await;
     if let Err(error) = error {
@@ -1194,7 +1194,7 @@ pub async fn upsert_plan_region_price(
             ("currency", FieldKind::Str),
             ("price_per_seat_cents", FieldKind::I32),
             ("annual_price_per_seat_cents", FieldKind::I32),
-            ("paddle_price_id", FieldKind::OptStr),
+            ("whop_product_id", FieldKind::OptStr),
             ("is_active", FieldKind::OptBool),
         ],
     ) {
@@ -1225,9 +1225,9 @@ pub async fn upsert_plan_region_price(
         violations
             .push("annual_price_per_seat_cents must be greater than or equal to 0".to_string());
     }
-    if let Some(value) = &req.paddle_price_id {
+    if let Some(value) = &req.whop_product_id {
         if value.chars().count() > 100 {
-            violations.push("paddle_price_id must be between 0 and 100 characters".to_string());
+            violations.push("whop_product_id must be between 0 and 100 characters".to_string());
         }
     }
     if !violations.is_empty() {
@@ -1253,7 +1253,7 @@ pub async fn upsert_plan_region_price(
             currency: req.currency,
             price_per_seat_cents: req.price_per_seat_cents as i64,
             annual_price_per_seat_cents: req.annual_price_per_seat_cents as i64,
-            paddle_price_id: req.paddle_price_id.unwrap_or_default(),
+            whop_product_id: req.whop_product_id.unwrap_or_default(),
             is_active: active,
         })
         .await;

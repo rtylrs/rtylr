@@ -10,7 +10,7 @@ import type { NavOrderCounts } from '../utils/navOrderCounts';
 /** Poll interval while the realtime socket is down. */
 export const NAV_COUNTS_POLL_MS = 30_000;
 /**
- * Slow poll while the socket is up: a few order transitions (Paddle payment
+ * Slow poll while the socket is up: a few order transitions (payment
  * webhooks, splits, item voids) still publish no event.
  */
 export const NAV_COUNTS_SAFETY_POLL_MS = 120_000;

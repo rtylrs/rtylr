@@ -42,7 +42,7 @@ pub struct Plan {
     pub price_per_seat_cents: i64,
     pub annual_price_per_seat_cents: i64,
     pub trial_days: i64,
-    pub paddle_price_id: String,
+    pub whop_product_id: String,
     pub tagline: String,
     pub max_seats: Option<i64>,
     pub max_locations: Option<i64>,
@@ -61,8 +61,8 @@ impl Plan {
     pub fn with_region_price(mut self, price: &RegionPrice) -> Self {
         self.price_per_seat_cents = price.price_per_seat_cents;
         self.annual_price_per_seat_cents = price.annual_price_per_seat_cents;
-        if !price.paddle_price_id.is_empty() {
-            self.paddle_price_id = price.paddle_price_id.clone();
+        if !price.whop_product_id.is_empty() {
+            self.whop_product_id = price.whop_product_id.clone();
         }
         self.currency = price.currency.clone();
         self.region = price.region.clone();
@@ -77,7 +77,7 @@ pub struct RegionPrice {
     pub currency: String,
     pub price_per_seat_cents: i64,
     pub annual_price_per_seat_cents: i64,
-    pub paddle_price_id: String,
+    pub whop_product_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -100,8 +100,8 @@ pub struct Subscription {
     pub trial_ends_at: Option<NaiveDateTime>,
     pub next_billing_date: Option<NaiveDate>,
     pub current_period_ends_at: Option<NaiveDateTime>,
-    pub paddle_subscription_id: String,
-    pub paddle_customer_id: String,
+    pub whop_membership_id: String,
+    pub whop_user_id: String,
     pub created_at: Option<NaiveDateTime>,
 }
 
@@ -166,7 +166,7 @@ pub struct BillingDetail {
     pub is_granted: bool,
     pub grant_expires_at: Option<NaiveDateTime>,
     pub trial_ends_at: Option<NaiveDateTime>,
-    pub paddle_subscription_id: String,
+    pub whop_membership_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

@@ -793,7 +793,20 @@ async fn run_server() -> Result<(), String> {
         state.database.pool().clone(),
     ));
     let subscription_service = Arc::new(SubscriptionService::new(subscription_repo));
-    let subscription_router = onion_organization_subscriptions::api::router(subscription_service);
+    let subscription_state = Arc::new(
+        onion_platform::subscription::SubscriptionEnforcementState::new_with_backplane(
+            state.database.pool().clone(),
+            Some(backplane.clone()),
+        ),
+    );
+    let subscription_router = onion_organization_subscriptions::api::router(
+        subscription_service.clone(),
+    )
+    .merge(onion_organization_subscriptions::whop::router(
+        subscription_state.clone(),
+        subscription_service,
+        state.database.pool().clone(),
+    ));
     let addons_repo = Arc::new(SqlxAddonRepository::new(state.database.pool().clone()));
     let addons_service = Arc::new(AddonsService::new(addons_repo));
     let addons_router = onion_organization_addons::api::router(addons_service);
@@ -1393,12 +1406,6 @@ async fn run_server() -> Result<(), String> {
     let metrics_router = Router::new()
         .route("/metrics", get(onion_platform::metrics::metrics_handler))
         .with_state(metrics_auth);
-    let subscription_state = Arc::new(
-        onion_platform::subscription::SubscriptionEnforcementState::new_with_backplane(
-            state.database.pool().clone(),
-            Some(backplane.clone()),
-        ),
-    );
     let idempotency_redis = if config::env_trimmed("REDIS_ENABLED").eq_ignore_ascii_case("true")
         && backplane.redis_available().await
     {

@@ -30,7 +30,7 @@ interface ConsoleAdminService {
   /**
    * Deletes a user's account, access and personal data, and deactivates the
    * businesses only they use. Returns 409 while another member uses a business
-   * they own, while their Paddle subscription can still bill, for a console
+   * they own, while their Whop subscription can still bill, for a console
    * admin, or for the caller's own account.
    */
   @delete

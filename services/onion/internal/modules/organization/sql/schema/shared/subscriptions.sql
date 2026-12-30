@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS `plans` (
   `slug` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `apps` json NOT NULL COMMENT 'Array of app IDs included in plan',
   `price_per_seat_cents` int NOT NULL DEFAULT '0',
-  `paddle_price_id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `whop_product_id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `trial_days` int NOT NULL DEFAULT '14',
   `tagline` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `annual_price_per_seat_cents` int NOT NULL DEFAULT '0',
@@ -32,8 +32,8 @@ CREATE TABLE IF NOT EXISTS `subscriptions` (
   `trial_ends_at` timestamp NULL DEFAULT NULL,
   `next_billing_date` date DEFAULT NULL,
   `current_period_ends_at` timestamp NULL DEFAULT NULL,
-  `paddle_subscription_id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `paddle_customer_id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `whop_membership_id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `whop_user_id` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -128,3 +128,57 @@ ON DUPLICATE KEY UPDATE
   is_featured = VALUES(is_featured),
   features = VALUES(features),
   is_active = TRUE;
+
+CREATE TABLE IF NOT EXISTS whop_checkouts (
+  token varchar(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  business_id bigint NOT NULL,
+  plan_id bigint NOT NULL,
+  seats int NOT NULL,
+  monthly_cents int NOT NULL,
+  annual_cents int NOT NULL,
+  variant_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  membership_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin UNIQUE,
+  last_update datetime(6),
+  created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY whop_business (business_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_seat_sync (
+  membership_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  billed_seats int NOT NULL,
+  revision bigint NOT NULL DEFAULT 0,
+  pending_variant varchar(100) CHARACTER SET ascii COLLATE ascii_bin,
+  pending_seats int,
+  paused_at datetime,
+  credit_seconds bigint NOT NULL DEFAULT 0,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_pending_checkouts (
+  business_id bigint PRIMARY KEY,
+  token varchar(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  plan_id bigint NOT NULL,
+  seats int NOT NULL,
+  yearly boolean NOT NULL,
+  amount_cents bigint NOT NULL,
+  purchase_url varchar(2048),
+  created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_annual_access (
+  token varchar(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  covered json NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_seat_orders (
+  token varchar(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  membership_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  revision bigint NOT NULL,
+  target int NOT NULL,
+  amount_cents bigint NOT NULL,
+  period_end datetime(6) NOT NULL,
+  variant_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  purchase_url varchar(2048) NOT NULL,
+  payment_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin UNIQUE,
+  UNIQUE KEY seat_revision (membership_id,revision)
+) ENGINE=InnoDB;

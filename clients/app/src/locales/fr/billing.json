@@ -1,5 +1,25 @@
 {
+  "paySeats": "Payer {{amount}} pour activer les places annuelles supplémentaires",
   "emptyNoUsageTitle": "Aucune utilisation facturable enregistrée ce mois-ci.",
   "emptyNoInvoicesTitle": "Aucune facture pour l'instant",
-  "emptyNoInvoicesDescription": "Votre première facture apparaîtra à la fin d'un cycle de facturation."
+  "emptyNoInvoicesDescription": "Votre première facture apparaîtra à la fin d'un cycle de facturation.",
+  "checkout": "Continuer sur Whop · {{plan}}",
+  "checkoutError": "Paiement indisponible. Contactez votre responsable de facturation.",
+  "whopPayment": "Gérez votre moyen de paiement sur Whop.",
+  "pastDue": "En retard",
+  "reload": "Recharger la facturation",
+  "loading": "Chargement…",
+  "ends": "Accès jusqu’au {{date}}",
+  "manage": "Gérer le moyen de paiement",
+  "confirmUndo": "Conserver cet abonnement et reprendre les renouvellements le {{date}} ?",
+  "confirmCancel": "Annuler le renouvellement ? Votre accès reste ouvert jusqu’au {{date}}.",
+  "undo": "Conserver l’abonnement",
+  "cancel": "Annuler le renouvellement",
+  "confirmRetry": "Débiter {{amount}} maintenant sur le moyen de paiement initial ?",
+  "retry": "Réessayer · {{amount}}",
+  "processing": "Paiement soumis. En attente de confirmation.",
+  "changeError": "Modification non confirmée. Vérifiez la facturation avant de réessayer.",
+  "usageHistory": "Historique d’utilisation",
+  "usageNote": "Estimations mensuelles. Consultez Whop pour vos paiements et reçus.",
+  "estimate": "Estimation"
 }
