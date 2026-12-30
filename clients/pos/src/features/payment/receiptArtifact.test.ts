@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildReceiptFromOrder, printedPaymentMethod } from './receiptArtifact';
+import { buildReceiptFromOrder, printedAmounts, printedPaymentMethod } from './receiptArtifact';
 import type { Order } from '../../shared/types/pos';
+import { roundCents } from '../../shared/utils/orderCalc';
 
 const order: Order = {
   id: 'local-1',
@@ -58,6 +59,56 @@ describe('buildReceiptFromOrder notes', () => {
       note: 'Ring twice',
       deliveryAddress: '12 Hamra Street',
     });
+  });
+});
+
+describe('printedAmounts', () => {
+  const sale = (subtotal: number, discount: number, tax: number, total: number, tip = 0) => ({
+    subtotal, discount, tax, tip, total,
+  });
+  // The rule of the receipt printer: core/src/validation/receipt.rs.
+  const printable = (lines: ReturnType<typeof printedAmounts>) =>
+    lines.discount <= lines.subtotal &&
+    Math.abs(lines.subtotal - lines.discount + lines.tax + lines.tip - lines.total) < 0.005;
+
+  it('keeps lines that add up', () => {
+    expect(printedAmounts(sale(20, 2, 1.8, 20.8, 1))).toEqual(sale(20, 2, 1.8, 20.8, 1));
+  });
+
+  it.each([
+    ['a tax with a part of a cent', sale(12.5, 0, 1.375, 13.88), sale(12.5, 0, 1.38, 13.88)],
+    ['10% off 2.05', sale(2.05, 0.205, 0, 1.84), sale(2.05, 0.21, 0, 1.84)],
+    ['a saved order a cent short', sale(1.25, 0.12, 0, 1.12), sale(1.25, 0.13, 0, 1.12)],
+    ['a saved order a cent over', sale(1.25, 0.13, 0, 1.13), sale(1.25, 0.12, 0, 1.13)],
+    ['a cent with a tax and no discount', sale(10, 0, 1.1, 11.09), sale(9.99, 0, 1.1, 11.09)],
+    ['a cent the other way without a discount', sale(10, 0, 1.1, 11.11), sale(10.01, 0, 1.1, 11.11)],
+  ])('sends lines that add up: %s', (_, given, printed) => {
+    expect(printedAmounts(given)).toEqual(printed);
+    expect(printable(printed)).toBe(true);
+  });
+
+  it.each([
+    ['miss the total by more than a cent', sale(8, 2, 0.88, 8.88), 8.88],
+    ['take off more than the subtotal', sale(1, 1, 0.01, 0), 0],
+    ['are not known', sale(Number.NaN, 0, 0, 5), 5],
+  ])('prints the total alone when the lines %s', (_, given, total) => {
+    expect(printedAmounts(given)).toEqual(sale(total, 0, 0, total));
+  });
+
+  it('adds up for every price, discount and tax rate, and keeps the lines', () => {
+    for (let cents = 1; cents <= 3000; cents += 7) {
+      for (const off of [0, 0.05, 0.1, 0.125, 0.33]) {
+        for (const rate of [0, 0.05, 0.11, 0.155]) {
+          const subtotal = cents / 100;
+          const discount = subtotal * off;
+          const tax = (subtotal - discount) * rate;
+          const printed = printedAmounts(sale(subtotal, discount, tax, subtotal - discount + tax));
+          expect(printable(printed)).toBe(true);
+          expect(Math.abs(printed.tax - tax)).toBeLessThan(0.0051);
+          expect(Math.abs(roundCents(printed.subtotal - subtotal))).toBeLessThanOrEqual(0.01);
+        }
+      }
+    }
   });
 });
 
