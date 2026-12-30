@@ -238,6 +238,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
                 {canEdit ? (
                   <NumberField
                     dir="ltr"
+                    className="sm:self-end"
                     value={line.quantity}
                     onChange={(text) => updateQuantity(index, text)}
                     aria-label={t('erp.products.recipe.quantityOf', { name })}
@@ -406,6 +407,7 @@ const AddIngredient: React.FC<AddIngredientProps> = ({ productId, taken, onAdd }
         </select>
         <NumberField
           dir="ltr"
+          className="sm:self-end"
           value={quantity}
           onChange={setQuantity}
           placeholder={t('erp.products.recipe.quantity')}
