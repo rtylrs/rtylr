@@ -25,6 +25,9 @@ impl TenantResolver for Access {
         Ok(business_id)
     }
 }
+impl PaymentNotices for Access {
+    fn paid(&self, _: &CashMovement) {}
+}
 #[async_trait::async_trait]
 impl onion_pos_orders::application::resume::EmployeeAccess for Access {
     async fn load_employee(&self, _: i64, _: i64) -> Option<AuthUser> {
@@ -79,6 +82,7 @@ pub(super) fn register(pool: sqlx::MySqlPool) -> Arc<Register> {
     Arc::new(Register {
         tenant: Arc::new(Access),
         safe_locations: Arc::new(Access),
+        payments: Arc::new(Access),
         files: onion_cdn::file_links::FileLinks {
             base: String::new(),
             secret: String::new(),

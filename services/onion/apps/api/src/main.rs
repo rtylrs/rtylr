@@ -9,6 +9,7 @@ mod probe;
 mod safe_locations;
 mod sales;
 mod subscriptions;
+mod till_payments;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -960,15 +961,14 @@ async fn run_server() -> Result<(), String> {
             identity_adapter.clone(),
         ),
     ));
-    let invoices = onion_finance_invoices::api::router(Arc::new(
-        onion_finance_invoices::application::Invoices {
-            identity: identity_service.clone(),
-            inbox: inbox.clone(),
-            backplane: backplane.clone(),
-            tenant: identity_adapter.clone(),
-            store: onion_finance_invoices::infrastructure::Store(state.database.pool().clone()),
-        },
-    ));
+    let invoice_service = Arc::new(onion_finance_invoices::application::Invoices {
+        identity: identity_service.clone(),
+        inbox: inbox.clone(),
+        backplane: backplane.clone(),
+        tenant: identity_adapter.clone(),
+        store: onion_finance_invoices::infrastructure::Store(state.database.pool().clone()),
+    });
+    let invoices = onion_finance_invoices::api::router(invoice_service.clone());
     let recurring = onion_finance_recurring::api::router(Arc::new(
         onion_finance_recurring::application::Schedules {
             tenant: identity_adapter.clone(),
@@ -1304,6 +1304,7 @@ async fn run_server() -> Result<(), String> {
     );
     let register_router =
         onion_pos_cash_movements::register::router(onion_pos_cash_movements::register::Register {
+            payments: Arc::new(till_payments::TillPayments(invoice_service)),
             safe_locations: Arc::new(safe_locations::Locations(member_location_service)),
             files: onion_cdn::file_links::FileLinks {
                 base: cdn_base.clone(),
