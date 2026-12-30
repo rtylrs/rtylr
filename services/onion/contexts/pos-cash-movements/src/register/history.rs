@@ -165,6 +165,7 @@ pub async fn adjusted(conn: &mut sqlx::MySqlConnection, e: &CashMovement) -> sql
 /// Who decided on an entry, and how.
 pub struct Reviewed<'a> {
     pub status: &'a str,
+    pub version: i32,
     pub reason: &'a str,
     pub manager: i64,
     pub roster: Option<i64>,
@@ -186,22 +187,57 @@ pub async fn reviewed(
         _ => return Err(sqlx::Error::Protocol("no register entry to review".into())),
     };
     before["review_status"] = json!(e.review_status);
+    // The line says when an entry was recorded without a PIN, in both states:
+    // the decision did not change that.
+    if e.pos_user_id.is_none() {
+        before["without_pin"] = json!(true);
+    }
     let mut after = before.clone();
     after["review_status"] = json!(decision.status);
     if !decision.name.is_empty() {
         after["reviewed_by"] = json!(decision.name);
     }
+    let corrected = match decision.version - 1 {
+        0 => format!("{recorded}:{}", e.id),
+        previous => format!("register.entry.reviewed:{}:v{previous}", e.id),
+    };
     let corrects: Option<i64> =
         sqlx::query_scalar("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=?")
             .bind(e.business_id)
-            .bind(format!("{recorded}:{}", e.id))
+            .bind(corrected)
             .fetch_optional(&mut *conn)
             .await?;
     sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,before_state,after_state,history_key,corrects_id)
         VALUES(?,?,?,?,?,?,?,'register.entry.reviewed','register_entry',?,'{}',?,?,?,?,?)")
         .bind(e.business_id).bind(e.branch_id).bind(e.terminal_id).bind(e.session_id).bind(decision.manager).bind(decision.roster).bind(decision.device)
-        .bind(e.id).bind(decision.reason).bind(before.to_string()).bind(after.to_string()).bind(format!("register.entry.reviewed:{}:v1", e.id)).bind(corrects).execute(conn).await?;
+        .bind(e.id).bind(decision.reason).bind(before.to_string()).bind(after.to_string()).bind(format!("register.entry.reviewed:{}:v{}", e.id, decision.version)).bind(corrects).execute(conn).await?;
     Ok(())
+}
+/// Writes that a rejection took more out of the safe than it held. The money is
+/// counted by hand, so this stops nothing: a manager should look.
+pub async fn safe_flagged(
+    conn: &mut sqlx::MySqlConnection,
+    entry: &CashMovement,
+    decision: &Reviewed<'_>,
+    currency: &str,
+    left: CurrencyAmount,
+) -> sqlx::Result<()> {
+    let by = CashMovement {
+        employee_id: decision.manager,
+        pos_user_id: decision.roster,
+        recorded_by_user_id: Some(decision.device),
+        ..entry.clone()
+    };
+    let units = onion_pos_sessions::domain::minor_units(currency);
+    write(
+        conn,
+        &by,
+        "register.entry.safe_flagged",
+        "safe_below_zero",
+        "",
+        json!({"flags":["safe_below_zero"],"currency":currency,"amount":left.format(units)}),
+    )
+    .await
 }
 async fn flagged<'c>(
     conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,

@@ -1,10 +1,11 @@
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { type Contract, type Deal, todayISO } from '../data/model';
 import { useCreateContract, useDealList, useUpdateContract } from '../data/queries';
-import { decimalSeparator, readExactAmount } from '../../../../finance/shared/lib/amountText';
-import { showRefused } from './FieldError';
+import { decimalSeparator, readExactAmount } from '../../../../../shared/lib/amountText';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 
 interface Terms {
@@ -122,7 +123,15 @@ const ContractModal: React.FC<{
       <form id="sales-contract-form" onSubmit={submit}>
         <FieldGrid>
           {choosable && (
-            <Field label={t('crmSales.fields.deal')} hint={t('crmSales.contracts.dealHint')} wide>
+            <Field
+              guide="crm.contracts.deal"
+              guideEnabled={canCrmPermission(
+                contract ? 'crm:customers:edit' : 'crm:customers:create'
+              )}
+              label={t('crmSales.fields.deal')}
+              hint={t('crmSales.contracts.dealHint')}
+              wide
+            >
               {(id) => (
                 <select
                   id={id}
@@ -147,7 +156,14 @@ const ContractModal: React.FC<{
           <Field label={t('crmSales.fields.plan')} error={errors.plan} wide>
             {(id) => <TextInput id={id} value={terms.plan} onChange={set('plan')} />}
           </Field>
-          <Field label={t('crmSales.fields.value')} error={errors.value}>
+          <Field
+            guide="crm.contracts.billing"
+            guideEnabled={canCrmPermission(
+              contract ? 'crm:customers:edit' : 'crm:customers:create'
+            )}
+            label={t('crmSales.fields.value')}
+            error={errors.value}
+          >
             {(id) => (
               <TextInput id={id} inputMode="decimal" value={terms.value} onChange={set('value')} />
             )}
@@ -160,7 +176,13 @@ const ContractModal: React.FC<{
               <TextInput id={id} inputMode="numeric" value={terms.seats} onChange={set('seats')} />
             )}
           </Field>
-          <Field label={t('crmSales.fields.startDate')}>
+          <Field
+            guide="crm.contracts.dates"
+            guideEnabled={canCrmPermission(
+              contract ? 'crm:customers:edit' : 'crm:customers:create'
+            )}
+            label={t('crmSales.fields.startDate')}
+          >
             {(id) => (
               <TextInput id={id} type="date" value={terms.startDate} onChange={set('startDate')} />
             )}

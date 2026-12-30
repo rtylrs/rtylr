@@ -68,6 +68,52 @@ describe('New employee choices', () => {
     );
   });
 
+  const fillPerson = (): void => {
+    for (const [field, value] of Object.entries({
+      firstName: 'Lee',
+      lastName: 'Chen',
+      email: 'lee@example.com',
+      jobTitle: 'Cook',
+      departmentId: '7',
+      locationId: '12',
+    }))
+      fireEvent.change(screen.getByLabelText(`hrEmployees.form.${field}`), { target: { value } });
+  };
+  const typePay = (field: string, value: string): void => {
+    fireEvent.change(screen.getByLabelText(`hrEmployees.form.${field}`), { target: { value } });
+  };
+  const submit = (): void => {
+    fireEvent.click(screen.getByRole('button', { name: 'hrEmployees.form.submit' }));
+  };
+
+  it('reads pay with a decimal comma, and leaves out what was not given', () => {
+    render(<NewEmployee />);
+    fillPerson();
+    typePay('monthlySalary', '1250,50');
+    typePay('hourlyRate', '9');
+    typePay('hourlyRate', '');
+    submit();
+    expect(mocks.mutate.mock.calls[0]?.[0]).toMatchObject({ salary: 1250.5 });
+    expect(mocks.mutate.mock.calls[0]?.[0].hourlyRate).toBeUndefined();
+  });
+
+  it('refuses pay it cannot read, and keeps it as typed', () => {
+    render(<NewEmployee />);
+    fillPerson();
+    typePay('hourlyRate', '1.500');
+    submit();
+    const rate = screen.getByLabelText('hrEmployees.form.hourlyRate');
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(rate).toHaveFocus();
+    expect(rate).toHaveValue('1.500');
+    expect(rate).toHaveAccessibleDescription('common.typedNumber.twoDecimals');
+
+    typePay('hourlyRate', '15');
+    expect(rate).not.toBeInvalid();
+    submit();
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+  });
+
   it('opens department creation without querying the team for an HR-only manager', () => {
     mocks.canReadTeam = false;
     mocks.departments = [];

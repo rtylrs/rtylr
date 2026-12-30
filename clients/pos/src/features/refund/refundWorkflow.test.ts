@@ -1,32 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildRefundRequest, processRefund } from './refundWorkflow';
-import type { Receipt } from '../../shared/types/pos';
-
-const receipt: Receipt = {
-  id: 'receipt-order-1',
-  orderId: 'order-1',
-  total: 42,
-  printedAt: '2026-05-06T10:00:00.000Z',
-  items: [],
-  payments: [
-    {
-      id: 'payment-order-1',
-      method: 'cash',
-      amount: 42,
-      createdAt: '2026-05-06T10:00:00.000Z',
-    },
-  ],
-};
 
 describe('buildRefundRequest', () => {
   it('rejects non-numeric order ids before calling the API', () => {
     expect(() =>
       buildRefundRequest({
         orderId: 'current',
-        fullRefund: true,
-        amountInput: '',
+        amount: 42,
         reason: 'Customer complaint',
-        receipt,
+        cashPart: 'all',
       })
     ).toThrow('Select a valid order before refunding.');
   });
@@ -34,17 +16,16 @@ describe('buildRefundRequest', () => {
   it('builds a partial refund request and records drawer cash for a confirmed cash refund', () => {
     const result = buildRefundRequest({
       orderId: '7',
-      fullRefund: false,
-      amountInput: '15.50',
+      amount: 15.5,
       reason: 'Wrong item',
-      receipt,
-      refundMethod: 'cash',
+      cashPart: 'all',
     });
 
     expect(result).toEqual({
       payload: {
         orderId: '7',
         amount: 15.5,
+        cashAmount: 15.5,
         reason: 'Wrong item',
       },
       cashRefundAmount: 15.5,
@@ -54,48 +35,31 @@ describe('buildRefundRequest', () => {
   it('does not touch the cash drawer when the confirmed method is not cash', () => {
     const result = buildRefundRequest({
       orderId: '7',
-      fullRefund: false,
-      amountInput: '15.50',
+      amount: 15.5,
       reason: 'Wrong item',
-      receipt,
-      refundMethod: 'card',
+      cashPart: 'none',
     });
 
     expect(result.cashRefundAmount).toBe(0);
   });
 
-  it('uses the server order total for a full refund before falling back to the receipt', () => {
-    const fromOrder = buildRefundRequest({
-      orderId: '7',
-      fullRefund: true,
-      amountInput: '',
-      reason: 'Customer complaint',
-      orderTotal: 55,
-      refundMethod: 'cash',
-    });
-    expect(fromOrder.payload.amount).toBe(55);
+  it.each([0, -1, NaN])('refuses the amount %s', (amount) => {
+    expect(() => buildRefundRequest({ orderId: '7', amount, reason: 'Wrong item', cashPart: 'none' })).toThrow(
+      'Enter a refund amount greater than zero.'
+    );
+  });
+});
 
-    const fromReceipt = buildRefundRequest({
-      orderId: '7',
-      fullRefund: true,
-      amountInput: '',
-      reason: 'Customer complaint',
-      receipt,
-      refundMethod: 'cash',
-    });
-    expect(fromReceipt.payload.amount).toBe(42);
+describe('the cash part of a refund', () => {
+  const request = (cashPart: 'all' | 'none' | number) =>
+    buildRefundRequest({ orderId: '7', amount: 100, reason: 'Wrong item', cashPart });
+
+  it.each([['all', 100], ['none', 0], [40, 40], [0, 0]] as const)('sends and books %s as %s', (part, cash) => {
+    expect(request(part)).toMatchObject({ payload: { amount: 100, cashAmount: cash }, cashRefundAmount: cash });
   });
 
-  it('throws an honest error when neither the order nor a receipt has a total', () => {
-    expect(() =>
-      buildRefundRequest({
-        orderId: '7',
-        fullRefund: true,
-        amountInput: '',
-        reason: 'Customer complaint',
-        refundMethod: 'cash',
-      })
-    ).toThrow('Cannot determine order total for full refund.');
+  it.each([-1, 100.01, NaN])('refuses %s', (part) => {
+    expect(() => request(part)).toThrow('The cash part must be between zero and the refund.');
   });
 });
 
@@ -106,11 +70,9 @@ describe('processRefund', () => {
 
     await processRefund({
       orderId: '7',
-      fullRefund: true,
-      amountInput: '',
+      amount: 42,
       reason: 'Customer complaint',
-      orderTotal: 42,
-      refundMethod: 'cash',
+      cashPart: 'all',
       refundOrder,
       recordCashRefund,
     });
@@ -118,6 +80,7 @@ describe('processRefund', () => {
     expect(refundOrder).toHaveBeenCalledWith({
       orderId: '7',
       amount: 42,
+      cashAmount: 42,
       reason: 'Customer complaint',
     });
     expect(recordCashRefund).toHaveBeenCalledWith(42, '7');

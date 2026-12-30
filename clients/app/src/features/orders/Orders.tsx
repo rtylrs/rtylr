@@ -1,3 +1,6 @@
+import { canEffectiveAccess } from '@voxire/permissions';
+import { useUserStore } from '../../shared/stores/userStore';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Trans, useTranslation } from 'react-i18next';
@@ -283,6 +286,19 @@ const showWholeTab = ({ target }: React.SyntheticEvent): void => {
 };
 
 const Orders: React.FC = () => {
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canUpdateOrders =
+    canEffectiveAccess(access, 'menu:menus:edit') ||
+    (canEffectiveAccess(access, 'pos:orders:create') &&
+      Boolean(
+        access?.apps.some(
+          (app) =>
+            app.appId === 'pos' &&
+            app.licensed &&
+            app.hasAccess &&
+            (access.isOwner || access.isAdmin || Object.keys(app.permissionScopes).length > 0)
+        )
+      ));
   const { t } = useTranslation();
   const [tab, setTab] = useState<OrderTab>('all');
   const [page, setPage] = useState(1);
@@ -376,9 +392,11 @@ const Orders: React.FC = () => {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
-            Orders
-          </h1>
+          <GuideBeside guide="menu.orders" className="min-h-11 gap-4 pe-4">
+            <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
+              Orders
+            </h1>
+          </GuideBeside>
         </div>
         <div
           className="rounded-xl p-8 flex items-center justify-center"
@@ -394,9 +412,11 @@ const Orders: React.FC = () => {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
-            Orders
-          </h1>
+          <GuideBeside guide="menu.orders" className="min-h-11 gap-4 pe-4">
+            <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
+              Orders
+            </h1>
+          </GuideBeside>
         </div>
         <div
           className="rounded-xl p-8 flex flex-col items-center justify-center gap-2"
@@ -420,9 +440,11 @@ const Orders: React.FC = () => {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
-            Orders
-          </h1>
+          <GuideBeside guide="menu.orders" className="min-h-11 gap-4 pe-4">
+            <h1 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
+              Orders
+            </h1>
+          </GuideBeside>
           <p className="text-sm mt-0.5" style={{ color: 'var(--dash-text-muted)' }}>
             Incoming orders from your customer menus
           </p>
@@ -492,7 +514,9 @@ const Orders: React.FC = () => {
               ref={tabsRef}
               className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-0"
             >
-              <CardTitle>All Orders</CardTitle>
+              <GuideBeside guide="menu.orders.tabs" className="min-h-11 gap-4 pe-4">
+                <CardTitle>All Orders</CardTitle>
+              </GuideBeside>
               <Tabs
                 value={tab}
                 onValueChange={(v) => {
@@ -603,7 +627,9 @@ const Orders: React.FC = () => {
                   className="flex justify-between gap-4 border-b pb-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
-                  <span>Total</span>
+                  <GuideBeside guide="menu.orders.totals" className="min-h-11 gap-4 pe-4">
+                    <span>Total</span>
+                  </GuideBeside>
                   <span
                     dir="ltr"
                     className="font-bold text-base"
@@ -669,14 +695,20 @@ const Orders: React.FC = () => {
                   </Button>
                 )}
                 {nextAction && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    disabled={updateStatusMutation.isPending}
-                    onClick={() => handleStatusUpdate(nextAction.status)}
+                  <GuideBeside
+                    guide="menu.orders.advance"
+                    enabled={canUpdateOrders}
+                    className="min-h-11 gap-4 pe-4"
                   >
-                    {nextAction.label}
-                  </Button>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      disabled={updateStatusMutation.isPending}
+                      onClick={() => handleStatusUpdate(nextAction.status)}
+                    >
+                      {nextAction.label}
+                    </Button>
+                  </GuideBeside>
                 )}
                 <Button
                   ref={closeRef}
@@ -693,6 +725,8 @@ const Orders: React.FC = () => {
       </Dialog>
 
       <ConfirmDialog
+        guide="menu.orders.cancel"
+        guideEnabled={canUpdateOrders}
         open={askingToCancel && !!selectedOrder}
         onOpenChange={(open) => {
           setAskingToCancel(open);

@@ -92,9 +92,7 @@
       "addAttribute": "Add attribute"
     },
     "validation": {
-      "requiredFields": "Please fill required fields",
-      "negativeCost": "Cost price cannot be negative",
-      "negativePrice": "Sale price cannot be negative"
+      "requiredFields": "Please fill required fields"
     },
     "sections": {
       "basics": "Basics",
@@ -190,6 +188,7 @@
     "unitsCount_many": "{{count}} وحدة",
     "unitsCount_other": "{{count}} وحدة",
     "loadFailed": "تعذر تحميل المنتجات.",
+    "editLoadFailed": "تعذّر تحميل هذا المنتج، لذلك لا يمكن تعديله بعد.",
     "retry": "حاول مجدداً",
     "openingWarehouse": {
       "label": "يدخل المخزون الافتتاحي إلى",
@@ -340,7 +339,6 @@
     "addVariant": "إضافة متغيّر",
     "productIdRequired": "معرف المنتج مطلوب",
     "nameRequired": "اسم المتغير مطلوب",
-    "priceNegative": "لا يمكن أن يكون السعر سالبًا",
     "created": "تم إنشاء المتغير",
     "createFailed": "تعذر إنشاء المتغير",
     "subtitle": "وحدات تخزين منفصلة للمقاسات والألوان والنكهات وغيرها",

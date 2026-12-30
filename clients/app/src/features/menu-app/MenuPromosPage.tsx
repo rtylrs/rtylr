@@ -1,3 +1,7 @@
+import { canEffectiveAccess } from '@voxire/permissions';
+import { canAnyEffectiveAccess } from '@voxire/permissions';
+import { useUserStore } from '../../shared/stores/userStore';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -14,6 +18,8 @@ import { useTapRest } from '../../shared/hooks/useTapRest';
 import { useMenuBranchProfile } from './useMenuBranchProfile';
 
 const MenuPromosPage: React.FC = () => {
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canManageBanners = canAnyEffectiveAccess(access, ['menu:media:edit', 'menu:branding:edit']);
   const { t } = useTranslation();
   const { branches, selectedLocationId, setSelectedLocationId } = useMenuBranchProfile();
 
@@ -55,7 +61,9 @@ const MenuPromosPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <Tag size={18} style={{ color: 'var(--dash-text-muted)' }} />
-              <h1 className="text-lg font-semibold">{t('common.nav.menuPromos')}</h1>
+              <GuideBeside guide="menu.promos" className="min-h-11 gap-4 pe-4">
+                <h1 className="text-lg font-semibold">{t('common.nav.menuPromos')}</h1>
+              </GuideBeside>
             </div>
             <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-muted)' }}>
               {t('design.menuApp.promosSubtitle')}
@@ -86,9 +94,15 @@ const MenuPromosPage: React.FC = () => {
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
             <div>
-              <h2 ref={bannersHeadingRef} tabIndex={-1} className="text-sm font-semibold">
-                {t('design.studio.promoBanners')}
-              </h2>
+              <GuideBeside
+                guide="menu.promos.banner"
+                enabled={canManageBanners}
+                className="min-h-11 gap-4 pe-4"
+              >
+                <h2 ref={bannersHeadingRef} tabIndex={-1} className="text-sm font-semibold">
+                  {t('design.studio.promoBanners')}
+                </h2>
+              </GuideBeside>
             </div>
 
             <div className="space-y-2">
@@ -179,7 +193,13 @@ const MenuPromosPage: React.FC = () => {
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
             <div>
-              <h2 className="text-sm font-semibold">{t('design.sections.loyalty')}</h2>
+              <GuideBeside
+                guide="menu.promos.stamps"
+                enabled={canEffectiveAccess(access, 'menu:menus:edit')}
+                className="min-h-11 gap-4 pe-4"
+              >
+                <h2 className="text-sm font-semibold">{t('design.sections.loyalty')}</h2>
+              </GuideBeside>
             </div>
 
             <div className="space-y-2">
@@ -258,6 +278,8 @@ const MenuPromosPage: React.FC = () => {
       </div>
 
       <ConfirmDialog
+        guide="menu.promos.delete"
+        guideEnabled={canManageBanners}
         open={askingToDelete}
         onOpenChange={(open) => {
           setAskingToDelete(open);

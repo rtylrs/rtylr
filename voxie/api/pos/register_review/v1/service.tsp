@@ -14,7 +14,7 @@ interface RegisterReviewService {
   @route("/entries")
   listRegisterReviews(...ListRegisterReviewsRequest): ListRegisterReviewsResponse;
 
-  /** Confirms or rejects one entry. Rejecting an expense takes its cost out of the expenses in Finance. Rejecting any other entry only marks it, and no money moves. Sending your own decision again answers the same. Refused with a 403 for the manager's own entry, and with a 409 once someone decided otherwise or when the type can only be confirmed. Confirming an entry someone else confirmed changes nothing. */
+  /** Confirms or rejects one entry. Rejecting an expense takes its cost out of the expenses in Finance. Rejecting any other entry takes its money back the way it came, in the drawer when that is still open. A confirmed entry that is not an expense can still be rejected, with the version its confirm answered. A rejection is final. Sending your own decision again answers the same. Refused with a 403 for the manager's own entry, with a 403 when anyone but an owner or admin rejects a cash in, drop or swap without a PIN, and with a 409 once someone decided otherwise or when the type can only be confirmed. Confirming an entry someone else confirmed changes nothing. */
   @post
   @route("/decisions")
   decideRegisterReview(...DecideRegisterReviewRequest): DecideRegisterReviewResponse;

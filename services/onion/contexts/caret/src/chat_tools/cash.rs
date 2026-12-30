@@ -1,7 +1,7 @@
 use super::{ApiGateway, Caller, Param, ReadTool, MAX_MODEL_OUTPUT_BYTES};
 use onion_pos_sessions::domain::{is_cash_currency, minor_units, CurrencyAmount};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use voxie_contracts::contracts::pos::cash::v1::types::ListCashMovementsResponse;
 
 pub(crate) const PATH: &str = "/pos/cash/v1/movements";
@@ -120,6 +120,13 @@ fn summarize(data: Value, business: i64, session: i64) -> Result<Value, String> 
     if rows.movements.is_empty() {
         return Err("No visible movements for this session. Do not infer a zero balance.".into());
     }
+    // A void row says whose money it took back: a manager's rejection leaves the
+    // entry marked as rejected, not as voided.
+    let taken_back: BTreeSet<i64> = rows
+        .movements
+        .iter()
+        .filter_map(|row| row.void_of_id)
+        .collect();
     let mut groups = BTreeMap::new();
     for row in rows.movements {
         let code = row.currency.trim().to_ascii_uppercase();
@@ -131,7 +138,7 @@ fn summarize(data: Value, business: i64, session: i64) -> Result<Value, String> 
         {
             return Err(INVALID.into());
         }
-        if row.r#type == "void" || row.review_status == "voided" {
+        if row.r#type == "void" || row.review_status == "voided" || taken_back.contains(&row.id) {
             continue;
         }
         let amount = CurrencyAmount::from_float64(row.amount).map_err(|_| INVALID)?;
@@ -349,6 +356,13 @@ mod tests {
         reversal.r#type = "void".into();
         let mut second = movement("USD", 0.2);
         second.id = 2;
+        // A manager rejected this one, and its money went back.
+        let mut rejected = movement("USD", 70.0);
+        rejected.id = 3;
+        rejected.review_status = "rejected".into();
+        let mut taken_back = movement("USD", 70.0);
+        taken_back.r#type = "void".into();
+        taken_back.void_of_id = Some(3);
         let result = summarize(
             response(vec![
                 movement("USD", 0.1),
@@ -357,6 +371,8 @@ mod tests {
                 movement("JPY", 12.0),
                 undone,
                 reversal,
+                rejected,
+                taken_back,
             ]),
             7,
             100_001,

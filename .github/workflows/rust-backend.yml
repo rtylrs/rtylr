@@ -39,6 +39,11 @@ jobs:
         with:
           node-version: 22
 
+      # Fails when the server writes an event the Portal or the till cannot name.
+      - name: Words for every POS History event
+        working-directory: .
+        run: node clients/scripts/check-history-words.mjs
+
       - name: Generate contracts
         working-directory: .
         run: make -C voxie generate
@@ -131,6 +136,7 @@ jobs:
             internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_register_voids.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_register_entry_reviews.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_review_kinds.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql \
             internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql \
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do

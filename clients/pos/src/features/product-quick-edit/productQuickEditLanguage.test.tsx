@@ -18,7 +18,9 @@ const updateMenuItem = vi.hoisted(() => vi.fn(async () => ({})));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 // One array for every render, as react-query returns: a fresh array each
 // render would re-run the screen's draft effect forever.
-const items = vi.hoisted(() => [{ id: "5", name: "Latte", salePrice: 4 }]);
+const items = vi.hoisted(() => [
+  { id: "5", name: "Latte", salePrice: 4, stock: 3 },
+]);
 
 vi.mock("@voxire/api", () => ({
   createOneKitClient: () => ({ updateMenuItem }),
@@ -66,6 +68,9 @@ describe("product quick edit in Arabic", () => {
       screen.getByRole("columnheader", { name: "السعر الجديد" }),
     ).toBeTruthy();
 
+    fireEvent.change(screen.getAllByRole("spinbutton")[1]!, {
+      target: { value: "" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "حفظ" }));
 
     await waitFor(() =>

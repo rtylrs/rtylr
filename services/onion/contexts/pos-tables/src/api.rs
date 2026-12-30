@@ -6,6 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
+use onion_platform::authorization::{APP_MENU, APP_POS};
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::table::v1::types::{
     CreateTableRequest, CreateTableResponse, DeleteTableResponse, ListTablesResponse,
@@ -64,8 +65,22 @@ fn parse_path_id(raw: &str) -> Result<i64, Response> {
     })
 }
 
-async fn resolve_business(service: &TablesService, auth_user: &AuthUser) -> Result<i64, Response> {
-    if auth_user.user_id <= 0 {
+/// The till lists tables, and the Menu app lists them for its QR codes.
+fn may_list(user: &AuthUser) -> bool {
+    user.has_app_permission(APP_POS, "pos:orders:view")
+        || user.has_app_permission(APP_MENU, "menu:menus:view")
+}
+
+fn may_change(user: &AuthUser) -> bool {
+    user.has_app_permission(APP_POS, "pos:terminals:manage")
+}
+
+async fn resolve_business(
+    service: &TablesService,
+    auth_user: &AuthUser,
+    allowed: fn(&AuthUser) -> bool,
+) -> Result<i64, Response> {
+    if auth_user.user_id <= 0 || !allowed(auth_user) {
         return Err(onekit_error_response(
             StatusCode::FORBIDDEN,
             PERMISSION_DENIED,
@@ -94,7 +109,7 @@ async fn list_tables(
     State(service): State<Arc<TablesService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, may_list).await {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -135,7 +150,7 @@ async fn create_table(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, may_change).await {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -212,7 +227,7 @@ async fn update_table(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, may_change).await {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -271,7 +286,7 @@ async fn delete_table(
     if id <= 0 {
         return validation_error_response(vec!["id must be greater than 0".to_string()]);
     }
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, may_change).await {
         Ok(id) => id,
         Err(response) => return response,
     };
