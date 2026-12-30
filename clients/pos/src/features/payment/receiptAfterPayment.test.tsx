@@ -298,6 +298,47 @@ describe('after a payment went through', () => {
     });
   });
 
+  describe('a cash sale kept without a connection', () => {
+    /** Pays, and does this in the moment the sale is stored. */
+    async function payWhile(happens: () => void) {
+      server.createOrder.mockRejectedValue(new TypeError('Failed to fetch'));
+      const stop = useOfflineQueueStore.subscribe(({ queue }) => {
+        if (queue.length > 0) happens();
+      });
+      await pay('cash');
+      stop();
+      expect(useOfflineQueueStore.getState().queue).toHaveLength(1);
+      expect(useReceiptsStore.getState().receipts).toHaveLength(1);
+    }
+
+    it('prints, opens the drawer and tells the change when its screen was left', async () => {
+      await payWhile(() => goTo('/orders'));
+      await printCalls(1);
+      expect(printed(0)).toMatchObject({ total: 5, changeDue: 5 });
+      expect(hardware.openDrawer).toHaveBeenCalledOnce();
+      expect(toastMock.warning.mock.calls).toEqual([
+        [
+          'Cash order saved offline. It will sync when connection returns.',
+          expect.objectContaining({ description: 'Change: $5.00. Its receipt is under Receipts.' }),
+        ],
+      ]);
+      expect(where()).toBe('/orders');
+    });
+
+    it('prints nothing on the till of the next person', async () => {
+      await payWhile(() => openTradeDrawer(10, '4'));
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 20));
+      });
+      expect(hardware.printReceiptAndOpenDrawer).not.toHaveBeenCalled();
+      expect(hardware.openDrawer).not.toHaveBeenCalled();
+      expect(toastMock.warning).toHaveBeenCalledExactlyOnceWith(
+        'Cash order saved offline. It will sync when connection returns.',
+        undefined
+      );
+    });
+  });
+
   it('prints also when the till locked itself meanwhile', async () => {
     await pay('cash');
     act(() => useEmployeeSessionStore.getState().endSession());
