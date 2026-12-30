@@ -25,4 +25,4 @@ sources:
   - services/onion/contexts/crm-customers/src/infrastructure.rs
 ---
 
-Wins and losses span all pipelines. Three wins and one loss give a win rate of 75 percent. Won value counts monthly amounts twelve times and yearly or one-time amounts once. The average win amount and time to win below the stages use a separate period starting 90 days ago.
+Wins and losses span all pipelines. Three wins and one loss give a win rate of 75 percent. Won value counts monthly amounts twelve times and yearly or one-time amounts once. The average win amount and time to win below the stages use a separate period starting 90 days ago. These two averages cover only the pipeline shown.

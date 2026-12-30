@@ -22,4 +22,4 @@ sources:
   - services/onion/crates/follow-ups/src/work.rs
 ---
 
-Check the date before saving. This task can go to the representative responsible for the lead or deal. A follow-up for a text message is a call task. A follow-up for a note is a to-do. If you only want to record what happened, leave the follow-up date unset.
+Check the date before saving. This task can go to the representative responsible for the lead or deal. A follow-up for a text message is a call task. A follow-up for a note is a to-do. If you only want to record what happened, leave the follow-up date unset. If the lead or deal has no representative, the task has no owner.
