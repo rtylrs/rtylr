@@ -123,6 +123,29 @@ export const useListEmployees = (params: ListEmployeesParams, options?: { enable
   });
 };
 
+const EMPLOYEE_PAGE = 100;
+
+/** Every employee record, for pickers and lookups that need its own id. */
+export const useAllEmployees = (options?: { enabled?: boolean }) => {
+  return useQuery<EmployeeRecord[]>({
+    queryKey: ['hr', 'employees', 'all'],
+    enabled: options?.enabled ?? true,
+    queryFn: async (): Promise<EmployeeRecord[]> => {
+      const found = new Map<string, EmployeeRecord>();
+      for (let offset = 0; ; offset += EMPLOYEE_PAGE) {
+        const page = (await unwrap(
+          hrTransport.get<NormalizedListEmployeesResponse>('/hr/employees', {
+            params: { limit: EMPLOYEE_PAGE, offset },
+          })
+        )) as NormalizedListEmployeesResponse;
+        const rows = page.employees ?? [];
+        for (const row of rows) found.set(String(row.id), normalizeEmployeeRecord(row));
+        if (rows.length < EMPLOYEE_PAGE) return [...found.values()];
+      }
+    },
+  });
+};
+
 export const useGetEmployee = (id: number | undefined) => {
   return useQuery<EmployeeRecord>({
     queryKey: ['hr', 'employee', id],

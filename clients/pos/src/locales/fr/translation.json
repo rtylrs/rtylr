@@ -310,6 +310,8 @@
       "dueIn": "Total dans cette devise : {{amount}}",
       "addCurrency": "Ajouter une autre devise",
       "changeIn": "Monnaie rendue en",
+      "notTaken": "Cette entreprise n’accepte plus {{currency}}. Effacez ce montant ou choisissez une autre devise.",
+      "unreadable": "Le montant en {{currency}} est illisible. Saisissez-le sans virgule ni espace, par exemple 100000 ou 8.50.",
       "tooManyDecimals": "Cette devise n’accepte pas autant de décimales.",
       "noRate": "Cette devise n’a pas encore de taux de change. Demandez à un responsable de le définir.",
       "stillDue": "Reste à payer : {{amount}}"
@@ -1564,6 +1566,8 @@
       "errors": {
         "quantity": "Indiquez la quantité arrivée de chaque produit, ou retirez la ligne.",
         "tooMuch": "Une opération compte au plus 1 000 000 d’un même produit.",
+        "quantityTwoWays": "Une quantité comme 1,125 peut se lire de deux façons. Saisissez 1125 pour mille cent vingt-cinq, ou 1.125 pour un peu plus d’un.",
+        "unitCostTwoWays": "Un coût unitaire comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.500 pour un et demi.",
         "unitCost": "Indiquez un coût unitaire d’au plus 1 000 000 000 avec trois décimales au plus, ou laissez-le vide.",
         "tooManyLines": "Une opération compte au plus 100 lignes."
       }
@@ -1789,7 +1793,8 @@
         "cash": "Espèces",
         "card": "Carte",
         "online": "En ligne",
-        "split": "Paiement partagé"
+        "split": "Paiement partagé",
+        "on_account": "Sur compte"
       },
       "review_status": {
         "none": "Non requise",
@@ -1889,6 +1894,8 @@
       "device_terminal_removed": "Caisse retirée",
       "device_settings_changed": "Paramètres modifiés",
       "device_synced_late": "Arrivé en retard sur le serveur",
+      "sale_cash_rate_flagged": "Taux de change d’une vente signalé pour vérification",
+      "gift_card_settled": "Payé avec une carte cadeau",
       "order_changed": "Commande modifiée",
       "order_driver_assigned": "Livreur choisi",
       "order_driver_changed": "Livreur changé",
