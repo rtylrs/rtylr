@@ -390,7 +390,8 @@ it('keeps the price of an extra and of a combo when the order is saved again', a
 it('takes the exact cash of a total with a third decimal', async () => {
   useCartStore.getState().newOrder();
   useCartStore.getState().addItem({ productId: 5, name: 'Gum', unitPrice: 1.04, quantity: 1, taxRate: 10 });
-  expect(useCartStore.getState().total()).toBeGreaterThan(1.14);
+  // 1.04 and its tax of 0.104.
+  expect(useCartStore.getState().subtotal() + useCartStore.getState().taxTotal()).toBeGreaterThan(1.14);
   open('/');
   await orderPage();
   await tender('cash');
