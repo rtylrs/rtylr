@@ -698,7 +698,9 @@ it('leaves the next cart in place if a later receipt printer response arrives', 
   await confirmGift();
   await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
   expect(cart.newOrder).toHaveBeenCalledTimes(1);
-  expect(navigate).not.toHaveBeenCalled();
+  expect(activeCart.current.items).toEqual([{ ...burger, notes: 'New sale' }]);
+  // The receipt opened with the payment, the printer moves nobody afterwards.
+  expect(navigate.mock.calls).toEqual([['/receipt']]);
 });
 
 it('resets the matching gift cart and opens its receipt when no other cart intervenes', async () => {
