@@ -274,10 +274,10 @@ export const LogActivityPanel: React.FC<{
             className="min-w-0 min-h-11 gap-4 pe-4"
           >
             <label
+              className="flex-wrap sm:flex-nowrap"
               style={{
                 display: 'inline-flex',
                 minWidth: 0,
-                flexWrap: 'wrap',
                 alignItems: 'center',
                 gap: 6,
                 fontSize: 12,
@@ -287,8 +287,8 @@ export const LogActivityPanel: React.FC<{
               <CalendarClock size={14} aria-hidden="true" />
               {t('crmSales.activity.followUp')}
               <select
-                className="sales-select"
-                style={{ minWidth: 0, width: '100%', height: 44, fontSize: 16 }}
+                className="sales-select w-full sm:w-auto"
+                style={{ minWidth: 0, height: 44, fontSize: 16 }}
                 value={followUp}
                 onChange={(event) => setFollowUp(event.target.value as typeof followUp)}
               >
