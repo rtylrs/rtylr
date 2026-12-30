@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LineState } from '../../shared/lib/draftLines';
+import { readLine, type LineState } from '../../shared/lib/draftLines';
 
 /**
  * Stock transfer contract — mirrors the backend `StockTransferPayload`.
@@ -50,11 +50,15 @@ export interface StockTransferItemInput {
   quantity: number;
 }
 
-export function toStockTransferItems(items: StockTransferDraftItem[]): StockTransferItemInput[] {
+/** `decimal` is the decimal mark of the language of the screen. */
+export function toStockTransferItems(
+  items: StockTransferDraftItem[],
+  decimal: string
+): StockTransferItemInput[] {
   return items.flatMap((item) => {
     const productId = item.productId.trim();
-    const quantity = Number(item.quantity);
-    if (!productId || !Number.isFinite(quantity) || quantity <= 0) return [];
+    const { quantity } = readLine(item, decimal);
+    if (!productId || quantity <= 0) return [];
     return [{ productId, quantity }];
   });
 }

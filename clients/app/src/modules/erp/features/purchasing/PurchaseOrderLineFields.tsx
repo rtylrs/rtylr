@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import NumberField from '../../../../shared/components/NumberField';
 import LineProblems, { problemProps } from '../../shared/components/LineProblems';
 import {
   shownProblems,
@@ -40,7 +41,9 @@ const PurchaseOrderLineFields: React.FC<{
   items: LineDraft[];
   onChange: (items: LineDraft[]) => void;
   products: Array<{ id?: string; name?: string }>;
-}> = ({ items, onChange, products }) => {
+  /** The decimal mark that the numbers are read with. */
+  decimal: string;
+}> = ({ items, onChange, products, decimal }) => {
   const { t } = useTranslation();
   const formId = useId();
   const update = (index: number, field: keyof typeof EMPTY_LINE, value: string) =>
@@ -50,7 +53,7 @@ const PurchaseOrderLineFields: React.FC<{
     <>
       {items.map((item, idx) => {
         const id = `${formId}-${idx}`;
-        const problems = shownProblems(purchaseLineValues(item), item);
+        const problems = shownProblems(purchaseLineValues(item), item, decimal);
         const field = (name: LineField) => {
           const problem = problemProps(id, problems, name);
           const style = problem['data-problem']
@@ -78,26 +81,21 @@ const PurchaseOrderLineFields: React.FC<{
                   </option>
                 ))}
               </select>
-              <input
-                type="number"
-                min="1"
+              <NumberField
                 value={item.quantityOrdered}
-                onChange={(e) => update(idx, 'quantityOrdered', e.target.value)}
+                onChange={(text) => update(idx, 'quantityOrdered', text)}
                 placeholder={t('erpCommon.qtyShort')}
                 aria-label={t('erpCommon.qtyShort')}
                 {...field('quantity')}
-                className="w-14 px-2 py-1.5 rounded-lg text-xs outline-none"
+                className="w-20 px-2 py-1.5 rounded-lg text-xs outline-none"
               />
-              <input
-                type="number"
-                min="0"
-                step="0.01"
+              <NumberField
                 value={item.unitCost}
-                onChange={(e) => update(idx, 'unitCost', e.target.value)}
+                onChange={(text) => update(idx, 'unitCost', text)}
                 placeholder={t('erp.purchasing.cost')}
                 aria-label={t('erp.purchasing.cost')}
                 {...field('cost')}
-                className="w-16 px-2 py-1.5 rounded-lg text-xs outline-none"
+                className="w-20 px-2 py-1.5 rounded-lg text-xs outline-none"
               />
               <button
                 type="button"

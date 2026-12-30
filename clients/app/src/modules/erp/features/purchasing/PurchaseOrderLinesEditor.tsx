@@ -54,11 +54,10 @@ const PurchaseOrderLinesEditor: React.FC<{
       {
         id: order.id ?? '',
         body: {
-          items: lines.map((line) => ({
-            productId: line.productId,
-            quantityOrdered: Number(line.quantityOrdered),
-            unitCost: Number(line.unitCost),
-          })),
+          items: lines.map((line) => {
+            const { quantity, cost } = draft.read(line);
+            return { productId: line.productId, quantityOrdered: quantity, unitCost: cost };
+          }),
         },
       },
       {
@@ -92,6 +91,7 @@ const PurchaseOrderLinesEditor: React.FC<{
             setFailure(null);
           }}
           products={products}
+          decimal={draft.decimal}
         />
       </div>
       <LinesNotice draft={draft} />

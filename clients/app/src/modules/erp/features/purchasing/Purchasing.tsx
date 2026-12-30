@@ -222,11 +222,10 @@ const Purchasing: React.FC = () => {
         taxAmount: 0,
         expectedDelivery: newExpectedDelivery,
         notes: newNotes.trim(),
-        items: lines.map((it) => ({
-          productId: it.productId,
-          quantityOrdered: Number(it.quantityOrdered),
-          unitCost: Number(it.unitCost),
-        })),
+        items: lines.map((line) => {
+          const { quantity, cost } = draft.read(line);
+          return { productId: line.productId, quantityOrdered: quantity, unitCost: cost };
+        }),
       });
       toast.success(t('erp.purchasing.draftCreated'));
       setShowCreate(false);
@@ -502,6 +501,7 @@ const Purchasing: React.FC = () => {
             items={draft.lines}
             onChange={draft.setLines}
             products={products}
+            decimal={draft.decimal}
           />
         </div>
         <LinesNotice draft={draft} />

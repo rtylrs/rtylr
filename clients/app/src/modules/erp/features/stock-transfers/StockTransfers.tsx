@@ -33,6 +33,7 @@ import { formatDate } from '../../shared/lib/format';
 import PaginationControls from '../../shared/components/PaginationControls';
 import FormDialog from '../../shared/components/FormDialog';
 import LineProblems, { problemProps } from '../../shared/components/LineProblems';
+import NumberField from '../../../../shared/components/NumberField';
 import LinesNotice from '../../shared/components/LinesNotice';
 import { useDraftLines } from '../../shared/hooks/useDraftLines';
 import { shownProblems, type LineField, type LineValues } from '../../shared/lib/draftLines';
@@ -186,7 +187,7 @@ const StockTransfers: React.FC = () => {
         fromWarehouseId,
         toWarehouseId,
         notes: notes.trim(),
-        items: toStockTransferItems(lines),
+        items: toStockTransferItems(lines, draft.decimal),
       });
       toast.success(t('erp.stockTransfers.draftCreated'));
       setShowCreate(false);
@@ -454,7 +455,7 @@ const StockTransfers: React.FC = () => {
         <div ref={draft.linesRef} className="space-y-4">
           {newItems.map((item, idx) => {
             const id = `${formId}-${idx}`;
-            const problems = shownProblems(transferLineValues(item), item);
+            const problems = shownProblems(transferLineValues(item), item, draft.decimal);
             const field = (name: LineField, style: React.CSSProperties) => {
               const problem = problemProps(id, problems, name);
               return {
@@ -498,14 +499,11 @@ const StockTransfers: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
+                  <NumberField
                     value={item.quantity}
-                    onChange={(e) =>
+                    onChange={(quantity) =>
                       setNewItems((prev) =>
-                        prev.map((it, i) => (i === idx ? { ...it, quantity: e.target.value } : it))
+                        prev.map((it, i) => (i === idx ? { ...it, quantity } : it))
                       )
                     }
                     aria-label={`Quantity for transfer item ${idx + 1}`}

@@ -6,9 +6,12 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react';
+import { useTranslation } from 'react-i18next';
+import { decimalSeparator } from '../../../../shared/lib/amountText';
 import {
   isUnused,
   lineProblems,
+  readLine,
   shownProblems,
   type LineState,
   type LineValues,
@@ -19,6 +22,10 @@ export type LinesNotice = 'check' | 'checkCost';
 export interface DraftLines<T> {
   lines: T[];
   setLines: Dispatch<SetStateAction<T[]>>;
+  /** The decimal mark that the numbers of the lines are read with. */
+  decimal: string;
+  /** The numbers of a line that `check` returned. */
+  read: (line: T) => { quantity: number; cost: number };
   /** Why the last try to save stopped, named after its message under `erp.lines`. */
   notice: LinesNotice | null;
   /** No line has been filled in at all. */
@@ -43,6 +50,8 @@ export function useDraftLines<T extends LineState>(
   valuesOf: (line: T) => LineValues,
   withZeroCost: (line: T) => T = (line) => line
 ): DraftLines<T> {
+  const { i18n } = useTranslation();
+  const decimal = decimalSeparator(i18n?.language ?? 'en');
   const [lines, setLinesState] = useState<T[]>(initial);
   const [notice, setNotice] = useState<LinesNotice | null>(null);
   const [stops, setStops] = useState(0);
@@ -65,10 +74,15 @@ export function useDraftLines<T extends LineState>(
   return {
     lines,
     setLines,
+    decimal,
+    read: (line) => readLine(valuesOf(line), decimal),
     notice,
     empty: lines.every((line) => isUnused(valuesOf(line), line)),
     check: () => {
-      const marked = lines.map((line) => ({ ...line, asked: lineProblems(valuesOf(line), line) }));
+      const marked = lines.map((line) => ({
+        ...line,
+        asked: lineProblems(valuesOf(line), line, decimal),
+      }));
       const problems = marked.flatMap((line) => line.asked);
       setLinesState(marked);
       if (problems.length === 0) {
@@ -79,11 +93,11 @@ export function useDraftLines<T extends LineState>(
       setStops((count) => count + 1);
       return null;
     },
-    asksCost: lines.some((line) => shownProblems(valuesOf(line), line).includes('cost')),
+    asksCost: lines.some((line) => shownProblems(valuesOf(line), line, decimal).includes('cost')),
     fillCosts: () => {
       setLines((prev) =>
         prev.map((line) =>
-          lineProblems(valuesOf(line), line).includes('cost') ? withZeroCost(line) : line
+          lineProblems(valuesOf(line), line, decimal).includes('cost') ? withZeroCost(line) : line
         )
       );
       submitRef.current?.focus();
