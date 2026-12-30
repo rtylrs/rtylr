@@ -1,7 +1,7 @@
-/** The real payment page, cart and router. Only the ticket and the printer answer when the test says so. */
+/** The real payment page, cart and router. The ticket and the printer answer when the test says so. */
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const server = vi.hoisted(() => ({
@@ -19,7 +19,10 @@ vi.mock('@voxire/api', async (original) => ({
   createOneKitClient: () => server,
 }));
 vi.mock('sonner', () => ({ toast: toastMock }));
-vi.mock('./paymentHardware', () => hardware);
+vi.mock('./paymentHardware', async (original) => ({
+  ...(await original<typeof import('./paymentHardware')>()),
+  ...hardware,
+}));
 vi.mock('../loyalty/loyaltyWorkflow', () => ({ earnPointsAfterPayment: earnPoints }));
 vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: async () => undefined }));
 vi.mock('../../layouts/POSLayout', () => ({
@@ -27,12 +30,14 @@ vi.mock('../../layouts/POSLayout', () => ({
 }));
 
 import { setActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
+import { finishSale, NO_ANSWER_MS, PRINT_TURN_MS } from './finishSale';
 import Payment from './index';
 
 /** An answer that comes when the test says so. */
@@ -46,19 +51,30 @@ function later<T>() {
 
 const cart = () => useCartStore.getState();
 const where = () => screen.getByTestId('where').textContent;
-const Where = () => <span data-testid="where">{useLocation().pathname}</span>;
+const visited: string[] = [];
+let goTo: (path: string) => void;
+const Where = () => {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  goTo = (path) => act(() => void navigate(path));
+  React.useEffect(() => {
+    visited.push(pathname);
+  }, [pathname]);
+  return <span data-testid="where">{pathname}</span>;
+};
 let orderId = 700;
 let ticket: ReturnType<typeof later<{ publicToken: string }>>;
 let print: ReturnType<typeof later<{ kind: string; error?: string }>>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  visited.length = 0;
   resetTradeDrawer();
   openTradeDrawer();
   setActiveLocationScope(1);
   useSettingsStore.setState((state) => ({
     features: { ...state.features, cashDrawer: true, tables: false, tips: false },
-    printer: { ...state.printer, name: 'Front', cashDrawerKick: true },
+    printer: { ...state.printer, name: 'Front', transport: 'windows', cashDrawerKick: true },
   }));
   useReceiptsStore.getState().clear();
   useOfflineQueueStore.setState({ queue: [] });
@@ -76,7 +92,10 @@ beforeEach(() => {
   hardware.openDrawer.mockResolvedValue({ kind: 'ok' });
   earnPoints.mockResolvedValue({ earned: 5, newTotal: null });
 });
-afterEach(() => {
+afterEach(async () => {
+  // Sales print one after another: none may be left waiting for the next test.
+  await ticket.answer({ publicToken: 'abc' });
+  await print.answer({ kind: 'ok' });
   cleanup();
   resetTradeDrawer();
   setActiveLocationScope(null);
@@ -96,6 +115,10 @@ function openPayment() {
 
 async function pay(method: 'cash' | 'card') {
   openPayment();
+  await confirm(method);
+}
+
+async function confirm(method: 'cash' | 'card') {
   if (method === 'cash') {
     fireEvent.click(screen.getByText('Cash'));
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '10' } });
@@ -106,23 +129,31 @@ async function pay(method: 'cash' | 'card') {
   await waitFor(() => expect(cart().items).toHaveLength(0));
 }
 
+const printed = (call: number) => hardware.printReceiptAndOpenDrawer.mock.calls[call][0];
+const printCalls = (count: number) =>
+  waitFor(() => expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledTimes(count));
+
 describe('after a payment went through', () => {
   it.each([
     ['cash', true],
     ['card', false],
-  ] as const)('waits for the ticket and the printer, then shows the receipt (%s)', async (method, kickDrawer) => {
+  ] as const)('shows the receipt at once and prints behind it (%s)', async (method, cash) => {
     await pay(method);
-    expect(where()).toBe('/payment');
-    expect(screen.getByRole('status').textContent).toBe('Processing…');
+    await waitFor(() => expect(where()).toBe('/receipt'));
+    expect(visited).not.toContain('/');
+    expect(hardware.printReceiptAndOpenDrawer).not.toHaveBeenCalled();
+    expect(hardware.openDrawer).toHaveBeenCalledTimes(cash ? 1 : 0);
 
     await ticket.answer({ publicToken: 'abc' });
-    await waitFor(() => expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledOnce());
-    expect(hardware.printReceiptAndOpenDrawer.mock.calls[0][0]).toMatchObject({ total: 5, orderNumber: '42', kickDrawer });
-    expect(where()).toBe('/payment');
-
+    await printCalls(1);
+    expect(printed(0)).toMatchObject({ total: 5, orderNumber: '42' });
+    expect(printed(0).renniliUrl).toContain('abc');
     await print.answer({ kind: 'ok' });
-    await waitFor(() => expect(where()).toBe('/receipt'));
+    expect(where()).toBe('/receipt');
+    expect(visited).not.toContain('/');
+    expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledOnce();
     expect(toastMock.success).toHaveBeenCalledOnce();
+    expect(toastMock.warning).not.toHaveBeenCalled();
     expect(server.processPayment).toHaveBeenCalledOnce();
   });
 
@@ -138,30 +169,139 @@ describe('after a payment went through', () => {
   ])('prints, opens the drawer and shows the receipt for %s', async (_sale, arrange) => {
     arrange();
     await pay('cash');
-    await waitFor(() => expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledOnce());
-    expect(hardware.printReceiptAndOpenDrawer.mock.calls[0][0]).toMatchObject({ total: 5, kickDrawer: true });
-    expect(server.openOrderTicket).not.toHaveBeenCalled();
-    expect(where()).toBe('/payment');
-
-    await print.answer({ kind: 'ok' });
     await waitFor(() => expect(where()).toBe('/receipt'));
-  });
-
-  it('opens the drawer and says so when the receipt did not print', async () => {
-    await pay('cash');
-    await ticket.answer({ publicToken: 'abc' });
-    await print.answer({ kind: 'print_failed', error: 'no paper' });
-    await waitFor(() => expect(where()).toBe('/receipt'));
+    await printCalls(1);
+    expect(printed(0)).toMatchObject({ total: 5 });
     expect(hardware.openDrawer).toHaveBeenCalledOnce();
-    expect(toastMock.warning).toHaveBeenCalledOnce();
+    expect(server.openOrderTicket).not.toHaveBeenCalled();
   });
 
-  it('prints nothing when the register was closed meanwhile, and goes back to the sale', async () => {
+  it('names the order when the printer is off, and still opens the drawer', async () => {
+    useSettingsStore.setState((state) => ({ printer: { ...state.printer, transport: 'network' } }));
+    hardware.openDrawer.mockResolvedValue({ kind: 'drawer_failed', error: 'no answer' });
     await pay('cash');
-    act(() => useRegisterSessionStore.getState().setActiveSession(null));
     await ticket.answer({ publicToken: 'abc' });
-    await waitFor(() => expect(where()).toBe('/'));
+    await printCalls(1);
+    goTo('/');
+    await print.answer({ kind: 'print_failed', error: 'no answer' });
+    await waitFor(() => expect(toastMock.warning).toHaveBeenCalledTimes(2));
+    expect(toastMock.warning.mock.calls.map(([text]) => text)).toEqual([
+      'Order #42: receipt not printed. no answer',
+      'Order #42: the cash drawer did not open. no answer',
+    ]);
+    expect(hardware.openDrawer).toHaveBeenCalledOnce();
+    expect(where()).toBe('/');
+  });
+
+  it('prints two quick sales once each, in order, with their own lines', async () => {
+    await pay('cash');
+    await waitFor(() => expect(where()).toBe('/receipt'));
+
+    const firstTicket = ticket;
+    const secondTicket = later<{ publicToken: string }>();
+    orderId += 1;
+    server.createOrder.mockResolvedValue({ orderId: String(orderId), orderNumber: 'ORD-20261230-0043' });
+    server.openOrderTicket.mockReturnValue(secondTicket.promise);
+    act(() => cart().addItem({ productId: 2, name: 'Carrot cake', unitPrice: 7 } as never));
+    goTo('/payment');
+    await confirm('cash');
+    await waitFor(() => expect(where()).toBe('/receipt'));
+
+    // The second ticket is quicker, its receipt still waits for the first one.
+    await secondTicket.answer({ publicToken: 'two' });
     expect(hardware.printReceiptAndOpenDrawer).not.toHaveBeenCalled();
+    await firstTicket.answer({ publicToken: 'one' });
+    await printCalls(1);
+    expect(printed(0)).toMatchObject({ total: 5, orderNumber: '42', items: [{ name: 'Flat white' }] });
+    await print.answer({ kind: 'ok' });
+    await printCalls(2);
+    expect(printed(1)).toMatchObject({ total: 7, orderNumber: '43', items: [{ name: 'Carrot cake' }] });
+    expect(printed(1).items).toHaveLength(1);
+  });
+
+  describe('while the printer does not answer', () => {
+    /** The next sale, paid while the receipt of the first is still with the printer. */
+    async function nextSale(kickDrawer: boolean) {
+      await pay('card');
+      await ticket.answer({ publicToken: 'abc' });
+      await printCalls(1);
+      const scope = useRegisterSessionStore.getState().activeSession?.scope;
+      if (!scope) throw new Error('Missing drawer');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      void finishSale({ scope, print: { ...printed(0), orderNumber: '43', kickDrawer } });
+    }
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    afterEach(() => vi.useRealTimers());
+
+    it('opens the drawer of the next sale at once where it has its own command', async () => {
+      await nextSale(true);
+      await pass(0);
+      expect(hardware.openDrawer).toHaveBeenCalledOnce();
+      expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledOnce();
+      await pass(PRINT_TURN_MS);
+      expect(printed(1)).toMatchObject({ orderNumber: '43', kickDrawer: false });
+      expect(hardware.openDrawer).toHaveBeenCalledOnce();
+      expect(toastMock.warning).not.toHaveBeenCalled();
+    });
+
+    it('says so early when the drawer hangs on the line of the printer, and tries in the end', async () => {
+      useSettingsStore.setState((state) => ({ printer: { ...state.printer, transport: 'network' } }));
+      await nextSale(true);
+      await pass(NO_ANSWER_MS);
+      expect(toastMock.warning.mock.calls).toEqual([
+        ['The printer does not answer. The cash drawer for order #43 may open late.'],
+      ]);
+      expect(hardware.openDrawer).not.toHaveBeenCalled();
+      await pass(PRINT_TURN_MS - NO_ANSWER_MS - 1);
+      expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledOnce();
+      await pass(1);
+      expect(printed(1)).toMatchObject({ orderNumber: '43', kickDrawer: true });
+    });
+
+    it('says nothing when the printer was only busy', async () => {
+      useSettingsStore.setState((state) => ({ printer: { ...state.printer, transport: 'network' } }));
+      await nextSale(true);
+      await print.answer({ kind: 'ok' });
+      await pass(PRINT_TURN_MS);
+      expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledTimes(2);
+      expect(toastMock.warning).not.toHaveBeenCalled();
+    });
+  });
+
+  it('prints also when the till locked itself meanwhile', async () => {
+    await pay('cash');
+    act(() => useEmployeeSessionStore.getState().endSession());
+    await ticket.answer({ publicToken: 'abc' });
+    await printCalls(1);
+  });
+
+  it.each([
+    ['the register was closed', () => useRegisterSessionStore.getState().setStatus('none')],
+    ['another person signed in', () => void openTradeDrawer(10, '4')],
+    [
+      'another person was at the till in between',
+      () => {
+        openTradeDrawer(10, '4');
+        openTradeDrawer(10, '3');
+      },
+    ],
+  ])('prints nothing and says nothing when %s', async (_reason, change) => {
+    await pay('cash');
+    await waitFor(() => expect(where()).toBe('/receipt'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    toastMock.success.mockClear();
+    hardware.openDrawer.mockClear();
+    act(change);
+    await ticket.answer({ publicToken: 'abc' });
+    // The queue is empty again once a later sale could print.
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(hardware.printReceiptAndOpenDrawer).not.toHaveBeenCalled();
+    expect(hardware.openDrawer).not.toHaveBeenCalled();
+    expect(toastMock.warning).not.toHaveBeenCalled();
   });
 });
 
