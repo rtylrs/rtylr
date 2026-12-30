@@ -10,7 +10,7 @@
  *
  * Usage: node clients/scripts/check-history-words.mjs
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,7 +32,9 @@ const slashed = (path) => relative(ROOT, path).replaceAll('\\', '/');
 function crates() {
   return ['contexts', 'crates', 'apps'].flatMap((folder) => {
     const path = join(ROOT, 'services/onion', folder);
-    return readdirSync(path).map((name) => join(path, name, 'src'));
+    return readdirSync(path)
+      .map((name) => join(path, name, 'src'))
+      .filter((src) => existsSync(src));
   });
 }
 
