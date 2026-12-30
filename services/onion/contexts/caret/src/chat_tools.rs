@@ -207,7 +207,23 @@ pub const READ_TOOLS: &[ReadTool] = &[
         description: "Customer invoices.",
         path: "/finance/invoices/v1/invoices",
         params: &[
-            text("status", "Invoice status."),
+            Param {
+                name: "status",
+                kind: "string",
+                description: "Invoice status. overdue: past the due date with money left. \
+                              sent includes late ones, but not partly paid ones.",
+                choices: &[
+                    "draft",
+                    "sent",
+                    "viewed",
+                    "partial",
+                    "paid",
+                    "overdue",
+                    "cancelled",
+                    "void",
+                ],
+                required: false,
+            },
             text("search", "Invoice number or customer."),
             DATE_FROM,
             DATE_TO,
@@ -495,6 +511,12 @@ mod tests {
         assert!(tool
             .uri(&input(json!({"compare_to": "previous_period"})))
             .is_ok());
+        let invoices = by_wire_name("finance__list_invoices").unwrap();
+        assert_eq!(
+            invoices.uri(&input(json!({"status": "overdue"}))).unwrap(),
+            "/finance/invoices/v1/invoices?status=overdue"
+        );
+        assert!(invoices.uri(&input(json!({"status": "late"}))).is_err());
     }
 
     #[tokio::test]
