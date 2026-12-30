@@ -63,8 +63,6 @@ const VoidInvoiceDialog: React.FC<VoidInvoiceDialogProps> = ({
               toast.success(`Invoice ${invoiceNumber} voided`);
               onVoided();
             },
-            onError: (error) =>
-              toast.error(getOneKitErrorMessage(error, `Failed to void invoice ${invoiceNumber}`)),
           }
         )
       }
