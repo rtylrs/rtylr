@@ -151,14 +151,30 @@ impl Shop {
     }
 
     async fn close(self) -> sqlx::Result<()> {
-        sqlx::query("DELETE p FROM pos_order_payments p JOIN pos_orders o ON p.order_id=o.id WHERE o.business_id=?")
+        use sqlx::Connection;
+        let orders: Vec<i64> = sqlx::query_scalar("SELECT id FROM pos_orders WHERE business_id=?")
             .bind(self.business)
-            .execute(&self.pool)
+            .fetch_all(&self.pool)
             .await?;
-        sqlx::query("DELETE i FROM pos_order_items i JOIN pos_orders o ON i.order_id=o.id WHERE o.business_id=?")
+        // A payment starts a delivery in the background: end it before its rows go.
+        for order in orders {
+            let repository = SqlOrders(self.pool.clone());
+            repository.deliver(self.business, order).await.unwrap();
+        }
+        let mut conn = self.pool.acquire().await?;
+        // Avoid locking gaps in the rows of another test.
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            .execute(&mut *conn)
+            .await?;
+        let mut tx = conn.begin().await?;
+        for lines in ["pos_order_payments", "pos_order_items"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE l FROM {lines} l JOIN pos_orders o ON o.id=l.order_id WHERE o.business_id=?"
+            )))
             .bind(self.business)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        }
         for table in [
             "pos_gift_card_transactions",
             "pos_gift_cards",
@@ -170,8 +186,9 @@ impl Shop {
             "pos_session_close_counts",
             "pos_order_cash_lines",
             "pos_refunds",
-            "pos_audit_log",
+            "platform_events",
             "pos_outbox",
+            "pos_audit_log",
             "pos_order_sequences",
             "pos_orders",
             "pos_sessions",
@@ -183,14 +200,14 @@ impl Shop {
                 "DELETE FROM {table} WHERE business_id=?"
             )))
             .bind(self.business)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         }
         sqlx::query("DELETE FROM businesses WHERE id=?")
             .bind(self.business)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
-        Ok(())
+        tx.commit().await
     }
 }
 
@@ -263,14 +280,18 @@ async fn refunded_online_cash_leaves_the_drawer_that_hands_it_back() -> sqlx::Re
     let order = shop.guest("delivery").await;
     assert_eq!(shop.pay(ana, order, CASH).await, StatusCode::OK);
     assert_eq!(
-        refund(&shop.app, shop.person(ana), order, None, 6.).await.0,
+        refund(&shop.app, shop.person(ana), order, Some("first"), 6.)
+            .await
+            .0,
         StatusCode::OK
     );
     assert_eq!(shop.expected(mine).await, dollars(50));
     let order = shop.guest("delivery").await;
     assert_eq!(shop.pay(ana, order, CASH).await, StatusCode::OK);
     assert_eq!(
-        refund(&shop.app, shop.person(ben), order, None, 6.).await.0,
+        refund(&shop.app, shop.person(ben), order, Some("second"), 6.)
+            .await
+            .0,
         StatusCode::OK
     );
     assert_eq!(shop.expected(mine).await, dollars(56));
@@ -498,9 +519,6 @@ async fn other_orders_without_a_drawer_stay_without_one() -> sqlx::Result<()> {
             .await?;
         assert_eq!(shop.pay(shop.business, order, body).await, StatusCode::OK);
         assert_eq!(shop.drawer_of(order).await?, None, "{body}");
-        // Drain deferred stock delivery before removing the fixture.
-        let orders = SqlOrders(shop.pool.clone());
-        orders.deliver(shop.business, order).await.unwrap();
     }
     assert_eq!(shop.expected(till).await, dollars(50));
     shop.close().await
@@ -557,8 +575,8 @@ async fn someone_without_a_drawer_refunds_from_the_one_that_took_the_cash() -> s
     for order in [first, second] {
         assert_eq!(shop.pay(ana, order, CASH).await, StatusCode::OK);
     }
-    let back = |order| refund(&shop.app, shop.person(ben), order, None, 6.);
-    assert_eq!(back(first).await.0, StatusCode::OK);
+    let back = |order, key| refund(&shop.app, shop.person(ben), order, Some(key), 6.);
+    assert_eq!(back(first, "first").await.0, StatusCode::OK);
     assert_eq!(shop.expected(till).await, dollars(56));
     sqlx::query(
         "UPDATE pos_sessions SET status='closed',closed_at=NOW() WHERE business_id=? AND id=?",
@@ -567,7 +585,7 @@ async fn someone_without_a_drawer_refunds_from_the_one_that_took_the_cash() -> s
     .bind(till)
     .execute(&shop.pool)
     .await?;
-    assert_eq!(back(second).await.0, StatusCode::CONFLICT);
+    assert_eq!(back(second, "second").await.0, StatusCode::CONFLICT);
     shop.close().await
 }
 
