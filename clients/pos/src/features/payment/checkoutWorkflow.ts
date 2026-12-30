@@ -119,7 +119,8 @@ interface ProcessCheckoutParams {
   giftCartItems?: CartItem[];
   giftDrawer?: GiftDrawer;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
-  persistExistingOrder?: () => Promise<void>;
+  /** Saves the cart to its order and gives the total the server has for it now. */
+  persistExistingOrder?: () => Promise<number>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
   settle?: (post: () => Promise<void>, mode?: 'offline') => Promise<void>;
   recordCashSale: (amount: number, orderId: string) => void;
@@ -336,7 +337,7 @@ export async function processCheckout({
   }
   if (!recovering && persistExistingOrder) {
     try {
-      await persistExistingOrder();
+      order = { ...order, total: await persistExistingOrder() };
     } catch (error) {
       if (error instanceof TranslatableError) throw error;
       const unresolvedIds = extractUnresolvedPricedItemIds(error);

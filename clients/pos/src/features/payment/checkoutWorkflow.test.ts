@@ -127,7 +127,7 @@ describe("processCheckout", () => {
   });
 
   it("persists a resumed cart before charging the existing order", async () => {
-    const persistExistingOrder = vi.fn(() => Promise.resolve());
+    const persistExistingOrder = vi.fn(async () => 21.6);
     const chargeOrder = vi.fn(() => Promise.resolve());
 
     const result = await processCheckout({

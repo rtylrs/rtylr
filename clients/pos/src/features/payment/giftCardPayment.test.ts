@@ -381,6 +381,7 @@ it('keeps another cart with identical items from taking over a resumed gift orde
     giftCartItems: items,
     persistExistingOrder: async () => {
       useCartStore.setState({ localOrderId: 'different-cart' });
+      return checkout.order.total;
     },
   })).rejects.toThrow();
   expect(send).not.toHaveBeenCalled();

@@ -15,6 +15,8 @@ import { useSettingsStore } from "../../shared/stores/settingsStore";
 import { useBusinessName } from "../../shared/hooks/useBusinessName";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
 import { useOrderTrade } from "../orders/useOrderTrade";
+import { confirmOrderTotal } from "../orders/orderTotal";
+import { useOrderDiscountStore } from "../../shared/stores/orderDiscountStore";
 import { errorText } from "../../shared/utils/translatableError";
 import {
   buildCashTender,
@@ -209,6 +211,7 @@ const Payment: React.FC = () => {
   }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
+  const discountSending = useOrderDiscountStore((s) => s.sending);
   const alreadyPaid = paidGiftOrder !== null && paidGiftOrder === serverOrderId;
 
   // There is no card terminal or payment provider wired into this app, so
@@ -286,7 +289,7 @@ const Payment: React.FC = () => {
       );
       return;
     }
-    if (chargeInFlight.current || alreadyPaid) return;
+    if (chargeInFlight.current || alreadyPaid || discountSending) return;
     chargeInFlight.current = true;
     setProcessing(true);
     setUnresolvedPriceIds(null);
@@ -340,7 +343,7 @@ const Payment: React.FC = () => {
           persistExistingOrder: serverOrderId
             ? () => write(options => persistResumedOrder(buildResumeOrderPayload({
                 ...input, orderId: serverOrderId, locationId: Number(saved?.locationId ?? 0),
-              }), options))
+              }), options)).then(async () => confirmOrderTotal(await detail(serverOrderId)))
             : undefined,
           createOrder: generatedPayload => write(options => requiresCompatOrder(items)
             ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: generatedPayload.paymentMethod }), options)
@@ -845,7 +848,7 @@ const Payment: React.FC = () => {
           <button
             className="w-full py-3.5 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
             onClick={handleCharge}
-            disabled={processing || alreadyPaid || !tenderSatisfied}
+            disabled={processing || alreadyPaid || discountSending || !tenderSatisfied}
           >
             {processing ? (
               <span className="inline-flex items-center gap-2">
