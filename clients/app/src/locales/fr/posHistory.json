@@ -121,6 +121,8 @@
     "void_count": "Commandes annulées",
     "type": "Type",
     "amount": "Montant",
+    "cash_amount": "En espèces",
+    "session_id": "Depuis la session de caisse",
     "base_amount": "En devise de référence",
     "payment_method": "Payé par",
     "exchange_rate": "Taux de change",
