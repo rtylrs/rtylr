@@ -1,4 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { uploadAsset } from '@voxire/api';
 import { Upload, FileText } from 'lucide-react';
 import { ACCENT } from './ui';
@@ -7,13 +9,17 @@ interface Props {
   accept?: string;
   onFile: (file: { name: string; sizeKb: number; type: string; url: string }) => void;
   hint?: string;
+  /** Why no file can be added yet. Until it is gone, nothing is sent. */
+  blocked?: string;
 }
 
 const DocumentUpload: React.FC<Props> = ({
   accept = '.pdf,.doc,.docx,.png,.jpg',
   onFile,
   hint,
+  blocked,
 }) => {
+  const { t } = useTranslation('hrCommon');
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +32,10 @@ const DocumentUpload: React.FC<Props> = ({
 
   const handleFile = useCallback(
     async (f: File) => {
+      if (blocked) {
+        toast.error(blocked);
+        return;
+      }
       if (inFlight.current) return;
       inFlight.current = true;
       setUploading(true);
@@ -39,21 +49,36 @@ const DocumentUpload: React.FC<Props> = ({
           url: uploaded.url,
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Upload failed');
+        setError(err instanceof Error ? err.message : t('hrDocuments.drop.failed'));
       } finally {
         inFlight.current = false;
         setUploading(false);
         if (ref.current) ref.current.value = '';
       }
     },
-    [onFile]
+    [onFile, blocked, t]
   );
+
+  const browse = (): void => {
+    if (blocked) toast.error(blocked);
+    else if (!uploading) ref.current?.click();
+  };
+  // Kept in reading order inside Arabic text.
+  const types = `\u2066${accept.split(',').join(', ')}\u2069`;
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-disabled={!!blocked || uploading}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        browse();
+      }}
       onDragOver={(e) => {
         e.preventDefault();
-        setDragOver(true);
+        setDragOver(!blocked);
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => {
@@ -62,16 +87,15 @@ const DocumentUpload: React.FC<Props> = ({
         const f = e.dataTransfer.files?.[0];
         if (f) void handleFile(f);
       }}
-      onClick={() => {
-        if (!uploading) ref.current?.click();
-      }}
+      onClick={browse}
+      className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-focus,var(--dash-text-dim))]"
       style={{
         padding: 24,
         borderRadius: 12,
         border: `1.5px dashed ${dragOver ? ACCENT : 'var(--hr-border)'}`,
         background: dragOver ? `${ACCENT}11` : 'var(--hr-card)',
         textAlign: 'center',
-        cursor: uploading ? 'wait' : 'pointer',
+        cursor: blocked ? 'not-allowed' : uploading ? 'wait' : 'pointer',
         transition: 'background 0.15s, border-color 0.15s',
       }}
     >
@@ -82,16 +106,17 @@ const DocumentUpload: React.FC<Props> = ({
           borderRadius: 12,
           background: `${ACCENT}22`,
           color: ACCENT,
+          opacity: blocked ? 0.5 : 1,
           marginBottom: 10,
         }}
       >
         {dragOver || uploading ? <Upload size={20} /> : <FileText size={20} />}
       </div>
       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--hr-text)' }}>
-        {uploading ? 'Uploading file...' : 'Drag and drop file here'}
+        {blocked ?? (uploading ? t('hrDocuments.drop.uploading') : t('hrDocuments.drop.here'))}
       </div>
       <div style={{ fontSize: 11, color: 'var(--hr-text-muted)', marginTop: 4 }}>
-        {hint ?? `or click to browse (${accept})`}
+        {blocked ? types : (hint ?? t('hrDocuments.drop.browse', { types }))}
       </div>
       {error && <div style={{ fontSize: 11, color: '#ef4444', marginTop: 8 }}>{error}</div>}
       <input
@@ -99,6 +124,7 @@ const DocumentUpload: React.FC<Props> = ({
         type="file"
         accept={accept}
         style={{ display: 'none' }}
+        onClick={(e) => e.stopPropagation()}
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void handleFile(f);
