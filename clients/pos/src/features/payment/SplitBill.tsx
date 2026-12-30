@@ -13,9 +13,11 @@ import { useOrderDiscountStore } from '../../shared/stores/orderDiscountStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { splitEvenly } from '../../shared/utils/orderCalc';
-import { DrawerTradeError } from '../close-session/drawerTrade';
+import { DrawerTradeError, UnansweredRequestError } from '../close-session/drawerTrade';
+import { refusalText, TranslatableError } from '../../shared/utils/translatableError';
+import { showPaymentError } from './paymentFailure';
 import { useOrderTrade } from '../orders/useOrderTrade';
-import { confirmOrderTotal, OrderTotalChangedError } from '../orders/orderTotal';
+import { confirmOrderTotal } from '../orders/orderTotal';
 import { closePaidCart, isPaidOrder, type PaidCart } from '../orders/paidCart';
 import { PaidCartNotice } from '../orders/PaidCartNotice';
 import { pendingGiftForMutation } from './giftSettlement';
@@ -238,10 +240,10 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
             ? t('payment.unresolved.toastWithNames', { names })
             : t('payment.unresolved.toast'),
         );
-      } else if (error instanceof OrderTotalChangedError) {
-        toast.error(t(error.key));
+      } else if (error instanceof TranslatableError && !(error instanceof UnansweredRequestError)) {
+        showPaymentError(error, t);
       } else {
-        toast.error(t(error instanceof DiscountedSplitError ? 'payment.split.discounted' : 'payment.split.failed'));
+        toast.error(refusalText(error, t) ?? t('payment.split.failed'));
       }
     } finally {
       setConfirming(false);

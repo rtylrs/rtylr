@@ -21,7 +21,7 @@ import { formatCurrency } from "../../shared/utils/format";
 import { roundTotal } from "../../shared/utils/orderCalc";
 import { closePaidCart, isPaidOrder, type PaidCart } from "../orders/paidCart";
 import { PaidCartNotice } from "../orders/PaidCartNotice";
-import { errorText } from "../../shared/utils/translatableError";
+import { changesNotSaved, chargeFailed, showPaymentError } from "./paymentFailure";
 import {
   buildCashTender,
   buildCheckoutOrder,
@@ -337,7 +337,7 @@ const Payment: React.FC = () => {
               await post();
               paymentTaken();
             },
-          );
+          ).catch((error: unknown) => { throw chargeFailed(error); });
           return null;
         }
         const read = serverOrderId ? await readSaved(serverOrderId, prior?.order) : undefined;
@@ -562,7 +562,7 @@ const Payment: React.FC = () => {
             : t("payment.unresolved.toast"),
         );
       } else {
-        toast.error(errorText(error, t, "payment.paymentFailed"));
+        showPaymentError(error, t);
       }
     } finally {
       setProcessing(false);
@@ -588,7 +588,7 @@ const Payment: React.FC = () => {
           orderId: serverOrderId, items, locationId: Number(saved.locationId ?? 0),
           tableId: tablesEnabled ? tableId : null,
           orderType, customerId, customerName, notes, kitchenNotes,
-        }), options));
+        }), options)).catch((error: unknown) => { throw changesNotSaved(error); });
         confirmOrderTotal(await detail(serverOrderId));
         return null;
       });
@@ -599,7 +599,7 @@ const Payment: React.FC = () => {
       }
       if (trade.current()) navigate(`/payment/${serverOrderId}`);
     } catch (error) {
-      if (trade.current()) toast.error(errorText(error, t, "payment.multi.loadFailed"));
+      if (trade.current()) showPaymentError(error, t);
     } finally {
       setProcessing(false);
       chargeInFlight.current = false;

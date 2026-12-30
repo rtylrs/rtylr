@@ -1,7 +1,7 @@
 import { useOrderTrade } from '../orders/useOrderTrade';
 import { OrderTotalChangedError, sameTotal } from '../orders/orderTotal';
 import { DrawerTradeError } from '../close-session/drawerTrade';
-import { errorText } from '../../shared/utils/translatableError';
+import { chargeFailed, showPaymentError } from './paymentFailure';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -247,6 +247,7 @@ const MultiPaymentScreen: React.FC = () => {
     finalizing.current = true;
     setBusy(true);
     let giftPaid = false;
+    let charged = false;
     try {
       if (hasGift) {
         if (!loadedScope.current) throw new GiftOrderUnconfirmed();
@@ -263,7 +264,7 @@ const MultiPaymentScreen: React.FC = () => {
           await settleGift(orderId, payments, { scope, drawer: prior.replay, replayOnly: true }, async post => {
             check();
             await post();
-          });
+          }).catch((error: unknown) => { throw chargeFailed(error); });
           giftPaid = true;
           return true;
         }
@@ -283,6 +284,7 @@ const MultiPaymentScreen: React.FC = () => {
           } : undefined,
           settle: post => settle(async () => {
             await post();
+            charged = true;
             giftPaid = hasGift;
           }),
           chargeOrder: async ({ idempotencyKey, ...payload }) => {
@@ -364,9 +366,8 @@ const MultiPaymentScreen: React.FC = () => {
         toast.success(t('payment.multi.paymentComplete'));
         return;
       }
-      toast.error(error instanceof GiftOrderUnconfirmed
-        ? t('payment.multi.reopenHint')
-        : errorText(error, t, 'payment.paymentFailed'));
+      if (error instanceof GiftOrderUnconfirmed) toast.error(t('payment.multi.reopenHint'));
+      else showPaymentError(error, t, charged);
     } finally {
       setBusy(false);
       finalizing.current = false;
