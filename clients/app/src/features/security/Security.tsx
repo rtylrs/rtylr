@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
 import { QRCode } from 'react-qrcode-logo';
-import { Shield, Smartphone, Laptop, LogOut, CheckCircle2, Copy, Check } from 'lucide-react';
+import { Shield, LogOut, Copy, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  Badge,
   Button,
   Input,
   Dialog,
@@ -29,22 +30,20 @@ import {
   type Session,
 } from '../../shared/hooks/queries/useSecurity';
 import { useUserStore } from '../../shared/stores/userStore';
-
-function formatRelative(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
+import { getDeviceDetails, getDeviceIcon } from '../../shared/lib/deviceDetails';
+import { numberingLocale } from '../../shared/notifications/time';
 
 const SessionRow: React.FC<{ session: Session }> = ({ session }) => {
-  const isMobile = /iphone|android|ipad/i.test(session.device);
-  const Icon = isMobile ? Smartphone : Laptop;
+  const { t, i18n } = useTranslation('common');
+  const { kind, browser, platform } = getDeviceDetails(session.userAgent);
+  const Icon = getDeviceIcon(kind);
+  const name =
+    browser && platform
+      ? t('settings.accountPage.browserOnPlatform', { browser, platform })
+      : browser || platform || t('settings.accountPage.unknownDevice');
+  const signedIn = new Date(session.signedInAt);
   return (
-    <div className="flex items-center gap-3 px-4 py-3 rounded-lg transition-colors hover:bg-[var(--dash-hover)]">
+    <li className="flex items-center gap-3 px-5 py-3" title={session.userAgent || undefined}>
       <div
         className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0"
         style={{ background: 'var(--dash-hover)', border: '1px solid var(--dash-border)' }}
@@ -52,25 +51,33 @@ const SessionRow: React.FC<{ session: Session }> = ({ session }) => {
         <Icon size={14} style={{ color: 'var(--dash-text-muted)' }} />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-            {session.device}
+            {name}
           </p>
           {session.current && (
-            <span
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase"
-              style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}
-            >
-              <CheckCircle2 size={9} /> This device
-            </span>
+            <Badge variant="success">{t('common.signedInDevices.thisDevice')}</Badge>
           )}
         </div>
-        <p className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
-          {session.browser} · {session.location} · {session.ip} ·{' '}
-          {formatRelative(session.lastActive)}
+        <p className="flex flex-wrap gap-x-3 text-xs" style={{ color: 'var(--dash-text-muted)' }}>
+          {!Number.isNaN(signedIn.getTime()) && (
+            <span>
+              {t('common.signedInDevices.signedIn', {
+                date: signedIn.toLocaleString(numberingLocale(i18n.language), {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }),
+              })}
+            </span>
+          )}
+          {session.ip && (
+            <bdi dir="ltr" className="break-all">
+              {session.ip}
+            </bdi>
+          )}
         </p>
       </div>
-    </div>
+    </li>
   );
 };
 
@@ -129,7 +136,9 @@ const Security: React.FC = () => {
       ? 'Disable MFA'
       : 'Enable MFA';
   const needsMFAChallenge =
-    data?.mfaRequired && data.mfaEnrolled && currentUser?.provisioningStatus?.mfaVerified !== true;
+    data?.mfaRequired &&
+    data.mfaEnrolled &&
+    (data.mfaVerified ?? currentUser?.provisioningStatus?.mfaVerified) !== true;
 
   const markMFAVerified = (enrolled = true) => {
     if (!currentUser) return;
@@ -548,8 +557,8 @@ const Security: React.FC = () => {
         />
 
         <SettingSection
-          title="Active sessions"
-          description="Devices currently signed in to your account."
+          title={t('common.signedInDevices.title')}
+          description={t('common.signedInDevices.description')}
           footer={
             <GuideBeside guide="hub.security.sessions" className="gap-4 pe-3.5">
               <Button
@@ -564,33 +573,24 @@ const Security: React.FC = () => {
             </GuideBeside>
           }
         >
-          <div className="-mx-5">
-            {data.sessions.map((s) => (
-              <SessionRow key={s.id} session={s} />
-            ))}
-          </div>
-        </SettingSection>
-
-        <SettingSection title="Trusted devices" description="Devices that skip 2FA on login.">
-          <div className="space-y-2">
-            {data.trustedDevices.map((d) => (
-              <div
-                key={d.id}
-                className="flex items-center gap-3 px-3 py-2 rounded-lg"
-                style={{ background: 'var(--dash-hover)', border: '1px solid var(--dash-border)' }}
-              >
-                <Laptop size={13} style={{ color: 'var(--dash-text-dim)' }} />
-                <div className="flex-1">
-                  <p className="text-xs font-semibold" style={{ color: 'var(--dash-text)' }}>
-                    {d.name}
-                  </p>
-                  <p className="text-[11px]" style={{ color: 'var(--dash-text-dim)' }}>
-                    {d.os} · seen {formatRelative(d.lastSeen)}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+          {data.sessions.length > 0 ? (
+            <ul className="-mx-5">
+              {data.sessions.map((s) => (
+                <SessionRow key={s.id} session={s} />
+              ))}
+            </ul>
+          ) : (
+            // A server from before the list says nothing about it, and neither does the page.
+            data.mfaVerified !== undefined && (
+              <p className="text-sm" style={{ color: 'var(--dash-text-muted)' }}>
+                {needsMFAChallenge
+                  ? t('common.signedInDevices.enterCode')
+                  : data.mfaVerified
+                    ? t('common.signedInDevices.none')
+                    : t('common.securityPolicy.enrollmentRequired')}
+              </p>
+            )
+          )}
         </SettingSection>
       </div>
     </>

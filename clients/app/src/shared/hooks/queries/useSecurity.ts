@@ -4,7 +4,7 @@ import { securityStateSchema } from '../../schemas/security';
 import { toast } from 'sonner';
 import i18next from 'i18next';
 
-export type { SecurityState, Session, TrustedDevice } from '../../schemas/security';
+export type { SecurityState, Session } from '../../schemas/security';
 
 export const useSecurity = () => {
   return useQuery({
@@ -85,17 +85,26 @@ export const useCompleteMFAEnrollment = () => {
 };
 
 export const useVerifyMFA = () => {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (code: string) => {
       await securityClient.verifyMFA({ code });
+    },
+    // The signed in devices are sent only once the code is accepted.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['security'] });
     },
   });
 };
 
 export const useMFARecoveryCode = () => {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async (code: string) => {
       await securityClient.useMFARecoveryCode({ code });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['security'] });
     },
   });
 };
