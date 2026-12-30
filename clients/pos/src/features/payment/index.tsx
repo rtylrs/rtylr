@@ -18,7 +18,7 @@ import { useOrderTrade } from "../orders/useOrderTrade";
 import { confirmOrderTotal } from "../orders/orderTotal";
 import { useOrderDiscountStore } from "../../shared/stores/orderDiscountStore";
 import { formatCurrency } from "../../shared/utils/format";
-import { roundTotal } from "../../shared/utils/orderCalc";
+import { lineBeforeDiscount, roundTotal } from "../../shared/utils/orderCalc";
 import { closePaidCart, isPaidOrder, type PaidCart } from "../orders/paidCart";
 import { PaidCartNotice } from "../orders/PaidCartNotice";
 import { errorText } from "../../shared/utils/translatableError";
@@ -34,7 +34,7 @@ import {
 import { roundCents } from "../../shared/utils/orderCalc";
 import { giftScope, GiftOrderUnconfirmed, hasPendingGift, pendingGiftForMutation, priorGift, settleGift } from "./giftSettlement";
 import { useGiftVerification } from "./useGiftVerification";
-import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
+import { buildReceiptFromOrder, printedAmounts, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
 import type { OfflineCashLine } from "../../shared/types/pos";
@@ -481,14 +481,22 @@ const Payment: React.FC = () => {
       const fullOrderNumber = posOrderNumber ?? order.id;
       const ticketUrl = await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS);
       if (!current()) return;
+      const amounts = printedAmounts({
+        // The cart's own subtotal has the discounts of single products off already.
+        subtotal: items.reduce((sum, item) => sum + lineBeforeDiscount(item), 0),
+        discount,
+        tax,
+        tip: appliedTip,
+        total: grandTotal,
+      });
       const hwResult = await printReceiptAndOpenDrawer({
         printer,
         items,
-        subtotal,
-        taxAmount: tax,
-        discountAmount: discount,
-        tipAmount: appliedTip,
-        total: grandTotal,
+        subtotal: amounts.subtotal,
+        taxAmount: amounts.tax,
+        discountAmount: amounts.discount,
+        tipAmount: amounts.tip,
+        total: amounts.total,
         paymentMethod: printedPaymentMethod(method),
         // A sale paid in another currency prints its total; the receipt does
         // not yet show each currency handed over.
