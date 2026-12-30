@@ -267,7 +267,8 @@ const InvoiceDetail: React.FC = () => {
   const sendable = invoice.status !== 'Paid' && invoice.status !== 'Cancelled';
   // The server refuses to void an invoice that has a payment.
   const voidable = sendable && !(invoice.paid ?? 0);
-  const balanceDue = Math.max(0, invoice.amount - (invoice.paid ?? 0));
+  const balanceDue =
+    invoice.status === 'Cancelled' ? 0 : Math.max(0, invoice.amount - (invoice.paid ?? 0));
   const invoiceNumber = invoice.number?.trim() || invoice.id;
 
   // clientId is not available in the current Invoice payload; using empty string until the API provides it.
