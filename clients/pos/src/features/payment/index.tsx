@@ -41,6 +41,7 @@ import SaleCashPanel from "./SaleCashPanel";
 import { planSaleCash, saleCashDrawerCurrency, type TenderRow } from "./saleCashWorkflow";
 import { fetchSessionCash } from "../close-session/sessionCash";
 import { finishSale } from "./finishSale";
+import { tillOpensDrawer } from "./paymentHardware";
 import { resetAfterCheckout } from "./checkoutState";
 import { shortOrderNumber } from "../../shared/utils/orderNumber";
 import { isCounterTicketOrder } from "../rennili/counterTicket";
@@ -527,7 +528,9 @@ const Payment: React.FC = () => {
       : { due: cashTender.change ?? 0, amount: formatCurrency(cashTender.change ?? 0, storedDrawerCurrency ?? undefined) };
     const details = [
       ...(method === "cash" && change.due > 0 ? [t("payment.alreadyPaid.change", { amount: change.amount })] : []),
-      ...(method === "cash" ? [t("payment.alreadyPaid.drawer")] : []),
+      ...(method === "cash" && !(hasReceipt && cashDrawerEnabled && tillOpensDrawer(printer))
+        ? [t("payment.alreadyPaid.drawer")]
+        : []),
       ...(hasReceipt ? [t("payment.alreadyPaid.receipt")] : []),
     ];
     toast.success(t("payment.alreadyPaid.paid", { number }), {
