@@ -153,6 +153,58 @@ describe('Currencies settings', () => {
     expect(client.setExchangeRate).toHaveBeenCalledWith({ code: 'KWD', rate: '0.3075' });
   });
 
+  const OVERRIDE_LBP = {
+    en: 'Override rate for LBP',
+    ar: 'تحديد سعر يدوي للعملة LBP',
+    fr: 'Définir un taux manuel pour LBP',
+  };
+
+  it.each([
+    ['fr', '89,500', '1 USD = 89,5 LBP', '100 USD = 8 950 LBP', '89.500'],
+    ['fr', '1,234', '1 USD = 1,234 LBP', '100 USD = 123,4 LBP', '1.234'],
+    ['fr', '89500', '1 USD = 89 500 LBP', '100 USD = 8 950 000 LBP', '89500'],
+    ['en', '89,500', '1 USD = 89,500 LBP', '100 USD = 8,950,000 LBP', '89500'],
+    ['ar', '89,500', '1 USD = 89,500 LBP', '100 USD = 8,950,000 LBP', '89500'],
+  ] as const)(
+    'says in %s how %s is read before it is saved',
+    async (locale, typed, one, hundred, rate) => {
+      await initTestI18nFrom(locales, locale);
+      signIn({ isOwner: true });
+      const ui = userEvent.setup();
+      renderPage();
+
+      await ui.click(await screen.findByRole('button', { name: OVERRIDE_LBP[locale] }));
+      const input = screen.getByRole('textbox', { name: /LBP/ });
+      await ui.clear(input);
+      await ui.type(input, typed);
+
+      const line = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+      expect(line).toContainElement(screen.getByText(one));
+      expect(line).toContainElement(screen.getByText(hundred));
+      expect(client.setExchangeRate).not.toHaveBeenCalled();
+      await ui.type(input, '{Enter}');
+      expect(client.setExchangeRate).toHaveBeenCalledWith({ code: 'LBP', rate });
+    }
+  );
+
+  it('says nothing about a rate it refuses', async () => {
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    await ui.click(await screen.findByRole('button', { name: 'Override rate for KWD' }));
+    const input = screen.getByLabelText('Rate: how many KWD 1 USD buys');
+    expect(screen.queryByText(/This will be saved as/)).not.toBeInTheDocument();
+    await ui.type(input, '0.3075');
+    expect(screen.getByText(/This will be saved as/)).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription(/1 USD = 0.3075 KWD.*100 USD = 30.75 KWD/);
+    for (const refused of ['0', '0,3075', 'abc']) {
+      await ui.clear(input);
+      await ui.type(input, refused);
+      expect(screen.queryByText(/This will be saved as/)).not.toBeInTheDocument();
+    }
+  });
+
   it('reads a pasted English rate with a thousands separator as the whole number', async () => {
     signIn({ isOwner: true });
     const ui = userEvent.setup();
