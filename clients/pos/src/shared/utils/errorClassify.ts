@@ -1,4 +1,4 @@
-import { getOneKitErrorMessage } from '@voxire/api';
+import { serverText } from './translatableError';
 
 const RETRYABLE_HTTP_STATUS = new Set([408, 429]);
 
@@ -10,9 +10,15 @@ export class UnsendableEntryError extends Error {
   }
 }
 
-function statusOf(error: unknown): number | null {
-  if (!error || typeof error !== 'object' || !('statusCode' in error)) return null;
-  return typeof error.statusCode === 'number' ? error.statusCode : null;
+/**
+ * The generated clients call it `statusCode`, the shared one `status`. The
+ * shared one says 0 when no answer came, and -1 for a request it never sent:
+ * that one stays a status, because it is refused again however often it goes.
+ */
+export function statusOf(error: unknown): number | null {
+  if (!error || typeof error !== 'object') return null;
+  const status = 'statusCode' in error ? error.statusCode : 'status' in error ? error.status : null;
+  return typeof status === 'number' && status !== 0 ? status : null;
 }
 
 /** The code the server gave its refusal, when it gave one. */
@@ -63,7 +69,7 @@ const PIN_REFUSALS = new Set([
 /** True when the till itself is signed out, so the server never looked at the request. */
 export function isSignedOutError(error: unknown): boolean {
   if (statusOf(error) !== 401) return false;
-  return !PIN_REFUSALS.has(getOneKitErrorMessage(error, '').trim().toLowerCase());
+  return !PIN_REFUSALS.has(serverText(error).trim().toLowerCase());
 }
 
 /** The server answered, but that it could not serve the request, not that it refuses it. */

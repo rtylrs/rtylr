@@ -33,14 +33,21 @@ const SERVER_REFUSALS = new Map<string, string>([
   ['Invalid PIN sign-in', 'pinSettings.signInAgain'],
 ]);
 
-/**
- * The translated text of a known server refusal, or undefined for any other
- * error. The server's text is read from the response body, where a generated
- * client keeps it.
- */
+/** The server's own text. The shared client throws a plain object, not an Error. */
+export function serverText(error: unknown): string {
+  const text = getOneKitErrorMessage(error, '');
+  if (text || !error || typeof error !== 'object' || !('message' in error)) return text;
+  return typeof error.message === 'string' ? error.message : '';
+}
+
+/** The translation key of a known server refusal, or undefined for any other error. */
+export function refusalKey(error: unknown): string | undefined {
+  return SERVER_REFUSALS.get(serverText(error));
+}
+
+/** The translated text of a known server refusal, or undefined for any other error. */
 export function refusalText(error: unknown, t: Translate): string | undefined {
-  if (!(error instanceof Error)) return undefined;
-  const key = SERVER_REFUSALS.get(getOneKitErrorMessage(error, ''));
+  const key = refusalKey(error);
   return key ? t(key) : undefined;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRetryableTransportError } from './errorClassify';
+import { isRetryableTransportError, isServerFault, isSignedOutError } from './errorClassify';
 
 const apiError = (statusCode: number, message = `unexpected status ${statusCode}`): Error =>
   Object.assign(new Error(message), { statusCode, name: 'ApiError' });
@@ -23,5 +23,27 @@ describe('isRetryableTransportError', () => {
     expect(isRetryableTransportError(apiError(401))).toBe(false);
     expect(isRetryableTransportError(apiError(403))).toBe(false);
     expect(isRetryableTransportError(apiError(422))).toBe(false);
+  });
+});
+
+describe('an error of the shared client, which is no Error and has a status', () => {
+  const shared = (status: number, message = 'Refused') => ({ status, code: 'UNKNOWN', message });
+
+  it.each([400, 403, 404, 409, 422])('is a refusal at %s', (status) => {
+    expect(isRetryableTransportError(shared(status))).toBe(false);
+  });
+
+  it.each([0, 408, 429, 500, 503])('may go again at %s', (status) => {
+    expect(isRetryableTransportError(shared(status))).toBe(true);
+  });
+
+  it('never goes again when it was not sent at all', () => {
+    expect(isRetryableTransportError(shared(-1, 'invalid request: items'))).toBe(false);
+    expect(isServerFault(shared(-1))).toBe(false);
+  });
+
+  it('tells a till that is signed out apart from a PIN', () => {
+    expect(isSignedOutError(shared(401, 'Unauthorized'))).toBe(true);
+    expect(isSignedOutError(shared(401, 'PIN sign-in has expired: enter your PIN again'))).toBe(false);
   });
 });
