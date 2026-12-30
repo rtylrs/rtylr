@@ -10,4 +10,4 @@ sources:
   - services/onion/crates/follow-ups/src/work.rs
 ---
 
-Delete acts immediately without asking you to confirm. Use Archive instead if you might need the tasks again. Each task is updated separately, so a change can succeed for some and fail for others. Check the refreshed list before trying again.
+Delete asks you to confirm, with the number of tasks. Deleted tasks cannot be brought back. Use Archive instead if you might need them again. Each task is updated separately, so a change can succeed for some and fail for others. Check the refreshed list before trying again.
