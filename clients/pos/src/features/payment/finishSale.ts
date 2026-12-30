@@ -1,6 +1,5 @@
 import { resolveTenantBusinessId } from '@voxire/api';
 import { useSyncExternalStore } from 'react';
-import { getI18n } from 'react-i18next';
 import { toast } from 'sonner';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -32,6 +31,9 @@ export interface PaidSale {
   ticketOrderId?: string;
   points?: { customerId: number | null; orderId: number; totalAmount: number };
 }
+
+/** Handed over by the screen: outside of one the app has no texts. */
+type Translate = (key: string, options: Record<string, string | number>) => string;
 
 const settleWithin = <T>(promise: Promise<T>, ms: number): Promise<T | null> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,7 +97,7 @@ function onItsWay(): () => void {
  * Prints the receipt, opens the drawer and gives the points of a paid sale,
  * wherever the till is by then. Only a closed register or another person stops it.
  */
-export function finishSale({ scope, print, ticketOrderId, points }: PaidSale): Promise<void> {
+export function finishSale({ scope, print, ticketOrderId, points }: PaidSale, t: Translate): Promise<void> {
   // Remembered: the same person coming back does not bring an old receipt back.
   let stopped = handedOver(scope);
   if (stopped) return Promise.resolve();
@@ -108,7 +110,7 @@ export function finishSale({ scope, print, ticketOrderId, points }: PaidSale): P
     ? earnPointsAfterPayment(points)
         .then((earn) => {
           if (mayGoOn() && earn && earn.earned > 0) {
-            toast.success(getI18n().t('payment.checkout.loyaltyEarned', { count: earn.earned }));
+            toast.success(t('payment.checkout.loyaltyEarned', { count: earn.earned }));
           }
         })
         .catch(() => {
@@ -123,7 +125,7 @@ export function finishSale({ scope, print, ticketOrderId, points }: PaidSale): P
 
   const { printer, kickDrawer, orderNumber: number } = print;
   const warnDrawer = (error: string) =>
-    toast.warning(getI18n().t('payment.checkout.drawerFailed', { number, error }));
+    toast.warning(t('payment.checkout.drawerFailed', { number, error }));
   const openOwnDrawer = async () => {
     const drawer = await openDrawer(printer);
     if (drawer.kind === 'drawer_failed' && mayGoOn()) warnDrawer(drawer.error);
@@ -142,7 +144,7 @@ export function finishSale({ scope, print, ticketOrderId, points }: PaidSale): P
     notice = setTimeout(() => {
       if (!mayGoOn()) return;
       told = true;
-      toast.warning(getI18n().t('payment.checkout.printerNoAnswer', { number }));
+      toast.warning(t('payment.checkout.printerNoAnswer', { number }));
     }, Math.max(0, ms));
   };
   tellIfNoAnswer((askedAt ?? Date.now() + TICKET_WAIT_MS) + NO_ANSWER_MS - Date.now());
@@ -164,7 +166,7 @@ export function finishSale({ scope, print, ticketOrderId, points }: PaidSale): P
     clearTimeout(givenUp);
     if (askedAt === asked) askedAt = null;
     if (result.kind !== 'print_failed' || !mayGoOn()) return;
-    toast.warning(getI18n().t('payment.checkout.receiptNotPrinted', { number, error: result.error }));
+    toast.warning(t('payment.checkout.receiptNotPrinted', { number, error: result.error }));
     // The cash still has to go somewhere when only the paper failed.
     if (kickDrawer && !ownDrawer) await openOwnDrawer();
   }).finally(done);
