@@ -50,6 +50,6 @@ it('still needs the screen for a refund', async () => {
   await expect(leaveWhileSending('refund')).rejects.toBeInstanceOf(DrawerTradeError);
 });
 
-it('does not take a sale saved offline for a payment', async () => {
-  await expect(leaveWhileSending('checkout', 'offline')).rejects.toBeInstanceOf(DrawerTradeError);
+it('finishes a sale that is stored on the till after its screen is gone', async () => {
+  await expect(leaveWhileSending('checkout', 'offline')).resolves.toBe('sent');
 });
