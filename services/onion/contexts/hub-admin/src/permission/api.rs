@@ -108,7 +108,8 @@ fn role_api_error(error_value: PermissionError, fallback: &str) -> Response {
         }
         PermissionError::InvalidPermission
         | PermissionError::InvalidAssignmentTarget
-        | PermissionError::InvalidScope => {
+        | PermissionError::InvalidScope
+        | PermissionError::ParentCircle => {
             error(StatusCode::BAD_REQUEST, "Invalid role authorization input")
         }
         PermissionError::DelegationCeiling => permission_denied(),
