@@ -47,8 +47,8 @@ impl Store {
         };
         let receivable = async {
             sqlx::query_as::<_,(f64,f64,i64)>("SELECT CAST(COALESCE(SUM(IF(status IN ('sent','viewed','partial','overdue'),amount_due,0)),0) AS DOUBLE),
-            CAST(COALESCE(SUM(IF(status IN ('sent','viewed','partial','overdue') AND due_date<CURRENT_DATE AND amount_due>0,amount_due,0)),0) AS DOUBLE),
-            COUNT(IF(due_date<? AND amount_due>0,1,NULL)) FROM finance_invoices WHERE business_id=? AND status IN ('sent','viewed','partial','overdue')").bind(today).bind(b).fetch_one(&self.0).await
+            CAST(COALESCE(SUM(IF(status IN ('sent','viewed','partial','overdue') AND due_date<? AND amount_due>0,amount_due,0)),0) AS DOUBLE),
+            COUNT(IF(due_date<? AND amount_due>0,1,NULL)) FROM finance_invoices WHERE business_id=? AND status IN ('sent','viewed','partial','overdue')").bind(today).bind(today).bind(b).fetch_one(&self.0).await
         };
         let overdue = async {
             sqlx::query_as::<_,(i64,String,String,f64,NaiveDate)>("SELECT id,invoice_number,client_name,CAST(COALESCE(amount_due,0) AS DOUBLE),due_date FROM finance_invoices WHERE business_id=? AND status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND due_date<? ORDER BY due_date,id LIMIT 5").bind(b).bind(today).fetch_all(&self.0).await
