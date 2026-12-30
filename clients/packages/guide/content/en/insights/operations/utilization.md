@@ -13,4 +13,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/operations.rs
 ---
 
-Scheduled hours come from shift assignments that have not been cancelled. Available hours assume eight hours for each weekday per employee counted at the end of the period. Weekend shifts and part time schedules can make this estimate differ from actual hours worked.
+Shifts that end after midnight reduce the total because the report subtracts their hours. Check overnight shifts separately. Scheduled hours come from shift assignments that have not been cancelled. Available hours assume eight hours for each weekday per employee counted at the end of the period. Weekend shifts and part time schedules can make this estimate differ from actual hours worked.

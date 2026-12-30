@@ -21,4 +21,4 @@ sources:
   - services/onion/contexts/crm-sales/src/infrastructure/dashboard.rs
 ---
 
-Start with revenue, orders, customers and margin. Check for a warning about missing sales before using a total. Other cards depend on the data available for your business. Open a project to look more closely at its work and hours.
+The order count includes unpaid and cancelled orders. Start with revenue, orders, customers and margin. Check for a warning about missing sales before using a total. Other cards depend on the data available for your business. Open a project to look more closely at its work and hours.

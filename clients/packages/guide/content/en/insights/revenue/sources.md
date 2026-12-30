@@ -15,4 +15,4 @@ sources:
   - services/onion/contexts/insights/src/domain/span.rs
 ---
 
-Sales include till orders, store orders in eligible stages and paid invoices. A paid invoice for a customer with a won deal or signed contract can appear under CRM. Invoices linked to till orders are excluded from the invoice calculation so those sales do not count twice.
+Sales in currencies other than the business currency are left out. Sales include till orders, store orders in eligible stages and paid invoices. A paid invoice for a customer with a won deal or signed contract can appear under CRM. Invoices linked to till orders are excluded from the invoice calculation so those sales do not count twice.

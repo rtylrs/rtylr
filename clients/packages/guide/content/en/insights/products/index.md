@@ -16,4 +16,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/products.rs
 ---
 
-SKU counts describe the products in your catalog. The out of stock count includes products that track inventory and have zero or negative stock. Check the best sellers and category breakdown to see what sold. A high unit count alone tells you little about profit.
+The best sellers chart covers the last 30 days. The category breakdown starts on the first day of this month. SKU counts describe the products in your catalog. The out of stock count includes products that track inventory and have zero or negative stock. Check the best sellers and category breakdown to see what sold. A high unit count alone tells you little about profit.

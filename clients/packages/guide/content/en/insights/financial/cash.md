@@ -12,4 +12,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/sales.rs
 ---
 
-The plus amount comes from reported revenue. The minus amount comes from approved expenses on the expense date. An order can contribute revenue before money reaches the bank. Check payment records separately and look for missing sources before relying on a daily total.
+Amounts in currencies other than the business currency are excluded. The plus amount comes from reported revenue. The minus amount comes from approved expenses on the expense date. An order can contribute revenue before money reaches the bank. Check payment records separately and look for missing sources before relying on a daily total.

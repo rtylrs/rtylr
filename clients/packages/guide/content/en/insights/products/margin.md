@@ -13,4 +13,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/products.rs
 ---
 
-For active products with a positive selling price, subtract the cost from the selling price and divide by the selling price. A product sold for $10 with a cost of $6 has a 40% margin. Each product included in a range counts once regardless of the number sold.
+A product with no recorded cost counts as having a 100% margin. Check missing costs before comparing ranges. For active products with a positive selling price, subtract the cost from the selling price and divide by the selling price. A product sold for $10 with a cost of $6 has a 40% margin. Each product included in a range counts once regardless of the number sold.

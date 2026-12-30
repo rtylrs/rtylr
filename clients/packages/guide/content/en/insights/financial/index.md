@@ -15,4 +15,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/sales.rs
 ---
 
-Start with the expense categories to see where approved spending went. Check invoice aging separately to see how long balances have been due. The cash flow section compares daily revenue with expenses. These sections use different dates, so their totals need not match.
+The expense categories and daily cash flow use the same expense dates. Their approved expense totals should match for the same period. Cash flow compares daily revenue with those expenses. Check invoice aging separately for overdue balances.

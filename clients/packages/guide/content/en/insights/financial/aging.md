@@ -12,4 +12,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/sales.rs
 ---
 
-The report checks invoices created in the last twelve months with a balance still due. It excludes drafts and paid, cancelled or void invoices. An invoice due today is current. Check Finance for older invoices before you use the total to follow up on payments.
+Balances in different currencies are added together without conversion. Check the currency of each invoice before using a total. The report checks invoices created in the last twelve months with a balance still due. It excludes drafts and paid, cancelled or void invoices. An invoice due today is current. Check Finance for older invoices before you use the total to follow up on payments.
