@@ -129,6 +129,19 @@ async function confirm(method: 'cash' | 'card') {
   await waitFor(() => expect(cart().items).toHaveLength(0));
 }
 
+const EMPTY_SALE = {
+  items: [],
+  subtotal: 5,
+  taxAmount: 0,
+  discountAmount: 0,
+  tipAmount: 0,
+  total: 5,
+  paymentMethod: 'Cash',
+  amountPaid: 5,
+  changeDue: 0,
+  orderNumber: '42',
+  businessName: 'Test Cafe',
+};
 const printed = (call: number) => hardware.printReceiptAndOpenDrawer.mock.calls[call][0];
 const printCalls = (count: number) =>
   waitFor(() => expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledTimes(count));
@@ -256,6 +269,23 @@ describe('after a payment went through', () => {
       expect(hardware.printReceiptAndOpenDrawer).toHaveBeenCalledOnce();
       await pass(1);
       expect(printed(1)).toMatchObject({ orderNumber: '43', kickDrawer: true });
+    });
+
+    it('tells the first cashier too, once', async () => {
+      useSettingsStore.setState((state) => ({ printer: { ...state.printer, transport: 'network' } }));
+      const scope = useRegisterSessionStore.getState().activeSession?.scope;
+      if (!scope) throw new Error('Missing drawer');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { printer } = useSettingsStore.getState();
+      void finishSale({ scope, print: { ...EMPTY_SALE, printer, kickDrawer: true } });
+      await pass(NO_ANSWER_MS - 1);
+      expect(toastMock.warning).not.toHaveBeenCalled();
+      await pass(1);
+      expect(toastMock.warning.mock.calls).toEqual([
+        ['The printer does not answer. The cash drawer for order #42 may open late.'],
+      ]);
+      await pass(PRINT_TURN_MS);
+      expect(toastMock.warning).toHaveBeenCalledOnce();
     });
 
     it('says nothing when the printer was only busy', async () => {
