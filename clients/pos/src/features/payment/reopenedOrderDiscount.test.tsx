@@ -132,7 +132,11 @@ vi.mock('../../layouts/POSLayout', () => ({
 vi.mock('../../shared/components/OfflineBadge', () => ({ default: () => null }));
 vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: async () => undefined }));
 vi.mock('../loyalty/loyaltyWorkflow', () => ({ earnPointsAfterPayment: async () => null }));
-vi.mock('./paymentHardware', () => ({ printReceiptAndOpenDrawer: print, openDrawer: vi.fn() }));
+vi.mock('./paymentHardware', async original => ({
+  ...(await original<typeof import('./paymentHardware')>()),
+  printReceiptAndOpenDrawer: print,
+  openDrawer: async () => ({ kind: 'ok' }),
+}));
 
 import { useKeyboardShortcuts } from '../../shared/hooks/useKeyboardShortcuts';
 import { useCartStore } from '../../shared/stores/cartStore';
