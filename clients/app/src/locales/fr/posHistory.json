@@ -121,6 +121,8 @@
     "void_count": "Commandes annulées",
     "type": "Type",
     "amount": "Montant",
+    "cash_amount": "En espèces",
+    "session_id": "Depuis la session de caisse",
     "base_amount": "En devise de référence",
     "payment_method": "Payé par",
     "exchange_rate": "Taux de change",
@@ -131,6 +133,7 @@
     "description": "Description",
     "reason": "Motif",
     "review_status": "Validation",
+    "without_pin": "Connexion par code PIN",
     "category": "Catégorie",
     "server_exchange_rate": "Taux du serveur",
     "gap_percent": "Écart avec le taux du serveur",
@@ -205,6 +208,9 @@
       "split": "Paiement partagé",
       "on_account": "Sur compte"
     },
+    "without_pin": {
+      "true": "Aucune : personne n’est nommé sur l’opération"
+    },
     "review_status": {
       "none": "Non requise",
       "pending": "En attente de validation",
@@ -278,7 +284,9 @@
     "register_entry_voided": "Opération de caisse annulée",
     "register_entry_receipt_attached": "Photo du reçu ajoutée",
     "register_entry_rate_flagged": "Taux de change signalé pour vérification",
-    "register_entry_reviewed": "Dépense vérifiée par un responsable",
+    "register_entry_reviewed": "Opération vérifiée par un responsable",
+    "register_entry_safe_flagged": "Coffre sous zéro",
+    "register_entry_bill_flagged": "Facture signalée pour vérification",
     "register_currency_swapped": "Change de devises",
     "session_close_counted": "Caisse comptée à la clôture",
     "order_voided": "Commande annulée",
@@ -345,6 +353,22 @@
     "cash_drawer": "Tiroir-caisse"
   },
   "noAccess": "Vous devez avoir le droit de voir l’historique des caisses pour ouvrir cette page.",
+  "reviewed": {
+    "expense": "Dépense vérifiée par un responsable",
+    "cash_in": "Entrée de caisse vérifiée par un responsable",
+    "cash_out": "Sortie de caisse vérifiée par un responsable",
+    "drop": "Prélèvement vérifié par un responsable",
+    "swap": "Change de devises vérifié par un responsable",
+    "customer_payment": "Paiement d’un client vérifié par un responsable",
+    "customer_deposit": "Acompte d’un client vérifié par un responsable",
+    "delivery_on_account": "Livraison sur compte vérifiée par un responsable"
+  },
+  "safeFlags": {
+    "safe_below_zero": "Le montant repris dépasse le contenu du coffre"
+  },
+  "billFlags": {
+    "bill_without_supplier": "La facture n’indique aucun fournisseur"
+  },
   "goodsFlags": {
     "purchase_order_closed": "La commande était déjà reçue ou annulée",
     "purchase_order_supplier": "La commande est d’un autre fournisseur",

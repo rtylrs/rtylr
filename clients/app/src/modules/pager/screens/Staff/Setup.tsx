@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -126,9 +127,11 @@ const Setup = (): React.JSX.Element => {
       >
         <div className="flex items-center gap-2">
           <BellRing size={18} aria-hidden="true" style={{ color: 'var(--dash-text-muted)' }} />
-          <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
-            {t('pager.setup.heading', { venue: venueName })}
-          </h1>
+          <GuideBeside guide="pager.setup" className="gap-4 pe-5 min-h-11">
+            <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
+              {t('pager.setup.heading', { venue: venueName })}
+            </h1>
+          </GuideBeside>
         </div>
         <p className="mt-1 text-sm" style={{ color: 'var(--dash-text-dim)' }}>
           {t('pager.setup.intro')}
@@ -152,13 +155,15 @@ const Setup = (): React.JSX.Element => {
               if (!claim.isPending) claim.mutate();
             }}
           >
-            <label
-              htmlFor={phoneId}
-              className="block text-xs font-semibold"
-              style={{ color: 'var(--dash-text-muted)' }}
-            >
-              {t('pager.setup.phoneLabel')}
-            </label>
+            <GuideBeside guide="pager.setup.phone" className="gap-4 pe-5 min-h-11">
+              <label
+                htmlFor={phoneId}
+                className="block text-xs font-semibold"
+                style={{ color: 'var(--dash-text-muted)' }}
+              >
+                {t('pager.setup.phoneLabel')}
+              </label>
+            </GuideBeside>
             <input
               id={phoneId}
               type="tel"
@@ -196,13 +201,15 @@ const Setup = (): React.JSX.Element => {
             </p>
             {asksSlug && (
               <>
-                <label
-                  htmlFor={slugId}
-                  className="block pt-2 text-xs font-semibold"
-                  style={{ color: 'var(--dash-text-muted)' }}
-                >
-                  {t('pager.setup.slugLabel')}
-                </label>
+                <GuideBeside guide="pager.setup.slug" className="gap-4 pe-5 min-h-11">
+                  <label
+                    htmlFor={slugId}
+                    className="block pt-2 text-xs font-semibold"
+                    style={{ color: 'var(--dash-text-muted)' }}
+                  >
+                    {t('pager.setup.slugLabel')}
+                  </label>
+                </GuideBeside>
                 <input
                   id={slugId}
                   type="text"

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight, Info, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -85,13 +86,15 @@ const WasteCostSection: React.FC<WasteCostSectionProps> = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2
-              id="register-waste-cost-heading"
-              className="text-base font-semibold"
-              style={{ color: 'var(--hub-text)' }}
-            >
-              {t('insights.register.wasteCost.title')}
-            </h2>
+            <GuideBeside guide="insights.register.waste" className="gap-4 pe-5 min-h-11">
+              <h2
+                id="register-waste-cost-heading"
+                className="text-base font-semibold"
+                style={{ color: 'var(--hub-text)' }}
+              >
+                {t('insights.register.wasteCost.title')}
+              </h2>
+            </GuideBeside>
             {dateRangeValid && !isLoading && !isError && data && data.isEstimated && (
               <span
                 className="text-[11px] font-medium rounded-full px-2 py-0.5"

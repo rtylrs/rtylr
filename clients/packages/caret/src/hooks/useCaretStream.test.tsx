@@ -88,6 +88,19 @@ describe("useCaretStream", () => {
     expect(useCaretStore.getState().tabs).toHaveLength(1);
   });
 
+  it("continues in the new chat when the server starts one", async () => {
+    const { activeTabId, setSessionId } = useCaretStore.getState();
+    setSessionId("earlier", activeTabId);
+    render(<Harness />);
+    await act(async () => {
+      void api!.sendMessage("How do I hold an order?");
+    });
+    pushSseEvent('{"type":"session","session_id":"fresh"}');
+    await waitFor(() =>
+      expect(useCaretStore.getState().tabs[0].sessionId).toBe("fresh"),
+    );
+  });
+
   it("stops a stream that was started before the hook remounted", async () => {
     const first = render(<Harness />);
     const tabId = useCaretStore.getState().activeTabId;

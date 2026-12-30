@@ -13,6 +13,13 @@
   min-width: 0;
 }
 
+.sales-field-grid:has(.sales-field-help) > div > label:first-child {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+
 .sales-header {
   display: flex;
   align-items: flex-start;
@@ -1192,10 +1199,20 @@ a.sales-contact-line:hover {
 }
 .sales-mapping {
   display: grid;
-  grid-template-columns: minmax(140px, 200px) minmax(160px, 260px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px 12px;
   align-items: center;
   font-size: 13px;
+}
+.sales-mapping .sales-select {
+  min-width: 0;
+  height: 44px;
+  font-size: 16px;
+}
+@media (min-width: 768px) {
+  .sales-mapping {
+    grid-template-columns: minmax(140px, 200px) minmax(160px, 260px) minmax(0, 1fr);
+  }
 }
 .sales-mapping .sales-sample {
   color: var(--hub-text-muted);
