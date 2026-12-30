@@ -4,6 +4,7 @@ import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testi
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import type { ListOrdersRequest, Order } from '@voxire/voxie/pos/orders/v1/types';
 import { switchLanguage } from '../../test/i18n';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 
 const listOrdersMock = vi.hoisted(() => vi.fn());
 const getOrderDetailMock = vi.hoisted(() => vi.fn());
@@ -56,6 +57,7 @@ vi.mock('../../shared/hooks/useCapabilities', () => ({
 }));
 
 import OrdersScreen from './index';
+import { forgetSentRefund, keepSentRefund } from '../refund/sentRefund';
 
 const PAST_QUERY = 'served,paid,cancelled,voided,refunded';
 
@@ -593,6 +595,26 @@ describe('POS OrdersScreen', () => {
       expect(within(cardOf('#5')).queryByRole('button', { name: 'Refund' })).toBeNull();
       fireEvent.click(within(cardOf('#7')).getByRole('button', { name: 'Refund' }));
       expect(await screen.findByText('Refund screen for 7')).toBeTruthy();
+    });
+
+    it('keeps Refund on a refunded order while its refund waits for an answer', async () => {
+      caps.canRefund = true;
+      setTestBusinessToken(101);
+      keepSentRefund('6', '101', { key: 'waiting', amount: 5, cash: 5, reason: 'Wrong item' });
+      stubOrders(PAID);
+      try {
+        renderPast();
+        await screen.findAllByRole('listitem');
+        expect(within(cardOf('#5')).queryByRole('button', { name: 'Refund' })).toBeNull();
+        fireEvent.click(within(cardOf('#6')).getByRole('button', { name: 'Receipt' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Receipt for order #6' });
+        expect(within(dialog).getByRole('button', { name: 'Refund' })).toBeTruthy();
+        fireEvent.click(within(cardOf('#6')).getByRole('button', { name: 'Refund' }));
+        expect(await screen.findByText('Refund screen for 6')).toBeTruthy();
+      } finally {
+        forgetSentRefund('6', '101', 'waiting');
+        clearTestBusinessToken();
+      }
     });
 
     it('offers Refund in the receipt of a paid order', async () => {
