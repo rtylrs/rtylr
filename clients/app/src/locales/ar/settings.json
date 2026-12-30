@@ -147,6 +147,7 @@
     "removeFailed": "تعذّرت إزالة العملة.",
     "rateSaved": "حُفظ سعر {{code}}",
     "rateFailed": "تعذّر حفظ السعر.",
+    "rateForbidden": "ليست لديك صلاحية تغيير أسعار الصرف.",
     "overrideCleared": "عادت {{code}} إلى السعر التلقائي"
   },
   "reasons": {
