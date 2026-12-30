@@ -472,6 +472,64 @@ async fn an_invoice_paid_at_the_till_is_announced_once() {
     assert_eq!(invoice_notices(&b, PAID, bills[1], 10).await, 10);
 }
 
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn the_overdue_job_clears_notices_of_paid_invoices() {
+    let b = business().await;
+    let identity = identity(&b.pool);
+    let backplane = Arc::new(Backplane::from_env().unwrap());
+    let invoices = Invoices {
+        identity: identity.clone(),
+        inbox: Inbox::new(
+            Arc::new(onion_notifications::infrastructure::SqlxInbox(
+                b.pool.clone(),
+            )),
+            identity.clone(),
+            backplane.clone(),
+        ),
+        backplane,
+        tenant: identity,
+        store: onion_finance_invoices::infrastructure::Store(b.pool.clone()),
+    };
+    let neighbour = b.people["other owner"];
+    let there: i64 = sqlx::query_scalar("SELECT id FROM businesses WHERE owner_id=?")
+        .bind(neighbour)
+        .fetch_one(&b.pool)
+        .await
+        .unwrap();
+    let mut notices = Vec::new();
+    for (business, reader) in [(b.id, b.people["owner"]), (there, neighbour)] {
+        for (number, status, due, open) in [("P-1", "partial", 3, true), ("P-2", "paid", 0, false)]
+        {
+            let invoice = insert(&b.pool, format!("INSERT INTO finance_invoices (owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due) VALUES ({business},{business},'{number}','Ann','{status}','2026-01-01','2026-01-02',5,5-{due},{due})")).await;
+            for (told, open) in [
+                (business, open),
+                // A notice of the other business that only has the same number is not theirs.
+                (if business == there { b.id } else { there }, true),
+            ] {
+                let notice = insert(&b.pool, format!("INSERT INTO hub_notifications (owner_id,business_id,user_id,app,event_type,title,body,type,subject_type,subject_id,needs_action) VALUES ({told},{told},{reader},'finance','finance.invoice.overdue','Invoice overdue','','info','finance_invoice',{invoice},TRUE)")).await;
+                notices.push((notice, open));
+            }
+        }
+    }
+    for _ in 0..2 {
+        // A day on which none of these invoices is announced as overdue.
+        invoices
+            .overdue(chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap())
+            .await
+            .unwrap();
+        for (notice, open) in &notices {
+            let waits: bool =
+                sqlx::query_scalar("SELECT resolved_at IS NULL FROM hub_notifications WHERE id=?")
+                    .bind(notice)
+                    .fetch_one(&b.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(waits, *open);
+        }
+    }
+}
+
 /// Everything in someone's access, with the lists the database returns in no
 /// particular order sorted.
 fn describe(access: &EffectiveAccess) -> String {
