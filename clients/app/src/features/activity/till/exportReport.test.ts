@@ -104,6 +104,36 @@ describe('the History spreadsheet', () => {
     expect(row.About).toBe('100.00 USD for 8950000 LBP');
   });
 
+  it('names a reviewed entry by its type, and a line that asks for a look', () => {
+    const cashIn = { type: 'cash_in', without_pin: true };
+    const rows = table(
+      buildReportCsv(
+        report([
+          {
+            action: 'register.entry.reviewed',
+            reason: 'change_for_till',
+            before: { ...cashIn, review_status: 'pending' },
+            after: { ...cashIn, review_status: 'approved' },
+          },
+          {
+            action: 'register.entry.safe_flagged',
+            reason: 'safe_below_zero',
+            after: { flags: ['safe_below_zero'], currency: 'USD', amount: '-20.00' },
+          },
+          { action: 'register.entry.bill_flagged', reason: 'bill_without_supplier', after: {} },
+        ]),
+        words
+      )
+    );
+    expect(rows.map((row) => [row.Event, row.Reason, row.Marks])).toEqual([
+      ['Paid in reviewed by a manager', 'Change for the till', ''],
+      ['Safe below zero', 'More was taken back than the safe held', 'Flagged'],
+      ['Bill flagged for review', 'The bill names no supplier', ''],
+    ]);
+    expect(rows[0].Record).toContain('PIN sign-in: None: nobody is named on the entry');
+    expect(rows[1].Amount).toBe('-20');
+  });
+
   it('writes text that looks like a formula as text', () => {
     const [row] = table(
       buildReportCsv(
