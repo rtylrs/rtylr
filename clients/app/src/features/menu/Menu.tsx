@@ -1,3 +1,6 @@
+import { canAnyEffectiveAccess } from '@voxire/permissions';
+import { GuideBeside } from '../../shared/components/GuideBeside';
+import { GuideMarker } from '@voxire/guide';
 import { Spinner, HelmetContainer } from '@voxire/components';
 import { cdnImageUrl } from '@voxire/config';
 import { useEffect } from 'react';
@@ -407,7 +410,9 @@ const Menu: React.FC = () => {
       <HelmetContainer title="Menu · rtylr" />
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-primary">Menu</h1>
+          <GuideBeside guide="menu.items" className="min-h-11 gap-4 pe-4">
+            <h1 className="text-2xl font-bold text-primary">Menu</h1>
+          </GuideBeside>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="outline" onClick={() => navigate({ to: '/menus/studio' })}>
               Menu Studio
@@ -421,6 +426,10 @@ const Menu: React.FC = () => {
           </div>
         </div>
         <MenuCategories />
+        {items.length > 0 &&
+          canAnyEffectiveAccess(user?.effectiveAccess, ['menu:menus:edit', 'menu:items:edit']) && (
+            <GuideMarker topic="menu.items.active" className="mx-4" />
+          )}
         {items.length > 0 ? (
           <div className="space-y-2">
             {renderSections(items as StoreItem[])}

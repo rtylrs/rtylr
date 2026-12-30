@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -36,7 +37,9 @@ const MenuPagesPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <FileText size={18} style={{ color: 'var(--dash-text-muted)' }} />
-              <h1 className="text-lg font-semibold">{t('common.nav.menuPages')}</h1>
+              <GuideBeside guide="menu.pages" className="min-h-11 gap-4 pe-4">
+                <h1 className="text-lg font-semibold">{t('common.nav.menuPages')}</h1>
+              </GuideBeside>
               {remoteProfile?.publishedAt && (
                 <Badge variant="success">{t('design.studio.liveBadge')}</Badge>
               )}
@@ -77,14 +80,16 @@ const MenuPagesPage: React.FC = () => {
                 t('design.studio.save')
               )}
             </Button>
-            <Button
-              size="sm"
-              variant="accent"
-              disabled={isSaving || isPublishing}
-              onClick={() => void publishLive()}
-            >
-              {t('design.studio.publish')}
-            </Button>
+            <GuideBeside guide="menu.studio.publish" className="min-h-11 gap-4 pe-4">
+              <Button
+                size="sm"
+                variant="accent"
+                disabled={isSaving || isPublishing}
+                onClick={() => void publishLive()}
+              >
+                {t('design.studio.publish')}
+              </Button>
+            </GuideBeside>
           </div>
         </div>
 
