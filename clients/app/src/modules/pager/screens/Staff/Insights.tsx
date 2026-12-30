@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -124,19 +125,23 @@ const Insights = (): React.JSX.Element => {
             </div>
           ))}
         </dl>
-        <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
-          {hasWaits
-            ? t('pager.insights.readyOf', { ready: data.readyOrders, count: orders })
-            : t('pager.insights.noWaits')}
-        </p>
+        <GuideBeside guide="pager.insights.wait" className="gap-4 pe-5 min-h-11">
+          <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
+            {hasWaits
+              ? t('pager.insights.readyOf', { ready: data.readyOrders, count: orders })
+              : t('pager.insights.noWaits')}
+          </p>
+        </GuideBeside>
 
         <section
           className="space-y-3 rounded-xl p-4"
           style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
         >
-          <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-            {t('pager.insights.busiestHours')}
-          </h2>
+          <GuideBeside guide="pager.insights.hours" className="gap-4 pe-5 min-h-11">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+              {t('pager.insights.busiestHours')}
+            </h2>
+          </GuideBeside>
           <Bars
             values={byHour}
             labels={byHour.map((_, hour) => hourLabel(hour))}
@@ -197,9 +202,11 @@ const Insights = (): React.JSX.Element => {
               <ArrowLeft size={14} aria-hidden="true" className="rtl:rotate-180" />
               {t('pager.insights.backToBoard')}
             </Link>
-            <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
-              {t('pager.insights.heading')}
-            </h1>
+            <GuideBeside guide="pager.insights" className="gap-4 pe-5 min-h-11">
+              <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
+                {t('pager.insights.heading')}
+              </h1>
+            </GuideBeside>
             <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-dim)' }}>
               {t('pager.insights.subheading')}
             </p>

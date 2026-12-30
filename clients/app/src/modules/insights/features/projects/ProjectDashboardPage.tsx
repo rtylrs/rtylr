@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Navigate, useNavigate, useParams } from '@tanstack/react-router';
@@ -42,47 +43,51 @@ const ProjectDashboardPage: React.FC = (): React.JSX.Element => {
   const header = (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.projectDashboard.title')}
-        </h1>
+        <GuideBeside guide="insights.projects" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.projectDashboard.title')}
+          </h1>
+        </GuideBeside>
         <p className="text-sm mt-0.5" style={{ color: 'var(--hub-text-muted)' }}>
           {t('insights.projectDashboard.subtitle')}
         </p>
       </div>
       {projects && projects.length > 0 && (
-        <label className="flex flex-col gap-1 text-xs sm:w-72">
-          <span style={{ color: 'var(--hub-text-muted)' }}>
-            {t('insights.projectDashboard.pickerLabel')}
-          </span>
-          <select
-            value={listed ? projectId : ''}
-            onChange={(event) =>
-              void navigate({
-                to: '/insights/projects/$projectId',
-                params: { projectId: event.target.value },
-              })
-            }
-            className="h-9 rounded-lg px-3 text-sm"
-            style={{
-              background: 'var(--hub-card)',
-              border: '1px solid var(--hub-border)',
-              color: 'var(--hub-text)',
-            }}
-          >
-            {!listed && (
-              <option value="" disabled>
-                {t('insights.projectDashboard.pickerPlaceholder')}
-              </option>
-            )}
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.visibility === 'private'
-                  ? t('insights.projectDashboard.privateOption', { name: project.name })
-                  : project.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <GuideBeside guide="insights.projects.picker" className="gap-4 pe-5 min-h-11">
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs sm:w-72 sm:flex-none">
+            <span style={{ color: 'var(--hub-text-muted)' }}>
+              {t('insights.projectDashboard.pickerLabel')}
+            </span>
+            <select
+              value={listed ? projectId : ''}
+              onChange={(event) =>
+                void navigate({
+                  to: '/insights/projects/$projectId',
+                  params: { projectId: event.target.value },
+                })
+              }
+              className="h-9 rounded-lg px-3 text-sm"
+              style={{
+                background: 'var(--hub-card)',
+                border: '1px solid var(--hub-border)',
+                color: 'var(--hub-text)',
+              }}
+            >
+              {!listed && (
+                <option value="" disabled>
+                  {t('insights.projectDashboard.pickerPlaceholder')}
+                </option>
+              )}
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.visibility === 'private'
+                    ? t('insights.projectDashboard.privateOption', { name: project.name })
+                    : project.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </GuideBeside>
       )}
     </div>
   );
