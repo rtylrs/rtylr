@@ -167,8 +167,10 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
           check();
           // A local timeout cannot cancel a money POST or release the drawer for closing.
           const result = await send();
-          // An offline sale is only waiting on this till, the server has not seen it.
-          if (kind !== 'offline') paymentTaken();
+          // A sale that is stored on this till is finished here, whatever becomes
+          // of the register now. The server has not seen it.
+          if (kind === 'offline') return result;
+          paymentTaken();
           check();
           return result;
         },

@@ -303,7 +303,9 @@ const Payment: React.FC = () => {
     setUnresolvedPriceIds(null);
     let confirmedGift: number | null = null;
     let paidOrder: number | null = null;
-    let queued = false;
+    // Once a sale is stored on this till, its cash, its receipt and the empty
+    // cart belong to it: no later check may leave one of them out.
+    let stored = false;
     let orderNumber = cartOrderNumber;
     try {
       const order = buildCheckoutOrder({
@@ -322,6 +324,7 @@ const Payment: React.FC = () => {
       const completed = await trade.run(async ({
         sessionId, locationId, businessId, settle, write, detail, saved: readSaved, rememberOrder, check, paymentTaken,
       }) => {
+        const checkUnlessStored = () => { if (!stored) check(); };
         if (verifiedScope) giftScope(verifiedScope);
         const prior = verifiedScope && serverOrderId
           ? await priorGift(String(serverOrderId), verifiedScope, sessionId, locationId, recoveringGift,
@@ -382,7 +385,7 @@ const Payment: React.FC = () => {
             if (verifiedScope && !gift.isCurrent()) throw new GiftOrderUnconfirmed();
             const id = useCartStore.getState().serverOrderId;
             await post();
-            if (kind === "offline") queued = true;
+            if (kind === "offline") stored = true;
             else paidOrder = id;
             if (verifiedScope) confirmedGift = id;
           }, kind),
@@ -397,11 +400,11 @@ const Payment: React.FC = () => {
               businessId, sessionId, locationId, tender: buildOfflineTender(method, order, saleCash),
             });
           },
-          recordCashSale: (amount, id) => { check(); recordCashSale(amount, id); },
+          recordCashSale: (amount, id) => { checkUnlessStored(); recordCashSale(amount, id); },
           saleCash,
           recordSaleCash: saleCash
             ? () => {
-                check();
+                checkUnlessStored();
                 recordSaleCash(
                   order.id,
                   drawerSides(saleCash.tendered, drawerCurrency),
@@ -412,7 +415,7 @@ const Payment: React.FC = () => {
           onOrderCreated: rememberOrder,
         });
         if (verifiedScope && checkout.status === "online") setPaidGiftOrder(checkout.orderId);
-        check();
+        checkUnlessStored();
         const posOrderNumber = checkout.status === "online" ? (checkout.orderNumber ?? cartOrderNumber ?? undefined) : undefined;
         const counterTicketOrderId = checkout.status === "online" &&
           isCounterTicketOrder(orderType, tablesEnabled ? tableId : null) ? String(checkout.orderId) : undefined;
@@ -423,7 +426,7 @@ const Payment: React.FC = () => {
         addReceipt(checkout.status === "online"
           ? { ...receipt, id: String(checkout.orderId), orderId: posOrderNumber || String(checkout.orderId), counterTicketOrderId }
           : receipt);
-        check();
+        checkUnlessStored();
         resetAfterCheckout({ newOrder, clearCart });
         return { paid: null, result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
       }, !serverOrderId && queuesOffline(method));
@@ -543,11 +546,6 @@ const Payment: React.FC = () => {
       // The money was taken, but the cart is no longer the one that was paid.
       if (paidOrder !== null && (trade.left() || (trade.current() && confirmedGift === null))) {
         tellPaid(orderNumber || String(paidOrder), false);
-        return;
-      }
-      // The sale is stored on this till, so it must not be rung up again.
-      if (queued && (trade.current() || trade.left())) {
-        toast.warning(t("payment.checkout.savedOffline"));
         return;
       }
       if (!trade.current()) return;
