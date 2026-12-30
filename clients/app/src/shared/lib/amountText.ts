@@ -1,4 +1,4 @@
-import { latinDigits } from '../../../../shared/lib/decimalInput';
+import { latinDigits } from './decimalInput';
 
 /** Marks an Arabic keyboard types. The thousands mark never carries a fraction. */
 const ARABIC_DECIMAL = '\u066B';
@@ -164,8 +164,15 @@ export function readQuantity(typed: string, decimal: string): number | undefined
 
 /** A whole part as it may be typed: digits only, or complete groups of three. */
 const WHOLE_PART = /^(\d*|[1-9]\d{0,2}([.,\s])\d{3}(\2\d{3})*)$/;
-/** "1,500": thousands, or one and a half with three decimals. */
 const ONE_COMMA_GROUP = /^[1-9]\d{0,2},\d{3}$/;
+
+/**
+ * Whether the text is one comma before exactly three digits in a language that
+ * writes decimals with a comma: "1,500" is 1500 or one and a half there.
+ */
+export function readsTwoWays(typed: string, decimal: string): boolean {
+  return decimal === ',' && ONE_COMMA_GROUP.test(plainAmount(typed, '.').trim());
+}
 
 /**
  * Reads an amount for a field that asks again when it is not sure: the plain
@@ -186,7 +193,7 @@ export function readExactAmount(
 ): string | undefined {
   // An Arabic thousands mark groups as a space does, and has to group as well.
   const text = plainAmount(typed.replace(/\u066C/g, ' '), '.').trim();
-  if (decimal === ',' && ONE_COMMA_GROUP.test(text)) return undefined;
+  if (readsTwoWays(text, decimal)) return undefined;
   const at = decimalAt(text, '.');
   const whole = at === -1 ? text : text.slice(0, at);
   const fraction = at === -1 ? '' : text.slice(at + 1);

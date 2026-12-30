@@ -2,9 +2,9 @@ import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import type { GuideTopicId } from '@voxire/guide';
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { decimalSeparator, readExactAmount } from '../../../../finance/shared/lib/amountText';
+import { decimalSeparator, readExactAmount } from '../../../../../shared/lib/amountText';
 import { BILLINGS } from '../data/model';
-import FieldError from './FieldError';
+import FieldError from '../../../../../shared/components/FieldError';
 
 export const Field: React.FC<{
   guide?: GuideTopicId;
