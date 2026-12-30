@@ -2,6 +2,8 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18n } from '../../shared/testUtils/i18nTestSetup';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
+import { useUserStore } from '../../../../shared/stores/userStore';
 import type {
   CashOutReportData,
   CashOutReportParams,
@@ -24,6 +26,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
+}));
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    to,
+    search,
+    children,
+  }: {
+    to: string;
+    search: Record<string, string>;
+    children: React.ReactNode;
+  }) => <a href={`${to}?${new URLSearchParams(search)}`}>{children}</a>,
 }));
 
 vi.mock('../../shared/hooks/queries/useInsightsRegister', () => ({
@@ -272,6 +286,42 @@ describe('Register Insights page', () => {
     // Unknown future type is never dropped and renders a readable fallback label.
     expect(screen.getByText('Petty expense future')).toBeInTheDocument();
     expect(screen.getByText('KWD 0.375')).toBeInTheDocument();
+  });
+
+  describe('the link to the till History', () => {
+    const link = () => screen.queryByRole('link', { name: 'Open Till history for these dates' });
+    const signIn = (effectiveAccess: ReturnType<typeof createEffectiveAccess>) =>
+      useUserStore.setState({ user: { id: 10, businessId: 1, effectiveAccess } });
+    afterEach(() => useUserStore.setState({ user: null }));
+
+    it('carries the days and location of the report', () => {
+      signIn(createEffectiveAccess('pos', { isOwner: true }));
+      render(<Register />);
+      expect(link()).toHaveAttribute('href', '/audit/till?from=2026-12-01&to=2026-12-15');
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: '11' } });
+      expect(link()).toHaveAttribute(
+        'href',
+        '/audit/till?from=2026-12-01&to=2026-12-15&location=11'
+      );
+    });
+
+    it('is not offered for a location outside the grant, nor to a cashier', () => {
+      const manager = createEffectiveAccess('pos', { permissions: ['pos:history:view'] });
+      manager.apps[0].permissionScopes['pos:history:view'] = [
+        { scopeType: 'pos_location', scopeId: '10' },
+      ];
+      signIn(manager);
+      const { unmount } = render(<Register />);
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: '10' } });
+      expect(link()).toBeVisible();
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: '11' } });
+      expect(link()).toBeNull();
+      unmount();
+
+      signIn(createEffectiveAccess('pos', { permissions: ['pos:register:use'] }));
+      render(<Register />);
+      expect(link()).toBeNull();
+    });
   });
 
   it('renders unassigned fallback labels for category, supplier and location groupings', () => {
