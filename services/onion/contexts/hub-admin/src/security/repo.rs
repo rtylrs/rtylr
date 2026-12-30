@@ -2,7 +2,7 @@ use sqlx::mysql::MySqlPool;
 use sqlx::Row;
 
 use crate::security::domain::{
-    LoginEntry, MFAFactorState, RecoveryCodeRow, SecurityError, SecuritySettings,
+    LoginEntry, MFAFactorState, RecoveryCodeRow, SecurityError, SecuritySettings, SignedInDevice,
 };
 
 fn authorization_schema_unavailable(error: &sqlx::Error) -> bool {
@@ -228,6 +228,38 @@ impl SecurityRepository {
             })
             .collect();
         Ok((entries, total))
+    }
+
+    /// The person's sign-ins that can still be renewed, in every business:
+    /// `session_id` first, then the newest.
+    pub async fn signed_in_devices(
+        &self,
+        user_id: i64,
+        session_id: i64,
+    ) -> Result<Vec<SignedInDevice>, SecurityError> {
+        let rows = sqlx::query(
+            "SELECT id, COALESCE(ip_address, ''), COALESCE(user_agent, ''), \
+                    CAST(created_at AS DATETIME) AS signed_in_at \
+             FROM user_sessions \
+             WHERE user_id = ? AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP \
+             ORDER BY id = ? DESC, user_sessions.created_at DESC, id DESC LIMIT 100",
+        )
+        .bind(user_id)
+        .bind(session_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_error)?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(SignedInDevice {
+                    id: row.try_get(0)?,
+                    ip: row.try_get(1)?,
+                    user_agent: row.try_get(2)?,
+                    signed_in_at: row.try_get(3)?,
+                })
+            })
+            .collect::<Result<_, _>>()
+            .map_err(map_error)
     }
 
     pub async fn invalidate_all_sessions(&self, user_id: i64) -> Result<(), SecurityError> {

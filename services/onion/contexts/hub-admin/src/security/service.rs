@@ -4,7 +4,7 @@ use chrono::{Duration, Utc};
 use onion_platform::backplane::Backplane;
 use onion_platform::tenant::TenantResolver;
 
-use crate::security::domain::{LoginEntry, SecurityError, SecuritySettings};
+use crate::security::domain::{LoginEntry, SecurityError, SecuritySettings, SignedInDevice};
 use crate::security::repo::SecurityRepository;
 use crate::security_crypto::{
     base32_encode_no_padding, check_password_hash, hash_password, match_totp, mfa_attempt_check,
@@ -124,6 +124,14 @@ impl SecurityService {
             entries.truncate(page_size as usize);
         }
         Ok((entries, total, has_more, page, page_size))
+    }
+
+    pub async fn signed_in_devices(
+        &self,
+        user_id: i64,
+        session_id: i64,
+    ) -> Result<Vec<SignedInDevice>, SecurityError> {
+        self.repo.signed_in_devices(user_id, session_id).await
     }
 
     pub async fn invalidate_all_sessions(&self, user_id: i64) -> Result<(), SecurityError> {

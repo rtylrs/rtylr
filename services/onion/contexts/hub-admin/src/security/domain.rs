@@ -18,6 +18,15 @@ pub struct LoginEntry {
     pub created_at: Option<NaiveDateTime>,
 }
 
+/// An open password or Google sign-in of the person.
+#[derive(Debug, Clone, Default)]
+pub struct SignedInDevice {
+    pub id: i64,
+    pub ip: String,
+    pub user_agent: String,
+    pub signed_in_at: Option<NaiveDateTime>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct MFAFactorState {
     pub factor_enrolled: bool,
