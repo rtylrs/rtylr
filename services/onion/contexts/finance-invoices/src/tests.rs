@@ -808,3 +808,112 @@ async fn an_invoice_with_a_payment_keeps_its_status() -> sqlx::Result<()> {
     run(clean).await?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn the_overdue_filter_lists_every_invoice_past_its_date_with_money_left() -> sqlx::Result<()>
+{
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let (b, other) = (9_607_001_i64, 9_607_002_i64);
+    let clean = format!("DELETE FROM finance_invoices WHERE business_id IN ({b},{other})");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    let today = onion_platform::invoices::today(b);
+    let mut rows = vec![format!(
+        "({other},{other},8,'other','A','sent','2026-01-01','2026-01-01',9,9)"
+    )];
+    for status in [
+        "draft",
+        "sent",
+        "viewed",
+        "partial",
+        "paid",
+        "overdue",
+        "cancelled",
+        "void",
+    ] {
+        for (day, due) in [
+            ("yesterday", today.pred_opt().unwrap()),
+            ("today", today),
+            ("tomorrow", today.succ_opt().unwrap()),
+        ] {
+            for left in ["0.00", "0.01"] {
+                rows.push(format!("({b},{b},IF('{status}'='viewed',8,9),'{status} {day} {left}','A','{status}','2026-01-01','{due}',9,{left})"));
+            }
+        }
+    }
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices(owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_due) VALUES {}", rows.join(","))))
+        .execute(&pool).await?;
+    let s = Store(pool.clone());
+    let numbers = |page: &crate::wire::ListInvoicesResponse| {
+        page.invoices
+            .iter()
+            .map(|i| i.invoice_number.clone())
+            .collect::<Vec<_>>()
+    };
+    let ask = |status: &str| ListInvoicesRequest {
+        status: status.into(),
+        page_size: 100,
+        ..Default::default()
+    };
+    let late = ["sent", "viewed", "partial", "overdue"].map(|s| format!("{s} yesterday 0.01"));
+
+    let all = s.list(b, ask("")).await?;
+    assert_eq!(all.invoices.len(), 48);
+    for invoice in &all.invoices {
+        let expected = late.contains(&invoice.invoice_number);
+        assert_eq!(
+            invoice.overdue,
+            Some(expected),
+            "{}",
+            invoice.invoice_number
+        );
+        let detail = s.detail(b, invoice.id).await?.invoice.unwrap();
+        assert_eq!(detail.overdue, Some(expected), "{}", invoice.invoice_number);
+        assert_eq!(detail.status, invoice.status);
+        let json = serde_json::to_value(invoice).unwrap();
+        assert_eq!(json["overdue"], serde_json::json!(expected));
+    }
+
+    let overdue = s.list(b, ask("overdue")).await?;
+    assert_eq!(numbers(&overdue), late);
+    let dashboard = onion_finance_reports::infrastructure::Store(pool.clone())
+        .dashboard(b, today)
+        .await?;
+    assert_eq!(dashboard.overdue_invoice_count, 4);
+    let mut paged = Vec::new();
+    for (page, more) in [(1, true), (2, false)] {
+        let part = s
+            .list(
+                b,
+                ListInvoicesRequest {
+                    page,
+                    page_size: 3,
+                    ..ask("overdue")
+                },
+            )
+            .await?;
+        assert_eq!(part.has_more, more);
+        paged.extend(numbers(&part));
+    }
+    assert_eq!(paged, late);
+    let customer = ListInvoicesRequest {
+        customer_id: Some(8),
+        ..ask("overdue")
+    };
+    assert_eq!(numbers(&s.list(b, customer).await?), late[1..2]);
+    let search = ListInvoicesRequest {
+        search: late[2].clone(),
+        ..ask("overdue")
+    };
+    assert!(numbers(&s.list(b, search).await?).contains(&late[2]));
+    // Reconcile reads the sent ones, late or not.
+    let sent = s.list(b, ask("sent")).await?;
+    assert_eq!(sent.invoices.len(), 6);
+    assert!(numbers(&sent).contains(&late[0]));
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    Ok(())
+}
