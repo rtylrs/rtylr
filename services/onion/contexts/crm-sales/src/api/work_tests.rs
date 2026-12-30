@@ -327,3 +327,63 @@ async fn the_call_of_a_task_needs_the_permission_to_edit() {
     );
     assert_eq!(logged().await.unwrap(), (4, 1));
 }
+
+/// The Portal keeps unclear amounts out. A row that still brings one fails alone.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_lead_import_fails_only_the_row_whose_amount_is_unclear() {
+    const BUSINESSES: [i64; 2] = [8_231, 8_232];
+    let (db, _, s) = sales(BUSINESSES).await;
+    let [b, other] = BUSINESSES;
+    let batch = s.repo.start(b, 1, "list.csv".into(), 3).await.unwrap();
+    let body = json!({"duplicates": "skip", "source": "list", "rows": [
+        {"row": 2, "lead": {"company_name": "Cedar", "value": "8.50"}},
+        {"row": 3, "lead": {"company_name": "Olive", "value": "1.500"}},
+        {"row": 4, "lead": {"company_name": "Pine", "value": "1500"}},
+    ]});
+    let import = |u: AuthUser| {
+        crate::api::imports::rows(
+            State(s.clone()),
+            Extension(u),
+            Path(batch.id.to_string()),
+            request(body.clone()),
+        )
+    };
+    let read_only = person(b, Some(&["crm:customers:view"]));
+    assert_eq!(
+        import(read_only).await.unwrap_err().status(),
+        StatusCode::FORBIDDEN
+    );
+    // Somebody else's business does not have this import.
+    assert!(import(person(other, None)).await.is_err());
+
+    let answer = import(person(b, None)).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(answer.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+    let mut outcomes: Vec<_> = answer["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["row"].as_i64().unwrap(), r["outcome"].as_str().unwrap()))
+        .collect();
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, [(2, "created"), (3, "failed"), (4, "created")]);
+    let saved: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT business_id,company_name,CAST(value AS CHAR) FROM crm_leads WHERE business_id IN (?,?) ORDER BY id",
+    )
+    .bind(b)
+    .bind(other)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        saved,
+        [
+            (b, "Cedar".into(), "8.50".into()),
+            (b, "Pine".into(), "1500.00".into())
+        ]
+    );
+}
