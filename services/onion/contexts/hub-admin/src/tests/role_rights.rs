@@ -116,6 +116,11 @@ impl Rights {
             .iter()
             .map(|id| format!("pos_location:{id}"))
             .collect();
+        self.assign_for(person, role, &scopes).await
+    }
+
+    /// Gives the role for these scopes, sent as they are written.
+    async fn assign_for(&self, person: &str, role: i64, scopes: &[String]) -> (u16, i64) {
         let body = json!({
             "role_id": role.to_string(),
             "app_id": "pos",
@@ -455,6 +460,35 @@ async fn a_right_held_for_one_shop_is_given_for_that_shop_only() {
         .on_team_page("shop", "colleague", serve, Some(here))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn a_role_is_given_only_for_well_written_locations_of_the_business() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let rights = rights().await;
+    let serve = rights
+        .team
+        .role("pos", "serve", None, &[&rights.pos[1]])
+        .await;
+    let other = team(&[]).await;
+    let here = format!("pos_location:{}", rights.shop);
+    let foreign = format!("pos_location:{}", other.location(other.business).await);
+    let garbage = "garbage".to_string();
+    let before = rights.saved().await;
+    for (person, scopes, expected) in [
+        ("shop", vec![here.clone(), garbage.clone()], 400),
+        ("shop", vec![garbage.clone()], 403),
+        ("shop", vec![foreign.clone()], 403),
+        ("shop", vec![here.clone(), foreign.clone()], 403),
+        ("manager", vec![garbage.clone()], 400),
+        ("manager", vec![here, garbage], 400),
+        ("manager", vec![foreign], 400),
+    ] {
+        let (status, _) = rights.assign_for(person, serve, &scopes).await;
+        assert_eq!(status, expected, "{person} {scopes:?}");
+        assert_eq!(rights.saved().await, before, "{person} {scopes:?}");
+    }
 }
 
 #[tokio::test]
