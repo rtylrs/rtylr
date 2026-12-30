@@ -18,7 +18,11 @@ interface Stored {
   drawer?: number;
 }
 const server = vi.hoisted(() => {
-  const cents = (value: number) => Math.round(value * 100) / 100;
+  /** Two decimals, an exact half to the even cent, as the server writes its totals. */
+  const cents = (value: number) =>
+    Number.isInteger(value * 8) && !Number.isInteger(value * 4)
+      ? (2 * Math.round(value * 50)) / 100
+      : Number(value.toFixed(2));
   const sums = (lines: Line[]) => {
     const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
     const tax = lines.reduce((sum, line) => sum + (line.unitPrice * line.quantity * line.taxRate) / 100, 0);
@@ -28,8 +32,12 @@ const server = vi.hoisted(() => {
   return {
     state,
     reset(unitPrice = 50) {
-      state.lines = [{ unitPrice, quantity: 2, taxRate: 10 }];
-      state.order = { discount: 0, total: cents(unitPrice * 2.2) };
+      this.open([{ unitPrice, quantity: 2, taxRate: 10 }]);
+    },
+    open(lines: Line[]) {
+      const { subtotal, tax } = sums(lines);
+      state.lines = lines;
+      state.order = { discount: 0, total: cents(subtotal + tax) };
     },
     detail() {
       const { subtotal, tax } = sums(state.lines);
@@ -38,7 +46,9 @@ const server = vi.hoisted(() => {
         order: {
           id: '31', orderNumber: '31', sessionId: '10', locationId: '1', status: 'pending', subtotal,
           taxAmount: total ? cents(total - subtotal + discount) : tax, discountAmount: discount, total,
-          items: [{ id: '41', menuItemId: '5', name: 'Cake', ...state.lines[0], status: 'pending' }],
+          items: state.lines.map((line, i) => ({
+            id: String(41 + i), menuItemId: String(5 + i), name: 'Cake', ...line, status: 'pending',
+          })),
         },
       };
     },
@@ -524,4 +534,34 @@ it('keeps the cashier where they went while the discount was sent', async () => 
   answer();
   await waitFor(() => expect(confirmButton().textContent).toContain('$99.00'));
   expect(toast.success).toHaveBeenCalledWith('Discount applied. New total: $99.00');
+});
+
+it.each([
+  ['at 11%', 11],
+  ['with the tax in their prices', 0],
+])('charges three lines %s less 10% at the first press', async (_case, taxRate) => {
+  server.open([
+    { unitPrice: 4.35, quantity: 1, taxRate }, { unitPrice: 2.71, quantity: 3, taxRate }, { unitPrice: 3.99, quantity: 2, taxRate },
+  ]);
+  await reopen();
+  await discount();
+  await tender('cash');
+  fireEvent.click(confirmButton());
+  await screen.findByText('Receipt page');
+  expect(toast.error).not.toHaveBeenCalled();
+  const { total } = server.state.order;
+  expect(booked(null)).toMatchObject({ sent: [total], stored: { paid: total, change: 0, drawer: total }, tillDrawer: [total] });
+});
+
+it('asks once, not for ever, when the server rounds half a cent the other way', async () => {
+  server.open([{ unitPrice: 3.75, quantity: 1, taxRate: 10 }]);
+  await reopen();
+  await tender('cash');
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(confirmButton().textContent).toContain('$4.12'));
+  await waitFor(() => expect(confirmButton()).toHaveProperty('disabled', false));
+  fireEvent.click(confirmButton());
+  await screen.findByText('Receipt page');
+  expect(toast.error).toHaveBeenCalledOnce();
+  expect(server.state.order).toMatchObject({ total: 4.12, paid: 4.12, change: 0 });
 });
