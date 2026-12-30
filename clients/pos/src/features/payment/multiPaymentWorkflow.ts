@@ -1,6 +1,7 @@
 import type { PaymentEntry } from '../../shared/types/pos';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
 import type { ChargeOrderRequest } from './checkoutWorkflow';
+import { roundCents } from '../../shared/utils/orderCalc';
 
 import { type GiftDrawer, type GiftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from './giftSettlement';
 
@@ -22,19 +23,18 @@ function parseOrderId(orderId: string | undefined): number {
 
 /** What the customer paid in cash: entries never exceed what is owed, so change is already out. */
 export function cashPart(payments: readonly PaymentEntry[]): number {
-  return payments.reduce(
+  return roundCents(payments.reduce(
     (sum, { method, amount }) => (method === 'cash' && Number.isFinite(amount) && amount > 0 ? sum + amount : sum),
     0,
-  );
+  ));
 }
 
 // The backend payment endpoint records one payment_method per order. A split
 // tender is recorded as one payment for the combined amount under the method
 // that covered the largest share, plus its cash part: the drawer counts only
 // cashAmount, so $60 card and $40 cash puts $40 in the drawer, not $0 or $100.
-// The tip is already collected as part of the tender amounts (the screen
-// requires payments to cover the tip-inclusive total), so it must NOT be added
-// again here.
+// Both sums are rounded to cents: $0.36 and $0.69 add up to 1.0499999999999998,
+// which the server refuses as less than an order of $1.05.
 export function collapsePayments(
   orderId: string,
   payments: PaymentEntry[]
@@ -67,7 +67,7 @@ export function collapsePayments(
   return {
     orderId,
     paymentMethod: dominantMethod,
-    amountPaid,
+    amountPaid: roundCents(amountPaid),
     cashAmount: cashPart(payments),
   };
 }

@@ -280,7 +280,12 @@ impl TeamService {
                 .get(&grant.role_id)
                 .is_some_and(|(app_id, permissions)| {
                     *app_id == grant.app_id
-                        && can_delegate_permissions(Some(access), app_id, permissions)
+                        && can_delegate_permissions(
+                            Some(access),
+                            app_id,
+                            permissions,
+                            &grant.scopes,
+                        )
                 })
         })
     }

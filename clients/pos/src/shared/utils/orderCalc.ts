@@ -47,13 +47,17 @@ export function applyFlatDiscount(subtotal: number, flatAmount: number): number 
   return Math.max(0, roundCents(subtotal - flatAmount));
 }
 
-/** Split a total evenly across N seats, distributing any rounding remainder
- *  to the first seat. */
-export function splitEvenly(total: number, seats: number): number[] {
+/**
+ * Split a total evenly across N seats, giving any rounding remainder to the
+ * first seat. With `whole`, a total without decimals is split without them.
+ */
+export function splitEvenly(total: number, seats: number, whole = false): number[] {
   if (!Number.isFinite(total) || total < 0) return [];
   const n = Math.floor(seats);
   if (n <= 1) return [roundCents(total)];
-  const perSeat = Math.floor((total * 100) / n) / 100;
-  const remainder = roundCents(total - perSeat * n);
-  return [roundCents(perSeat + remainder), ...Array(n - 1).fill(perSeat)];
+  // Counted in cents: 2.3 * 100 is 229.99999999999997 and would lose one.
+  const cents = Math.round(total * 100);
+  const step = whole && cents % 100 === 0 ? 100 : 1;
+  const perSeat = Math.floor(cents / step / n) * step;
+  return [(cents - perSeat * (n - 1)) / 100, ...Array<number>(n - 1).fill(perSeat / 100)];
 }

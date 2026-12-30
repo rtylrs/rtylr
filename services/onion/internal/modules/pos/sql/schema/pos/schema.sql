@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS `pos_refunds` (
   `order_id` bigint NOT NULL,
   `session_id` bigint DEFAULT NULL,
   `amount` decimal(18,2) NOT NULL,
+  `cash_amount` decimal(18,2) DEFAULT NULL,
   `reason` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `refunded_by` bigint DEFAULT NULL,
   `idempotency_key` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,

@@ -747,12 +747,14 @@ impl SqlxSessionRepository {
                 .map_err(|error| SessionError::Other(error.to_string()))?,
         )?;
 
+        // A refund that does not say how much of it was cash counts as all cash on
+        // a cash order and as none on any other.
         let row = sqlx::query(
-            "SELECT CAST(COALESCE(SUM(r.amount), 0) AS CHAR) \
+            "SELECT CAST(COALESCE(SUM(COALESCE(r.cash_amount, \
+                    CASE WHEN o.payment_method = 'cash' THEN r.amount ELSE 0 END)), 0) AS CHAR) \
              FROM pos_refunds r \
              JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id \
-             WHERE r.business_id = ? AND COALESCE(r.session_id, o.session_id) = ? \
-               AND o.payment_method = 'cash'",
+             WHERE r.business_id = ? AND COALESCE(r.session_id, o.session_id) = ?",
         )
         .bind(business_id)
         .bind(session_id)
