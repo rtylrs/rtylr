@@ -555,6 +555,20 @@ it('saves the cart before Multi payment charges the order', async () => {
   expect(server.state.order.total).toBe(154);
 });
 
+it('closes the cart instead of opening Multi payment when its order is already paid', async () => {
+  await reopen();
+  await tender('cash');
+  put.mockClear();
+  server.state.status = 'paid';
+  fireEvent.click(screen.getByRole('button', { name: 'Multi-pay' }));
+  await waitFor(() => expect(useCartStore.getState().items).toHaveLength(0));
+  expect(toast.success).toHaveBeenCalledWith(
+    'Order #31 was already paid. Nothing was charged again. Its receipt is under Receipts.',
+  );
+  expect(put).not.toHaveBeenCalled();
+  expect(processPayment).not.toHaveBeenCalled();
+});
+
 it('leaves the order with its discount in Orders, where it is paid in full', async () => {
   await reopen();
   await discount();
