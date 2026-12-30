@@ -605,3 +605,47 @@ async fn an_order_without_a_location_needs_a_drawer_without_one() -> sqlx::Resul
     assert_eq!(shop.totals(till).await?, ("6.00".into(), "6.00".into(), 1));
     shop.close().await
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn the_cash_part_of_an_online_order_goes_back_from_the_drawer_that_took_it(
+) -> sqlx::Result<()> {
+    let shop = Shop::open().await?;
+    let (ana, ben) = (shop.business, shop.business + 1);
+    let till = shop.till(ana, shop.location).await?;
+    let back = |by, order: i64, key: &'static str| {
+        let app = shop.app.clone().layer(Extension(shop.person(by)));
+        async move {
+            app.oneshot(
+                Request::post(format!("/pos/orders/refunds/v1/orders/{order}/refund"))
+                    .header("Idempotency-Key", key)
+                    .body(Body::from(
+                        json!({"amount":6,"cash_amount":2,"reason":"returned"}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+        }
+    };
+    // Ben has no drawer of his own.
+    for (by, key) in [(ana, "own"), (ben, "other")] {
+        let order = shop.guest("delivery").await;
+        assert_eq!(shop.pay(ana, order, SPLIT).await, StatusCode::OK);
+        assert_eq!(shop.expected(till).await, dollars(52));
+        assert_eq!(back(by, order, key).await, StatusCode::OK);
+        assert_eq!(shop.expected(till).await, dollars(50));
+    }
+    let order = shop.guest("delivery").await;
+    assert_eq!(shop.pay(ana, order, SPLIT).await, StatusCode::OK);
+    sqlx::query(
+        "UPDATE pos_sessions SET status='closed',closed_at=NOW() WHERE business_id=? AND id=?",
+    )
+    .bind(shop.business)
+    .bind(till)
+    .execute(&shop.pool)
+    .await?;
+    assert_eq!(back(ben, order, "late").await, StatusCode::CONFLICT);
+    shop.close().await
+}
