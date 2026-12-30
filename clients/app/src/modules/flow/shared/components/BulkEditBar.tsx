@@ -1,5 +1,5 @@
 import { GuideBeside } from '../../../../shared/components/GuideBeside';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, Trash2, Archive, Flag, Timer } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,6 +19,7 @@ import { useMyIssues } from '../../features/tasks/useMyIssues';
 import { useCycles } from '../../features/cycles/useCycles';
 import { canEditTask, canDelete } from '../lib/roleUtils';
 import { askFollowUpOutcome } from '../lib/crmTask';
+import ConfirmDialog from './ConfirmDialog';
 import FlowSelect from './FlowSelect';
 
 const t = (key: string, options?: Record<string, unknown>): string =>
@@ -50,6 +51,7 @@ export const BulkEditBar: React.FC = () => {
   const bulkArchive = useBulkUpdateArchive();
   const bulkCycle = useBulkUpdateCycle();
   const bulkDelete = useBulkDelete();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   // Selection is global and cross-project views (Triage, My issues) let it span
   // projects, so a bulk action can reach several projects at once. Gate on the
@@ -121,126 +123,142 @@ export const BulkEditBar: React.FC = () => {
     bulkDelete.isPending;
 
   return (
-    <AnimatePresence>
-      <motion.div
-        // `isPending` goes through `animate`, not `style`. A style opacity beside
-        // an animated one pins the value and the animation stops running; on
-        // TaskCard the same conflict left every board card invisible
-        // (rtylr#1078). Here the style always set a number, so the bar was
-        // visible and only its entrance was dead, which is why it went unnoticed.
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: isPending ? 0.7 : 1, y: 0 }}
-        exit={{ opacity: 0, y: 20 }}
-        className="fixed left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl px-3 py-2 has-[.selection-guide]:whitespace-nowrap has-[.selection-guide]:[&>button]:min-h-11 has-[.selection-guide]:[&>button]:min-w-11 has-[.selection-guide]:[&>button]:shrink-0 has-[.selection-guide]:[&_.flow-select-trigger]:min-h-11"
-        style={{
-          bottom: 'max(1.5rem, env(safe-area-inset-bottom))',
-          background: 'var(--flow-card)',
-          border: '1px solid var(--flow-border)',
-          boxShadow: 'var(--flow-shadow)',
-        }}
-      >
-        <GuideBeside guide="flow.selection" className="selection-guide shrink-0 gap-4 pe-3.5">
-          <span className="text-flow-meta font-semibold px-2" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.bulkEdit.selectedCount', { count: selectedTaskIds.length })}
-          </span>
-        </GuideBeside>
-        <div className="h-4 w-px mx-1" style={{ background: 'var(--flow-border)' }} />
-        <button
-          type="button"
-          disabled={isPending || !canEdit}
-          title={!canEdit ? t(editBlockedReason) : undefined}
-          onClick={() => void markDone().catch(() => toast.error(t('flowErrors.generic')))}
-          className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
-          style={{ color: 'var(--flow-text-muted)' }}
+    <>
+      <AnimatePresence>
+        <motion.div
+          // `isPending` goes through `animate`, not `style`. A style opacity beside
+          // an animated one pins the value and the animation stops running; on
+          // TaskCard the same conflict left every board card invisible
+          // (rtylr#1078). Here the style always set a number, so the bar was
+          // visible and only its entrance was dead, which is why it went unnoticed.
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: isPending ? 0.7 : 1, y: 0 }}
+          exit={{ opacity: 0, y: 20 }}
+          className="fixed left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl px-3 py-2 has-[.selection-guide]:whitespace-nowrap has-[.selection-guide]:[&>button]:min-h-11 has-[.selection-guide]:[&>button]:min-w-11 has-[.selection-guide]:[&>button]:shrink-0 has-[.selection-guide]:[&_.flow-select-trigger]:min-h-11"
+          style={{
+            bottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+            background: 'var(--flow-card)',
+            border: '1px solid var(--flow-border)',
+            boxShadow: 'var(--flow-shadow)',
+          }}
         >
-          <Check size={11} /> {t('flow.bulkEdit.markDone')}
-        </button>
-        <button
-          type="button"
-          disabled={isPending || !canEdit}
-          title={!canEdit ? t(editBlockedReason) : undefined}
-          onClick={() =>
-            bulkPriority
-              .mutateAsync({ ids: selectedTaskIds, priority: 'urgent' })
-              .then(() => clearSelection())
-              .catch(() => toast.error(t('flowErrors.generic')))
-          }
-          className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          <Flag size={11} /> {t('flow.bulkEdit.setUrgent')}
-        </button>
-        {singleProjectId && openCycles.length > 0 && (
-          <span
-            className="inline-flex shrink-0"
+          <GuideBeside guide="flow.selection" className="selection-guide shrink-0 gap-4 pe-3.5">
+            <span
+              className="text-flow-meta font-semibold px-2"
+              style={{ color: 'var(--flow-text)' }}
+            >
+              {t('flow.bulkEdit.selectedCount', { count: selectedTaskIds.length })}
+            </span>
+          </GuideBeside>
+          <div className="h-4 w-px mx-1" style={{ background: 'var(--flow-border)' }} />
+          <button
+            type="button"
+            disabled={isPending || !canEdit}
             title={!canEdit ? t(editBlockedReason) : undefined}
+            onClick={() => void markDone().catch(() => toast.error(t('flowErrors.generic')))}
+            className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
+            style={{ color: 'var(--flow-text-muted)' }}
           >
-            <FlowSelect
-              value=""
-              placeholder={t('flow.bulkEdit.moveToCycle')}
-              label={t('flow.bulkEdit.moveToCycle')}
-              leading={<Timer size={11} aria-hidden />}
-              muted
-              disabled={isPending || !canEdit}
-              options={[
-                { value: BACKLOG_OPTION, label: t('flow.taskDetail.noCycle') },
-                ...openCycles.map((c) => ({ value: c.id, label: c.name })),
-              ]}
-              onChange={(value) =>
-                bulkCycle
-                  .mutateAsync({
-                    ids: selectedTaskIds,
-                    cycleId: value === BACKLOG_OPTION ? '' : value,
-                  })
-                  .then(() => clearSelection())
-                  .catch(() => toast.error(t('flowErrors.generic')))
-              }
-              className="h-7 text-flow-meta"
-            />
-          </span>
-        )}
-        <button
-          type="button"
-          disabled={isPending || !canEdit}
-          title={!canEdit ? t(editBlockedReason) : undefined}
-          onClick={() =>
-            bulkArchive
-              .mutateAsync({ ids: selectedTaskIds })
-              .then(() => clearSelection())
-              .catch(() => toast.error(t('flowErrors.generic')))
-          }
-          className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          <Archive size={11} /> {t('flow.bulkEdit.archive')}
-        </button>
-        <button
-          type="button"
-          disabled={isPending || !canRemove}
-          title={!canRemove ? t(deleteBlockedReason) : undefined}
-          onClick={() =>
-            bulkDelete
-              .mutateAsync(selectedTaskIds)
-              .then(() => clearSelection())
-              .catch(() => toast.error(t('flowErrors.generic')))
-          }
-          className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
-          style={{ color: 'var(--flow-danger-fg)' }}
-        >
-          <Trash2 size={11} /> {t('flowCommon.delete')}
-        </button>
-        <div className="h-4 w-px mx-1" style={{ background: 'var(--flow-border)' }} />
-        <button
-          type="button"
-          onClick={clearSelection}
-          aria-label={t('flow.bulkEdit.clearSelectionLabel')}
-          className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
-          style={{ color: 'var(--flow-text-dim)' }}
-        >
-          <X size={12} />
-        </button>
-      </motion.div>
-    </AnimatePresence>
+            <Check size={11} /> {t('flow.bulkEdit.markDone')}
+          </button>
+          <button
+            type="button"
+            disabled={isPending || !canEdit}
+            title={!canEdit ? t(editBlockedReason) : undefined}
+            onClick={() =>
+              bulkPriority
+                .mutateAsync({ ids: selectedTaskIds, priority: 'urgent' })
+                .then(() => clearSelection())
+                .catch(() => toast.error(t('flowErrors.generic')))
+            }
+            className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            <Flag size={11} /> {t('flow.bulkEdit.setUrgent')}
+          </button>
+          {singleProjectId && openCycles.length > 0 && (
+            <span
+              className="inline-flex shrink-0"
+              title={!canEdit ? t(editBlockedReason) : undefined}
+            >
+              <FlowSelect
+                value=""
+                placeholder={t('flow.bulkEdit.moveToCycle')}
+                label={t('flow.bulkEdit.moveToCycle')}
+                leading={<Timer size={11} aria-hidden />}
+                muted
+                disabled={isPending || !canEdit}
+                options={[
+                  { value: BACKLOG_OPTION, label: t('flow.taskDetail.noCycle') },
+                  ...openCycles.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+                onChange={(value) =>
+                  bulkCycle
+                    .mutateAsync({
+                      ids: selectedTaskIds,
+                      cycleId: value === BACKLOG_OPTION ? '' : value,
+                    })
+                    .then(() => clearSelection())
+                    .catch(() => toast.error(t('flowErrors.generic')))
+                }
+                className="h-7 text-flow-meta"
+              />
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={isPending || !canEdit}
+            title={!canEdit ? t(editBlockedReason) : undefined}
+            onClick={() =>
+              bulkArchive
+                .mutateAsync({ ids: selectedTaskIds })
+                .then(() => clearSelection())
+                .catch(() => toast.error(t('flowErrors.generic')))
+            }
+            className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            <Archive size={11} /> {t('flow.bulkEdit.archive')}
+          </button>
+          <button
+            type="button"
+            disabled={isPending || !canRemove}
+            title={!canRemove ? t(deleteBlockedReason) : undefined}
+            onClick={() => setConfirmingDelete(true)}
+            className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
+            style={{ color: 'var(--flow-danger-fg)' }}
+          >
+            <Trash2 size={11} /> {t('flowCommon.delete')}
+          </button>
+          <div className="h-4 w-px mx-1" style={{ background: 'var(--flow-border)' }} />
+          <button
+            type="button"
+            onClick={clearSelection}
+            aria-label={t('flow.bulkEdit.clearSelectionLabel')}
+            className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
+            style={{ color: 'var(--flow-text-dim)' }}
+          >
+            <X size={12} />
+          </button>
+        </motion.div>
+      </AnimatePresence>
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={t('flow.bulkEdit.deleteTitle', { count: selectedTaskIds.length })}
+        description={t('flow.bulkEdit.deleteWarning')}
+        confirmLabel={t('flowCommon.delete')}
+        cancelLabel={t('flowCommon.cancel')}
+        pending={bulkDelete.isPending}
+        onConfirm={() =>
+          void bulkDelete
+            .mutateAsync(selectedTaskIds)
+            .then(() => clearSelection())
+            .catch(() => toast.error(t('flowErrors.generic')))
+            .finally(() => setConfirmingDelete(false))
+        }
+      />
+    </>
   );
 };
 

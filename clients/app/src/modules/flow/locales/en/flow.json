@@ -1294,7 +1294,10 @@
     "setUrgent": "Set urgent",
     "archive": "Archive",
     "selectedCount": "{{count}} selected",
-    "moveToCycle": "Move to cycle"
+    "moveToCycle": "Move to cycle",
+    "deleteTitle_one": "Delete {{count}} task?",
+    "deleteTitle_other": "Delete {{count}} tasks?",
+    "deleteWarning": "This cannot be undone. To keep the work, choose Archive instead."
   },
   "allProjects": {
     "title": "All projects",

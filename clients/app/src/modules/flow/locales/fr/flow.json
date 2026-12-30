@@ -1313,7 +1313,11 @@
     "setUrgent": "Définir comme urgent",
     "archive": "Archiver",
     "selectedCount": "{{count}} sélectionnée(s)",
-    "moveToCycle": "Déplacer vers le cycle"
+    "moveToCycle": "Déplacer vers le cycle",
+    "deleteTitle_one": "Supprimer {{count}} tâche ?",
+    "deleteTitle_many": "Supprimer {{count}} tâches ?",
+    "deleteTitle_other": "Supprimer {{count}} tâches ?",
+    "deleteWarning": "Cette action est irréversible. Pour garder le travail, choisissez plutôt « Archiver »."
   },
   "allProjects": {
     "title": "Tous les projets",

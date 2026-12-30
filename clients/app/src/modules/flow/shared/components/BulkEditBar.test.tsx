@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 import { useFinishedCalls } from '../../../crm/features/sales/data/finishedCalls';
 import { useUserStore } from '../stores/userStore';
@@ -33,6 +33,7 @@ vi.mock('../stores/flowStore', () => ({
 }));
 
 const saveStatus = vi.hoisted(() => vi.fn());
+const removeTasks = vi.hoisted(() => vi.fn());
 const myTasks = vi.hoisted(() => ({ data: [] as unknown[] }));
 vi.mock('../../features/tasks/useMyIssues', () => ({ useMyIssues: () => myTasks }));
 vi.mock('../../features/tasks/useTasks', () => ({
@@ -45,7 +46,7 @@ vi.mock('../../features/tasks/useTasks', () => ({
   useBulkUpdatePriority: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useBulkUpdateArchive: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useBulkUpdateCycle: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useBulkDelete: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useBulkDelete: () => ({ isPending: false, mutateAsync: removeTasks }),
 }));
 
 vi.mock('../../features/cycles/useCycles', () => ({
@@ -60,7 +61,10 @@ vi.mock('../lib/currentUser', () => ({
 }));
 
 vi.mock('../services/i18next', () => ({
-  default: { t: (key: string) => key },
+  default: {
+    t: (key: string, options?: { count?: number }) =>
+      options?.count === undefined ? key : `${key} ${options.count}`,
+  },
 }));
 
 vi.mock('motion/react', () => ({
@@ -185,6 +189,51 @@ describe('BulkEditBar resolves its selection from the task query (#1042)', () =>
     const { container } = render(<BulkEditBar />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('BulkEditBar deleting tasks', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    storeState.selectedTaskIds = ['1', '2', '3'];
+    tasksResult.data = storeState.selectedTaskIds.map((id) => ({ id, projectId: '900' }));
+    detailsState.value = [];
+    restrictingRole.value = 'admin';
+    removeTasks.mockResolvedValue({ saved: ['1', '2', '3'] });
+  });
+  const inDialog = (name: string): HTMLElement =>
+    within(screen.getByRole('dialog', { name: 'flow.bulkEdit.deleteTitle 3' })).getByRole(
+      'button',
+      { name }
+    );
+
+  it('asks first, with the number of tasks', () => {
+    render(<BulkEditBar />);
+    fireEvent.click(deleteButton());
+
+    expect(removeTasks).not.toHaveBeenCalled();
+    expect(inDialog('flowCommon.delete')).toBeEnabled();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('flow.bulkEdit.deleteWarning');
+  });
+
+  it('deletes nothing and keeps the selection when it is cancelled', () => {
+    render(<BulkEditBar />);
+    fireEvent.click(deleteButton());
+    fireEvent.click(inDialog('flowCommon.cancel'));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(removeTasks).not.toHaveBeenCalled();
+    expect(storeState.clearSelection).not.toHaveBeenCalled();
+  });
+
+  it('deletes the selected tasks once it is confirmed', async () => {
+    render(<BulkEditBar />);
+    fireEvent.click(deleteButton());
+    fireEvent.click(inDialog('flowCommon.delete'));
+
+    await waitFor(() => expect(storeState.clearSelection).toHaveBeenCalledTimes(1));
+    expect(removeTasks).toHaveBeenCalledTimes(1);
+    expect(removeTasks).toHaveBeenCalledWith(['1', '2', '3']);
   });
 });
 

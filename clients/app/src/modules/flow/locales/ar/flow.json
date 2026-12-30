@@ -1382,7 +1382,14 @@
     "setUrgent": "تعيين كعاجل",
     "archive": "أرشفة",
     "selectedCount": "{{count}} محددة",
-    "moveToCycle": "نقل إلى دورة"
+    "moveToCycle": "نقل إلى دورة",
+    "deleteTitle_zero": "هل تريد حذف {{count}} مهمة؟",
+    "deleteTitle_one": "هل تريد حذف مهمة واحدة؟",
+    "deleteTitle_two": "هل تريد حذف مهمتين؟",
+    "deleteTitle_few": "هل تريد حذف {{count}} مهام؟",
+    "deleteTitle_many": "هل تريد حذف {{count}} مهمة؟",
+    "deleteTitle_other": "هل تريد حذف {{count}} مهمة؟",
+    "deleteWarning": "لا يمكن التراجع عن الحذف. اختر «أرشفة» بدلًا منه للاحتفاظ بالعمل."
   },
   "allProjects": {
     "title": "جميع المشاريع",
