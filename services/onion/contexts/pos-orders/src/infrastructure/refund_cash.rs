@@ -19,11 +19,10 @@ pub(super) async fn order_cash(
 ) -> sqlx::Result<Option<OrderCash>> {
     let row = sqlx::query(
         "SELECT CAST(COALESCE(o.cash_amount,IF(o.payment_method='cash',o.total,0),0) AS CHAR) paid,
-            CAST((SELECT COALESCE(SUM(COALESCE(r.cash_amount,IF(o.payment_method='cash',r.amount,0))),0)
-                FROM pos_refunds r WHERE r.business_id=o.business_id AND r.order_id=o.id) AS CHAR) refunded,
-            CAST((SELECT COALESCE(SUM(r.amount),0)
-                FROM pos_refunds r WHERE r.business_id=o.business_id AND r.order_id=o.id) AS CHAR) returned
-         FROM pos_orders o WHERE o.business_id=? AND o.id=? AND o.payment_status IN ('paid','refunded')",
+            CAST(COALESCE(SUM(COALESCE(r.cash_amount,IF(o.payment_method='cash',r.amount,0))),0) AS CHAR) refunded,
+            CAST(COALESCE(SUM(r.amount),0) AS CHAR) returned
+         FROM pos_orders o LEFT JOIN pos_refunds r ON r.business_id=o.business_id AND r.order_id=o.id
+         WHERE o.business_id=? AND o.id=? AND o.payment_status IN ('paid','refunded') GROUP BY o.id",
     )
     .bind(business)
     .bind(order)
