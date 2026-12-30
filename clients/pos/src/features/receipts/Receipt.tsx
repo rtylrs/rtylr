@@ -14,6 +14,7 @@ import type { PrinterTransport } from '../../shared/services/hardware/receiptPri
 import { receiptOrderNumbers } from '../../shared/utils/orderNumber';
 import { formatClockTime } from '../../shared/utils/format';
 import { printedPaymentMethod, receiptAmountPaid } from '../payment/receiptArtifact';
+import { useReceiptPrinting } from '../payment/finishSale';
 import CounterTicketQr from '../rennili/CounterTicketQr';
 import { useCounterTicket } from '../rennili/useCounterTicket';
 
@@ -27,10 +28,11 @@ const Receipt: React.FC = () => {
   const receiptFooter = useSettingsStore((s) => s.receiptFooter);
   const [placedAt] = useState(() => new Date());
   const [printing, setPrinting] = useState(false);
+  const stillPrinting = useReceiptPrinting();
   const renniliUrl = useCounterTicket(receipt?.counterTicketOrderId);
 
   const handlePrint = async () => {
-    if (!receipt) return;
+    if (!receipt || stillPrinting) return;
     setPrinting(true);
     try {
       const transport: PrinterTransport =
@@ -135,7 +137,8 @@ const Receipt: React.FC = () => {
               <button
                 className="flex-1 py-2.5 rounded-xl border border-pos-border text-pos-muted text-sm hover:border-white/20 transition-colors disabled:opacity-50"
                 onClick={handlePrint}
-                disabled={printing}
+                disabled={printing || stillPrinting}
+                aria-describedby={stillPrinting ? 'receipt-still-printing' : undefined}
               >
                 {printing ? (
                   '...'
@@ -155,6 +158,11 @@ const Receipt: React.FC = () => {
                 {t('receipts.newOrder')}
               </button>
             </div>
+            {stillPrinting && (
+              <p id="receipt-still-printing" className="text-center text-sm text-pos-muted">
+                {t('receipts.stillPrinting')}
+              </p>
+            )}
           </div>
         </motion.div>
       </div>
