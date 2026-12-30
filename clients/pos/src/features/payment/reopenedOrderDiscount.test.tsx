@@ -94,6 +94,7 @@ const server = vi.hoisted(() => {
 const flag = vi.hoisted(() => ({ register: false }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() }));
 const getOrderDetail = vi.hoisted(() => vi.fn());
+const getCurrentSession = vi.hoisted(() => vi.fn());
 const createOrder = vi.hoisted(() => vi.fn());
 const discountOrder = vi.hoisted(() => vi.fn());
 const processPayment = vi.hoisted(() => vi.fn());
@@ -107,7 +108,7 @@ vi.mock('@voxire/api', async original => ({
     processPayment,
     createOrder,
     getOrderDetail,
-    getCurrentSession: async () => ({ hasOpenSession: true, session: { id: '10', locationId: '1' } }),
+    getCurrentSession,
     listHeldOrders: async () => ({
       orders: [{
         ...server.detail().order, createdAt: '2026-10-01T10:00:00Z', customerId: '8', customerName: 'Rana',
@@ -162,6 +163,7 @@ beforeEach(() => {
   openTradeDrawer();
   server.reset();
   flag.register = false;
+  getCurrentSession.mockReset().mockResolvedValue({ hasOpenSession: true, session: { id: '10', locationId: '1' } });
   getOrderDetail.mockReset().mockImplementation(async () => server.detail());
   createOrder.mockImplementation(async (request: { items: Line[] }) => {
     server.save(request.items);
@@ -453,6 +455,28 @@ it.each([
   );
   expect(useOfflineQueueStore.getState().queue).toEqual([]);
   expect(recordCashSale).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a new order', 'has no answer'],
+  ['a saved order', 'has no answer'],
+  ['a new order', 'finds another register'],
+  ['a saved order', 'finds another register'],
+])('names a register check before %s is paid in cash that %s', async (kind, answer) => {
+  if (kind === 'a new order') newCart();
+  if (kind === 'a new order') open('/');
+  else await reopen();
+  await orderPage();
+  await tender('cash');
+  if (answer === 'has no answer') getCurrentSession.mockRejectedValue(refusal(503, 'unavailable'));
+  else getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '99', locationId: '1' } });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+  expect(toast.error).toHaveBeenCalledWith(
+    'Could not check your register. No payment was recorded. Check your connection, then try again.',
+  );
+  expect(createOrder).not.toHaveBeenCalled();
+  expect(processPayment).not.toHaveBeenCalled();
 });
 
 it('says that a sale is stored when the drawer check fails after it was queued', async () => {
