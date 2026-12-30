@@ -49,6 +49,7 @@ export async function submitBoundClose(
     expectedStaffId: scope.accountId,
     locationless: scope.locationId === null,
     expectedLocationId: scope.locationId === null ? undefined : String(scope.locationId),
+    terminalId: scope.terminalId === null ? undefined : String(scope.terminalId),
   };
   if (
     (mode !== 'verified_current' && mode !== 'closed_only') ||
