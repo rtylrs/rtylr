@@ -37,6 +37,9 @@ pub fn tender(
             drawer: 0.0,
         });
     }
+    if total < 0.0 {
+        return Err(Failure::Invalid("Order total cannot be negative"));
+    }
     if paid < total {
         return Err(Failure::Invalid("Amount paid is less than order total"));
     }
@@ -270,6 +273,18 @@ mod tests {
         assert!(sale("on_account", Some(1.0)).is_err());
         assert!(tender("voided", "unpaid", 15.0, "cash", 20.0, None).is_err());
         assert!(tender("pending", "unpaid", 15.0, "cash", 14.99, None).is_err());
+    }
+    #[test]
+    fn nothing_is_taken_for_an_order_that_costs_nothing() {
+        let free = tender("pending", "unpaid", 0.0, "cash", 0.0, None)
+            .ok()
+            .unwrap();
+        assert_eq!((free.paid, free.change, free.drawer), (0.0, 0.0, 0.0));
+        assert!(tender("pending", "unpaid", 0.01, "cash", 0.0, None).is_err());
+        assert!(tender("pending", "unpaid", -1.0, "cash", 0.0, None).is_err());
+        assert!(tender("pending", "unpaid", -1.0, "cash", 5.0, None).is_err());
+        assert!(tender("pending", "unpaid", 0.0, "on_account", 0.0, None).is_err());
+        assert!(tender("paid", "paid", 0.0, "cash", 0.0, None).is_err());
     }
     #[test]
     fn refunds_compare_the_stored_cent_amount_against_net_tender() {
