@@ -4,29 +4,15 @@ import { TranslatableError } from '../../shared/utils/translatableError';
 
 // Pure helpers for the staff-management screen.
 
-export type StaffRole = 'manager' | 'cashier' | 'server' | 'bartender' | 'kitchen';
-
 export interface StaffUser {
   id: number;
   name: string;
-  role: StaffRole;
   isActive: boolean;
-  maxDiscountPct: number;
-  canVoid: boolean;
-  canRefund: boolean;
-  canOpenDrawer: boolean;
-  canApplyDiscount: boolean;
 }
-
-const ROLES: StaffRole[] = ['manager', 'cashier', 'server', 'bartender', 'kitchen'];
 
 function positiveInt(value: unknown): number {
   const n = typeof value === 'string' ? Number(value.trim()) : Number(value);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-}
-
-function asRole(value: unknown): StaffRole {
-  return ROLES.includes(value as StaffRole) ? (value as StaffRole) : 'cashier';
 }
 
 export function mapPOSUsers(users: POSUser[]): StaffUser[] {
@@ -34,30 +20,13 @@ export function mapPOSUsers(users: POSUser[]): StaffUser[] {
     const id = positiveInt(u.id);
     const name = (u.name ?? '').trim();
     if (!id || !name) return [];
-    return [
-      {
-        id,
-        name,
-        role: asRole(u.role),
-        isActive: u.isActive ?? false,
-        maxDiscountPct: u.maxDiscountPct ?? 0,
-        canVoid: u.canVoid ?? false,
-        canRefund: u.canRefund ?? false,
-        canOpenDrawer: u.canOpenDrawer ?? false,
-        canApplyDiscount: u.canApplyDiscount ?? false,
-      },
-    ];
+    return [{ id, name, isActive: u.isActive ?? false }];
   });
 }
 
+/** What the till may change. The role, and so refunds and voids, comes from Team. */
 export interface StaffEdits {
-  role: StaffRole;
   isActive: boolean;
-  maxDiscountPct: number;
-  canVoid: boolean;
-  canRefund: boolean;
-  canOpenDrawer: boolean;
-  canApplyDiscount: boolean;
   newPin?: string;
 }
 

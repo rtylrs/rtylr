@@ -48,11 +48,13 @@ pub(super) async fn record(
             .ok()
     });
     let (employee, roster, claimed_by) = match proven {
-        Some((user, roster)) => (user, Some(roster), None),
-        // The till has another account or location since, or the sign-in ended long ago. Its person
-        // is then only named, and the line is the account's. A token this server never signed for
-        // the business writes nothing.
-        None => {
+        Some((user, roster)) if s.gate.not_signed_out(&token, b, u.user_id).await => {
+            (user, Some(roster), None)
+        }
+        // The till has another account or location since, or the sign-in was signed out or ended
+        // long ago. Its person is then only named, and the line is the account's. A token this
+        // server never signed for the business writes nothing.
+        _ => {
             let user = s.gate.signed_staff(&token, b).map_err(refused)?;
             (u.user_id, None, Some(user))
         }

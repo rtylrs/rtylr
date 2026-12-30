@@ -277,6 +277,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
             note: String::new(),
             refund: Some(Refund {
                 amount: 20.,
+                cash: None,
                 key: None,
             }),
             approval: "",
@@ -380,9 +381,12 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         .await?;
     Ok(())
 }
+mod cents;
 mod customer_spend;
 mod gift;
 mod lira;
 mod marker;
+mod online_cash;
 mod pin_settings;
+mod refund_cash;
 mod refund_entry;

@@ -5,8 +5,8 @@ use sqlx::Row;
 
 use crate::application::DocumentRepository;
 use crate::domain::{
-    Document, DocumentError, DocumentInput, LegacyCreateDocumentParams, LegacyDocumentError,
-    LegacyDocumentRecord,
+    Document, DocumentError, DocumentInput, DocumentReader, LegacyCreateDocumentParams,
+    LegacyDocumentError, LegacyDocumentRecord,
 };
 
 #[derive(Clone)]
@@ -102,17 +102,28 @@ impl DocumentRepository for SqlxDocumentRepository {
     async fn list_paginated(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         limit: i32,
         offset: i32,
     ) -> Result<Vec<Document>, DocumentError> {
+        let own_user_id = reader.own_user_id();
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     staff_id, name, type, file_url, CAST(expiry_date AS CHAR), \
                     CAST(created_at AS DATETIME) \
              FROM hr_documents WHERE business_id = ? \
+               AND (? IS NULL OR COALESCE(staff_id, 0) = 0 OR staff_id IN \
+                 (SELECT staff.id FROM hr_staff AS staff \
+                  LEFT JOIN hr_employees AS employee \
+                    ON employee.id = staff.employee_id AND employee.business_id = staff.business_id \
+                  WHERE staff.business_id = ? \
+                    AND COALESCE(NULLIF(staff.user_id, 0), employee.user_id) = ?)) \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
         )
         .bind(business_id)
+        .bind(own_user_id)
+        .bind(business_id)
+        .bind(own_user_id)
         .bind(limit)
         .bind(offset)
         .fetch_all(&self.pool)
@@ -190,18 +201,22 @@ impl DocumentRepository for SqlxDocumentRepository {
     async fn list_legacy_documents(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         employee_id: i64,
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<LegacyDocumentRecord>, i64), LegacyDocumentError> {
+        let own_user_id = reader.own_user_id();
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
-             WHERE business_id = ? AND (? = 0 OR employee_id = ?) \
+             WHERE business_id = ? AND (? = 0 OR employee_id = ?) AND {OWN_EMPLOYEE_DOCUMENT} \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         )))
         .bind(business_id)
         .bind(employee_id)
         .bind(employee_id)
+        .bind(own_user_id)
+        .bind(own_user_id)
         .bind(limit)
         .bind(offset)
         .fetch_all(&self.pool)
@@ -216,13 +231,15 @@ impl DocumentRepository for SqlxDocumentRepository {
         if let Some(total) = total_from_page(records.len(), limit, offset) {
             return Ok((records, total));
         }
-        let total_row = sqlx::query(
+        let total_row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM hr_employee_documents \
-             WHERE business_id = ? AND (? = 0 OR employee_id = ?)",
-        )
+             WHERE business_id = ? AND (? = 0 OR employee_id = ?) AND {OWN_EMPLOYEE_DOCUMENT}"
+        )))
         .bind(business_id)
         .bind(employee_id)
         .bind(employee_id)
+        .bind(own_user_id)
+        .bind(own_user_id)
         .fetch_one(&self.pool)
         .await
         .map_err(legacy_other)?;
@@ -233,10 +250,12 @@ impl DocumentRepository for SqlxDocumentRepository {
     async fn list_expiring_legacy_documents(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         days: i32,
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<LegacyDocumentRecord>, i64), LegacyDocumentError> {
+        let own_user_id = reader.own_user_id();
         let cutoff = chrono::Utc::now()
             .date_naive()
             .checked_add_signed(chrono::Duration::days(i64::from(days)))
@@ -244,10 +263,13 @@ impl DocumentRepository for SqlxDocumentRepository {
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
              WHERE business_id = ? AND expiry_date IS NOT NULL AND expiry_date <= ? \
+               AND {OWN_EMPLOYEE_DOCUMENT} \
              ORDER BY expiry_date ASC, id ASC LIMIT ? OFFSET ?"
         )))
         .bind(business_id)
         .bind(cutoff)
+        .bind(own_user_id)
+        .bind(own_user_id)
         .bind(limit)
         .bind(offset)
         .fetch_all(&self.pool)
@@ -262,12 +284,15 @@ impl DocumentRepository for SqlxDocumentRepository {
         if let Some(total) = total_from_page(records.len(), limit, offset) {
             return Ok((records, total));
         }
-        let total_row = sqlx::query(
+        let total_row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM hr_employee_documents \
-             WHERE business_id = ? AND expiry_date IS NOT NULL AND expiry_date <= ?",
-        )
+             WHERE business_id = ? AND expiry_date IS NOT NULL AND expiry_date <= ? \
+               AND {OWN_EMPLOYEE_DOCUMENT}"
+        )))
         .bind(business_id)
         .bind(cutoff)
+        .bind(own_user_id)
+        .bind(own_user_id)
         .fetch_one(&self.pool)
         .await
         .map_err(legacy_other)?;
@@ -278,14 +303,18 @@ impl DocumentRepository for SqlxDocumentRepository {
     async fn get_legacy_document(
         &self,
         business_id: i64,
+        reader: DocumentReader,
         id: i64,
     ) -> Result<LegacyDocumentRecord, LegacyDocumentError> {
+        let own_user_id = reader.own_user_id();
         let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
-             WHERE business_id = ? AND id = ?"
+             WHERE business_id = ? AND id = ? AND {OWN_EMPLOYEE_DOCUMENT}"
         )))
         .bind(business_id)
         .bind(id)
+        .bind(own_user_id)
+        .bind(own_user_id)
         .fetch_optional(&self.pool)
         .await
         .map_err(legacy_other)?;
@@ -366,6 +395,11 @@ impl DocumentRepository for SqlxDocumentRepository {
         Ok(())
     }
 }
+
+/// Takes the caller's user id twice: null reads everyone's documents.
+const OWN_EMPLOYEE_DOCUMENT: &str = "(? IS NULL OR employee_id IN \
+    (SELECT own.id FROM hr_employees AS own \
+     WHERE own.business_id = hr_employee_documents.business_id AND own.user_id = ?))";
 
 const LEGACY_DOCUMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), document_type, title, \

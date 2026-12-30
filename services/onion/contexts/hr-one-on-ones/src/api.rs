@@ -6,6 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
+use onion_platform::authorization::APP_HR;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::hr::one_on_one::v1::types::{
     CreateOneOnOneRequest, CreateOneOnOneResponse, ListOneOnOnesResponse, OneOnOne,
@@ -54,6 +55,19 @@ fn decode_json<T: serde::de::DeserializeOwned + Default>(bytes: &[u8]) -> Result
     }
 }
 
+fn require_hr_manage(auth_user: &AuthUser) -> Result<(), Response> {
+    if auth_user.has_app_permission(APP_HR, "hr:employees:manage")
+        && auth_user.has_any_app_scope(APP_HR)
+    {
+        Ok(())
+    } else {
+        Err(onekit_error_response(
+            StatusCode::FORBIDDEN,
+            PERMISSION_DENIED,
+        ))
+    }
+}
+
 async fn resolve_business(
     service: &OneOnOnesService,
     auth_user: &AuthUser,
@@ -74,6 +88,9 @@ async fn list_one_on_ones(
     State(service): State<Arc<OneOnOnesService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
+    if let Err(response) = require_hr_manage(&auth_user) {
+        return response;
+    }
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
@@ -113,6 +130,9 @@ async fn create_one_on_one(
     Extension(auth_user): Extension<AuthUser>,
     request: Request,
 ) -> Response {
+    if let Err(response) = require_hr_manage(&auth_user) {
+        return response;
+    }
     let bytes = match read_body_bytes(request).await {
         Ok(bytes) => bytes,
         Err(response) => return response,

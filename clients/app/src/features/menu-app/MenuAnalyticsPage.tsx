@@ -1,3 +1,6 @@
+import { canEffectiveAccess } from '@voxire/permissions';
+import { useUserStore } from '../../shared/stores/userStore';
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -8,6 +11,7 @@ import { useMenuBranchProfile } from './useMenuBranchProfile';
 
 const MenuAnalyticsPage: React.FC = () => {
   const { t } = useTranslation();
+  const access = useUserStore((state) => state.user?.effectiveAccess);
   const { branches, selectedLocationId, setSelectedLocationId } = useMenuBranchProfile();
   const [days, setDays] = useState<number>(30);
   const { data: summary } = useMenuAnalyticsSummary(selectedLocationId, days);
@@ -42,7 +46,9 @@ const MenuAnalyticsPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <BarChart3 size={18} style={{ color: 'var(--dash-text-muted)' }} />
-              <h1 className="text-lg font-semibold">{t('common.nav.menuAnalytics')}</h1>
+              <GuideBeside guide="menu.analytics" className="min-h-11 gap-4 pe-4">
+                <h1 className="text-lg font-semibold">{t('common.nav.menuAnalytics')}</h1>
+              </GuideBeside>
             </div>
             <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-muted)' }}>
               {t('design.menuApp.analyticsSubtitle')}
@@ -97,7 +103,13 @@ const MenuAnalyticsPage: React.FC = () => {
           className="rounded-xl border p-5 space-y-3"
           style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
         >
-          <h2 className="text-sm font-semibold">{t('design.menuApp.funnelTitle')}</h2>
+          <GuideBeside
+            guide="menu.analytics.funnel"
+            enabled={canEffectiveAccess(access, 'menu:analytics:view')}
+            className="min-h-11 gap-4 pe-4"
+          >
+            <h2 className="text-sm font-semibold">{t('design.menuApp.funnelTitle')}</h2>
+          </GuideBeside>
           <div className="space-y-3">
             {steps.map((step) => {
               const pct = Math.round((step.value / maxVal) * 100);

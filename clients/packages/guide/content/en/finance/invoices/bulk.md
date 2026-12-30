@@ -17,6 +17,9 @@ sources:
   - services/onion/contexts/hr-time/src/api.rs
   - services/onion/contexts/hr-time/src/application.rs
   - services/onion/contexts/hr-time/src/infrastructure.rs
+  - clients/app/src/modules/finance/shared/lib/sendChecks.ts
+  - clients/app/src/modules/finance/shared/lib/incompleteLines.ts
+  - clients/app/src/modules/finance/features/invoices/BulkSendDialog.tsx
 ---
 
-Check the invoices before you start. Each confirmation shows an internal ID. After each successful send, the next confirmation opens. If you stop partway through, invoices you already sent can stay selected. Clear those selections before restarting to avoid sending twice.
+When you select several invoices, check the list for missing email addresses and unfinished drafts. You can leave flagged invoices out if others are ready. Confirm each invoice separately. Marking one as sent without an address sends no email. If you stop partway through, clear any invoices you already sent before restarting.

@@ -150,6 +150,7 @@ describe('HR employee self-service', () => {
     '/hr/timesheets',
     '/hr/timesheets/approvals',
     '/hr/onboarding',
+    '/hr/one-on-ones',
     '/hr/operations',
   ];
 
@@ -164,11 +165,12 @@ describe('HR employee self-service', () => {
       '/hr/org-chart',
       '/hr/documents',
       '/hr/benefits',
-      '/hr/one-on-ones',
     ]) {
       expect(canAccessPortalPath(member, path), path).toBe(false);
       expect(canAccessPortalPath(employee, path), path).toBe(true);
     }
+    expect(canAccessPortalPath(member, '/hr/one-on-ones')).toBe(false);
+    expect(canAccessPortalPath(employee, '/hr/one-on-ones')).toBe(false);
   });
 
   it('opens every self-service screen to a plain employee', () => {
@@ -198,7 +200,13 @@ describe('HR employee self-service', () => {
       expect(canAccessPortalPath(owner, path), path).toBe(true);
       expect(canAccessPortalPath(admin, path), path).toBe(true);
     }
-    for (const path of [...selfService, '/hr/timesheets', '/hr/onboarding', '/hr/settings'])
+    for (const path of [
+      ...selfService,
+      '/hr/timesheets',
+      '/hr/onboarding',
+      '/hr/one-on-ones',
+      '/hr/settings',
+    ])
       expect(canAccessPortalPath(manager, path), path).toBe(true);
     expect(canAccessPortalPath(manager, '/hr/payroll')).toBe(false);
   });

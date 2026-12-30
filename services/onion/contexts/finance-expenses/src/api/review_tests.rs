@@ -110,9 +110,11 @@ impl Shop {
                 .unwrap();
         }
     }
-    /// A till expense and its Register entry, both under the same id.
+    /// A till expense and its Register entry, both under the same id. Other tests save expenses
+    /// under automatic ids at the same time, and the next one is always above the highest id so
+    /// far. So a test adds its highest id first: the ones below it are never given out.
     async fn expense(&self, b: i64, id: i64, paid: &str, currency: &str, value: Option<&str>) {
-        sqlx::query("INSERT INTO pos_cash_movements(id,business_id,branch_id,session_id,employee_id,type,amount,currency,base_currency,review_status) VALUES(?,?,8,1,1,'expense',?,?,'USD','pending')")
+        sqlx::query("INSERT INTO pos_cash_movements(id,business_id,branch_id,terminal_id,session_id,employee_id,type,amount,currency,base_currency,review_status) VALUES(?,?,8,40,1,1,'expense',?,?,'USD','pending')")
             .bind(id).bind(b).bind(paid).bind(currency).execute(&self.pool).await.unwrap();
         let foreign = currency != "USD";
         sqlx::query("INSERT INTO finance_expenses(id,owner_id,business_id,description,amount,currency,expense_date,status,source_type,source_id,review_status,original_amount,original_currency)
@@ -213,10 +215,10 @@ async fn only_an_approver_of_the_business_rejects_settles_and_writes_off() {
         ),
         ("manager of another business", manager(b), 404),
     ];
-    let mut id = a * 100;
+    let mut id = a * 100 + 99;
     for (who, user) in allowed {
         for end in ["settle", "write_off"] {
-            id += 1;
+            id -= 1;
             shop.expense(a, id, "40.00", "USD", None).await;
             for (version, action) in [(0, "reject"), (1, end)] {
                 let body = json!({"action":action,"review_version":version,"reason":"Not ours"});
@@ -244,7 +246,7 @@ async fn a_rejected_expense_ends_once_settled_or_written_off() {
     let (a, b) = (9_615_003_i64, 9_615_004_i64);
     let shop = Shop::open(&[a, b]).await;
     let (settled, written_off, voided) = (a * 100 + 1, a * 100 + 2, a * 100 + 3);
-    for id in [settled, written_off, voided] {
+    for id in [voided, written_off, settled] {
         shop.expense(a, id, "40.00", "USD", None).await;
     }
     let foreign = b * 100 + 1;
@@ -393,9 +395,9 @@ async fn settle_takes_only_an_active_asset_account_in_the_currency_paid() {
     let (a, b) = (9_615_005_i64, 9_615_006_i64);
     let shop = Shop::open(&[a, b]).await;
     let (lira, dinar) = (a * 100 + 1, a * 100 + 2);
+    shop.expense(a, dinar, "4.125", "KWD", Some("13.42")).await;
     shop.expense(a, lira, "1000000.00", "LBP", Some("11.17"))
         .await;
-    shop.expense(a, dinar, "4.125", "KWD", Some("13.42")).await;
     let refusals = [
         (
             "another business's",
@@ -471,8 +473,8 @@ async fn an_expense_with_no_value_is_valued_when_it_is_written_off() {
     let a = 9_615_007_i64;
     let shop = Shop::open(&[a]).await;
     let (lira, dollars) = (a * 100 + 1, a * 100 + 2);
-    shop.expense(a, lira, "1000000.00", "LBP", None).await;
     shop.expense(a, dollars, "40.00", "USD", None).await;
+    shop.expense(a, lira, "1000000.00", "LBP", None).await;
     let write_off = |rate: Option<&str>| json!({"action":"write_off","review_version":1,"reason":"Gone","exchange_rate":rate});
     for id in [lira, dollars] {
         assert_eq!(shop.act(a, id, 0, "reject").await, ok());
@@ -508,7 +510,7 @@ async fn every_action_reaches_the_till_entry_and_its_history_once() {
     let (a, b) = (9_615_008_i64, 9_615_009_i64);
     let shop = Shop::open(&[a, b]).await;
     let (settled, written_off, other) = (a * 100 + 1, a * 100 + 2, b * 100 + 1);
-    for id in [settled, written_off] {
+    for id in [written_off, settled] {
         shop.expense(a, id, "4.125", "KWD", Some("13.42")).await;
     }
     shop.expense(b, other, "4.125", "KWD", Some("13.42")).await;
@@ -577,6 +579,14 @@ async fn every_action_reaches_the_till_entry_and_its_history_once() {
             line(written_off, "Why write_off", "rejected", "written_off"),
         ]
     );
+    // Every line names the register of its entry, so that register's History has it.
+    let registers: Vec<Option<i64>> =
+        sqlx::query_scalar("SELECT DISTINCT terminal_id FROM pos_audit_log WHERE business_id=?")
+            .bind(a)
+            .fetch_all(&shop.pool)
+            .await
+            .unwrap();
+    assert_eq!(registers, [Some(40)]);
     let untouched: (String, i32) =
         sqlx::query_as("SELECT review_status,review_version FROM pos_cash_movements WHERE id=?")
             .bind(other)
