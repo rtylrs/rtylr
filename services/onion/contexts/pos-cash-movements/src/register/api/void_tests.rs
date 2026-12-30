@@ -315,7 +315,7 @@ impl Till {
             business_id: NORTH,
             staff_id: 7,
             closing_float: 0.0,
-            counts: vec![],
+            ..Default::default()
         };
         let closed = sessions.close(&device(NORTH), input).await.unwrap();
         assert!(!closed.replayed);
