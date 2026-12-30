@@ -49,7 +49,7 @@ export function parseCsv(input: string, delimiter = detectDelimiter(input)): str
     record.push(field.trim());
     if (record.some((value) => value !== '')) records.push(record);
   }
-  return records;
+  return records.map((cells) => cells.map((cell) => cell.replace(GUARDED_FORMULA, '')));
 }
 
 /** The delimiter used most outside quotes on the first line. */
@@ -66,9 +66,17 @@ export function detectDelimiter(input: string): string {
   return count > 0 ? best : ',';
 }
 
-/** Quotes a value for a CSV cell when it needs it, whichever delimiter the file uses. */
+/** What makes a spreadsheet run a cell as a formula. An apostrophe before it keeps it text. */
+const FORMULA_START = /^[\t\r\n ]*[=+\-@]/;
+const GUARDED_FORMULA = /^'(?=[\t\r\n ]*[=+\-@])/;
+
+/**
+ * Quotes a value for a CSV cell when it needs it, whichever delimiter the file uses, and guards
+ * one that a spreadsheet would run. `parseCsv` takes the guard off again.
+ */
 export function csvCell(value: string): string {
-  return /[",;\t\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  const safe = FORMULA_START.test(value) ? `'${value}` : value;
+  return /[",;\t\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 export function toCsv(rows: string[][], delimiter = ','): string {
