@@ -2,7 +2,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TillCurrency } from '../../shared/stores/tillCurrencyStore';
 import { formatCurrency } from '../../shared/utils/format';
-import { amountDueIn, type SaleCashPlan, type TenderRow } from './saleCashWorkflow';
+import ReadAs from '../../shared/components/ReadAs';
+import { amountDueIn, readCash, type SaleCashPlan, type TenderRow } from './saleCashWorkflow';
 
 interface SaleCashPanelProps {
   /** What the sale takes in cash, in the drawer's currency. */
@@ -87,6 +88,8 @@ const SaleCashPanel: React.FC<SaleCashPanelProps> = ({
                 className="w-full h-12 bg-pos-input border border-pos-border rounded-xl px-4 text-pos-text text-base outline-none focus:border-white/20 transition-colors"
                 type="text"
                 value={row.amountInput}
+                aria-describedby={`${inputId}-read`}
+                aria-invalid={plan.problemCurrency === row.currency || undefined}
                 onChange={(e) => updateRow(index, { amountInput: e.target.value })}
                 placeholder={due !== null ? formatCurrency(due, row.currency) : row.currency}
               />
@@ -100,6 +103,7 @@ const SaleCashPanel: React.FC<SaleCashPanelProps> = ({
                 </button>
               )}
             </div>
+            <ReadAs id={`${inputId}-read`} typed={row.amountInput} value={readCash(row.amountInput)} unit={row.currency} />
             {due !== null && currency && (
               <p className="text-xs text-pos-muted">
                 {t('payment.saleCash.dueIn', { amount: formatCurrency(due, currency.code) })}
@@ -139,6 +143,16 @@ const SaleCashPanel: React.FC<SaleCashPanelProps> = ({
       </div>
 
       <div className="text-center text-sm font-medium" aria-live="polite">
+        {plan.problem === 'unreadable' && (
+          <p className="text-destructive">
+            {t('payment.saleCash.unreadable', { currency: plan.problemCurrency })}
+          </p>
+        )}
+        {plan.problem === 'notTaken' && (
+          <p className="text-destructive">
+            {t('payment.saleCash.notTaken', { currency: plan.problemCurrency })}
+          </p>
+        )}
         {plan.problem === 'decimals' && (
           <p className="text-destructive">{t('payment.saleCash.tooManyDecimals')}</p>
         )}

@@ -10,6 +10,8 @@ use crate::team::domain::AppRoleAssignmentInput;
 use crate::team::repo::TeamRepository;
 use crate::team::service::TeamService;
 
+mod role_rights;
+
 async fn pool() -> MySqlPool {
     let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
     MySqlPool::connect(&url).await.unwrap()

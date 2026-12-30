@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
-import type { HistoryLine, HistoryPage } from './historyApi';
+import type { HistoryLine, HistoryPage } from '@voxire/utils/pos-history';
 
 const { flag, fetchHistoryPage, fetchLocationStaff, fetchLocationTerminalNames } = vi.hoisted(
   () => ({
@@ -54,6 +54,7 @@ function line(overrides: Partial<HistoryLine>): HistoryLine {
     action: 'register.entry.recorded',
     entityType: 'register_entry',
     entityId: '55',
+    locationId: '3',
     terminalId: '7',
     employeeId: '42',
     employeeName: 'Rania',

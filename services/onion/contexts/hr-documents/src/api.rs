@@ -20,8 +20,8 @@ use voxie_contracts::contracts::hr::document::v1::types::{
 
 use crate::application::DocumentsService;
 use crate::domain::{
-    Document as DomainDocument, DocumentError, DocumentInput, LegacyCreateDocumentParams,
-    LegacyDocumentError, LegacyDocumentRecord,
+    Document as DomainDocument, DocumentError, DocumentInput, DocumentReader,
+    LegacyCreateDocumentParams, LegacyDocumentError, LegacyDocumentRecord,
 };
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
@@ -61,6 +61,27 @@ fn require_document_permission(auth_user: &AuthUser, permission: &str) -> Result
             PERMISSION_DENIED,
         ))
     }
+}
+
+/// Whoever may see personal details in HR sees every document. Everyone else
+/// who may open HR sees their own.
+fn document_reader(auth_user: &AuthUser) -> Result<DocumentReader, Response> {
+    require_document_permission(auth_user, "hr:employees:view")?;
+    if ["hr:employees:manage", "hr:employees:sensitive_view"]
+        .iter()
+        .any(|permission| auth_user.has_app_permission(APP_HR, permission))
+    {
+        return Ok(DocumentReader::Everyone);
+    }
+    if auth_user.user_id <= 0 {
+        return Err(onekit_error_response(
+            StatusCode::FORBIDDEN,
+            PERMISSION_DENIED,
+        ));
+    }
+    Ok(DocumentReader::Own {
+        user_id: auth_user.user_id,
+    })
 }
 
 async fn resolve_business(
@@ -135,14 +156,15 @@ async fn list_documents(
     State(service): State<Arc<DocumentsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    if let Err(response) = require_document_permission(&auth_user, "hr:employees:view") {
-        return response;
-    }
+    let reader = match document_reader(&auth_user) {
+        Ok(reader) => reader,
+        Err(response) => return response,
+    };
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
     };
-    let items = match service.list_paginated(business_id, 100, 0).await {
+    let items = match service.list_paginated(business_id, reader, 100, 0).await {
         Ok(items) => items,
         Err(_) => {
             return onekit_error_response(
@@ -423,9 +445,10 @@ async fn legacy_list_documents(
     if auth_user.user_id <= 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }
-    if let Err(response) = require_document_permission(&auth_user, "hr:employees:view") {
-        return response;
-    }
+    let reader = match document_reader(&auth_user) {
+        Ok(reader) => reader,
+        Err(response) => return response,
+    };
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
@@ -458,7 +481,7 @@ async fn legacy_list_documents(
         offset = 0;
     }
     let (docs, total) = match service
-        .list_legacy_documents(business_id, employee_id, limit, offset)
+        .list_legacy_documents(business_id, reader, employee_id, limit, offset)
         .await
     {
         Ok(value) => value,
@@ -494,9 +517,10 @@ async fn legacy_list_expiring_documents(
     if auth_user.user_id <= 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }
-    if let Err(response) = require_document_permission(&auth_user, "hr:employees:view") {
-        return response;
-    }
+    let reader = match document_reader(&auth_user) {
+        Ok(reader) => reader,
+        Err(response) => return response,
+    };
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
@@ -526,7 +550,7 @@ async fn legacy_list_expiring_documents(
         offset = 0;
     }
     let (docs, _) = match service
-        .list_expiring_legacy_documents(business_id, days, limit, offset)
+        .list_expiring_legacy_documents(business_id, reader, days, limit, offset)
         .await
     {
         Ok(value) => value,
@@ -551,9 +575,10 @@ async fn legacy_get_document(
     if auth_user.user_id <= 0 {
         return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
     }
-    if let Err(response) = require_document_permission(&auth_user, "hr:employees:view") {
-        return response;
-    }
+    let reader = match document_reader(&auth_user) {
+        Ok(reader) => reader,
+        Err(response) => return response,
+    };
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
@@ -562,7 +587,7 @@ async fn legacy_get_document(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let document = match service.get_legacy_document(business_id, id).await {
+    let document = match service.get_legacy_document(business_id, reader, id).await {
         Ok(value) => value,
         Err(LegacyDocumentError::NotFound) => {
             return onekit_error_response(StatusCode::NOT_FOUND, "Document not found")
