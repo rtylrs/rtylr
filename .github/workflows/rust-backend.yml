@@ -160,6 +160,7 @@ jobs:
         run: |
           cargo test --locked -p onion-activity --lib -- --ignored
           cargo test --locked -p onion-hub-admin --lib developer -- --ignored
+          cargo test --locked -p onion-hub-admin --lib security::tests -- --ignored
           cargo test --locked -p onion-hub-business --lib lookup_tests -- --ignored
       - name: Finance settings on migrated MySQL
         env:
