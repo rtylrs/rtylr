@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { GuideMarker, useTopicAvailable } from '@voxire/guide';
 import React, { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -207,10 +209,12 @@ function NewPhonesDock({
   return (
     <section className="pager-board-dock">
       <div className="pager-board-lane-head">
-        <h2 className="pager-board-lane-title">
-          {t('pager.board.newColumn')}
-          <span className="pager-board-count pager-board-count--accent">{phones.length}</span>
-        </h2>
+        <GuideBeside guide="pager.board.pair" className="gap-4 pe-5 min-h-11">
+          <h2 className="pager-board-lane-title">
+            {t('pager.board.newColumn')}
+            <span className="pager-board-count pager-board-count--accent">{phones.length}</span>
+          </h2>
+        </GuideBeside>
       </div>
 
       <ul className="pager-board-chips" role="list">
@@ -368,13 +372,15 @@ function ReviewLinkField({
         if (changed && !disabled) onSave(value.trim());
       }}
     >
-      <label
-        htmlFor={id}
-        className="block text-xs font-semibold"
-        style={{ color: 'var(--dash-text-muted)' }}
-      >
-        {t('pager.board.reviewLabel')}
-      </label>
+      <GuideBeside guide="pager.settings.review" className="gap-4 pe-5 min-h-11">
+        <label
+          htmlFor={id}
+          className="block text-xs font-semibold"
+          style={{ color: 'var(--dash-text-muted)' }}
+        >
+          {t('pager.board.reviewLabel')}
+        </label>
+      </GuideBeside>
       <div className="flex gap-2">
         <input
           id={id}
@@ -416,6 +422,9 @@ function ReviewLinkField({
 const Board = (): React.JSX.Element => {
   const { t } = useTranslation('pager');
   const queryClient = useQueryClient();
+  const showSettingsHelp = useTopicAvailable('pager.settings');
+  const showTimingHelp = useTopicAvailable('pager.board.eta');
+  const showOrderHelp = useTopicAvailable('pager.board.orders');
   const enabledId = useId();
   const labelModeId = useId();
   const prepId = useId();
@@ -771,7 +780,28 @@ const Board = (): React.JSX.Element => {
             {items.length}
           </span>
         </h2>
+        {items.some((ticket) => !orderStage(ticket) || canManageOrders) &&
+          (kind === 'ready' ? (
+            <GuideMarker topic="pager.board.collect" className="mx-4 my-3" />
+          ) : (
+            <GuideMarker topic="pager.board.ready" className="mx-4 my-3" />
+          ))}
       </div>
+      {kind === 'waiting' &&
+        showTimingHelp &&
+        items.some((ticket) => {
+          const stage = orderStage(ticket);
+          return canSetEta(stage) && (!stage || canManageOrders);
+        }) && (
+          <GuideBeside guide="pager.board.eta" className="min-h-11 gap-4 pe-5 text-xs">
+            <span>{t('pager.board.eta.button')}</span>
+          </GuideBeside>
+        )}
+      {showOrderHelp && canManageOrders && items.some((ticket) => orderStage(ticket)) && (
+        <GuideBeside guide="pager.board.orders" className="min-h-11 gap-4 pe-5 text-xs">
+          <span>{t('pager.board.orderCaption')}</span>
+        </GuideBeside>
+      )}
       {items.length === 0 ? (
         <p className="pager-board-empty">{emptyText}</p>
       ) : (
@@ -790,10 +820,12 @@ const Board = (): React.JSX.Element => {
         <header className="pager-board-toolbar">
           <div className="pager-board-toolbar-start">
             {!sandbox && (
-              <h1 className="pager-board-heading">
-                <BellRing size={17} aria-hidden="true" />
-                <span>{t('pager.board.heading')}</span>
-              </h1>
+              <GuideBeside guide="pager.board" className="gap-4 pe-5 min-h-11">
+                <h1 className="pager-board-heading">
+                  <BellRing size={17} aria-hidden="true" />
+                  <span>{t('pager.board.heading')}</span>
+                </h1>
+              </GuideBeside>
             )}
             {settings.data && (
               <span
@@ -896,9 +928,11 @@ const Board = (): React.JSX.Element => {
               <VenueQr url={customerLink} size={140} />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-                {t('pager.board.qrHeading')}
-              </h2>
+              <GuideBeside guide="pager.board.qr" className="gap-4 pe-5 min-h-11">
+                <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+                  {t('pager.board.qrHeading')}
+                </h2>
+              </GuideBeside>
               <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
                 {t('pager.board.qrHint')}
               </p>
@@ -918,6 +952,11 @@ const Board = (): React.JSX.Element => {
 
         {settingsOpen && (
           <section className="pager-board-drawer" aria-label={t('pager.board.settingsHeading')}>
+            {showSettingsHelp && (
+              <GuideBeside guide="pager.settings" className="min-h-11 gap-4 pe-5">
+                <h2 className="text-sm font-semibold">{t('pager.board.settingsHeading')}</h2>
+              </GuideBeside>
+            )}
             {settings.isError ? (
               <div className="space-y-2">
                 <Alert variant="destructive">{t('pager.board.loadFailed')}</Alert>
@@ -936,24 +975,28 @@ const Board = (): React.JSX.Element => {
                     disabled={settingsLocked}
                     onCheckedChange={(enabled) => updateSettings.mutate({ enabled })}
                   />
-                  <p
-                    id={`${enabledId}-hint`}
-                    className="mt-1 text-xs"
-                    style={{ color: 'var(--dash-text-dim)' }}
-                  >
-                    {t('pager.board.enabledHint')}
-                  </p>
+                  <GuideBeside guide="pager.settings.enabled" className="gap-4 pe-5 min-h-11">
+                    <p
+                      id={`${enabledId}-hint`}
+                      className="mt-1 text-xs"
+                      style={{ color: 'var(--dash-text-dim)' }}
+                    >
+                      {t('pager.board.enabledHint')}
+                    </p>
+                  </GuideBeside>
                 </div>
 
                 <div className="space-y-1">
-                  <label
-                    id={`${labelModeId}-label`}
-                    htmlFor={labelModeId}
-                    className="block text-xs font-semibold"
-                    style={{ color: 'var(--dash-text-muted)' }}
-                  >
-                    {t('pager.board.labelModeLabel')}
-                  </label>
+                  <GuideBeside guide="pager.settings.labels" className="gap-4 pe-5 min-h-11">
+                    <label
+                      id={`${labelModeId}-label`}
+                      htmlFor={labelModeId}
+                      className="block text-xs font-semibold"
+                      style={{ color: 'var(--dash-text-muted)' }}
+                    >
+                      {t('pager.board.labelModeLabel')}
+                    </label>
+                  </GuideBeside>
                   <Dropdown
                     id={labelModeId}
                     labelId={`${labelModeId}-label`}
@@ -976,14 +1019,16 @@ const Board = (): React.JSX.Element => {
                 </div>
 
                 <div className="space-y-1">
-                  <label
-                    id={`${prepId}-label`}
-                    htmlFor={prepId}
-                    className="block text-xs font-semibold"
-                    style={{ color: 'var(--dash-text-muted)' }}
-                  >
-                    {t('pager.board.prepLabel')}
-                  </label>
+                  <GuideBeside guide="pager.settings.prep" className="gap-4 pe-5 min-h-11">
+                    <label
+                      id={`${prepId}-label`}
+                      htmlFor={prepId}
+                      className="block text-xs font-semibold"
+                      style={{ color: 'var(--dash-text-muted)' }}
+                    >
+                      {t('pager.board.prepLabel')}
+                    </label>
+                  </GuideBeside>
                   <Dropdown
                     id={prepId}
                     labelId={`${prepId}-label`}
@@ -1008,14 +1053,16 @@ const Board = (): React.JSX.Element => {
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <label
-                    id={`${ringtoneId}-label`}
-                    htmlFor={ringtoneId}
-                    className="block text-xs font-semibold"
-                    style={{ color: 'var(--dash-text-muted)' }}
-                  >
-                    {t('pager.board.ringtoneLabel')}
-                  </label>
+                  <GuideBeside guide="pager.settings.sound" className="gap-4 pe-5 min-h-11">
+                    <label
+                      id={`${ringtoneId}-label`}
+                      htmlFor={ringtoneId}
+                      className="block text-xs font-semibold"
+                      style={{ color: 'var(--dash-text-muted)' }}
+                    >
+                      {t('pager.board.ringtoneLabel')}
+                    </label>
+                  </GuideBeside>
                   <div className="flex gap-2">
                     <div className="min-w-0 flex-1">
                       <Dropdown
@@ -1066,13 +1113,15 @@ const Board = (): React.JSX.Element => {
                       updateSettings.mutate({ customerNumbers })
                     }
                   />
-                  <p
-                    id={`${numbersId}-hint`}
-                    className="mt-1 text-xs"
-                    style={{ color: 'var(--dash-text-dim)' }}
-                  >
-                    {t('pager.board.customerNumbersHint')}
-                  </p>
+                  <GuideBeside guide="pager.settings.numbers" className="gap-4 pe-5 min-h-11">
+                    <p
+                      id={`${numbersId}-hint`}
+                      className="mt-1 text-xs"
+                      style={{ color: 'var(--dash-text-dim)' }}
+                    >
+                      {t('pager.board.customerNumbersHint')}
+                    </p>
+                  </GuideBeside>
                 </div>
                 {/* Keyed on the saved link, so a save or another tab's change refills it. */}
                 {!sandbox && (
