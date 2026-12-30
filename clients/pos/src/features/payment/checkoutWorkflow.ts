@@ -1,4 +1,3 @@
-import { TranslatableError } from '../../shared/utils/translatableError';
 import type { CartItem } from "../../shared/stores/cartStore";
 import type { Order, OfflineCashLine, OfflineTender } from "../../shared/types/pos";
 import type {
@@ -8,6 +7,9 @@ import type {
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
 import { type GiftDrawer, type GiftScope, captureGiftCart, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
 import { roundCents, roundTotal } from "../../shared/utils/orderCalc";
+import { isServerFault, statusOf } from "../../shared/utils/errorClassify";
+import { TranslatableError } from "../../shared/utils/translatableError";
+import { changesNotSaved, chargeFailed, saleNotSaved } from "./paymentFailure";
 import {
   extractUnresolvedPricedItemIds,
   UnresolvedPriceError,
@@ -153,13 +155,7 @@ function idString(value: unknown): string {
 // 5xx/408/429 from the server). Definitive 4xx business rejections must not be
 // replayed offline - they would fail forever as poison queue entries.
 export function isRetryableCheckoutFailure(error: unknown): boolean {
-  if (error && typeof error === "object" && "statusCode" in error) {
-    const status = (error as { statusCode?: unknown }).statusCode;
-    if (typeof status === "number") {
-      return status >= 500 || status === 408 || status === 429;
-    }
-  }
-  return true;
+  return statusOf(error) === null || isServerFault(error);
 }
 
 export function buildCashTender(
@@ -302,7 +298,7 @@ export async function processCheckout({
       orderId = positiveInteger(createRes.orderId);
       orderNumber = createRes.orderNumber?.trim() || undefined;
     } catch (error) {
-      if (error instanceof TranslatableError) throw error;
+      if (error instanceof TranslatableError) throw saleNotSaved(error);
       const unresolvedIds = extractUnresolvedPricedItemIds(error);
       if (unresolvedIds) {
         throw new UnresolvedPriceError(unresolvedIds);
@@ -317,11 +313,11 @@ export async function processCheckout({
         }
         return { status: "queued" };
       }
-      throw new Error("Payment failed. Please try again.");
+      throw saleNotSaved(error);
     }
     if (scope && !Number.isSafeInteger(orderId)) throw new GiftOrderUnconfirmed();
     if (!orderId || orderId <= 0) {
-      throw new Error("Payment failed. Please try again.");
+      throw saleNotSaved(new Error("The server answered without an order."));
     }
     if (scope) giftScope(scope);
     if (sameCart && !sameCart(null)) throw new GiftOrderUnconfirmed();
@@ -339,12 +335,11 @@ export async function processCheckout({
     try {
       order = { ...order, total: await persistExistingOrder() };
     } catch (error) {
-      if (error instanceof TranslatableError) throw error;
       const unresolvedIds = extractUnresolvedPricedItemIds(error);
       if (unresolvedIds) {
         throw new UnresolvedPriceError(unresolvedIds);
       }
-      throw new Error("Could not save the resumed order. Please try again.");
+      throw changesNotSaved(error);
     }
   }
 
@@ -356,7 +351,7 @@ export async function processCheckout({
       [{ method: "gift_card", amount: roundCents(order.total), reference: giftCardCode }],
       { scope, items: giftCartItems, drawer: giftDrawer },
       settle,
-    );
+    ).catch((error: unknown) => { throw chargeFailed(error); });
     return { status: "online", orderId, orderNumber };
   }
 
@@ -373,8 +368,8 @@ export async function processCheckout({
         ...(method === "cash" && saleCash ? saleCashFields(saleCash) : {}),
         idempotencyKey,
       });
-    } catch {
-      throw new Error("Payment failed. Please try again.");
+    } catch (error) {
+      throw chargeFailed(error);
     }
   });
 

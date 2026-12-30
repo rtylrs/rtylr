@@ -9,7 +9,7 @@ import type {
 } from '@voxire/voxie/pos/orders/v1/types';
 import type { CartItem } from '../../shared/stores/cartStore';
 import { TranslatableError } from '../../shared/utils/translatableError';
-import { OrderTotalChangedError } from '../orders/orderTotal';
+import { changesNotSaved, saleNotSaved } from './paymentFailure';
 import {
   extractUnresolvedPricedItemIds,
   UnresolvedPriceError,
@@ -24,7 +24,6 @@ export class DiscountedSplitError extends TranslatableError {
 
 export const SPLIT_UNSYNCED_ITEM_ERROR = 'Sync this order before splitting by item.';
 export const SPLIT_GROUP_ERROR = 'Assign items to at least two splits before confirming.';
-export const SPLIT_SAVE_ORDER_ERROR = 'Could not save this order before splitting.';
 export const SPLIT_NO_TICKETS_ERROR = 'The server did not return the split ticket IDs.';
 
 interface BuildSplitBillRequestInput {
@@ -183,14 +182,13 @@ export async function saveOrderToSplit(params: SaveOrderParams): Promise<number>
       return existingId;
     }
     const createdId = positiveInteger((await params.createOrder()).orderId);
-    if (createdId == null) throw new Error(SPLIT_SAVE_ORDER_ERROR);
+    if (createdId == null) throw new Error('The server answered without an order.');
     params.onOrderCreated?.(createdId);
     return createdId;
   } catch (error) {
     const unresolved = extractUnresolvedPricedItemIds(error);
     if (unresolved) throw new UnresolvedPriceError(unresolved);
-    if (error instanceof OrderTotalChangedError) throw error;
-    throw new Error(SPLIT_SAVE_ORDER_ERROR);
+    throw existingId != null ? changesNotSaved(error) : saleNotSaved(error);
   }
 }
 

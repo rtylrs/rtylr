@@ -2,6 +2,7 @@ import type { PaymentEntry } from '../../shared/types/pos';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
 import type { ChargeOrderRequest } from './checkoutWorkflow';
 import { roundCents } from '../../shared/utils/orderCalc';
+import { chargeFailed } from './paymentFailure';
 
 import { type GiftDrawer, type GiftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from './giftSettlement';
 
@@ -84,7 +85,7 @@ export async function finalizeMultiPayment({
     if (!Number.isSafeInteger(parsedOrderId) || String(parsedOrderId) !== orderId) {
       throw new GiftOrderUnconfirmed();
     }
-    return settleGift(orderId, payments, gift, settle);
+    return settleGift(orderId, payments, gift, settle).catch((error: unknown) => { throw chargeFailed(error); });
   }
   await settle(async () => {
     if (pendingGiftForMutation(parsedOrderId)) throw new GiftOrderUnconfirmed();
@@ -93,6 +94,6 @@ export async function finalizeMultiPayment({
     await chargeOrder({
       ...collapsePayments(String(parsedOrderId), payments),
       idempotencyKey: crypto.randomUUID(),
-    });
+    }).catch((error: unknown) => { throw chargeFailed(error); });
   });
 }
