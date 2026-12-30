@@ -59,8 +59,8 @@ async fn pages(
     loop {
         let mut f = filter(group, cursor);
         let access = scope(user, &mut f).unwrap();
-        assert_eq!(access, visibility);
-        let page = logs.page(user.business_id, f, access).await?;
+        assert_eq!(access.name(), visibility);
+        let page = logs.page(user.business_id, f, &access).await?;
         assert_eq!(page.logs.len(), 1);
         events.extend(page.logs);
         if page.next_cursor.is_empty() {

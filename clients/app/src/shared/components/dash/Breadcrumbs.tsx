@@ -18,6 +18,7 @@ const ROUTE_KEYS: Record<string, string> = {
   'api-keys': 'apiKeys',
   webhooks: 'webhooks',
   audit: 'auditLog',
+  till: 'tillHistory',
   security: 'security',
   settings: 'settings',
   subscription: 'billing',

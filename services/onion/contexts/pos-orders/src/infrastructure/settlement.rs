@@ -1,9 +1,9 @@
-use super::{history, resume, SqlOrders};
+use super::{history, refund_cash::order_cash, resume, SqlOrders};
 use crate::{
     application::resume::{person_may, Change, REFUND, VOID},
     domain::{
         resume::Failure,
-        settlement::{refundable, voidable, Reversal},
+        settlement::{refundable, voidable, Refund, Reversal},
     },
 };
 use onion_platform::money::{format_cents, from_string};
@@ -115,9 +115,9 @@ pub(super) async fn reverse(
         .filter(|v| *v > 0);
     // With a PIN sign-in, the Team role of the person behind it decides too.
     let pin = change.edit.own() && resume::Pin::of(&change, &actor, branch)?.is_some();
-    let refund_id = if let Some(refund) = &change.edit.refund {
+    let paid_out = if let Some(refund) = &change.edit.refund {
         if let Some(key) = refund.key.as_deref() {
-            if let Some(refund_id) = replayed(&mut tx, business, id, key, refund.cents()).await? {
+            if let Some(refund_id) = replayed(&mut tx, business, id, key, refund).await? {
                 return Ok(Some(refund_id));
             }
         }
@@ -145,7 +145,7 @@ pub(super) async fn reverse(
         {
             return Err(Failure::GiftRefund);
         }
-        let cash = method == "cash";
+        let cash = refund.needs_drawer(&method);
         // Cash leaves the caller's own drawer, so prefer their register at the
         // order's location; one elsewhere is refused below, not skipped.
         let session = sqlx::query_scalar::<_, i64>(
@@ -173,6 +173,10 @@ pub(super) async fn reverse(
             cents("change_due")?,
             from_string(&prior).ok_or(Failure::Internal)?,
         )?;
+        let held = order_cash(&mut *tx, business, id)
+            .await?
+            .ok_or(Failure::Internal)?;
+        refund.check_cash(held.paid, held.refunded)?;
         if cash && session.is_none() {
             return Err(Failure::RefundDrawer);
         }
@@ -193,9 +197,9 @@ pub(super) async fn reverse(
                 return Err(Failure::RefundDrawer);
             }
         }
-        let result=sqlx::query("INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,reason,refunded_by,idempotency_key)
-            VALUES (?,?,?,?,?,NULLIF(?,''),?,?)").bind(business).bind(business).bind(id).bind(session)
-            .bind(format_cents(amount)).bind(&change.edit.reason).bind(staff).bind(refund.key.as_deref())
+        let result=sqlx::query("INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,cash_amount,reason,refunded_by,idempotency_key)
+            VALUES (?,?,?,?,?,?,NULLIF(?,''),?,?)").bind(business).bind(business).bind(id).bind(session)
+            .bind(format_cents(amount)).bind(refund.cash_cents().map(format_cents)).bind(&change.edit.reason).bind(staff).bind(refund.key.as_deref())
             .execute(&mut *tx).await.map_err(|error| {
                 if error.as_database_error().is_some_and(|e| e.is_unique_violation()) {
                     Failure::Conflict(REUSED_KEY)
@@ -210,7 +214,10 @@ pub(super) async fn reverse(
                 .bind(business).bind(id).execute(&mut *tx).await?;
             inventory(&mut tx, business, id, "pos_order_refunded").await?;
         }
-        Some(refund_id)
+        Some(history::PaidOut {
+            refund: refund_id,
+            session,
+        })
     } else {
         if voidable(&before.status, &payment)? {
             if pin && !person_may(&person, VOID, branch) {
@@ -222,6 +229,7 @@ pub(super) async fn reverse(
         None
     };
     tx.commit().await?;
+    let refund_id = paid_out.as_ref().map(|paid| paid.refund);
     if branch > 0
         && history::record(
             &repo.0,
@@ -231,7 +239,7 @@ pub(super) async fn reverse(
             terminal,
             actor,
             staff,
-            history::Event::Reversal(&change.edit, refund_id),
+            history::Event::Reversal(&change.edit, paid_out),
         )
         .await
         .is_err()
@@ -251,10 +259,10 @@ async fn replayed(
     business: i64,
     order: i64,
     key: &str,
-    cents: i64,
+    refund: &Refund,
 ) -> Result<Option<i64>, Failure> {
-    let Some((refund, refunded, amount)) = sqlx::query_as::<_, (i64, i64, String)>(
-        "SELECT id,order_id,CAST(amount AS CHAR) FROM pos_refunds WHERE business_id=? AND idempotency_key=?",
+    let Some((id, refunded, amount, cash)) = sqlx::query_as::<_, (i64, i64, String, Option<String>)>(
+        "SELECT id,order_id,CAST(amount AS CHAR),CAST(cash_amount AS CHAR) FROM pos_refunds WHERE business_id=? AND idempotency_key=?",
     )
     .bind(business)
     .bind(key)
@@ -263,8 +271,15 @@ async fn replayed(
     else {
         return Ok(None);
     };
-    if refunded != order || from_string(&amount) != Some(cents) {
+    let cash = match cash {
+        Some(cash) => Some(from_string(&cash).ok_or(Failure::Internal)?),
+        None => None,
+    };
+    if refunded != order
+        || from_string(&amount) != Some(refund.cents())
+        || cash != refund.cash_cents()
+    {
         return Err(Failure::Conflict(REUSED_KEY));
     }
-    Ok(Some(refund))
+    Ok(Some(id))
 }
