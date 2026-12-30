@@ -7,17 +7,7 @@ import { signOutPortal } from '../../../../../shared/services/workspaceSession';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import type { LoginEntry as ApiLoginEntry } from '@voxire/voxie/hub/security/v1/types';
 import { toast } from 'sonner';
-import {
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  History,
-  Laptop,
-  Monitor,
-  Smartphone,
-  Tablet,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, History, XCircle } from 'lucide-react';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import EmployeeContactSettings from './EmployeeContactSettings';
 import LanguagePicker from '../../../../../shell/LanguagePicker';
@@ -27,6 +17,11 @@ import GuideSettings from './GuideSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
 import { securityClient, userClient } from '../../../../../shared/lib/clients';
 import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
+import {
+  getDeviceDetails,
+  getDeviceIcon,
+  type DeviceDetails,
+} from '../../../../../shared/lib/deviceDetails';
 import { exactTime, numberingLocale } from '../../../../../shared/notifications/time';
 import { useUserStore } from '../../../../../shared/stores/userStore';
 import { ConfirmDialog } from '../../../../../shared/components/dash';
@@ -46,90 +41,6 @@ import {
   TableHead,
   TableCell,
 } from '../../../../../shared/components/ui';
-
-type DeviceKind = 'mobile' | 'tablet' | 'desktop' | 'unknown';
-
-/**
- * Facts about a device, not display text.
- *
- * This used to return a ready-made `label` and `description`, which meant a
- * module-level function was composing user-facing English: "Chrome on macOS"
- * glued with the word "on", `kind` capitalised into "Mobile", and literals for
- * "Unknown device" and "Device information unavailable" (rtylr#1266).
- *
- * `t` cannot be reached from here, and threading it in would only move the
- * problem. So the function reports what it detected and the component formats
- * it. Browser and platform names stay literal: they are proper nouns and are
- * the same in every language.
- */
-interface DeviceDetails {
-  kind: DeviceKind;
-  /** A proper noun, or empty when the user agent said nothing useful. */
-  browser: string;
-  /** A proper noun, or empty when undetected. */
-  platform: string;
-}
-
-function getDeviceDetails(userAgent: string): DeviceDetails {
-  const ua = userAgent.toLowerCase();
-  if (!ua) {
-    return { kind: 'unknown', browser: '', platform: '' };
-  }
-
-  const isTablet =
-    /ipad|tablet|playbook|silk/.test(ua) ||
-    (/android/.test(ua) && !/android tv|googletv|smart-tv|tv/.test(ua));
-  const kind: DeviceKind = isTablet
-    ? 'tablet'
-    : /iphone|android.*mobile|mobile/.test(ua)
-      ? 'mobile'
-      : /android tv|googletv|smart-tv|tv/.test(ua)
-        ? 'unknown'
-        : 'desktop';
-
-  const browser = /edg\//.test(ua)
-    ? 'Edge'
-    : /opr\//.test(ua)
-      ? 'Opera'
-      : /electron/.test(ua)
-        ? 'Electron'
-        : /firefox|fxios/.test(ua)
-          ? 'Firefox'
-          : /chrome|crios/.test(ua)
-            ? 'Chrome'
-            : /safari/.test(ua)
-              ? 'Safari'
-              : '';
-
-  const platform = /iphone/.test(ua)
-    ? 'iPhone'
-    : /ipad/.test(ua)
-      ? 'iPad'
-      : /android/.test(ua)
-        ? 'Android'
-        : /mac os|macintosh/.test(ua)
-          ? 'macOS'
-          : /windows/.test(ua)
-            ? 'Windows'
-            : /linux/.test(ua)
-              ? 'Linux'
-              : '';
-
-  return { kind, browser, platform };
-}
-
-function getDeviceIcon(kind: DeviceKind) {
-  switch (kind) {
-    case 'mobile':
-      return Smartphone;
-    case 'tablet':
-      return Tablet;
-    case 'desktop':
-      return Laptop;
-    default:
-      return Monitor;
-  }
-}
 
 interface LoginHistoryItem {
   id: string;
@@ -502,7 +413,10 @@ const Account: React.FC = () => {
                     const DeviceIcon = getDeviceIcon(item.device.kind);
                     return (
                       <TableRow key={item.id}>
-                        <TableCell data-label={t('settings.accountPage.email')} className="whitespace-nowrap">
+                        <TableCell
+                          data-label={t('settings.accountPage.email')}
+                          className="whitespace-nowrap"
+                        >
                           <bdi dir="ltr">{item.email}</bdi>
                         </TableCell>
                         <TableCell data-label={t('settings.accountPage.colDevice')}>
@@ -547,7 +461,10 @@ const Account: React.FC = () => {
                         >
                           <bdi dir="ltr">{item.ip || '—'}</bdi>
                         </TableCell>
-                        <TableCell data-label={t('settings.accountPage.colStatus')} className="whitespace-nowrap">
+                        <TableCell
+                          data-label={t('settings.accountPage.colStatus')}
+                          className="whitespace-nowrap"
+                        >
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
                               item.success
