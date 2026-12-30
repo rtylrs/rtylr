@@ -152,7 +152,7 @@ async fn open_drawer(
 ) -> sqlx::Result<Option<i64>> {
     sqlx::query_scalar(
         "SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open'
-         AND COALESCE(location_id,0)=? ORDER BY id DESC LIMIT 1",
+         AND closed_at IS NULL AND COALESCE(location_id,0)=? ORDER BY id DESC LIMIT 1",
     )
     .bind(business)
     .bind(staff)
