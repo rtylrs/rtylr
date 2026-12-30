@@ -121,6 +121,8 @@
     "void_count": "Orders voided",
     "type": "Type",
     "amount": "Amount",
+    "cash_amount": "In cash",
+    "session_id": "From register session",
     "base_amount": "In base currency",
     "payment_method": "Paid by",
     "exchange_rate": "Exchange rate",
