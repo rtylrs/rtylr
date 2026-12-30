@@ -16,4 +16,4 @@ sources:
   - services/onion/contexts/finance-reports/src/infrastructure.rs
 ---
 
-The figures use invoices linked to this project and exclude drafts, cancellations and void invoices. Outstanding includes positive balances on sent, viewed, partially paid and overdue invoices. The overdue amount is the part marked overdue or past its due date. Do not add the two together.
+Amounts in different currencies are added together without conversion. Check each invoice’s currency before using the totals. The figures use invoices linked to this project and exclude drafts, cancellations and void invoices. Outstanding includes positive balances on sent, viewed, partially paid and overdue invoices. The overdue amount is the part marked overdue or past its due date. Do not add the two together.

@@ -24,4 +24,4 @@ sources:
   - services/onion/contexts/pos-audit/src/infrastructure.rs
 ---
 
-The net difference subtracts the shortage from the excess for each currency. A zero net amount can hide differences in opposite directions. Review the breakdown by cashier and check the exclusions. Open sessions and missing counts cannot give a final difference.
+A drawer opened before the start date is excluded from the open drawer count, even if it is still open. The net difference subtracts the shortage from the excess for each currency. A zero net amount can hide differences in opposite directions. Review the breakdown by cashier and check the exclusions. Open sessions and missing counts cannot give a final difference.

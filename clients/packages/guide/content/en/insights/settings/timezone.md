@@ -15,4 +15,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/register.rs
 ---
 
-Use a time zone identifier such as Asia/Beirut or UTC. An empty value defaults to UTC. Check the time zone shown on individual reports as well. The register report can use the business time zone when deciding which day includes a transaction.
+The time zone is saved here, but no report uses this setting. Use a time zone identifier such as Asia/Beirut or UTC. An empty value defaults to UTC. Check the time zone shown on individual reports as well. The register report can use the business time zone when deciding which day includes a transaction.

@@ -15,4 +15,4 @@ sources:
   - services/onion/contexts/insights/src/infrastructure/register.rs
 ---
 
-Enter the month first, then a hyphen and the day. For a fiscal year beginning on July 1, enter 07-01. Leave out the year. An empty field defaults to January 1 when you save the settings.
+The fiscal year start is saved here, but no report uses it. Enter the month first, then a hyphen and the day. For a fiscal year beginning on July 1, enter 07-01. Leave out the year. An empty field defaults to January 1 when you save the settings.
