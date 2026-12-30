@@ -30,4 +30,4 @@ sources:
   - services/onion/contexts/pager/src/domain/stats.rs
 ---
 
-Removing a waiting phone or recording collection closes that ticket. If you marked a ticket ready too soon, undo that step while it is still ready. This can return it to waiting, but the customer may already have received an alert.
+Removing a waiting phone or recording collection closes that ticket. If you marked a ticket ready too soon, undo that step while it is still ready. This can return it to waiting, but the customer may already have received an alert. For a linked order, undoing the ready status alerts the customer again.

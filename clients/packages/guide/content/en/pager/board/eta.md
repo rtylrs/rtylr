@@ -30,4 +30,4 @@ sources:
   - services/onion/contexts/pager/src/domain/stats.rs
 ---
 
-For a labeled ticket or an accepted order in preparation, use the short adjustments to change the remaining time. Pending orders must be accepted first. A custom value sets the number of minutes from now, between 1 and 120. The customer can see the revised estimate. This changes one ticket and leaves the venue’s usual preparation time alone.
+A ticket without a linked order closes one hour after check-in, even if the estimate is longer. A ticket with a linked order closes after six hours. For a labeled ticket or an accepted order in preparation, use the short adjustments to change the remaining time. Pending orders must be accepted first. A custom value sets the number of minutes from now, between 1 and 120. The customer can see the revised estimate. This changes one ticket and leaves the venue’s usual preparation time alone.

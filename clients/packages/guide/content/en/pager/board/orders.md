@@ -30,4 +30,4 @@ sources:
   - services/onion/contexts/pager/src/domain/stats.rs
 ---
 
-Check the order number and stage before advancing it. A customer can follow progress on their phone. If you cancel, check the reason because the customer can see it. The till blocks cancellation of paid and partially paid orders. Check payment at the till before retrying.
+Check the order number and stage before advancing it. A customer can follow progress on their phone. If you cancel, check the reason because the customer can see it. The till blocks cancellation of paid and partially paid orders. Refund the payment at the till first. Retrying without a refund will fail. You cannot undo a cancellation.

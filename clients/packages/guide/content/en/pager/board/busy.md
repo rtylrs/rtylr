@@ -1,6 +1,6 @@
 ---
 title: Busy periods
-summary: Add time to new order estimates for a limited period.
+summary: Extra time applies only to linked orders with a preparation time.
 sources:
   - clients/app/src/modules/pager/routes.tsx
   - clients/app/src/modules/pager/shared/components/RenniliStaffGate.tsx
@@ -30,4 +30,4 @@ sources:
   - services/onion/contexts/pager/src/domain/stats.rs
 ---
 
-Choose how many minutes to add and how long the increase should last. For example, adding 10 minutes for 30 minutes extends new estimates during the next half hour. Switching it on leaves existing estimates in place, but accepting a pending order can recalculate its estimate.
+Extra time applies only to linked orders with a preparation time. Customers who scan the code with their phones get no extra time. Choose how many minutes to add and how long the increase should last. For example, adding 10 minutes for 30 minutes extends new estimates during the next half hour. Switching it on leaves existing estimates in place, but accepting a pending order can recalculate its estimate.
