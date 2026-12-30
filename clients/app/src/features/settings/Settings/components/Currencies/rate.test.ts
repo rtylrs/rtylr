@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRate, normalizeRate, normalizeRateGap } from './rate';
+import { describeRate, formatRate, normalizeRate, normalizeRateGap } from './rate';
 
 describe('normalizeRate', () => {
   it('reads a comma as the thousands separator in English', () => {
@@ -68,6 +68,35 @@ describe('formatRate', () => {
     for (const locale of ['en', 'fr', 'ar-EG']) {
       expect(normalizeRate(formatRate('89500.25', locale), locale)).toBe('89500.25');
     }
+  });
+});
+
+describe('describeRate', () => {
+  const read = (typed: string, code: string, locale: string): string[] =>
+    describeRate(normalizeRate(typed, locale) ?? '', 'USD', code, locale).map((line) =>
+      line.replace(/[\u00a0\u202f]/g, ' ')
+    );
+
+  it('tells a French decimal comma from a thousands separator', () => {
+    expect(read('89,500', 'LBP', 'fr')).toEqual(['1 USD = 89,5 LBP', '100 USD = 8 950 LBP']);
+    expect(read('89500', 'LBP', 'fr')).toEqual(['1 USD = 89 500 LBP', '100 USD = 8 950 000 LBP']);
+    expect(read('1,234', 'LBP', 'fr')).toEqual(['1 USD = 1,234 LBP', '100 USD = 123,4 LBP']);
+    expect(read('1 234', 'LBP', 'fr')).toEqual(['1 USD = 1 234 LBP', '100 USD = 123 400 LBP']);
+    expect(read('0,925', 'EUR', 'fr')).toEqual(['1 USD = 0,925 EUR', '100 USD = 92,5 EUR']);
+    expect(read('0,3075', 'KWD', 'fr')).toEqual(['1 USD = 0,3075 KWD', '100 USD = 30,75 KWD']);
+  });
+
+  it('reads the same text in English as a whole number', () => {
+    expect(read('89,500', 'LBP', 'en')).toEqual(['1 USD = 89,500 LBP', '100 USD = 8,950,000 LBP']);
+    expect(read('1,234', 'KWD', 'en')).toEqual(['1 USD = 1,234 KWD', '100 USD = 123,400 KWD']);
+    expect(read('1.234', 'KWD', 'en')).toEqual(['1 USD = 1.234 KWD', '100 USD = 123.4 KWD']);
+  });
+
+  it('keeps every digit of the longest rate', () => {
+    expect(read('12345678901234.0123456789', 'LBP', 'en')).toEqual([
+      '1 USD = 12,345,678,901,234.0123456789 LBP',
+      '100 USD = 1,234,567,890,123,401.23456789 LBP',
+    ]);
   });
 });
 

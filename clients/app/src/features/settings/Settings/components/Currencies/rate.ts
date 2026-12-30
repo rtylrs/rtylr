@@ -75,6 +75,28 @@ export function formatRate(rate: string, locale: string): string {
   return `${grouped}${separator}${digits}`;
 }
 
+/** `rate` times 10 to the power `places`, moved by hand so no digit is lost. */
+function shiftDecimal(rate: string, places: number): string {
+  const [whole, decimals = ''] = rate.split('.');
+  const digits = decimals.padEnd(places, '0');
+  const moved = `${whole}${digits.slice(0, places)}`.replace(/^0+(?=[0-9])/, '');
+  const rest = digits.slice(places).replace(/0+$/, '');
+  return rest ? `${moved}.${rest}` : moved;
+}
+
+/**
+ * Says how a typed rate was understood, for one unit and for a hundred. In
+ * French "89,500" is 89.5, and dropping the closing zeros shows it. "1,234"
+ * looks the same read either way, so the second amount tells them apart:
+ * "100 USD = 123,4 LBP" or "100 USD = 123 400 LBP".
+ */
+export function describeRate(rate: string, base: string, code: string, locale: string): string[] {
+  return [0, 2].map(
+    (places) =>
+      `${formatRate(shiftDecimal('1', places), locale)} ${base} = ${formatRate(shiftDecimal(rate, places), locale)} ${code}`
+  );
+}
+
 /** The currency's name in the reader's language, or the code if unknown. */
 export function currencyName(code: string, locale: string): string {
   try {
