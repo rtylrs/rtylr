@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Package, TrendingDown, BarChart3, Layers } from 'lucide-react';
@@ -92,9 +93,11 @@ const Products: React.FC = (): React.JSX.Element => {
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.products.metaTitle')} />
       <div>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.products.title')}
-        </h1>
+        <GuideBeside guide="insights.products" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.products.title')}
+          </h1>
+        </GuideBeside>
       </div>
 
       {kpisLoading ? (
@@ -199,9 +202,11 @@ const Products: React.FC = (): React.JSX.Element => {
         className="rounded-xl p-5"
         style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
       >
-        <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.products.margins')}
-        </h2>
+        <GuideBeside guide="insights.products.margin" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.products.margins')}
+          </h2>
+        </GuideBeside>
         {marginLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -242,9 +247,11 @@ const Products: React.FC = (): React.JSX.Element => {
         className="rounded-xl p-5"
         style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
       >
-        <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.products.slowMovers')}
-        </h2>
+        <GuideBeside guide="insights.products.slow" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.products.slowMovers')}
+          </h2>
+        </GuideBeside>
         {slowLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
