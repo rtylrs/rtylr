@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::VariantRepository;
-use crate::domain::{Variant, VariantError, VariantInput};
+use crate::domain::{Variant, VariantChange, VariantError, VariantInput};
 
 const VARIANT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(product_id AS SIGNED), name, sku, barcode, \
@@ -132,14 +132,14 @@ impl SqlxVariantRepository {
         &self,
         business_id: i64,
         id: i64,
-        input: &VariantInput,
+        change: &VariantChange,
     ) -> Result<(), VariantError> {
         let mut tx = self
             .pool
             .begin()
             .await
             .map_err(|error| VariantError::Other(error.to_string()))?;
-        let result = update_variant_tx(&mut tx, business_id, id, input).await;
+        let result = update_variant_tx(&mut tx, business_id, id, change).await;
         match result {
             Ok(()) => {
                 tx.commit()
@@ -194,9 +194,9 @@ impl VariantRepository for SqlxVariantRepository {
         &self,
         business_id: i64,
         id: i64,
-        input: &VariantInput,
+        change: &VariantChange,
     ) -> Result<(), VariantError> {
-        SqlxVariantRepository::update_variant(self, business_id, id, input).await
+        SqlxVariantRepository::update_variant(self, business_id, id, change).await
     }
 
     async fn delete_variant(&self, business_id: i64, id: i64) -> Result<(), VariantError> {
@@ -361,29 +361,54 @@ async fn update_variant_tx(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
     id: i64,
-    input: &VariantInput,
+    change: &VariantChange,
 ) -> Result<(), VariantError> {
-    ensure_product_reference_tx(tx, business_id, input.product_id).await?;
-    let result = sqlx::query(
-        "UPDATE erp_product_variants \
-         SET product_id = ?, name = ?, sku = ?, barcode = ?, \
-             cost_price = ?, sale_price = ?, stock_quantity = ?, attributes = ?, is_active = ? \
-         WHERE business_id = ? AND id = ?",
-    )
-    .bind(input.product_id)
-    .bind(&input.name)
-    .bind(optional_text(&input.sku))
-    .bind(optional_text(&input.barcode))
-    .bind(format_go_qty(input.cost_price))
-    .bind(format_go_qty(input.sale_price))
-    .bind(format_go_qty(input.stock_quantity))
-    .bind(optional_json(&input.attributes))
-    .bind(input.is_active)
-    .bind(business_id)
-    .bind(id)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| VariantError::Other(error.to_string()))?;
+    if let Some(product_id) = change.product_id {
+        ensure_product_reference_tx(tx, business_id, product_id).await?;
+    }
+    // Only the fields that were sent are written, so an old copy of the others
+    // cannot undo a newer change.
+    let mut query = QueryBuilder::<MySql>::new(
+        "UPDATE erp_product_variants SET updated_at = CURRENT_TIMESTAMP",
+    );
+    if let Some(product_id) = change.product_id {
+        query.push(", product_id = ").push_bind(product_id);
+    }
+    if let Some(name) = &change.name {
+        query.push(", name = ").push_bind(name);
+    }
+    if let Some(sku) = &change.sku {
+        query.push(", sku = ").push_bind(optional_text(sku));
+    }
+    if let Some(barcode) = &change.barcode {
+        query.push(", barcode = ").push_bind(optional_text(barcode));
+    }
+    for (column, value) in [
+        (", cost_price = ", change.cost_price),
+        (", sale_price = ", change.sale_price),
+        (", stock_quantity = ", change.stock_quantity),
+    ] {
+        if let Some(value) = value {
+            query.push(column).push_bind(format_go_qty(value));
+        }
+    }
+    if let Some(attributes) = &change.attributes {
+        query
+            .push(", attributes = ")
+            .push_bind(optional_json(attributes));
+    }
+    if let Some(is_active) = change.is_active {
+        query.push(", is_active = ").push_bind(is_active);
+    }
+    let result = query
+        .push(" WHERE business_id = ")
+        .push_bind(business_id)
+        .push(" AND id = ")
+        .push_bind(id)
+        .build()
+        .execute(&mut **tx)
+        .await
+        .map_err(|error| VariantError::Other(error.to_string()))?;
     if result.rows_affected() != 1 {
         return Err(VariantError::NotFound);
     }
