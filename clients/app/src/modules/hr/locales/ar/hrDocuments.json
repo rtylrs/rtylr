@@ -8,6 +8,13 @@
   "filterEmployee": "الموظف",
   "filterSelect": "اختر",
   "filterType": "النوع",
+  "offerLetter": "عرض عمل",
+  "drop": {
+    "here": "اسحب الملف وأفلته هنا",
+    "browse": "أو انقر للاختيار ({{types}})",
+    "uploading": "جارٍ رفع الملف...",
+    "failed": "فشل رفع الملف"
+  },
   "emptyTitle": "لا توجد مستندات بعد",
   "emptyDescription": "ارفع مستندات I-9 و W4 والعقود وغيرها.",
   "table": {
