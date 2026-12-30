@@ -7,7 +7,7 @@ import type {
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
 import { type GiftDrawer, type GiftScope, captureGiftCart, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
-import { roundCents } from "../../shared/utils/orderCalc";
+import { roundCents, roundTotal } from "../../shared/utils/orderCalc";
 import {
   extractUnresolvedPricedItemIds,
   UnresolvedPriceError,
@@ -208,7 +208,8 @@ export function buildCheckoutOrder({
     tax,
     tip,
     discount: Math.max(0, discount),
-    total,
+    // The server refuses 4.995 for the 5.00 it stores.
+    total: roundTotal(total),
     createdAt,
     paidAt: createdAt,
     customerId: String(customerId ?? ""),

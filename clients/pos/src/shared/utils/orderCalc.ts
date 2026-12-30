@@ -12,6 +12,14 @@ export function roundCents(amount: number): number {
   return Math.round(amount * 100) / 100;
 }
 
+/**
+ * A total in cents as the server stores it: 4.995 is 5.00 there, where
+ * roundCents gives 4.99. Less than the stored total is refused.
+ */
+export function roundTotal(total: number): number {
+  return Number(total.toFixed(2));
+}
+
 /** Calculate tax amount from a subtotal and a tax rate (0-1). */
 export function calcTax(subtotal: number, taxRate: number): number {
   if (!Number.isFinite(subtotal) || subtotal < 0) return 0;
