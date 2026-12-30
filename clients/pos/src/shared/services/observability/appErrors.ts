@@ -17,7 +17,8 @@ type CaptureException = (
 
 /** A refusal whose reason the cashier is not shown, so that it is not lost. */
 export function reportPaymentRefusal(stage: string, status: number, reason: string): void {
-  Sentry.captureMessage(`Till payment refused: ${reason || 'no reason given'}`, {
+  // A proxy may answer with a whole page.
+  Sentry.captureMessage(`Till payment refused: ${reason.slice(0, 200) || 'no reason given'}`, {
     level: 'warning',
     tags: { surface: 'payment', stage, status },
   });
