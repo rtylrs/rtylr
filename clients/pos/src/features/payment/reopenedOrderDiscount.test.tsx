@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -640,6 +640,31 @@ it("shows the server's own total when a price changed there", async () => {
   fireEvent.click(confirmButton());
   await waitFor(() => expect(confirmButton().textContent).toContain('$132.00'));
   expect(processPayment).not.toHaveBeenCalled();
+});
+
+it('asks again when the server lowers the discount of an order that lost an item', async () => {
+  await reopen();
+  await discount(10);
+  const { items, updateQuantity } = useCartStore.getState();
+  act(() => updateQuantity(items[0].lineId, 1));
+  await tender('cash');
+  expect(confirmButton().textContent).toContain('$44.00');
+  // 10% of the item that is left.
+  put.mockImplementation(async (_path: string, payload: { items: Line[] }) => {
+    server.state.order.discount = 5;
+    server.save(payload.items);
+    return { isOk: () => true, value: { success: true } };
+  });
+
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(TOTAL_CHANGED));
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(recordCashSale).not.toHaveBeenCalled();
+  await waitFor(() => expect(confirmButton().textContent).toContain('$49.50'));
+  await waitFor(() => expect(confirmButton()).toHaveProperty('disabled', false));
+  fireEvent.click(confirmButton());
+  await screen.findByText('Receipt page');
+  expect(booked(null)).toMatchObject({ sent: [49.5], tillDrawer: [49.5], printed: [[49.5, 5]] });
 });
 
 it('charges an unchanged order at the first press', async () => {
