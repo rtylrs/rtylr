@@ -575,3 +575,6 @@ mod hr_self_service;
 
 #[cfg(test)]
 mod hr_staff_list;
+
+#[cfg(test)]
+mod pos_routes;

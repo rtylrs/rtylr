@@ -463,7 +463,13 @@ it.each(['create', 'charge'])('keeps a replacement cart from another tab during 
     return { message: 'ok' };
   });
   await submitCard();
-  await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+  if (phase === 'create') await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+  else {
+    // The server took the money: an error would ask for it a second time.
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledOnce());
+    expect(toastMock.success.mock.calls[0][0]).toBe('Order #500 is paid.');
+    expect(toastMock.error).not.toHaveBeenCalled();
+  }
   expect(cart.setServerOrderId).toHaveBeenCalledTimes(phase === 'create' ? 0 : 1);
   expect(processPayment).toHaveBeenCalledTimes(phase === 'create' ? 0 : 1);
   expect(cart.newOrder).not.toHaveBeenCalled();
@@ -767,6 +773,27 @@ it.each(['recover', 'wrong session', 'successor', 'sessionless', 'wrong location
     expect(navigate).not.toHaveBeenCalled();
   }
 );
+
+it('says that a recovered gift payment is through when the cashier has left meanwhile', async () => {
+  let answer!: () => void;
+  settleGiftPayment
+    .mockRejectedValueOnce(new TypeError('lost reply'))
+    .mockImplementationOnce(() => new Promise(done => { answer = () => done({ orderId: '500' }); }));
+  await confirmGift();
+  await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+  cleanup();
+  openTradeDrawer(11);
+  getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '11', locationId: '1' } });
+  getOrderDetail.mockResolvedValueOnce({ order: { id: '500', ownerId: '101', sessionId: '10', locationId: '1' } });
+  toastMock.error.mockClear();
+  await confirmGift(0);
+  await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(2));
+  cleanup();
+  answer();
+  await waitFor(() => expect(toastMock.success).toHaveBeenCalledOnce());
+  expect(toastMock.success.mock.calls[0][0]).toBe('Order #500 is paid.');
+  expect(toastMock.error).not.toHaveBeenCalled();
+});
 
 it('prevents a new gift attempt for another drawer even when the ticket is fully gift funded', async () => {
   cart.serverOrderId = 500;
