@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
@@ -570,14 +571,17 @@ const Design: React.FC = () => {
           style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
         >
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <h1 className="text-sm font-semibold tracking-tight whitespace-nowrap">
-              {t('design.studio.title')}
-            </h1>
+            <GuideBeside guide="menu.studio" className="min-h-11 gap-4 pe-4">
+              <h1 className="text-sm font-semibold tracking-tight whitespace-nowrap">
+                {t('design.studio.title')}
+              </h1>
+            </GuideBeside>
             {branches.length > 0 && (
               <>
                 <span className="hidden sm:inline" style={{ color: 'var(--dash-text-dim)' }}>
                   /
                 </span>
+
                 <div className="w-48 sm:w-56">
                   <Select
                     aria-label={t('design.studio.branchLabel')}
@@ -612,20 +616,22 @@ const Design: React.FC = () => {
                           ))}
                       </Select>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={cloneMutation.isPending || cloneSourceId === selectedLocationId}
-                      onClick={() =>
-                        cloneMutation.mutate({
-                          sourceLocationId: cloneSourceId,
-                          targetLocationId: selectedLocationId,
-                        })
-                      }
-                    >
-                      <Copy className="w-3.5 h-3.5 me-1.5" />
-                      {t('design.studio.copyAction')}
-                    </Button>
+                    <GuideBeside guide="menu.studio.branch" className="min-h-11 gap-4 pe-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={cloneMutation.isPending || cloneSourceId === selectedLocationId}
+                        onClick={() =>
+                          cloneMutation.mutate({
+                            sourceLocationId: cloneSourceId,
+                            targetLocationId: selectedLocationId,
+                          })
+                        }
+                      >
+                        <Copy className="w-3.5 h-3.5 me-1.5" />
+                        {t('design.studio.copyAction')}
+                      </Button>
+                    </GuideBeside>
                   </div>
                 )}
               </>
@@ -707,14 +713,16 @@ const Design: React.FC = () => {
                 t('design.studio.save')
               )}
             </Button>
-            <Button
-              variant="accent"
-              size="sm"
-              onClick={() => void handlePublish()}
-              disabled={saveDraftMutation.isPending || publishMutation.isPending}
-            >
-              {t('design.studio.publish')}
-            </Button>
+            <GuideBeside guide="menu.studio.publish" className="min-h-11 gap-4 pe-4">
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => void handlePublish()}
+                disabled={saveDraftMutation.isPending || publishMutation.isPending}
+              >
+                {t('design.studio.publish')}
+              </Button>
+            </GuideBeside>
           </div>
         </header>
 
@@ -762,7 +770,9 @@ const Design: React.FC = () => {
             {activeTab === 'themes' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-sm font-semibold">{t('design.studio.themesTitle')}</h2>
+                  <GuideBeside guide="menu.studio.theme" className="min-h-11 gap-4 pe-4">
+                    <h2 className="text-sm font-semibold">{t('design.studio.themesTitle')}</h2>
+                  </GuideBeside>
                   <p className="text-xs mt-1" style={{ color: 'var(--dash-text-muted)' }}>
                     {t('design.studio.themesSubtitle')}
                   </p>
@@ -809,9 +819,11 @@ const Design: React.FC = () => {
 
                 {/* Saved Tenant Presets */}
                 <div className="space-y-2.5">
-                  <Label className="text-[11px] uppercase tracking-wider">
-                    {t('design.layouts')}
-                  </Label>
+                  <GuideBeside guide="menu.studio.presets" className="min-h-11 gap-4 pe-4">
+                    <Label className="text-[11px] uppercase tracking-wider">
+                      {t('design.layouts')}
+                    </Label>
+                  </GuideBeside>
                   <div className="flex gap-2">
                     <Input
                       value={newPresetName}
@@ -912,7 +924,9 @@ const Design: React.FC = () => {
             {activeTab === 'brand' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-sm font-semibold">{t('design.studio.brandTitle')}</h2>
+                  <GuideBeside guide="menu.studio.media" className="min-h-11 gap-4 pe-4">
+                    <h2 className="text-sm font-semibold">{t('design.studio.brandTitle')}</h2>
+                  </GuideBeside>
                   <p className="text-xs mt-1" style={{ color: 'var(--dash-text-muted)' }}>
                     {t('design.studio.brandSubtitle')}
                   </p>
@@ -1210,7 +1224,9 @@ const Design: React.FC = () => {
             {activeTab === 'layout' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-sm font-semibold">{t('design.studio.layoutTitle')}</h2>
+                  <GuideBeside guide="menu.studio.layout" className="min-h-11 gap-4 pe-4">
+                    <h2 className="text-sm font-semibold">{t('design.studio.layoutTitle')}</h2>
+                  </GuideBeside>
                   <p className="text-xs mt-1" style={{ color: 'var(--dash-text-muted)' }}>
                     {t('design.studio.layoutSubtitle')}
                   </p>
@@ -1444,7 +1460,9 @@ const Design: React.FC = () => {
             {activeTab === 'ai' && (
               <div className="space-y-4">
                 <div>
-                  <h2 className="text-sm font-semibold">{t('design.sections.aiDesigner')}</h2>
+                  <GuideBeside guide="menu.studio.prompt" className="min-h-11 gap-4 pe-4">
+                    <h2 className="text-sm font-semibold">{t('design.sections.aiDesigner')}</h2>
+                  </GuideBeside>
                   <p className="text-xs mt-1" style={{ color: 'var(--dash-text-muted)' }}>
                     {t('design.studio.aiSubtitle')}
                   </p>
@@ -1497,7 +1515,9 @@ const Design: React.FC = () => {
             {activeTab === 'css' && platformCustomCssEnabled && (
               <div className="space-y-3">
                 <div>
-                  <h2 className="text-sm font-semibold">{t('design.sections.advanced')}</h2>
+                  <GuideBeside guide="menu.studio.css" className="min-h-11 gap-4 pe-4">
+                    <h2 className="text-sm font-semibold">{t('design.sections.advanced')}</h2>
+                  </GuideBeside>
                   <p className="text-xs mt-1" style={{ color: 'var(--dash-text-muted)' }}>
                     {t('design.studio.cssSubtitle')}
                   </p>
