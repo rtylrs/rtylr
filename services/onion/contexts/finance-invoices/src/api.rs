@@ -142,6 +142,7 @@ async fn payment(
     let payment = result.map_err(|e| match e {
         PaymentError::Missing => missing(),
         PaymentError::Excess => bad("payment cannot exceed the remaining amount due"),
+        PaymentError::Nothing => bad("Amount must be greater than zero"),
         PaymentError::Closed => onekit_error_response(
             StatusCode::CONFLICT,
             "Invoice lifecycle does not allow this change",

@@ -620,6 +620,13 @@ async fn a_cancelled_or_void_invoice_takes_no_payment() -> sqlx::Result<()> {
         s.pay(b, payment(other * 10 + 1, "after")).await,
         Err(PaymentError::Missing)
     ));
+    // Less than half a cent would save a payment of 0.00.
+    let mut nothing = payment(b * 10 + 3, "nothing");
+    nothing.amount = 0.004;
+    assert!(matches!(
+        s.pay(b, nothing).await,
+        Err(PaymentError::Nothing)
+    ));
     // Sending again what was recorded before the cancellation finds that payment.
     s.pay(b, payment(b * 10 + 1, "before")).await.unwrap();
     s.pay(b, payment(b * 10 + 3, "after")).await.unwrap();

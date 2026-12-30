@@ -3,6 +3,7 @@ pub enum PaymentError {
     Missing,
     Closed,
     Excess,
+    Nothing,
     Storage,
 }
 impl From<sqlx::Error> for PaymentError {

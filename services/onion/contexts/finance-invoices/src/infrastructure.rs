@@ -93,6 +93,9 @@ impl Store {
         let read = |raw: &str| cents_from_column(raw).ok_or(PaymentError::Storage);
         let (total, paid) = (read(&total)?, read(&paid)?);
         let cents = (p.amount * 100.).round() as i64;
+        if cents <= 0 {
+            return Err(PaymentError::Nothing);
+        }
         if cents > total - paid {
             return Err(PaymentError::Excess);
         }
