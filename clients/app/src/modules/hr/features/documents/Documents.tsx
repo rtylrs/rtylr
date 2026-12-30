@@ -27,6 +27,12 @@ import {
 import DocumentUpload from '../../shared/components/DocumentUpload';
 
 const TYPES = ['I-9', 'W4', 'Contract', 'NDA', 'Offer Letter', 'Other'] as const;
+// I-9, W4 and NDA are names of forms, the same in every language.
+const TYPE_LABELS = {
+  Contract: 'hrDocuments.vault.types.contract',
+  'Offer Letter': 'hrDocuments.offerLetter',
+  Other: 'hrDocuments.vault.types.other',
+} as const;
 
 const Documents: React.FC = () => {
   const { t } = useTranslation('hrCommon');
@@ -42,12 +48,12 @@ const Documents: React.FC = () => {
   const [type, setType] = useState<(typeof TYPES)[number]>('Other');
   const [deleteId, setDeleteId] = useState<number | null>(null);
 
+  const who = employees.find((employee) => Number(employee.id) === employeeId);
+  const typeLabel = (value: string): string =>
+    value in TYPE_LABELS ? t(TYPE_LABELS[value as keyof typeof TYPE_LABELS]) : value;
+
   const onFile = (f: { name: string; sizeKb: number; url: string }): void => {
-    const who = employees.find((employee) => Number(employee.id) === employeeId);
-    if (!who) {
-      toast.error(t('hrDocuments.selectEmployeeFirst'));
-      return;
-    }
+    if (!who) return;
     add.mutate(
       {
         staffId: employeeId,
@@ -134,14 +140,17 @@ const Documents: React.FC = () => {
                 >
                   {TYPES.map((docType) => (
                     <option key={docType} value={docType}>
-                      {docType}
+                      {typeLabel(docType)}
                     </option>
                   ))}
                 </Select>
               </div>
             </div>
 
-            <DocumentUpload onFile={onFile} />
+            <DocumentUpload
+              onFile={onFile}
+              blocked={who ? undefined : t('hrDocuments.selectEmployeeFirst')}
+            />
           </>
         )}
 
@@ -203,7 +212,7 @@ const Documents: React.FC = () => {
                         {d.staffName}
                       </td>
                       <td style={{ padding: '10px 12px' }}>
-                        <Pill>{d.type}</Pill>
+                        <Pill>{typeLabel(d.type)}</Pill>
                       </td>
                       <td style={{ padding: '10px 12px', color: 'var(--hr-text-muted)' }}>
                         {d.uploadedAt}
