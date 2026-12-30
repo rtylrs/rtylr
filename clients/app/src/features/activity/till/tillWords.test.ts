@@ -118,6 +118,30 @@ describe.each(['en', 'ar', 'fr'])('the Portal words of a till line in %s', (lang
     expect(say.reason('void', 'unknown_code')).toBeNull();
   });
 
+  it('name the reason of a rejected entry, and keep one written in words', async () => {
+    const say = await words();
+    const named = (till(lang).reasons as { correction: Words }).correction.wrong_amount;
+    const shown = (reason: string) =>
+      toTillLine(
+        line({
+          action: 'register.entry.reviewed',
+          reason,
+          after: { type: 'expense', review_status: 'rejected' },
+        }),
+        none,
+        say
+      ).reason;
+    expect(shown('wrong_amount')).toBe(named);
+    expect(shown('wrong_amount: Typed 25')).toBe(`${named}: Typed 25`);
+    for (const text of [
+      'أُدخل بالخطأ',
+      'Wrong amount: Typed 25',
+      'Wrong till',
+      'unknown: Typed 25',
+    ])
+      expect(shown(text)).toBe(text);
+  });
+
   it('never show a code for an event, a setting or a reason they do not know', async () => {
     const say = await words();
     const unknown = toTillLine(

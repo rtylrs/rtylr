@@ -338,6 +338,27 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('Table 6')).toBeTruthy();
   });
 
+  it.each([
+    ['ar', 'wrong_amount: Typed 25', 'مبلغ خاطئ: Typed 25'],
+    ['fr', 'أُدخل بالخطأ', 'أُدخل بالخطأ'],
+  ] as const)('names the reason of a rejected entry in %s: %s', async (language, reason, shown) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'register.entry.reviewed',
+          reason,
+          before: { type: 'expense', review_status: 'pending' },
+          after: { type: 'expense', review_status: 'rejected' },
+        }),
+      ])
+    );
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(shown) }));
+    expect(screen.getByText(shown)).toBeTruthy();
+  });
+
   it('says who took a delivery order, in English and Arabic', async () => {
     const order = { order_number: 'A-12', status: 'ready', total: 30 };
     const change = (id: string, action: string, from?: string, to?: string) =>
