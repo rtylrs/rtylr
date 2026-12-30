@@ -303,6 +303,7 @@ const Payment: React.FC = () => {
     setUnresolvedPriceIds(null);
     let confirmedGift: number | null = null;
     let paidOrder: number | null = null;
+    let queued = false;
     let orderNumber = cartOrderNumber;
     try {
       const order = buildCheckoutOrder({
@@ -381,7 +382,8 @@ const Payment: React.FC = () => {
             if (verifiedScope && !gift.isCurrent()) throw new GiftOrderUnconfirmed();
             const id = useCartStore.getState().serverOrderId;
             await post();
-            if (kind !== "offline") paidOrder = id;
+            if (kind === "offline") queued = true;
+            else paidOrder = id;
             if (verifiedScope) confirmedGift = id;
           }, kind),
           chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
@@ -541,6 +543,11 @@ const Payment: React.FC = () => {
       // The money was taken, but the cart is no longer the one that was paid.
       if (paidOrder !== null && (trade.left() || (trade.current() && confirmedGift === null))) {
         tellPaid(orderNumber || String(paidOrder), false);
+        return;
+      }
+      // The sale is stored on this till, so it must not be rung up again.
+      if (queued && (trade.current() || trade.left())) {
+        toast.warning(t("payment.checkout.savedOffline"));
         return;
       }
       if (!trade.current()) return;
