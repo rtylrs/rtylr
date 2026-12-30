@@ -6,7 +6,8 @@ import { matchProducts, useRegisterProductStore } from '../../../shared/stores/r
 import type { EntrySupplier } from '../../cash-drop/cashDrawerWorkflow';
 import PurchaseOrderPick from './PurchaseOrderPick';
 import ReadAs from '../../../shared/components/ReadAs';
-import { MAX_LINES, plainDecimal, typedDecimal, readsTwoWays, type ArrivedGoods, type ArrivedLine } from './arrivedGoods';
+import { plainDecimal, readsTwoWays, typedDecimal } from '../../../shared/utils/amount';
+import { MAX_LINES, type ArrivedGoods, type ArrivedLine } from './arrivedGoods';
 
 interface WhatArrivedProps {
   value: ArrivedGoods;

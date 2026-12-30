@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::domain::{Variant, VariantError, VariantInput};
+use crate::domain::{Variant, VariantChange, VariantError, VariantInput};
 
 pub const DEFAULT_VARIANT_LIMIT: i64 = 50;
 pub const MAX_VARIANT_LIMIT: i64 = 500;
@@ -35,7 +35,7 @@ pub trait VariantRepository: Send + Sync {
         &self,
         business_id: i64,
         id: i64,
-        input: &VariantInput,
+        change: &VariantChange,
     ) -> Result<(), VariantError>;
     async fn delete_variant(&self, business_id: i64, id: i64) -> Result<(), VariantError>;
 }
@@ -98,9 +98,11 @@ impl VariantService {
         &self,
         business_id: i64,
         id: i64,
-        input: &VariantInput,
+        change: &VariantChange,
     ) -> Result<(), VariantError> {
-        self.repository.update_variant(business_id, id, input).await
+        self.repository
+            .update_variant(business_id, id, change)
+            .await
     }
 
     pub async fn delete_variant(&self, business_id: i64, id: i64) -> Result<(), VariantError> {

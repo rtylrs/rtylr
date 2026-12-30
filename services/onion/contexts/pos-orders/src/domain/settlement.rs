@@ -7,6 +7,21 @@ pub struct Tender {
     pub drawer: f64,
 }
 
+/// The name an order stores for the payment method a till sends. A till says "qr"
+/// for QR Pay, which is online, and "other" for the largest part of a payment in
+/// several parts, which is stored as split, as with a gift card.
+pub fn stored_method(sent: &str) -> Result<&'static str, Failure> {
+    // The column takes capitals and spaces at the end too.
+    match sent.trim_end_matches(' ').to_ascii_lowercase().as_str() {
+        "cash" => Ok("cash"),
+        "card" => Ok("card"),
+        "online" | "qr" => Ok("online"),
+        "split" | "other" => Ok("split"),
+        "on_account" => Ok("on_account"),
+        _ => Err(Failure::Invalid("Unsupported payment method")),
+    }
+}
+
 /// An amount in cents, rounded the way an order's total is stored: a till may add
 /// up prices and tax to 1.665 where the order says 1.67.
 fn cents(amount: f64) -> f64 {
@@ -303,6 +318,31 @@ mod tests {
         assert!(sale("on_account", Some(1.0)).is_err());
         assert!(tender("voided", "unpaid", 15.0, "cash", 20.0, None).is_err());
         assert!(tender("pending", "unpaid", 15.0, "cash", 14.99, None).is_err());
+    }
+    #[test]
+    fn every_name_a_till_sends_has_a_stored_one() {
+        for (sent, stored) in [
+            ("cash", "cash"),
+            ("card", "card"),
+            ("online", "online"),
+            ("split", "split"),
+            ("on_account", "on_account"),
+            ("qr", "online"),
+            ("other", "split"),
+            ("Cash ", "cash"),
+            ("QR", "online"),
+        ] {
+            assert_eq!(stored_method(sent).ok(), Some(stored), "{sent}");
+        }
+        for sent in ["", " ", " cash", "gift_card", "cheque", "1"] {
+            assert!(
+                matches!(
+                    stored_method(sent),
+                    Err(Failure::Invalid("Unsupported payment method"))
+                ),
+                "{sent}"
+            );
+        }
     }
     #[test]
     fn a_payment_is_compared_and_recorded_in_cents() {

@@ -1,3 +1,6 @@
+import { GuideMarker } from '@voxire/guide';
+import { canAnyEffectiveAccess } from '@voxire/permissions';
+import { GuideBeside } from '../../../shared/components/GuideBeside';
 import React, { useRef, useState } from 'react';
 import { uploadAsset } from '@voxire/api';
 import { HelmetContainer } from '@voxire/components';
@@ -84,12 +87,25 @@ function readItemId(search: unknown, searchStr: string): string | null {
   return normalizeSearchId(new URLSearchParams(searchStr).get('itemId'));
 }
 
+/** What the form showed before anybody typed, to tell which fields were changed. */
+const BLANK = { name: '', description: '', price: '', stock: '0', isAvailable: true };
+
+/** A number of 0 or more, or null: an empty field is not a 0. */
+function parseAmount(value: string): number | null {
+  const amount = Number(value);
+  return value.trim() !== '' && Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
 const CreateItem: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const search = useRouterState({ select: (s) => s.location.search });
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
   const { user } = useUserStore();
+  const canEditItem = canAnyEffectiveAccess(user?.effectiveAccess, [
+    'menu:menus:edit',
+    'menu:items:edit',
+  ]);
   const { items } = useMenuStore();
   const itemId = readItemId(search, searchStr);
 
@@ -100,6 +116,7 @@ const CreateItem: React.FC = () => {
   const updateMenuItem = useUpdateMenuItem();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hydratedItemIdRef = useRef<string | null>(null);
+  const loadedRef = useRef(BLANK);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -157,18 +174,26 @@ const CreateItem: React.FC = () => {
     if (found) {
       hydratedItemIdRef.current = itemId;
       const details = found.details;
-      setName(details?.name || found.name || '');
+      const loaded = { ...BLANK, name: details?.name || found.name || '' };
       if (details?.description && !details.description.startsWith('SKU ')) {
-        setDescription(details.description);
+        loaded.description = details.description;
       }
+      if (details?.price !== undefined) loaded.price = String(Number(details.price));
+      if (details?.stock !== undefined) loaded.stock = String(Number(details.stock));
+      if (details?.isActive !== undefined) loaded.isAvailable = Boolean(details.isActive);
+      else if (details?.isAvailable !== undefined) {
+        loaded.isAvailable = Boolean(details.isAvailable);
+      }
+      loadedRef.current = loaded;
+      setName(loaded.name);
+      setDescription(loaded.description);
+      setPrice(loaded.price);
+      setStock(loaded.stock);
+      setIsAvailable(loaded.isAvailable);
       if (details?.sku) setSku(details.sku);
-      if (details?.price !== undefined) setPrice(String(Number(details.price)));
-      if (details?.stock !== undefined) setStock(String(Number(details.stock)));
       if (details?.image && !imageDirty) setImageUrl(details.image);
       setCategoryId(details?.categoryId ?? '');
       setSavedCategoryName(details?.categoryId ? (details.category ?? '') : '');
-      if (details?.isActive !== undefined) setIsAvailable(Boolean(details.isActive));
-      else if (details?.isAvailable !== undefined) setIsAvailable(Boolean(details.isAvailable));
     }
   }, [itemId, items, imageDirty]);
 
@@ -221,14 +246,20 @@ const CreateItem: React.FC = () => {
       return;
     }
 
-    const numericPrice = Number(price);
-    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+    const loaded = loadedRef.current;
+    const priceChanged = price !== loaded.price;
+    const numericPrice = parseAmount(price);
+    if (numericPrice === null && (!itemId || priceChanged)) {
       toast.error(t('menu.priceInvalid', 'Please enter a valid non-negative price'));
       return;
     }
 
-    const numericStock = Number(stock);
-    const safeStock = Number.isFinite(numericStock) && numericStock >= 0 ? numericStock : 0;
+    const stockChanged = stock !== loaded.stock;
+    const numericStock = parseAmount(stock);
+    if (itemId && stockChanged && numericStock === null) {
+      toast.error(t('menu.stockInvalid', 'Enter a valid stock count of 0 or more'));
+      return;
+    }
 
     const prep = parsePrepMinutes(prepValue);
     if (prep === 'invalid') {
@@ -244,11 +275,11 @@ const CreateItem: React.FC = () => {
       if (itemId) {
         await updateMenuItem.mutateAsync({
           id: itemId,
-          name: trimmedName,
-          salePrice: numericPrice,
-          isActive: isAvailable,
-          stock: safeStock,
-          description: description.trim(),
+          ...(name !== loaded.name ? { name: trimmedName } : {}),
+          ...(priceChanged && numericPrice !== null ? { salePrice: numericPrice } : {}),
+          ...(isAvailable !== loaded.isAvailable ? { isActive: isAvailable } : {}),
+          ...(stockChanged && numericStock !== null ? { stock: numericStock } : {}),
+          ...(description !== loaded.description ? { description: description.trim() } : {}),
           ...(imageDirty ? { imageUrl } : {}),
           ...(categoryDirty ? { categoryId: categoryId || '0' } : {}),
         });
@@ -258,7 +289,7 @@ const CreateItem: React.FC = () => {
         const created = await createMenuItem.mutateAsync({
           name: trimmedName,
           sku: sku.trim() || generateSku(trimmedName),
-          salePrice: numericPrice,
+          salePrice: Number(price),
           ...(description.trim() ? { description: description.trim() } : {}),
           ...(imageUrl ? { imageUrl } : {}),
           ...(categoryId ? { categoryId } : {}),
@@ -282,11 +313,13 @@ const CreateItem: React.FC = () => {
       <HelmetContainer title={itemId ? 'Edit item · rtylr' : 'Create item · rtylr'} />
       <div className="max-w-2xl mx-auto space-y-6">
         <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
-            {itemId
-              ? t('menu.editItemTitle', 'Edit Menu Item')
-              : t('menu.createItemTitle', 'Create Menu Item')}
-          </h2>
+          <GuideBeside guide="menu.item" className="min-h-11 gap-4 pe-4">
+            <h2 className="text-xl font-bold" style={{ color: 'var(--dash-text)' }}>
+              {itemId
+                ? t('menu.editItemTitle', 'Edit Menu Item')
+                : t('menu.createItemTitle', 'Create Menu Item')}
+            </h2>
+          </GuideBeside>
           <p className="text-xs mt-1" style={{ color: 'var(--dash-text-muted)' }}>
             {t(
               'menu.syncHint',
@@ -319,13 +352,19 @@ const CreateItem: React.FC = () => {
           </div>
 
           <div className="space-y-1">
-            <label
-              htmlFor="item-category"
-              className="text-xs font-semibold"
-              style={{ color: 'var(--dash-text-muted)' }}
+            <GuideBeside
+              guide="menu.item.category"
+              enabled={canEditItem}
+              className="min-h-11 gap-4 pe-4"
             >
-              {t('menu.categoryLabel', 'Category')}
-            </label>
+              <label
+                htmlFor="item-category"
+                className="text-xs font-semibold"
+                style={{ color: 'var(--dash-text-muted)' }}
+              >
+                {t('menu.categoryLabel', 'Category')}
+              </label>
+            </GuideBeside>
             <Select
               id="item-category"
               value={categoryId}
@@ -387,12 +426,18 @@ const CreateItem: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <span
-              className="text-xs font-semibold block"
-              style={{ color: 'var(--dash-text-muted)' }}
+            <GuideBeside
+              guide="menu.item.photo"
+              enabled={canEditItem}
+              className="min-h-11 gap-4 pe-4"
             >
-              {t('menu.itemPhoto', 'Item photo')}
-            </span>
+              <span
+                className="text-xs font-semibold block"
+                style={{ color: 'var(--dash-text-muted)' }}
+              >
+                {t('menu.itemPhoto', 'Item photo')}
+              </span>
+            </GuideBeside>
             <div className="flex flex-wrap items-center gap-3">
               {resolvedPreviewUrl ? (
                 <img
@@ -454,13 +499,19 @@ const CreateItem: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1">
-              <label
-                htmlFor="item-price"
-                className="text-xs font-semibold"
-                style={{ color: 'var(--dash-text-muted)' }}
+              <GuideBeside
+                guide="menu.item.price"
+                enabled={canEditItem}
+                className="min-h-11 gap-4 pe-4"
               >
-                Price *
-              </label>
+                <label
+                  htmlFor="item-price"
+                  className="text-xs font-semibold"
+                  style={{ color: 'var(--dash-text-muted)' }}
+                >
+                  Price *
+                </label>
+              </GuideBeside>
               <Input
                 id="item-price"
                 type="number"
@@ -475,13 +526,19 @@ const CreateItem: React.FC = () => {
 
             {!itemId ? (
               <div className="space-y-1">
-                <label
-                  htmlFor="item-sku"
-                  className="text-xs font-semibold"
-                  style={{ color: 'var(--dash-text-muted)' }}
+                <GuideBeside
+                  guide="menu.item.sku"
+                  enabled={canEditItem}
+                  className="min-h-11 gap-4 pe-4"
                 >
-                  SKU (optional)
-                </label>
+                  <label
+                    htmlFor="item-sku"
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--dash-text-muted)' }}
+                  >
+                    SKU (optional)
+                  </label>
+                </GuideBeside>
                 <Input
                   id="item-sku"
                   type="text"
@@ -492,13 +549,19 @@ const CreateItem: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-1">
-                <label
-                  htmlFor="item-stock"
-                  className="text-xs font-semibold"
-                  style={{ color: 'var(--dash-text-muted)' }}
+                <GuideBeside
+                  guide="menu.item.stock"
+                  enabled={canEditItem}
+                  className="min-h-11 gap-4 pe-4"
                 >
-                  Stock
-                </label>
+                  <label
+                    htmlFor="item-stock"
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--dash-text-muted)' }}
+                  >
+                    Stock
+                  </label>
+                </GuideBeside>
                 <Input
                   id="item-stock"
                   type="number"
@@ -512,13 +575,19 @@ const CreateItem: React.FC = () => {
             )}
 
             <div className="space-y-1">
-              <label
-                htmlFor="item-prep-minutes"
-                className="text-xs font-semibold"
-                style={{ color: 'var(--dash-text-muted)' }}
+              <GuideBeside
+                guide="menu.item.prep"
+                enabled={canEditItem}
+                className="min-h-11 gap-4 pe-4"
               >
-                {t('menu.prepTimeLabel', 'Prep time (min)')}
-              </label>
+                <label
+                  htmlFor="item-prep-minutes"
+                  className="text-xs font-semibold"
+                  style={{ color: 'var(--dash-text-muted)' }}
+                >
+                  {t('menu.prepTimeLabel', 'Prep time (min)')}
+                </label>
+              </GuideBeside>
               <Input
                 id="item-prep-minutes"
                 type="number"
@@ -548,6 +617,7 @@ const CreateItem: React.FC = () => {
                 />
                 Available on menu
               </label>
+              {canEditItem && <GuideMarker topic="menu.items.active" className="shrink-0" />}
             </div>
           )}
 

@@ -2,11 +2,17 @@
 //! those that are not expenses. Finance holds the decision on an expense and
 //! tells the till afterwards, so its word goes before the entry's own status.
 
-use super::{movement, void::deadlock, SELECT};
-use crate::register::{history, posting, CashMovement};
+use super::{
+    movement,
+    void::{deadlock, take_back, undone_by, Reversal},
+    SELECT,
+};
+use crate::register::{history, posting, CashMovement, CurrencyAmount};
 use sqlx::{MySqlConnection, MySqlPool, Row};
 
 pub(in crate::register) const PAGE: usize = 50;
+/// The entry_kind of decisions on Register entries.
+const ENTRY: &str = "register_entry";
 
 /// What waits at a location, of as many types as are bound after it.
 fn waiting_sql(types: &[&str]) -> String {
@@ -251,6 +257,8 @@ pub(in crate::register) async fn decision(
 /// A decision on an entry that is not an expense.
 pub(in crate::register) struct Decision<'a> {
     pub reject: bool,
+    /// The review version the manager looked at.
+    pub seen: i32,
     pub reason: Option<&'a str>,
     pub manager: i64,
     pub roster: Option<i64>,
@@ -275,7 +283,8 @@ impl From<sqlx::Error> for Refusal {
 }
 
 /// Marks an entry, or both legs of a swap, as confirmed or rejected and returns
-/// its status and version. The money stays where it was recorded.
+/// its status and version. A rejection takes the money back the way it came,
+/// once. A confirmed entry can still be rejected; a rejected one stays so.
 pub(in crate::register) async fn decide(
     pool: &MySqlPool,
     entry: &CashMovement,
@@ -299,7 +308,11 @@ async fn once(
     decision: &Decision<'_>,
 ) -> Result<(String, i32), Refusal> {
     let mut tx = pool.begin().await?;
-    // First in the transaction, so everything read after it is as it is now.
+    // The session before the entry, as an undo locks them. The close locks the
+    // session for update, so a rejection is either in its count or after it.
+    // Only locking reads until the entry is locked: everything read after that
+    // is as it is now.
+    let open = decision.reject && open_session(&mut tx, entry).await?;
     let entries = locked(&mut tx, entry).await?;
     let Some(main) = entries.iter().find(|locked| locked.id == entry.id) else {
         return Err(Refusal::Missing);
@@ -309,72 +322,163 @@ async fn once(
     } else {
         ("confirm", "approved")
     };
-    let taken: Option<(String, Option<String>, i64)> = sqlx::query_as(
-        "SELECT action,reason,actor_id FROM pos_register_entry_reviews
-         WHERE business_id=? AND entry_id=? AND review_version=1",
+    let version: i32 = sqlx::query_scalar(
+        "SELECT review_version FROM pos_cash_movements WHERE business_id=? AND id=?",
     )
     .bind(entry.business_id)
     .bind(entry.id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let next = decision.seen.checked_add(1).ok_or(Refusal::Decided)?;
+    let taken: Option<(String, Option<String>, i64)> = sqlx::query_as(
+        "SELECT action,reason,actor_id FROM pos_register_entry_reviews
+         WHERE business_id=? AND entry_kind=? AND entry_id=? AND review_version=?",
+    )
+    .bind(entry.business_id)
+    .bind(ENTRY)
+    .bind(entry.id)
+    .bind(next)
     .fetch_optional(&mut *tx)
     .await?;
-    let undone = main.review_status == "voided";
+    let now = main.review_status.as_str();
     if let Some((was, why, by)) = taken {
         // The answer to the first try may have been lost on its way, and the
         // cashier may have undone the entry since.
         let mine = by == decision.manager && was == action && why.as_deref() == decision.reason;
-        return if mine || !undone && !decision.reject && was == action {
-            Ok((main.review_status.clone(), 1))
-        } else if undone {
+        return if mine || now == "approved" && !decision.reject && was == action {
+            Ok((now.into(), version))
+        } else if now == "voided" {
             Err(Refusal::Undone)
         } else {
             Err(Refusal::Decided)
         };
     }
-    match main.review_status.as_str() {
-        "pending" => {}
+    let current = version == decision.seen;
+    match now {
+        "pending" if current => {}
+        "approved" if current && decision.reject => {}
+        // A server from before this marked it rejected and moved nothing.
+        "rejected"
+            if current
+                && decision.reject
+                && undone_by(&mut tx, entry.business_id, &entries)
+                    .await?
+                    .is_empty() => {}
         "voided" => return Err(Refusal::Undone),
         "none" => return Err(Refusal::NotReviewed),
         _ => return Err(Refusal::Decided),
     }
+    let moved = if decision.reject {
+        let back = Reversal {
+            session: if open { entry.session_id } else { 0 },
+            employee: decision.manager,
+            device: decision.device,
+            roster: decision.roster,
+            key: None,
+            reason: decision.reason.unwrap_or_default(),
+            note: None,
+            occurred: None,
+        };
+        take_back(&mut tx, &entries, &back)
+            .await
+            .map_err(|error| match error {
+                sqlx::Error::RowNotFound => Refusal::Missing,
+                other => other.into(),
+            })?
+    } else {
+        Vec::new()
+    };
     for leg in &entries {
         sqlx::query(
             "UPDATE pos_cash_movements
-             SET review_status=?,reviewed_by=?,reviewed_at=UTC_TIMESTAMP(),review_version=1
+             SET review_status=?,reviewed_by=?,reviewed_at=UTC_TIMESTAMP(),review_version=?
              WHERE business_id=? AND id=?",
         )
         .bind(status)
         .bind(decision.manager)
+        .bind(next)
         .bind(leg.business_id)
         .bind(leg.id)
         .execute(&mut *tx)
         .await?;
     }
+    let amount = decision
+        .reject
+        .then(|| history::formatted(main.amount, 3))
+        .transpose()?;
     sqlx::query(
-        "INSERT INTO pos_register_entry_reviews(business_id,entry_id,review_version,action,reason,actor_id,created_at)
-         VALUES(?,?,1,?,?,?,UTC_TIMESTAMP())",
+        "INSERT INTO pos_register_entry_reviews(business_id,entry_kind,entry_id,review_version,action,reason,amount,currency,actor_id,created_at)
+         VALUES(?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())",
     )
     .bind(entry.business_id)
+    .bind(ENTRY)
     .bind(entry.id)
+    .bind(next)
     .bind(action)
     .bind(decision.reason)
+    .bind(&amount)
+    .bind(amount.as_ref().map(|_| &main.currency))
     .bind(decision.manager)
     .execute(&mut *tx)
     .await?;
-    history::reviewed(
-        &mut tx,
-        &entries,
-        &history::Reviewed {
-            status,
-            reason: decision.reason.unwrap_or_default(),
-            manager: decision.manager,
-            roster: decision.roster,
-            name: decision.name,
-            device: decision.device,
-        },
-    )
-    .await?;
+    let line = history::Reviewed {
+        status,
+        version: next,
+        reason: decision.reason.unwrap_or_default(),
+        manager: decision.manager,
+        roster: decision.roster,
+        name: decision.name,
+        device: decision.device,
+    };
+    history::reviewed(&mut tx, &entries, &line).await?;
+    for row in moved
+        .iter()
+        .filter(|row| row.from_place.as_deref() == Some("safe"))
+    {
+        let left = safe_balance(&mut tx, row).await?;
+        if left.0 < 0 {
+            history::safe_flagged(&mut tx, main, &line, &row.currency, left).await?;
+        }
+    }
     tx.commit().await?;
-    Ok((status.into(), 1))
+    Ok((status.into(), next))
+}
+
+/// Whether the drawer the entry was recorded in is still open.
+async fn open_session(conn: &mut MySqlConnection, entry: &CashMovement) -> sqlx::Result<bool> {
+    let open: Option<i64> = sqlx::query_scalar(
+        "SELECT CAST(status='open' AS SIGNED) FROM pos_sessions
+         WHERE id=? AND business_id=? FOR SHARE",
+    )
+    .bind(entry.session_id)
+    .bind(entry.business_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(open == Some(1))
+}
+
+/// What the safe this money left holds of its currency now.
+async fn safe_balance(
+    conn: &mut MySqlConnection,
+    row: &CashMovement,
+) -> sqlx::Result<CurrencyAmount> {
+    let held: String = sqlx::query_scalar(
+        "SELECT CAST(COALESCE(SUM(IF(to_place='safe' AND to_place_id=?,amount,0)
+                                - IF(from_place='safe' AND from_place_id=?,amount,0)),0) AS CHAR)
+         FROM pos_cash_movements
+         WHERE business_id=? AND currency=? AND ((to_place='safe' AND to_place_id=?)
+                                              OR (from_place='safe' AND from_place_id=?))",
+    )
+    .bind(row.from_place_id)
+    .bind(row.from_place_id)
+    .bind(row.business_id)
+    .bind(&row.currency)
+    .bind(row.from_place_id)
+    .bind(row.from_place_id)
+    .fetch_one(conn)
+    .await?;
+    CurrencyAmount::parse(&held)
+        .map_err(|_| sqlx::Error::Protocol("unreadable safe balance".into()))
 }
 
 /// The entry, or both legs of a swap with the money that went out first. A

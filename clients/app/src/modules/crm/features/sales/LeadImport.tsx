@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -110,6 +112,8 @@ const RecentImports: React.FC = () => {
         </table>
       </div>
       <ConfirmModal
+        guide="crm.lead-import.undo"
+        guideEnabled={canCrmPermission('crm:customers:delete')}
         open={undoing !== null}
         onClose={() => setUndoing(null)}
         onConfirm={() =>
@@ -249,7 +253,9 @@ const LeadImport: React.FC = () => {
       />
       <header className="sales-header">
         <div>
-          <h1>{t('crmSales.import.title')}</h1>
+          <GuideBeside guide="crm.lead-import" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crmSales.import.title')}</h1>
+          </GuideBeside>
           <p>{t('crmSales.import.subtitle')}</p>
         </div>
       </header>
@@ -304,13 +310,15 @@ const LeadImport: React.FC = () => {
       {step === 'map' && file && (
         <>
           <section className="sales-panel">
-            <h2>
-              {t('crmSales.import.mapTitle', {
-                count: file.rows.length,
-                rows: format(file.rows.length),
-                file: file.name,
-              })}
-            </h2>
+            <GuideBeside guide="crm.lead-import.mapping" className="gap-4 pe-5 min-h-11">
+              <h2>
+                {t('crmSales.import.mapTitle', {
+                  count: file.rows.length,
+                  rows: format(file.rows.length),
+                  file: file.name,
+                })}
+              </h2>
+            </GuideBeside>
             <p className="sales-muted" style={{ margin: 0, fontSize: 13 }}>
               {t('crmSales.import.mapHint')}
             </p>
@@ -357,9 +365,12 @@ const LeadImport: React.FC = () => {
           </section>
 
           <section className="sales-panel">
-            <h2>{t('crmSales.import.options')}</h2>
+            <GuideBeside guide="crm.lead-import.defaults" className="gap-4 pe-5 min-h-11">
+              <h2>{t('crmSales.import.options')}</h2>
+            </GuideBeside>
             <FieldGrid>
               <Field
+                guide="crm.lead-import.duplicates"
                 label={t('crmSales.import.duplicates')}
                 hint={t('crmSales.import.duplicatesHint')}
               >
@@ -432,12 +443,14 @@ const LeadImport: React.FC = () => {
             <Button variant="outline" onClick={() => setStep('upload')}>
               {t('crmSales.import.chooseAnother')}
             </Button>
-            <Button onClick={() => void start()} disabled={!mappingNamesLead(mapping)}>
-              {t('crmSales.import.start', {
-                count: file.rows.length,
-                rows: format(file.rows.length),
-              })}
-            </Button>
+            <GuideBeside guide="crm.lead-import.submit" className="gap-4 min-h-11 pe-5">
+              <Button onClick={() => void start()} disabled={!mappingNamesLead(mapping)}>
+                {t('crmSales.import.start', {
+                  count: file.rows.length,
+                  rows: format(file.rows.length),
+                })}
+              </Button>
+            </GuideBeside>
           </div>
         </>
       )}
@@ -476,9 +489,11 @@ const LeadImport: React.FC = () => {
           </div>
           <div className="sales-actions">
             {step === 'running' ? (
-              <Button variant="outline" onClick={() => abort.current?.abort()}>
-                {t('crmSales.import.stop')}
-              </Button>
+              <GuideBeside guide="crm.lead-import.stop" className="gap-4 min-h-11 pe-5">
+                <Button variant="outline" onClick={() => abort.current?.abort()}>
+                  {t('crmSales.import.stop')}
+                </Button>
+              </GuideBeside>
             ) : (
               <>
                 {progress.importId && (

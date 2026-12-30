@@ -23,7 +23,7 @@ import {
 import { CircleHelp, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import { isReleased } from './catalogue/released';
+import { isPublished, isReleased } from './catalogue/released';
 import { moduleOfTopic } from './catalogue/topicId';
 import { guideDocsUrl } from './docsUrl';
 import type { GuideTopicId } from './generated/topics';
@@ -211,16 +211,18 @@ function VisibleMarker({
         <ReactMarkdown components={markdownComponents}>{body}</ReactMarkdown>
       </ScrollingText>
       <div className="shrink-0">
-        <a
-          href={guideDocsUrl(topic, guide.language)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t('guide.popup.readMoreLabel')}
-          className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline"
-        >
-          {t('guide.popup.readMore')}
-          <ExternalLink size={14} aria-hidden="true" className="rtl:-scale-x-100" />
-        </a>
+        {isPublished(topic) && (
+          <a
+            href={guideDocsUrl(topic, guide.language)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('guide.popup.readMoreLabel')}
+            className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline"
+          >
+            {t('guide.popup.readMore')}
+            <ExternalLink size={14} aria-hidden="true" className="rtl:-scale-x-100" />
+          </a>
+        )}
         <Button className="mt-2 h-11 w-full" style={primaryAction} onClick={act}>
           {t(isDismissed ? 'guide.popup.showAgain' : 'guide.popup.gotIt')}
         </Button>

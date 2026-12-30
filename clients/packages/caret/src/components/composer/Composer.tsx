@@ -38,6 +38,8 @@ export interface ComposerProps {
   autoFocus?: boolean;
   /** 'lg' renders a roomier console for full-screen/home contexts. Defaults to 'md'. */
   size?: "md" | "lg";
+  /** Leaves out the "/" commands and the approval choice. */
+  chatOnly?: boolean;
 }
 
 function voiceErrorMessage(error: string): string {
@@ -67,6 +69,7 @@ export const Composer: React.FC<ComposerProps> = ({
   placeholder = "Ask Caret anything…",
   autoFocus = true,
   size = "md",
+  chatOnly = false,
 }) => {
   const isLarge = size === "lg";
   const [value, setValue] = useState("");
@@ -82,7 +85,10 @@ export const Composer: React.FC<ComposerProps> = ({
   const voiceFeedbackId = useId();
   const voiceEnabled = useCaretSettingsStore((s) => s.voiceEnabled);
   useAutosize(taRef, value);
-  const slashCommands = useMemo(() => filterCaretSlashCommands(value), [value]);
+  const slashCommands = useMemo(
+    () => (chatOnly ? [] : filterCaretSlashCommands(value)),
+    [chatOnly, value],
+  );
 
   useEffect(() => {
     const next = attachments.map((file) => ({
@@ -508,7 +514,7 @@ export const Composer: React.FC<ComposerProps> = ({
             width: isLarge ? "100%" : undefined,
           }}
         >
-          <ApprovalPicker />
+          {!chatOnly && <ApprovalPicker />}
           <span
             style={{
               display: "flex",

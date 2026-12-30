@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Users, Calendar, Clock, Activity, Gauge, type LucideIcon } from 'lucide-react';
@@ -80,9 +81,11 @@ const Operations: React.FC = (): React.JSX.Element => {
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.operations.metaTitle')} />
       <div>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.operations.title')}
-        </h1>
+        <GuideBeside guide="insights.operations" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.operations.title')}
+          </h1>
+        </GuideBeside>
       </div>
 
       {kpisLoading ? (
@@ -167,9 +170,11 @@ const Operations: React.FC = (): React.JSX.Element => {
           className="rounded-xl p-5"
           style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
         >
-          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-            {t('insights.operations.utilization')}
-          </h2>
+          <GuideBeside guide="insights.operations.utilization" className="gap-4 pe-5 min-h-11">
+            <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+              {t('insights.operations.utilization')}
+            </h2>
+          </GuideBeside>
           {utilLoading ? (
             <SkeletonRow cols={2} />
           ) : !utilization?.scheduledHours || !utilization.availableHours ? (
@@ -197,9 +202,11 @@ const Operations: React.FC = (): React.JSX.Element => {
           className="rounded-xl p-5"
           style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
         >
-          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-            {t('insights.operations.shifts')}
-          </h2>
+          <GuideBeside guide="insights.operations.shifts" className="gap-4 pe-5 min-h-11">
+            <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+              {t('insights.operations.shifts')}
+            </h2>
+          </GuideBeside>
           {shiftsLoading ? (
             <SkeletonRow cols={2} />
           ) : !shifts?.scheduled ? (

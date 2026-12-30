@@ -159,7 +159,7 @@ impl Store {
             return Ok(());
         }
         let mut tx = self.0.begin().await?;
-        let Some((version,branch,terminal,amount,currency))=sqlx::query_as::<_,(i32,i64,Option<i64>,String,String)>("SELECT review_version,branch_id,terminal_id,CAST(amount AS CHAR),currency FROM pos_cash_movements WHERE business_id=? AND id=? AND type='expense' FOR UPDATE").bind(b).bind(entry).fetch_optional(&mut *tx).await? else{return Ok(())};
+        let Some((version,branch,terminal,person,amount,currency))=sqlx::query_as::<_,(i32,i64,Option<i64>,Option<i64>,String,String)>("SELECT review_version,branch_id,terminal_id,pos_user_id,CAST(amount AS CHAR),currency FROM pos_cash_movements WHERE business_id=? AND id=? AND type='expense' FOR UPDATE").bind(b).bind(entry).fetch_optional(&mut *tx).await? else{return Ok(())};
         let amount = CurrencyAmount::parse(&amount)
             .map_err(|_| sqlx::Error::Protocol("invalid till amount".into()))?
             .format(minor_units(&currency));
@@ -189,7 +189,7 @@ impl Store {
                         a.format(minor_units(s["base_currency"].as_str().unwrap_or_default()))
                     });
                 compact(
-                    json!({"type":"expense","currency":currency,"amount":amount,"base_amount":base,"base_currency":s["base_currency"],"exchange_rate":s["exchange_rate"],"category_id":s["category_id"],"category":s["category_name"],"reference_number":s["reference"],"receipt_name":s["vendor"],"description":s["description"],"review_status":s["review_status"],"reviewed_by":reviewer}),
+                    json!({"type":"expense","currency":currency,"amount":amount,"base_amount":base,"base_currency":s["base_currency"],"exchange_rate":s["exchange_rate"],"category_id":s["category_id"],"category":s["category_name"],"reference_number":s["reference"],"receipt_name":s["vendor"],"description":s["description"],"review_status":s["review_status"],"reviewed_by":reviewer,"without_pin":person.is_none().then_some(true)}),
                 )
             };
             let after = &fact["after"];

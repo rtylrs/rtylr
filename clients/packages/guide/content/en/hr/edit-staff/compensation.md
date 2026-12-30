@@ -1,6 +1,6 @@
 ---
 title: Changing pay rates
-summary: A blank amount can replace an existing rate with zero.
+summary: Enter 0 to remove a rate. A cleared field is not accepted.
 sources:
   - clients/app/src/modules/hr/routes.tsx
   - clients/app/src/modules/hr/shared/lib/hrPermissions.ts
@@ -12,4 +12,4 @@ sources:
   - clients/app/src/modules/hr/features/staff/StaffEdit.tsx
 ---
 
-Review salary, hourly rate and overtime rate separately. Enter a nonnegative amount for each one you want to keep. When you can edit these fields, leaving one blank sends zero when you save. Check all three before saving other profile changes.
+Review salary, hourly rate and overtime rate separately. Enter a nonnegative amount for each one you want to keep. To remove an amount, enter 0: a cleared field is not accepted when an amount was saved. Check all three before saving other profile changes.

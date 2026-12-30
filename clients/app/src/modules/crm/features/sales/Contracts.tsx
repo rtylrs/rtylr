@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -29,7 +30,9 @@ const Contracts: React.FC = () => {
       <HelmetContainer title={`${t('crmSales.contracts.title')} · rtylr`} />
       <header className="sales-header">
         <div>
-          <h1>{t('crmSales.contracts.title')}</h1>
+          <GuideBeside guide="crm.contracts" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crmSales.contracts.title')}</h1>
+          </GuideBeside>
           <p>{t('crmSales.contracts.subtitle')}</p>
         </div>
         <div className="sales-actions">

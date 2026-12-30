@@ -5,11 +5,13 @@ import { createMemoryClient } from "../lib/memoryClient";
 interface UseCaretProjectsParams {
   userId: number;
   apiBaseUrl: string;
+  enabled?: boolean;
 }
 
 export function useCaretProjects({
   userId,
   apiBaseUrl,
+  enabled = true,
 }: UseCaretProjectsParams) {
   const { data, isLoading, error, refetch } = useQuery<CaretProject[]>({
     queryKey: ["caret", "projects", userId],
@@ -29,7 +31,7 @@ export function useCaretProjects({
         ];
       });
     },
-    enabled: userId > 0,
+    enabled: enabled && userId > 0,
   });
 
   return { projects: data ?? [], isLoading, error: error ?? null, refetch };

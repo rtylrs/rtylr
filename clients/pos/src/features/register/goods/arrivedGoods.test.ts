@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_LINES, entryGoods, goodsProblem, typedDecimal, type ArrivedLine } from './arrivedGoods';
+import { typedDecimal } from '../../../shared/utils/amount';
+import { MAX_LINES, entryGoods, goodsProblem, type ArrivedLine } from './arrivedGoods';
 
 const line = (change: Partial<ArrivedLine> = {}): ArrivedLine => ({
   key: 'k',

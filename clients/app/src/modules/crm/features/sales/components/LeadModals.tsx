@@ -1,10 +1,11 @@
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { type Deal, type Lead, leadTitle, openStages } from '../data/model';
 import { useConvertLead, usePipelines, useUpdateLead } from '../data/queries';
 import { RepPicker } from './common';
-import { showRefused } from './FieldError';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 import { leadFieldsOf } from './LeadFormModal';
 import { ReasonPicker } from './ReasonPicker';
@@ -90,6 +91,8 @@ export const ConvertLeadModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.lead.convert"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.convert.title')}
       footer={
         <>
@@ -232,6 +235,8 @@ export const DisqualifyModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.lead.disqualify"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.disqualify.title')}
       footer={
         <>

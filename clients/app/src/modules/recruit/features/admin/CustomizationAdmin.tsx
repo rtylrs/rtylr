@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import AdminQueryState from '../../shared/components/AdminQueryState';
 import { RECRUIT_PUBLIC_URL } from '@voxire/config';
 import React, { useEffect, useRef, useState } from 'react';
@@ -203,21 +204,23 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
   return (
     <>
       <HelmetContainer title={t('recruitAdmin.branding.metaTitle')} />
-      <div className="flex min-h-screen flex-col">
+      <div className="flex h-full flex-col">
         {/* Header - title + preview link. Stays pinned above the tabs. */}
         <div
-          className="sticky top-0 z-20 border-b px-10 py-6"
+          className="sticky top-0 z-20 shrink-0 border-b px-4 py-2 sm:px-10 sm:py-6"
           style={{
             borderColor: 'var(--recruit-admin-border)',
             background: 'var(--recruit-admin-bg)',
           }}
         >
-          <div className="flex items-baseline justify-between">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight">
-                {t('recruitAdmin.branding.heading')}
-              </h1>
-              <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
+              <GuideBeside guide="recruit.settings" className="gap-4 pe-5 min-h-11">
+                <h1 className="text-2xl font-semibold tracking-tight">
+                  {t('recruitAdmin.branding.heading')}
+                </h1>
+              </GuideBeside>
+              <p className="mt-1 text-sm text-[var(--dash-text-muted)] [overflow-wrap:anywhere]">
                 {t('recruitAdmin.branding.subtitle')} {RECRUIT_PUBLIC_URL}/
                 <span className="text-[var(--dash-text)]">
                   {slug || t('recruitAdmin.branding.slugPlaceholder')}
@@ -239,7 +242,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
 
           {/* Tabs. Icon + label so the admin doesn't have to guess what's
             behind each. */}
-          <div className="mt-6 flex gap-1 text-sm">
+          <div className="mt-2 flex gap-1 overflow-x-auto text-sm sm:mt-6 sm:flex-wrap [&>button]:shrink-0">
             <TabButton active={tab === 'brand'} onClick={() => setTab('brand')} icon={<Layout />}>
               {t('recruitAdmin.branding.tabBrand')}
             </TabButton>
@@ -270,18 +273,23 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
           </div>
         </div>
 
-        <form onSubmit={onSubmit} className="flex-1">
-          <div className="px-10 py-8">
+        <form onSubmit={onSubmit} className="flex min-h-36 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-10 sm:py-8">
             {tab === 'brand' && (
               <Section maxWidth={640}>
                 <Row>
-                  <Field
-                    label={t('recruitAdmin.branding.slug')}
-                    required
-                    hint={t('recruitAdmin.branding.slugHint')}
+                  <GuideBeside
+                    guide="recruit.settings.slug"
+                    className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
                   >
-                    <Input value={slug} onChange={setSlug} required />
-                  </Field>
+                    <Field
+                      label={t('recruitAdmin.branding.slug')}
+                      required
+                      hint={t('recruitAdmin.branding.slugHint')}
+                    >
+                      <Input value={slug} onChange={setSlug} required />
+                    </Field>
+                  </GuideBeside>
                   <Field label={t('recruitAdmin.branding.brandName')} required>
                     <Input value={brandName} onChange={setBrandName} required />
                   </Field>
@@ -296,7 +304,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                   <Textarea value={aboutBlurb} onChange={setAboutBlurb} rows={4} />
                 </Field>
                 <Field label={t('recruitAdmin.branding.logoUrl')}>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                     <Input value={logoUrl} onChange={setLogoUrl} type="url" />
                     <button
                       type="button"
@@ -320,33 +328,40 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                     />
                   </div>
                 </Field>
-                <Field
-                  label={t('recruitAdmin.branding.headerHtml')}
-                  hint={t('recruitAdmin.branding.headerHtmlHint')}
+                <GuideBeside
+                  guide="recruit.settings.header"
+                  className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
                 >
-                  <Textarea value={headerHtml} onChange={setHeaderHtml} rows={3} />
-                </Field>
+                  <Field
+                    label={t('recruitAdmin.branding.headerHtml')}
+                    hint={t('recruitAdmin.branding.headerHtmlHint')}
+                  >
+                    <Textarea value={headerHtml} onChange={setHeaderHtml} rows={3} />
+                  </Field>
+                </GuideBeside>
               </Section>
             )}
 
             {tab === 'palette' && (
               <Section maxWidth={1000}>
-                <div className="flex items-baseline justify-between">
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
                   <p className="text-sm text-[var(--dash-text-muted)]">
                     Pick a template first - it sets the structural layout. Then tune the palette.
                     Empty fields fall back to the template's default.
                   </p>
-                  <button
-                    type="button"
-                    onClick={resetPalette}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-xs hover:bg-[var(--dash-hover)]"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    {t('recruitAdmin.branding.resetPalette')}
-                  </button>
+                  <GuideBeside guide="recruit.settings.palette" className="gap-4 pe-5 min-h-11">
+                    <button
+                      type="button"
+                      onClick={resetPalette}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-xs hover:bg-[var(--dash-hover)]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      {t('recruitAdmin.branding.resetPalette')}
+                    </button>
+                  </GuideBeside>
                 </div>
 
-                <div className="mt-6 grid grid-cols-3 gap-3">
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {TEMPLATES.map((tpl) => (
                     <button
                       key={tpl.id}
@@ -473,9 +488,11 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
             {tab === 'seo' && (
               <Section maxWidth={640}>
                 <div>
-                  <div className="text-sm font-semibold">
-                    {t('recruitAdmin.branding.searchAndSocial')}
-                  </div>
+                  <GuideBeside guide="recruit.settings.search" className="gap-4 pe-5 min-h-11">
+                    <div className="text-sm font-semibold">
+                      {t('recruitAdmin.branding.searchAndSocial')}
+                    </div>
+                  </GuideBeside>
                   <div className="text-xs text-[var(--dash-text-dim)]">
                     Override the defaults that LinkedIn, Google, and Twitter show. Blank fields fall
                     back to your brand name + tagline.
@@ -495,7 +512,9 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                 </Field>
 
                 <div className="pt-4">
-                  <div className="text-sm font-semibold">{t('recruitAdmin.branding.legal')}</div>
+                  <GuideBeside guide="recruit.settings.legal" className="gap-4 pe-5 min-h-11">
+                    <div className="text-sm font-semibold">{t('recruitAdmin.branding.legal')}</div>
+                  </GuideBeside>
                   <div className="text-xs text-[var(--dash-text-dim)]">
                     {t('recruitAdmin.branding.legalHint')}
                   </div>
@@ -519,9 +538,11 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                 </label>
 
                 <div className="pt-4">
-                  <div className="text-sm font-semibold">
-                    {t('recruitAdmin.branding.analytics')}
-                  </div>
+                  <GuideBeside guide="recruit.settings.analytics" className="gap-4 pe-5 min-h-11">
+                    <div className="text-sm font-semibold">
+                      {t('recruitAdmin.branding.analytics')}
+                    </div>
+                  </GuideBeside>
                   <div className="text-xs text-[var(--dash-text-dim)]">
                     {t('recruitAdmin.branding.analyticsHint')}
                   </div>
@@ -542,9 +563,11 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                 </Row>
 
                 <div className="pt-4">
-                  <div className="text-sm font-semibold">
-                    {t('recruitAdmin.branding.emailNotifications')}
-                  </div>
+                  <GuideBeside guide="recruit.settings.alerts" className="gap-4 pe-5 min-h-11">
+                    <div className="text-sm font-semibold">
+                      {t('recruitAdmin.branding.emailNotifications')}
+                    </div>
+                  </GuideBeside>
                   <div className="text-xs text-[var(--dash-text-dim)]">
                     Candidates always get a confirmation when they apply. You get a "new
                     application" ping at the address below, if set.
@@ -570,42 +593,47 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
 
             {tab === 'media' && (
               <Section maxWidth={640}>
-                <Field
-                  label={t('recruitAdmin.branding.heroImageUrl')}
-                  hint={t('recruitAdmin.branding.heroImageHint')}
+                <GuideBeside
+                  guide="recruit.settings.media"
+                  className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
                 >
-                  <div className="flex gap-2">
-                    <Input value={heroImageUrl} onChange={setHeroImageUrl} type="url" />
-                    <button
-                      type="button"
-                      onClick={() => heroInputRef.current?.click()}
-                      disabled={uploadingField === 'hero'}
-                      className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 text-sm font-semibold text-[var(--dash-text)]/80 hover:bg-[var(--dash-hover)] disabled:opacity-60"
-                    >
-                      <Upload size={14} />
-                      {uploadingField === 'hero'
-                        ? t('recruitAdmin.branding.uploading')
-                        : t('recruitAdmin.branding.upload')}
-                    </button>
-                    <input
-                      ref={heroInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        void uploadImage('hero', e.target.files?.[0]);
-                      }}
-                    />
-                  </div>
-                  {heroImageUrl && (
-                    <img
-                      src={cdnImageUrl(heroImageUrl)}
-                      alt={t('recruitAdmin.branding.heroPreview')}
-                      className="mt-3 h-40 w-full rounded-md object-cover"
-                      style={{ background: 'var(--recruit-admin-border)' }}
-                    />
-                  )}
-                </Field>
+                  <Field
+                    label={t('recruitAdmin.branding.heroImageUrl')}
+                    hint={t('recruitAdmin.branding.heroImageHint')}
+                  >
+                    <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+                      <Input value={heroImageUrl} onChange={setHeroImageUrl} type="url" />
+                      <button
+                        type="button"
+                        onClick={() => heroInputRef.current?.click()}
+                        disabled={uploadingField === 'hero'}
+                        className="inline-flex items-center gap-2 rounded-md border border-[var(--dash-border)] px-3 text-sm font-semibold text-[var(--dash-text)]/80 hover:bg-[var(--dash-hover)] disabled:opacity-60"
+                      >
+                        <Upload size={14} />
+                        {uploadingField === 'hero'
+                          ? t('recruitAdmin.branding.uploading')
+                          : t('recruitAdmin.branding.upload')}
+                      </button>
+                      <input
+                        ref={heroInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          void uploadImage('hero', e.target.files?.[0]);
+                        }}
+                      />
+                    </div>
+                    {heroImageUrl && (
+                      <img
+                        src={cdnImageUrl(heroImageUrl)}
+                        alt={t('recruitAdmin.branding.heroPreview')}
+                        className="mt-3 h-40 w-full rounded-md object-cover"
+                        style={{ background: 'var(--recruit-admin-border)' }}
+                      />
+                    )}
+                  </Field>
+                </GuideBeside>
 
                 <Field
                   label={t('recruitAdmin.branding.faviconUrl')}
@@ -647,7 +675,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
           </div>
 
           <div
-            className="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t px-10 py-4"
+            className="sticky bottom-0 z-10 flex shrink-0 items-center justify-end gap-3 border-t px-4 py-4 sm:px-10"
             style={{
               borderColor: 'var(--recruit-admin-border)',
               background: 'var(--recruit-admin-bg)',
@@ -679,7 +707,7 @@ const TabButton: React.FC<{
     type="button"
     onClick={onClick}
     className={cn(
-      'inline-flex items-center gap-2 rounded-md px-3 py-1.5 transition',
+      'inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-1.5 transition',
       active
         ? 'bg-[var(--dash-hover)] text-[var(--dash-text)]'
         : 'text-[var(--dash-text-muted)] hover:bg-[var(--dash-hover)] hover:text-[var(--dash-text)]'
@@ -710,7 +738,7 @@ const Field: React.FC<{
   children: React.ReactNode;
 }> = ({ label, required, hint, children }) => (
   <label className="block">
-    <div className="mb-1.5 flex items-baseline justify-between">
+    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-3">
       <span className="text-xs font-medium uppercase tracking-wider text-[var(--dash-text-muted)]">
         {label}
         {required && <span className="text-red-400"> *</span>}
@@ -758,7 +786,7 @@ const ColorField: React.FC<{
   hint?: string;
 }> = ({ label, value, onChange, hint }) => (
   <Field label={label} hint={hint}>
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2 sm:flex-nowrap">
       <input
         type="color"
         value={value || '#000000'}
