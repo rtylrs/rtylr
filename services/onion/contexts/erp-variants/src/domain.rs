@@ -56,6 +56,20 @@ pub struct VariantInput {
     pub is_active: bool,
 }
 
+/// An edit: a field that is `None` keeps its value.
+#[derive(Debug, Clone, Default)]
+pub struct VariantChange {
+    pub product_id: Option<i64>,
+    pub name: Option<String>,
+    pub sku: Option<String>,
+    pub barcode: Option<String>,
+    pub cost_price: Option<f64>,
+    pub sale_price: Option<f64>,
+    pub stock_quantity: Option<f64>,
+    pub attributes: Option<String>,
+    pub is_active: Option<bool>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VariantStatus {
     Active,
