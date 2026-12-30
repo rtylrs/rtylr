@@ -117,9 +117,16 @@ const refresh = (queryClient: ReturnType<typeof useQueryClient>): void => {
   void queryClient.invalidateQueries({ queryKey: RATES_KEY });
 };
 
+const isForbidden = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'status' in error && error.status === 403;
+
 const failed =
-  (fallbackKey: string) =>
+  (fallbackKey: string, forbiddenKey?: string) =>
   (error: unknown): void => {
+    if (forbiddenKey && isForbidden(error)) {
+      toast.error(i18next.t(forbiddenKey));
+      return;
+    }
     toast.error(getOneKitErrorMessage(error, i18next.t(fallbackKey)));
   };
 
@@ -161,7 +168,7 @@ export const useSetExchangeRate = (): UseMutationResult<
       refresh(queryClient);
       toast.success(i18next.t('settings.currencies.rateSaved', { code: rate.code }));
     },
-    onError: failed('settings.currencies.rateFailed'),
+    onError: failed('settings.currencies.rateFailed', 'settings.currencies.rateForbidden'),
   });
 };
 
@@ -174,6 +181,6 @@ export const useClearExchangeRate = (): UseMutationResult<ExchangeRate, unknown,
       refresh(queryClient);
       toast.success(i18next.t('settings.currencies.overrideCleared', { code: rate.code }));
     },
-    onError: failed('settings.currencies.rateFailed'),
+    onError: failed('settings.currencies.rateFailed', 'settings.currencies.rateForbidden'),
   });
 };
