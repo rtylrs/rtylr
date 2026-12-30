@@ -5,6 +5,9 @@ use crate::authorization::{
     APP_RECRUIT,
 };
 
+/// The names a new expense or a new bill can choose its supplier from.
+const EXPENSE_SUPPLIERS_PATH: &str = "/finance/expenses/v1/suppliers";
+
 fn normalized(method: &Method, path: &str) -> (bool, String) {
     let method_name = method.as_str().to_ascii_uppercase();
     let path = path.to_lowercase();
@@ -84,6 +87,9 @@ pub fn alternate_feature_permissions(method: &Method, path: &str) -> Vec<&'stati
     }
     if path.starts_with("/erp/warehouse") && is_get {
         return vec!["erp:inventory:view", "erp:inventory:transfer"];
+    }
+    if is_get && path == EXPENSE_SUPPLIERS_PATH {
+        return vec!["finance:bills:manage"];
     }
     // The till's gate, or the History permission alone. The handler decides whose lines they see.
     if is_get && path == "/pos/audit/v1/audit" {
@@ -202,6 +208,9 @@ fn finance_feature_permission(method: &str, path: &str) -> Option<&'static str> 
         } else {
             "finance:recurring_invoices:manage"
         });
+    }
+    if method == "GET" && path == EXPENSE_SUPPLIERS_PATH {
+        return Some("finance:expenses:create");
     }
     if path.starts_with("/finance/expenses") {
         if path.contains("/approve") {
@@ -814,6 +823,33 @@ mod tests {
                     "{method} {path}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn supplier_names_open_to_whoever_enters_an_expense_or_a_bill() {
+        let path = "/finance/expenses/v1/suppliers";
+        for path in [path, "/finance/expenses/v1/suppliers/"] {
+            assert_eq!(
+                feature_permission_for_request(&Method::GET, path),
+                Some((APP_FINANCE, "finance:expenses:create"))
+            );
+            assert_eq!(
+                alternate_feature_permissions(&Method::GET, path),
+                ["finance:bills:manage"]
+            );
+        }
+        assert!(alternate_feature_permissions(&Method::POST, path).is_empty());
+        for path in [
+            "/finance/expenses/v1/expenses",
+            "/finance/expenses/v1/categories",
+            "/finance/expenses/v1/suppliers/7",
+        ] {
+            assert_eq!(
+                feature_permission_for_request(&Method::GET, path),
+                Some((APP_FINANCE, "finance:expenses:view"))
+            );
+            assert!(alternate_feature_permissions(&Method::GET, path).is_empty());
         }
     }
 

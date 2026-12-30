@@ -464,6 +464,34 @@ mod tests {
     }
 
     #[test]
+    fn a_new_expense_or_bill_opens_supplier_names_and_reading_finance_does_not() {
+        let passes = |permissions: &[&str], method: Method, path: &str| {
+            let mut user = menu_member(permissions);
+            user.effective_access.as_mut().unwrap().apps[0].app_id = "finance".into();
+            let (app, permission) = feature_permission_for_request(&method, path).unwrap();
+            let mut keys = alternate_feature_permissions(&method, path);
+            keys.push(permission);
+            has_any_feature_permission(&user, app, &keys)
+        };
+        let names = "/finance/expenses/v1/suppliers";
+        for (permission, opens) in [
+            ("finance:expenses:create", true),
+            ("finance:bills:manage", true),
+            ("finance:expenses:view", false),
+            ("finance:bills:view", false),
+        ] {
+            let held = [permission];
+            assert_eq!(passes(&held, Method::GET, names), opens, "{permission}");
+        }
+        let bills = ["finance:bills:manage"];
+        let expenses = "/finance/expenses/v1/expenses";
+        assert!(!passes(&bills, Method::GET, expenses));
+        assert!(!passes(&bills, Method::POST, expenses));
+        let erp = "/erp/supplier/v1/suppliers";
+        assert!(!passes(&["finance:expenses:create"], Method::GET, erp));
+    }
+
+    #[test]
     fn the_history_permission_alone_opens_history_and_nothing_else() {
         let member = |permissions: &[&str]| {
             let mut user = menu_member(permissions);
