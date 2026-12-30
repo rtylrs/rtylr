@@ -177,6 +177,9 @@ const LeadImport: React.FC = () => {
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [failures, setFailures] = useState<ImportFailure[]>([]);
   const [stopped, setStopped] = useState(false);
+  const [maybeSaved, setMaybeSaved] = useState(0);
+  // The unclear rows as this import held them back: another language may read them differently.
+  const [held, setHeld] = useState<UnreadValue[]>([]);
   const [dragging, setDragging] = useState(false);
   const [readError, setReadError] = useState('');
   const abort = useRef<AbortController | null>(null);
@@ -236,6 +239,8 @@ const LeadImport: React.FC = () => {
     }));
     abort.current = new AbortController();
     setFailures(kept);
+    setHeld(unread);
+    setMaybeSaved(0);
     setStep('running');
     setProgress({
       sent: kept.length,
@@ -258,6 +263,7 @@ const LeadImport: React.FC = () => {
           decimal,
           kept,
           unconfirmed: t('crmSales.import.unconfirmed'),
+          maybeSaved: t('crmSales.import.maybeSaved'),
         },
         {
           start: async (fileName, totalRows) =>
@@ -271,7 +277,8 @@ const LeadImport: React.FC = () => {
       setProgress(result.progress);
       setFailures(result.failures);
       setStopped(result.stopped);
-      if (result.error !== undefined)
+      setMaybeSaved(result.maybeSaved);
+      if (result.stopped && result.error !== undefined)
         toast.error(salesErrorMessage(result.error, 'crmSales.errors.import'));
       setStep('done');
     } finally {
@@ -282,7 +289,7 @@ const LeadImport: React.FC = () => {
   const downloadFailures = (): void => {
     if (!file) return;
     const header = [...file.headers, t('crmSales.import.errorColumn')];
-    const unclear = new Map(unread.map(({ line, typed }) => [line, markUnread(typed)]));
+    const unclear = new Map(held.map(({ line, typed }) => [line, markUnread(typed)]));
     const rows = failures.map(({ line, error }) => {
       const row = [...(file.rows[line - 2] ?? [])];
       const marked = unclear.get(line);
@@ -523,6 +530,11 @@ const LeadImport: React.FC = () => {
               `crmSales.import.${step === 'running' ? 'running' : stopped ? 'stopped' : 'finished'}`
             )}
           </h2>
+          {maybeSaved > 0 && (
+            <p style={{ margin: 0, fontSize: 13 }}>
+              {t('crmSales.import.maybeSavedNote', { button: t('crmSales.import.viewLeads') })}
+            </p>
+          )}
           <div
             className="sales-progress"
             role="progressbar"

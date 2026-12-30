@@ -326,8 +326,10 @@ export interface ImportOptions {
   decimal: string;
   /** Rows that stay out of the import, each with its reason. They count as failed. */
   kept?: ImportFailure[];
-  /** The reason given for a row when the import broke off before the server confirmed it. */
+  /** The reason given for a row that was not sent before the import broke off. */
   unconfirmed: string;
+  /** The reason given for a row that was sent when the import broke off without an answer. */
+  maybeSaved: string;
 }
 
 export interface ImportProgress {
@@ -378,6 +380,8 @@ export interface ImportResult {
   failures: ImportFailure[];
   /** Whether it broke off, by the signal or by an error, before every row was confirmed. */
   stopped: boolean;
+  /** How many rows were sent and never answered: the server may have saved them. */
+  maybeSaved: number;
   error?: unknown;
 }
 
@@ -410,6 +414,7 @@ export async function runLeadImport(
   };
   const failures: ImportFailure[] = [...kept];
   let confirmed = 0;
+  let unanswered = 0;
   let error: unknown;
   try {
     const started = await withRetries(
@@ -427,6 +432,7 @@ export async function runLeadImport(
           row: line,
           lead: rowToLead(row, mapping, options.billing, options.decimal),
         }));
+      unanswered = chunk.length;
       const response = await withRetries(
         () =>
           transport.send(id, {
@@ -437,6 +443,7 @@ export async function runLeadImport(
           }),
         signal
       );
+      unanswered = 0;
       for (const result of response.results ?? []) countResult(progress, failures, result);
       confirmed += chunk.length;
       progress.sent += chunk.length;
@@ -448,10 +455,21 @@ export async function runLeadImport(
     if (!signal?.aborted) error = caught;
   }
   const unconfirmed = ready.slice(confirmed);
-  failures.push(...unconfirmed.map(({ line }) => ({ line, error: options.unconfirmed })));
+  failures.push(
+    ...unconfirmed.map(({ line }, index) => ({
+      line,
+      error: index < unanswered ? options.maybeSaved : options.unconfirmed,
+    }))
+  );
   failures.sort((a, b) => a.line - b.line);
   progress.failed = failures.length;
-  return { progress, failures, stopped: unconfirmed.length > 0, error };
+  return {
+    progress,
+    failures,
+    stopped: unconfirmed.length > 0,
+    maybeSaved: unanswered,
+    error,
+  };
 }
 
 function countResult(
