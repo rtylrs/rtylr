@@ -36,6 +36,18 @@ impl Store {
         sqlx::query("SELECT id,business_id,invoice_number,client_name,COALESCE(currency,''),CAST(amount_due AS DOUBLE),due_date,created_by,overdue_notice_stage FROM finance_invoices WHERE status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND overdue_notice_stage<CASE WHEN DATEDIFF(?,due_date) BETWEEN 1 AND 3 THEN 1 WHEN DATEDIFF(?,due_date) BETWEEN 7 AND 9 THEN 2 WHEN DATEDIFF(?,due_date) BETWEEN 30 AND 32 THEN 3 ELSE 0 END ORDER BY business_id,id")
             .bind(today).bind(today).bind(today).fetch_all(&self.0).await?.into_iter().map(|r|Ok(crate::domain::Candidate{id:r.try_get(0)?,business:r.try_get(1)?,number:r.try_get(2)?,client:r.try_get(3)?,currency:r.try_get(4)?,amount:r.try_get(5)?,due:r.try_get(6)?,creator:r.try_get(7)?,previous:r.try_get(8)?})).collect()
     }
+    /// Invoices, with their business, that still wait as overdue although nothing is due on them.
+    pub async fn settled_overdue(&self) -> sqlx::Result<Vec<(i64, i64)>> {
+        sqlx::query_as(
+            "SELECT DISTINCT n.business_id,n.subject_id FROM hub_notifications n
+             JOIN finance_invoices i ON i.business_id=n.business_id AND i.id=n.subject_id
+             WHERE n.app='finance' AND n.subject_type='finance_invoice' AND n.event_type='finance.invoice.overdue'
+               AND n.needs_action=TRUE AND n.resolved_at IS NULL AND i.amount_due<=0
+             ORDER BY n.business_id,n.subject_id LIMIT 1000",
+        )
+        .fetch_all(&self.0)
+        .await
+    }
     pub async fn claim(&self, b: i64, id: i64, stage: i8) -> sqlx::Result<bool> {
         Ok(sqlx::query("UPDATE finance_invoices SET overdue_notice_stage=?,updated_at=updated_at WHERE business_id=? AND id=? AND overdue_notice_stage<?").bind(stage).bind(b).bind(id).bind(stage).execute(&self.0).await?.rows_affected()==1)
     }

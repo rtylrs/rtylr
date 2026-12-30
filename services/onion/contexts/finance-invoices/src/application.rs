@@ -77,6 +77,15 @@ impl Invoices {
             .await
     }
     pub async fn overdue(&self, today: chrono::NaiveDate) -> sqlx::Result<()> {
+        // Paid where nobody cleared the notice, or where clearing it failed.
+        match self.store.settled_overdue().await {
+            Ok(settled) => {
+                for (b, id) in settled {
+                    self.resolve(b, id).await;
+                }
+            }
+            Err(error) => eprintln!("Failed to find overdue notices of paid invoices: {error}"),
+        }
         for candidate in self.store.candidates(today).await? {
             let Some(stage) = candidate.stage(today) else {
                 continue;
