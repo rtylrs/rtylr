@@ -7,6 +7,16 @@ export function orderSubtotal(items: OrderLineItem[]): number {
   return items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 }
 
+/** What a cart line costs with its extras, before its own discount. */
+export function lineBeforeDiscount(line: {
+  unitPrice: number;
+  quantity: number;
+  modifiers: readonly { priceDelta: number }[];
+}): number {
+  const extras = line.modifiers.reduce((sum, extra) => sum + extra.priceDelta, 0);
+  return (line.unitPrice + extras) * line.quantity;
+}
+
 /** Round a currency amount to two decimal places. */
 export function roundCents(amount: number): number {
   return Math.round(amount * 100) / 100;
