@@ -41,6 +41,13 @@ interface ExpensesService {
     ...ReviewRegisterExpenseRequest,
   ): ReviewRegisterExpenseResponse;
 
+  /** Lists the suppliers a new expense or bill can name, by name. Needs the right to create expenses or to manage bills. */
+  @get
+  @route("/suppliers")
+  listExpenseSuppliers(
+    ...ListExpenseSuppliersRequest,
+  ): ListExpenseSuppliersResponse;
+
   @get
   @route("/categories")
   listExpenseCategories(

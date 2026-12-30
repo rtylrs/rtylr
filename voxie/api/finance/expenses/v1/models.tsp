@@ -327,6 +327,35 @@ model ListExpenseCategoriesResponse {
   categories: ExpenseCategory[];
 }
 
+/** ExpenseSupplier is an active supplier of the business that an expense or a bill can name. */
+model ExpenseSupplier {
+  /** id is the supplier's identifier, as an expense or a bill names it. */
+  @encode(string)
+  id: int64;
+
+  /** name is the supplier's name. */
+  name: string;
+}
+
+model ListExpenseSuppliersRequest {
+  /** page is the 1-based page number. */
+  @query("page")
+  page: int64;
+
+  /** page_size is the number of suppliers to return, 50 when absent and 500 at most. */
+  @query("page_size")
+  page_size: int64;
+}
+
+model ListExpenseSuppliersResponse {
+  /** suppliers are the active suppliers, sorted by name. */
+  suppliers: ExpenseSupplier[];
+
+  page: int64;
+  page_size: int64;
+  has_more: boolean;
+}
+
 model ListExpensesRequest {
   /** supplier_id lists only the expenses paid to this supplier. Absent, every expense is listed. */
   @query("supplier_id")
