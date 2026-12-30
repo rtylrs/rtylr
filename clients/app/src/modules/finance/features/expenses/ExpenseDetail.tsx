@@ -11,6 +11,7 @@ import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { ExpensesServiceClient } from '@voxire/voxie/finance/expenses/v1/client';
 import { motion } from 'motion/react';
 import { toast } from 'sonner';
+import { splitRejection } from '@voxire/utils/pos-history';
 import { Ban, CheckCircle, ExternalLink, Pencil, Trash2, Undo2, XCircle } from 'lucide-react';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
@@ -491,7 +492,7 @@ const DECIDED: Record<string, string> = {
   voided: 'voided',
 };
 
-/** The built-in reasons a cashier undoes an entry for. Any other is the owner's own words. */
+/** The built-in reasons an entry is undone or rejected for at the till. Any other is in words. */
 const UNDO_REASONS = [
   'entered_by_mistake',
   'duplicate_entry',
@@ -500,15 +501,17 @@ const UNDO_REASONS = [
   'other',
 ];
 
-/** Why it was reviewed. A manager types it; an entry undone at the till has a reason from the list. */
+/** Why it was reviewed. The till has a list to pick from; what someone typed stays as written. */
 function reviewReason(
   t: TFunction<'financeCommon'>,
   reviewStatus: string | null | undefined,
   reason: string
 ): string {
-  return reviewStatus === 'voided' && UNDO_REASONS.includes(reason)
-    ? t(`financeExpenses.register.undoReasons.${reason}`)
-    : reason;
+  if (reviewStatus !== 'voided' && reviewStatus !== 'rejected') return reason;
+  const { reason: code, note } = splitRejection(reason);
+  if (!UNDO_REASONS.includes(code)) return reason;
+  const named = t(`financeExpenses.register.undoReasons.${code}`);
+  return note ? `${named}: ${note}` : named;
 }
 
 /** Where a till expense stands, and why it has no other buttons. */
