@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const flag = vi.hoisted(() => ({ onAccount: false }));
@@ -125,6 +125,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); resetTradeDrawer(); });
 
 import Payment from './index';
+import { switchLanguage } from '../../test/i18n';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 
 function methodRow(): HTMLElement {
   const row = screen.getByRole('button', { name: 'Cash' }).parentElement;
@@ -152,5 +154,79 @@ describe('Payment method row layout', () => {
     render(<Payment />);
     expect(screen.getByRole('button', { name: 'On account' })).toBeTruthy();
     expect(methodRow().className).toBe('grid grid-cols-2 gap-2');
+  });
+});
+
+describe('cash typed in a way the till cannot read', () => {
+  beforeEach(() => {
+    flag.onAccount = false;
+    useTillCurrencyStore.setState({
+      currencies: [{ code: 'USD', minorUnits: 2, rate: '1' }, { code: 'LBP', minorUnits: 2, rate: '89500' }],
+      drawerCurrency: 'USD',
+      refresh: vi.fn(async () => undefined),
+    });
+  });
+  afterEach(async () => {
+    cleanup();
+    await switchLanguage('en');
+    useTillCurrencyStore.setState({ currencies: [], drawerCurrency: null });
+  });
+
+  it.each([
+    ['en', 'The LBP amount cannot be read. Type it without commas or spaces, such as 100000 or 8.50.'],
+    ['ar', 'تعذّرت قراءة المبلغ بـ LBP. اكتبه دون فواصل أو مسافات، مثل 100000 أو 8.50.'],
+    ['fr', 'Le montant en LBP est illisible. Saisissez-le sans virgule ni espace, par exemple 100000 ou 8.50.'],
+  ] as const)('stops the sale and names the row (%s)', async (language, message) => {
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+    fireEvent.change(screen.getByLabelText('Amount in USD'), { target: { value: '14' } });
+    const charge = screen.getByRole('button', { name: /^Confirm Payment/ }) as HTMLButtonElement;
+    expect(charge.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Add another currency' }));
+    const lira = screen.getByLabelText('Amount in LBP');
+    fireEvent.change(lira, { target: { value: '100,000' } });
+
+    expect(charge.disabled).toBe(true);
+    expect(lira.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Amount in USD').getAttribute('aria-invalid')).toBeNull();
+    await switchLanguage(language);
+    const said = await screen.findByText((text) => text.replace(/[\u2068\u2069]/g, '') === message);
+    expect(said).toBeTruthy();
+
+    await switchLanguage('en');
+    fireEvent.change(lira, { target: { value: '100000' } });
+    expect(charge.disabled).toBe(false);
+  });
+
+  it.each([
+    ['en', 'This business no longer takes LBP. Clear that amount or pick another currency.'],
+    ['ar', 'لم يعد هذا النشاط التجاري يقبل LBP. امسح ذلك المبلغ أو اختر عملة أخرى.'],
+    ['fr', 'Cette entreprise n’accepte plus LBP. Effacez ce montant ou choisissez une autre devise.'],
+  ] as const)('names the row whose currency was switched off (%s)', async (language, message) => {
+    useTillCurrencyStore.setState((s) => ({ currencies: [...s.currencies, { code: 'EUR', minorUnits: 2, rate: '0.9' }] }));
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+    fireEvent.change(screen.getByLabelText('Amount in USD'), { target: { value: '14' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add another currency' }));
+    fireEvent.change(screen.getByLabelText('Amount in LBP'), { target: { value: '5000' } });
+    act(() => useTillCurrencyStore.setState((s) => ({ currencies: s.currencies.filter((c) => c.code !== 'LBP') })));
+
+    expect((screen.getByRole('button', { name: /^Confirm Payment/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByLabelText('Amount in LBP').getAttribute('aria-invalid')).toBe('true');
+    await switchLanguage(language);
+    expect(await screen.findByText((text) => text.replace(/[\u2068\u2069]/g, '') === message)).toBeTruthy();
+  });
+
+  it('shows a cash amount as the till reads it, once it holds a point', () => {
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add another currency' }));
+    const lira = screen.getByLabelText('Amount in LBP');
+    const shown = () => document.getElementById(lira.getAttribute('aria-describedby') ?? '');
+    for (const [typed, text] of [['100.000', '= 100 LBP'], ['100000', ''], ['100,000', ''], ['1000000.5', '= 1 000 000.5 LBP']]) {
+      fireEvent.change(lira, { target: { value: typed } });
+      expect(shown()?.getAttribute('role')).toBe('status');
+      expect(shown()?.textContent?.replace(/\u00a0/g, ' ')).toBe(text);
+    }
   });
 });

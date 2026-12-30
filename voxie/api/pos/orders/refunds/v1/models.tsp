@@ -15,6 +15,10 @@ model ProcessRefundRequest {
   @minValueExclusive(0)
   amount?: float64;
 
+  /** cash_amount is the part of amount handed back in cash, from 0 to amount and never more than the cash left on the order. Absent when the till does not say: the refund then counts as all cash on a cash order and as none on any other. */
+  @minValue(0)
+  cash_amount?: float64;
+
   @Onkt.required
   reason: string;
 
