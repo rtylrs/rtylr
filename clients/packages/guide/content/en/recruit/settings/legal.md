@@ -20,4 +20,4 @@ sources:
   - services/onion/crates/platform/src/email.rs
 ---
 
-Adding a privacy or terms link can show the checkbox on the application form. Turn on the requirement if applicants must tick it before submitting in the browser. This checkbox is separate from a visitor’s choice about site analytics.
+Adding a privacy or terms link can show the checkbox on the application form. Turn on the requirement if applicants must tick it before submitting in the browser. This checkbox is separate from a visitor’s choice about site analytics. The application does not store whether the applicant ticked the box. Do not rely on it as a record of consent.

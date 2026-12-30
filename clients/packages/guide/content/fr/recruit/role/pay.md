@@ -1,6 +1,6 @@
 ---
 title: Fourchette de salaire
-summary: Utilisez la même devise pour les deux montants.
+summary: Indiquez les montants annuels dans une seule devise. Une fois l’offre publiée, la fourchette est publique.
 ---
 
-Saisissez les montants dans la devise affichée à côté de la fourchette. Par exemple, pour 1 500 USD, entrez 1500 si la devise est USD. Les montants négatifs sont refusés. Un maximum positif doit être supérieur ou égal au minimum.
+Utilisez la devise affichée à côté de la fourchette. La page publique indique aux moteurs de recherche que ces montants sont annuels. Les montants négatifs sont refusés. Un maximum positif doit être supérieur ou égal au minimum.

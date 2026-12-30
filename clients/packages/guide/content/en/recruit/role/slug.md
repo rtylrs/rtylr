@@ -18,4 +18,4 @@ sources:
   - services/onion/contexts/recruit-careers/src/infrastructure.rs
 ---
 
-Use a short address such as barista. Leaving it empty lets the system generate one from the title when you save. If you change the address, check the new job and application links before sharing them. Older links may stop working.
+Choose an address that no other role uses, including archived roles. Use a short address such as barista. Leaving it empty lets the system generate one from the title when you save. If you change the address, check the new job and application links before sharing them. Older links may stop working.

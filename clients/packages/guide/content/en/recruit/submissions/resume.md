@@ -14,4 +14,4 @@ sources:
   - services/onion/contexts/recruit-careers/src/infrastructure.rs
 ---
 
-The résumé button appears when a file is listed and you have permission to view sensitive candidate information. It requests a link and opens it in a new tab. If nothing opens, check for an error and see whether your browser blocked the tab.
+Keep the link private. Anyone with the link to an uploaded résumé can open it for up to an hour. Some candidates provide their own links, which may last longer. The résumé button appears when a file is listed and you have permission to view sensitive candidate information. It requests a link and opens it in a new tab. If nothing opens, check for an error and see whether your browser blocked the tab.

@@ -1,6 +1,6 @@
 ---
 title: Salary range
-summary: Use one currency for both amounts.
+summary: Enter yearly amounts in one currency. Published salary ranges are public.
 sources:
   - clients/app/src/modules/recruit/routes.tsx
   - clients/app/src/modules/recruit/router.tsx
@@ -18,4 +18,4 @@ sources:
   - services/onion/contexts/recruit-careers/src/infrastructure.rs
 ---
 
-Enter the amounts in the currency shown beside the range. For example, enter 1500 for $1,500 when the currency is USD. Amounts cannot be negative. If you enter a positive maximum, it must be at least as high as the minimum.
+Use the currency shown beside the range. The public job page tells search engines these amounts are annual. Amounts cannot be negative. A positive maximum must be at least as high as the minimum.
