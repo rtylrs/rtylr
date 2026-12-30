@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Download, FileUp, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Breadcrumbs, Button, ConfirmModal } from '../../shared/components/ui';
-import { parseCsv, toCsv } from '../../shared/lib/csv';
+import { detectDelimiter, parseCsv, toCsv } from '../../shared/lib/csv';
 import {
   type ColumnMapping,
   guessMapping,
@@ -33,6 +33,8 @@ interface ParsedFile {
   name: string;
   headers: string[];
   rows: string[][];
+  /** What separates the columns, so that a file made from this one opens the same way. */
+  delimiter: string;
 }
 
 type Step = 'upload' | 'map' | 'running' | 'done';
@@ -138,21 +140,15 @@ const RecentImports: React.FC = () => {
 
 const SHOWN_VALUES = 5;
 
-/** Which leads are imported without their value, and the way to get those rows back. */
-const UnreadValues: React.FC<{
-  values: UnreadValue[];
-  imported?: boolean;
-  onDownload: () => void;
-}> = ({ values, imported, onDownload }) => {
+/** The rows that stay out of the import because nobody can read their amount for sure. */
+const UnreadValues: React.FC<{ values: UnreadValue[]; hint: string }> = ({ values, hint }) => {
   const { t } = useTranslation();
   if (values.length === 0) return null;
   return (
     <section className="sales-panel" aria-label={t('crmSales.import.unreadTitle')}>
       <h2>{t('crmSales.import.unread', { count: values.length })}</h2>
       <p className="sales-muted" style={{ margin: 0, fontSize: 13 }}>
-        {imported
-          ? t('crmSales.import.unreadRetry', { option: t('crmSales.import.fillDuplicates') })
-          : t('crmSales.import.unreadHint')}
+        {hint}
       </p>
       <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13 }}>
         {values.slice(0, SHOWN_VALUES).map(({ line, typed }) => (
@@ -161,12 +157,6 @@ const UnreadValues: React.FC<{
           </li>
         ))}
       </ul>
-      <div className="sales-actions">
-        <Button variant="outline" onClick={onDownload}>
-          <Download size={13} />
-          {t('crmSales.import.downloadUnread', { count: values.length })}
-        </Button>
-      </div>
     </section>
   );
 };
@@ -199,7 +189,8 @@ const LeadImport: React.FC = () => {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      const parsed = parseCsv(String(reader.result ?? ''));
+      const content = String(reader.result ?? '');
+      const parsed = parseCsv(content);
       if (parsed.length < 2) {
         setReadError(t('crmSales.import.emptyFile'));
         return;
@@ -209,7 +200,7 @@ const LeadImport: React.FC = () => {
         setReadError(t('crmSales.import.tooManyRows', { max: format(MAX_ROWS) }));
         return;
       }
-      setFile({ name: picked.name, headers, rows });
+      setFile({ name: picked.name, headers, rows, delimiter: detectDelimiter(content) });
       setMapping(guessMapping(headers));
       setSource(picked.name.replace(/\.[^.]+$/, ''));
       setStep('map');
@@ -226,29 +217,45 @@ const LeadImport: React.FC = () => {
     () => unreadValues(file?.rows ?? [], mapping, decimal),
     [file, mapping, decimal]
   );
-  const preview = useMemo(
-    () =>
-      file ? file.rows.slice(0, 3).map((row) => rowToLead(row, mapping, billing, decimal)) : [],
-    [file, mapping, billing, decimal]
-  );
+  const readyCount = (file?.rows.length ?? 0) - unread.length;
+  const preview = useMemo(() => {
+    const unreadLines = new Set(unread.map(({ line }) => line));
+    return (file?.rows ?? [])
+      .filter((_, index) => !unreadLines.has(index + 2))
+      .slice(0, 3)
+      .map((row) => rowToLead(row, mapping, billing, decimal));
+  }, [file, mapping, billing, decimal, unread]);
 
   const start = async (): Promise<void> => {
     if (!file) return;
+    const kept = unread.map(({ line, typed }) => ({
+      line,
+      error: t('crmSales.import.unreadError', { typed }),
+    }));
     abort.current = new AbortController();
+    setFailures(kept);
     setStep('running');
     setProgress({
-      sent: 0,
+      sent: kept.length,
       total: file.rows.length,
       created: 0,
       updated: 0,
       skipped: 0,
-      failed: 0,
+      failed: kept.length,
     });
     try {
       const result = await runLeadImport(
         file.rows,
         mapping,
-        { fileName: file.name, duplicates, assignedTo, source: source.trim(), billing, decimal },
+        {
+          fileName: file.name,
+          duplicates,
+          assignedTo,
+          source: source.trim(),
+          billing,
+          decimal,
+          kept,
+        },
         {
           start: async (fileName, totalRows) =>
             (await importClient.startLeadImport({ fileName, totalRows })).import ?? {},
@@ -272,14 +279,15 @@ const LeadImport: React.FC = () => {
   const downloadFailures = (): void => {
     if (!file) return;
     const header = [...file.headers, t('crmSales.import.errorColumn')];
-    const rows = failures.map((failure) => [...(file.rows[failure.line - 2] ?? []), failure.error]);
-    downloadCsv(`${file.name.replace(/\.[^.]+$/, '')}-failed.csv`, toCsv([header, ...rows]));
-  };
-
-  const downloadUnread = (): void => {
-    if (!file) return;
-    const rows = unread.map(({ line }) => file.rows[line - 2] ?? []);
-    downloadCsv(`${file.name.replace(/\.[^.]+$/, '')}-values.csv`, toCsv([file.headers, ...rows]));
+    const rows = failures.map(({ line, error }) => {
+      const row = file.rows[line - 2] ?? [];
+      // A row can be shorter than the header: the reason still belongs in the last column.
+      return [...file.headers.map((_, index) => row[index] ?? ''), error];
+    });
+    downloadCsv(
+      `${file.name.replace(/\.[^.]+$/, '')}-failed.csv`,
+      toCsv([header, ...rows], file.delimiter)
+    );
   };
 
   const viewImported = (): void => {
@@ -478,7 +486,7 @@ const LeadImport: React.FC = () => {
             </div>
           </section>
 
-          <UnreadValues values={unread} onDownload={downloadUnread} />
+          <UnreadValues values={unread} hint={t('crmSales.import.unreadHint')} />
 
           {!mappingNamesLead(mapping) && (
             <p role="alert" style={{ margin: 0, color: '#ef4444', fontSize: 13 }}>
@@ -489,10 +497,13 @@ const LeadImport: React.FC = () => {
             <Button variant="outline" onClick={() => setStep('upload')}>
               {t('crmSales.import.chooseAnother')}
             </Button>
-            <Button onClick={() => void start()} disabled={!mappingNamesLead(mapping)}>
+            <Button
+              onClick={() => void start()}
+              disabled={!mappingNamesLead(mapping) || readyCount === 0}
+            >
               {t('crmSales.import.start', {
-                count: file.rows.length,
-                rows: format(file.rows.length),
+                count: readyCount,
+                rows: format(readyCount),
               })}
             </Button>
           </div>
@@ -563,7 +574,7 @@ const LeadImport: React.FC = () => {
           </div>
         </section>
       )}
-      {step === 'done' && <UnreadValues values={unread} imported onDownload={downloadUnread} />}
+      {step === 'done' && <UnreadValues values={unread} hint={t('crmSales.import.unreadRetry')} />}
     </div>
   );
 };
