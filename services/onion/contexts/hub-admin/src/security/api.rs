@@ -11,7 +11,7 @@ use onion_platform::http::{
 };
 use voxie_contracts::contracts::hub::security::v1::types as security;
 
-use crate::security::domain::{LoginEntry, SecurityError};
+use crate::security::domain::{LoginEntry, SecurityError, SignedInDevice};
 use crate::security::service::SecurityService;
 use crate::util::{error, fmt_ts_zero, permission_denied};
 
@@ -87,6 +87,16 @@ fn login_entry_payload(entry: LoginEntry) -> security::LoginEntry {
     }
 }
 
+fn signed_in_device_payload(device: SignedInDevice, session_id: i64) -> security::ActiveSession {
+    security::ActiveSession {
+        id: device.id.to_string(),
+        ip: device.ip,
+        user_agent: device.user_agent,
+        created_at: fmt_ts_zero(device.signed_in_at),
+        is_current: device.id == session_id,
+    }
+}
+
 async fn get_security_state(
     State(service): State<Arc<SecurityService>>,
     auth_user: Option<Extension<AuthUser>>,
@@ -117,6 +127,28 @@ async fn get_security_state(
             )
         }
     };
+    // This route also answers before the code check, so that the page can ask for
+    // the code. The devices are listed only after it.
+    let mfa_verified = user
+        .provisioning_status
+        .as_ref()
+        .is_some_and(|status| status.mfa_verified);
+    let devices = if mfa_verified {
+        match service
+            .signed_in_devices(user.user_id, user.session_id)
+            .await
+        {
+            Ok(devices) => devices,
+            Err(_) => {
+                return error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to get signed in devices",
+                )
+            }
+        }
+    } else {
+        Vec::new()
+    };
     json_response(
         StatusCode::OK,
         &security::GetSecurityStateResponse {
@@ -126,7 +158,11 @@ async fn get_security_state(
                 mfa_enrolled: settings.mfa_enrolled,
                 organization_mfa_enforced,
                 can_manage_organization_mfa: can_manage_organization_mfa(&user),
-                active_sessions: Vec::new(),
+                active_sessions: devices
+                    .into_iter()
+                    .map(|device| signed_in_device_payload(device, user.session_id))
+                    .collect(),
+                mfa_verified: Some(mfa_verified),
             })),
         },
     )

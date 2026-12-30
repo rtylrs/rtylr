@@ -11,17 +11,29 @@ model SecurityState {
   mfa_enrolled: boolean;
   organization_mfa_enforced: boolean;
   can_manage_organization_mfa: boolean;
+
+  /**
+   * The person's open password and Google sign-ins: this device first, then
+   * the newest, at most 100. Empty while mfa_verified is false.
+   */
   active_sessions: ActiveSession[];
+
+  /** Whether this person has passed the code check, or needs none. */
+  mfa_verified?: boolean;
 }
 
 model ActiveSession {
   id: string;
+
+  /** Address at the time of signing in. */
   ip: string;
+
   user_agent: string;
 
-  /** When the record was created. */
+  /** When the person signed in on this device. */
   created_at: string;
 
+  /** Whether the request came from this sign-in. */
   is_current: boolean;
 }
 
