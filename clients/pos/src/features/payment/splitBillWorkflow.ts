@@ -9,6 +9,7 @@ import type {
 } from '@voxire/voxie/pos/orders/v1/types';
 import type { CartItem } from '../../shared/stores/cartStore';
 import { TranslatableError } from '../../shared/utils/translatableError';
+import { OrderTotalChangedError } from '../orders/orderTotal';
 import {
   extractUnresolvedPricedItemIds,
   UnresolvedPriceError,
@@ -188,6 +189,7 @@ export async function saveOrderToSplit(params: SaveOrderParams): Promise<number>
   } catch (error) {
     const unresolved = extractUnresolvedPricedItemIds(error);
     if (unresolved) throw new UnresolvedPriceError(unresolved);
+    if (error instanceof OrderTotalChangedError) throw error;
     throw new Error(SPLIT_SAVE_ORDER_ERROR);
   }
 }

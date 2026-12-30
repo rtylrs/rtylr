@@ -19,6 +19,7 @@ const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning:
 const cartState = vi.hoisted(() => ({
   items: [] as Array<Record<string, unknown>>,
   total: (): number => 25,
+  tipAmount: 0,
   serverOrderId: 42 as number | null,
   setServerOrderId: vi.fn(),
   clearCart: vi.fn(),
@@ -342,6 +343,8 @@ describe('SplitBill new order confirm flow', () => {
       routeParams.orderId = '300';
       cartState.serverOrderId = 300;
       persist.mockResolvedValue(undefined);
+      const detail = await getOrderDetail();
+      getOrderDetail.mockResolvedValue({ order: { ...detail.order, total: 3.5 } });
       confirmAmounts('2.00', '1.50');
 
       await waitFor(() => expect(navigate).toHaveBeenCalledWith('/payment/300', expect.anything()));
