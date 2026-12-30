@@ -781,6 +781,74 @@ mod tests {
             repo.undo(1, batch.id).await,
             Err(SalesError::ImportClosed)
         ));
+        // The Portal keeps rows with an unclear amount out. Corrected and imported on their own,
+        // each makes one lead with its value, and a person who is already there stays one lead.
+        let person = |first: &str, company: &str| Lead {
+            first: first.into(),
+            last: "Test".into(),
+            company: company.into(),
+            value: Some(150_000),
+            ..Default::default()
+        };
+        let before = repo.start(1, 10, "list.csv".into(), 1).await.unwrap();
+        repo.chunk(
+            1,
+            10,
+            before.id,
+            chunk(vec![(2, person("Sam", "Cedar"))], false),
+        )
+        .await
+        .unwrap();
+        repo.finish(1, before.id).await.unwrap();
+        for (file, fill, twice) in [
+            ("first.csv", false, "skipped"),
+            ("again.csv", true, "updated"),
+        ] {
+            let again = repo.start(1, 10, file.into(), 5).await.unwrap();
+            let rows = vec![
+                (3, person(&format!("Lee {file}"), "")),
+                (
+                    4,
+                    Lead {
+                        email: format!("ana@{file}"),
+                        ..person("Ana", "")
+                    },
+                ),
+                (
+                    5,
+                    Lead {
+                        phone: if fill { "71 123 456" } else { "70 123 457" }.into(),
+                        ..person("Max", "")
+                    },
+                ),
+                (6, person("Kim", file)),
+                (7, person("Sam", "Cedar")),
+            ];
+            let results = repo
+                .chunk(1, 10, again.id, chunk(rows, fill))
+                .await
+                .unwrap();
+            assert_eq!(
+                results
+                    .iter()
+                    .map(|result| result.outcome.as_str())
+                    .collect::<Vec<_>>(),
+                ["created", "created", "created", "created", twice]
+            );
+            let saved: (i64, i64) = sqlx::query_as(
+                "SELECT COUNT(*),CAST(SUM(value=1500.00) AS SIGNED) FROM crm_leads WHERE business_id=1 AND import_batch_id=?",
+            )
+            .bind(again.id)
+            .fetch_one(&pool)
+            .await?;
+            assert_eq!(saved, (4, 4));
+        }
+        let sam: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM crm_leads WHERE business_id=1 AND company_name='Cedar'",
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(sam, 1);
         Ok(())
     }
 }
