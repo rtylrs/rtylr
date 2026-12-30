@@ -33,7 +33,13 @@ fn app(pool: &MySqlPool, changes: Arc<Changes>) -> Router {
     ))
 }
 
-pub(super) async fn pay(app: Router, user: AuthUser, id: i64, key: &str, lines: Value) -> StatusCode {
+pub(super) async fn pay(
+    app: Router,
+    user: AuthUser,
+    id: i64,
+    key: &str,
+    lines: Value,
+) -> StatusCode {
     send_gift(app, user, id, key, json!({"tenders":lines}))
         .await
         .status()
