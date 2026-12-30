@@ -2,10 +2,7 @@
  * The "By amount" split summed each field with parseFloat, which stops at the
  * first character it cannot parse. In a French terminal "12,50" summed as 12,
  * so the screen showed a sum 100x below what the operator had typed and would
- * have split a ticket that does not add up. The mode cannot reach the API
- * today - confirm() returns early unless the mode is 'seat' - so this is a
- * landmine, not yet a live charge, and it is fixed here so it is not one when
- * the mode ships.
+ * have split a ticket that does not add up.
  */
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -81,6 +78,7 @@ import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueue
 import { discoverRegister } from '../open-session/registerDiscovery';
 import SplitBillScreen from './SplitBill';
 import { switchLanguage } from '../../test/i18n';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 
 /** Opens the amount mode and returns its inputs, left-to-right. */
 function openAmountMode(modeLabel = 'By amount'): HTMLInputElement[] {
@@ -146,12 +144,56 @@ describe('SplitBill amount mode', () => {
     expect(screen.getByText(/Somme/).textContent).toContain('1,234.50');
   });
 
-  it('still refuses to confirm an amount split that is not finished', () => {
-    openAmountMode();
+  it('refuses to confirm amounts that do not make the total, or a part of nothing', () => {
+    const [first, second] = openAmountMode();
+    fireEvent.change(first, { target: { value: '10' } });
 
     const confirm = screen.getByText('Confirm Split') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    expect(splitOrder).not.toHaveBeenCalled();
+
+    fireEvent.change(first, { target: { value: '25' } });
+    fireEvent.change(second, { target: { value: '0' } });
+    expect(confirm.disabled).toBe(true);
+    expect(screen.getByText('Every part needs an amount.')).toBeTruthy();
+  });
+
+  it.each([
+    ['By amount', 'en', 'An amount can have two decimals at most.'],
+    ['حسب المبلغ', 'ar', 'يمكن أن يحتوي المبلغ على منزلتين عشريتين كحد أقصى.'],
+    ['Par montant', 'fr', 'Un montant peut avoir deux décimales au maximum.'],
+  ] as const)('says why parts with three decimals cannot be confirmed (%s)', async (mode, language, reason) => {
+    await switchLanguage(language);
+    try {
+      const [first, second] = openAmountMode(mode);
+      expect(screen.queryByText(reason)).toBeNull();
+      fireEvent.change(first, { target: { value: '8.335' } });
+      fireEvent.change(second, { target: { value: '16.665' } });
+      expect(screen.getByText(reason)).toBeTruthy();
+    } finally {
+      await switchLanguage('en');
+    }
+  });
+
+  it.each([
+    { currency: 'USD', total: 10, parts: ['3.34', '3.33', '3.33'] },
+    { currency: 'LBP', total: 100_000, parts: ['33334.00', '33333.00', '33333.00'] },
+    { currency: 'KWD', total: 10, parts: ['3.34', '3.33', '3.33'] },
+    { currency: 'KWD', total: 2.3, parts: ['0.78', '0.76', '0.76'] },
+  ])('offers even parts of $total $currency that make the exact total', ({ currency, total, parts }) => {
+    useTillCurrencyStore.setState({ drawerCurrency: currency });
+    const before = cartState.total;
+    cartState.total = () => total;
+    try {
+      render(<SplitBillScreen />);
+      fireEvent.click(screen.getByRole('button', { name: '+' }));
+      fireEvent.click(screen.getByText('By amount'));
+      const values = (screen.getAllByRole('spinbutton') as HTMLInputElement[]).map((input) => input.value);
+      expect(values).toEqual(parts);
+      expect((screen.getByText('Confirm Split') as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      cartState.total = before;
+      useTillCurrencyStore.getState().clear();
+    }
   });
 });
 
@@ -265,6 +307,82 @@ describe('SplitBill new order confirm flow', () => {
     expect(persist).not.toHaveBeenCalled();
     expect(splitOrder).not.toHaveBeenCalled();
     cartState.total = () => 25;
+  });
+
+  it('splits by items the same way, naming the splits', async () => {
+    render(<SplitBillScreen />);
+    fireEvent.click(screen.getByText('By items'));
+    const button = screen.getByText('Confirm Split') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText('Put items in at least two splits to confirm.')).toBeTruthy();
+
+    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: '1' } });
+    expect(screen.getAllByText('Split 2').length).toBeGreaterThan(0);
+    fireEvent.click(button);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/payment/501', {
+      state: { splitTickets: ['501', '502'], splitIndex: 0 },
+    }));
+    expect(splitOrder.mock.calls[0][0]).toEqual({
+      orderId: '300',
+      splits: [{ itemIds: ['901'] }, { itemIds: ['902'] }],
+    });
+  });
+
+  it('does not split a discounted order by items, which would lose the discount', async () => {
+    const detail = await getOrderDetail();
+    getOrderDetail.mockResolvedValue({ order: { ...detail.order, discountAmount: 1 } });
+    confirm();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(
+      'This order has a discount, which a split by seat or items would lose. Split it by amount.',
+    ));
+    expect(splitOrder).not.toHaveBeenCalled();
+    expect(cartState.newOrder).not.toHaveBeenCalled();
+  });
+
+  describe('by amount', () => {
+    const total = cartState.total;
+    beforeEach(() => { cartState.total = () => 3.5; });
+    afterEach(() => { cartState.total = total; });
+
+    function confirmAmounts(...amounts: string[]) {
+      render(<SplitBillScreen />);
+      fireEvent.click(screen.getByText('By amount'));
+      screen.getAllByRole('spinbutton').forEach((input, i) =>
+        fireEvent.change(input, { target: { value: amounts[i] } }));
+      fireEvent.click(screen.getByText('Confirm Split'));
+    }
+
+    it('saves one order and takes $2.00 and $1.50 on its payment screen', async () => {
+      confirmAmounts('2.00', '1.50');
+
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/payment/300', {
+        state: { amountParts: ['2.00', '1.50'] },
+      }));
+      expect(createOrder).toHaveBeenCalledOnce();
+      expect(splitOrder).not.toHaveBeenCalled();
+      expect(cartState.newOrder).toHaveBeenCalledOnce();
+    });
+
+    it('saves the changes of an order the server already has instead of a second order', async () => {
+      routeParams.orderId = '300';
+      cartState.serverOrderId = 300;
+      persist.mockResolvedValue(undefined);
+      confirmAmounts('2.00', '1.50');
+
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/payment/300', expect.anything()));
+      expect(persist).toHaveBeenCalledOnce();
+      expect(createOrder).not.toHaveBeenCalled();
+    });
+
+    it('keeps the cart when the order could not be saved', async () => {
+      createOrder.mockRejectedValue(new TypeError('Failed to fetch'));
+      confirmAmounts('2.00', '1.50');
+
+      await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+      expect(cartState.newOrder).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
   });
 
   it.each(['close', 'drawer', 'PIN', 'account', 'denied'])('stops the split after %s while reading items', async change => {
