@@ -2790,6 +2790,7 @@ dependencies = [
  "onion-platform",
  "sqlx",
  "tokio",
+ "tower",
  "voxie-contracts",
 ]
 

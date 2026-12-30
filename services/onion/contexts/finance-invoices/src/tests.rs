@@ -580,3 +580,149 @@ async fn a_portal_payment_reads_balances_kept_with_three_decimals() -> sqlx::Res
         .await?;
     Ok(())
 }
+
+struct OneBusiness;
+#[async_trait::async_trait]
+impl onion_platform::tenant::TenantResolver for OneBusiness {
+    async fn resolve_business_id(&self, business_id: i64, _: i64) -> Result<i64, String> {
+        Ok(business_id)
+    }
+}
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn an_invoice_with_a_payment_keeps_its_status() -> sqlx::Result<()> {
+    use onion_identity::{application::IdentityService, infrastructure::IdentityRepository};
+    use onion_platform::{
+        auth::AuthUser,
+        authorization::{EffectiveAccess, EffectiveAppAccess, APP_FINANCE},
+        backplane::Backplane,
+    };
+    use std::{sync::Arc, time::Duration};
+    use tower::ServiceExt;
+
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let (b, other) = (9_604_001_i64, 9_604_002_i64);
+    let run = |sql: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+                .execute(&pool)
+                .await
+        }
+    };
+    let clean = format!(
+        "DELETE FROM hub_notifications WHERE business_id IN ({b},{other});
+        DELETE FROM finance_payments WHERE business_id IN ({b},{other});
+        DELETE FROM finance_invoices WHERE business_id IN ({b},{other})"
+    );
+    run(clean.clone()).await?;
+    // The highest id goes first, so no automatic id of another test falls between them.
+    let mut rows = vec![format!(
+        "({other}1,{other},{other},'1','B','partial','2026-01-01','2026-01-10',10,4,6,'USD')"
+    )];
+    for (n, status, paid) in [
+        (5, "cancelled", 4),
+        (4, "sent", 0),
+        (3, "overdue", 4),
+        (2, "paid", 10),
+        (1, "partial", 4),
+    ] {
+        rows.push(format!(
+            "({b}{n},{b},{b},'{n}','A','{status}','2026-01-01','2026-01-10',10,{paid},{},'USD')",
+            10 - paid
+        ));
+    }
+    run(format!("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES {}", rows.join(","))).await?;
+    for id in [format!("{b}1"), format!("{b}4")] {
+        run(format!("INSERT INTO hub_notifications(owner_id,business_id,user_id,app,event_type,title,subject_type,subject_id,needs_action) VALUES({b},{b},{b},'finance','finance.invoice.overdue','Invoice overdue','finance_invoice',{id},1)")).await?;
+    }
+
+    let identity = Arc::new(IdentityService::new(
+        IdentityRepository::new(pool.clone()),
+        "test",
+        Duration::from_secs(60),
+    ));
+    let backplane = Arc::new(Backplane::from_env().unwrap());
+    let router = crate::api::router(Arc::new(crate::application::Invoices {
+        inbox: onion_notifications::application::Inbox::new(
+            Arc::new(onion_notifications::infrastructure::SqlxInbox(pool.clone())),
+            identity.clone(),
+            backplane.clone(),
+        ),
+        identity,
+        backplane,
+        tenant: Arc::new(OneBusiness),
+        store: Store(pool.clone()),
+    }))
+    .layer(axum::Extension(AuthUser {
+        user_id: b,
+        business_id: b,
+        effective_access: Some(EffectiveAccess {
+            business_id: b,
+            is_owner: true,
+            apps: vec![EffectiveAppAccess {
+                app_id: APP_FINANCE.into(),
+                licensed: true,
+                has_access: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
+    let change = |id: String, to: &'static str| {
+        let request =
+            axum::http::Request::patch(format!("/finance/invoices/v1/invoices/{id}/status"))
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(format!("{{\"status\":\"{to}\"}}")))
+                .unwrap();
+        let answer = router.clone().oneshot(request);
+        async move {
+            let answer = answer.await.unwrap();
+            let status = answer.status().as_u16();
+            let body = axum::body::to_bytes(answer.into_body(), 4096)
+                .await
+                .unwrap();
+            (status, String::from_utf8(body.to_vec()).unwrap())
+        }
+    };
+    let open_notices = || async {
+        sqlx::query_scalar::<_, i64>("SELECT subject_id FROM hub_notifications WHERE business_id=? AND resolved_at IS NULL ORDER BY subject_id")
+            .bind(b).fetch_all(&pool).await
+    };
+
+    const HAS_PAYMENT: &str = "This invoice has a payment and cannot be voided.";
+    const LIFECYCLE: &str = "Invoice lifecycle does not allow this change";
+    for (n, to, message) in [
+        (1, "void", HAS_PAYMENT),
+        (1, "cancelled", HAS_PAYMENT),
+        (1, "overdue", LIFECYCLE),
+        (1, "sent", LIFECYCLE),
+        (2, "void", HAS_PAYMENT),
+        (3, "cancelled", HAS_PAYMENT),
+        (5, "void", LIFECYCLE),
+    ] {
+        let (status, body) = change(format!("{b}{n}"), to).await;
+        assert_eq!(status, 409, "{n} {to}: {body}");
+        assert!(body.contains(message), "{n} {to}: {body}");
+    }
+    assert_eq!(change(format!("{other}1"), "void").await.0, 404);
+    assert_eq!(open_notices().await?, [b * 10 + 1, b * 10 + 4]);
+
+    // Without a payment it is voided, and its overdue notice is done.
+    assert_eq!(change(format!("{b}4"), "void").await.0, 200);
+    assert_eq!(open_notices().await?, [b * 10 + 1]);
+    let kept: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM finance_invoices WHERE business_id IN (?,?) ORDER BY id",
+    )
+    .bind(b)
+    .bind(other)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(
+        kept,
+        ["partial", "paid", "overdue", "void", "cancelled", "partial"]
+    );
+    run(clean).await?;
+    Ok(())
+}
