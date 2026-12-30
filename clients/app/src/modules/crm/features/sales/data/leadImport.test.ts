@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { detectDelimiter, parseCsv } from '../../../shared/lib/csv';
+import { csvCell, detectDelimiter, parseCsv } from '../../../shared/lib/csv';
 import {
   CHUNK_SIZE,
   guessMapping,
@@ -118,6 +118,33 @@ describe('amounts in the value column', () => {
     }
   );
 
+  it('keeps out an amount that is too high to store', () => {
+    expect(read('9,999,999,999.99')).toBe('9999999999.99');
+    expect(read('10,000,000,000')).toBeUndefined();
+  });
+
+  it('keeps out a marked amount and tells it without the mark', () => {
+    expect(read('1,500 ?')).toBeUndefined();
+    expect(unreadValues([['Acme', '1,500 ?']], { companyName: 0, value: 1 }, '.')).toEqual([
+      { line: 2, typed: '1,500' },
+    ]);
+  });
+
+  it('takes a decimal comma beside Arabic digits as a sign of the column too', () => {
+    const mapping = { companyName: 0, value: 1 };
+    for (const written of ['٨,٥٠', '٨،٥٠', '٨،٥٠ دولار']) {
+      const rows = [
+        ['Cedar', written],
+        ['Acme', '١,٥٠٠'],
+      ];
+      expect(valueDecimal(rows, mapping, 'ar')).toBe(',');
+      expect(unreadValues(rows, mapping, valueDecimal(rows, mapping, 'ar'))).toEqual([
+        { line: 3, typed: '١,٥٠٠' },
+      ]);
+    }
+    expect(valueDecimal([['Acme', '١,٥٠٠']], mapping, 'ar')).toBe('.');
+  });
+
   it('does not report an empty cell or a column that is not imported', () => {
     expect(unreadValues([['Acme', ' ']], { companyName: 0, value: 1 }, '.')).toEqual([]);
     expect(unreadValues([['Acme', '2k']], { companyName: 0 }, '.')).toEqual([]);
@@ -140,6 +167,18 @@ describe('amounts in the value column', () => {
 });
 
 describe('parseCsv', () => {
+  it.each(['+961 70 123 456', '=1+1', ' =1+1', '\t=1+1', '-5', '@sam'])(
+    'keeps a spreadsheet from running %s',
+    (text) => {
+      expect(csvCell(text).replace(/"/g, '')).toBe(`'${text}`);
+      expect(parseCsv(`Phone\n${csvCell(text)}`)).toEqual([['Phone'], [text]]);
+    }
+  );
+
+  it('leaves an apostrophe that is part of a name', () => {
+    expect(parseCsv("Name\n'Sam'")).toEqual([['Name'], ["'Sam'"]]);
+  });
+
   it('detects semicolon and tab delimiters and strips a BOM', () => {
     expect(detectDelimiter('a;b;"c;d"\n1;2;3')).toBe(';');
     expect(parseCsv('﻿name;phone\n"Doe; Jane";123')).toEqual([
@@ -182,6 +221,7 @@ describe('runLeadImport', () => {
     source: 'list',
     billing: 'one_time',
     decimal: '.',
+    unconfirmed: 'not confirmed',
   };
 
   it('sends file rows in chunks with their line numbers and collects failures', async () => {
@@ -245,13 +285,60 @@ describe('runLeadImport', () => {
           throw Object.assign(new Error('closed'), { statusCode: 409 });
         }),
       });
-      await expect(
-        runLeadImport([['Acme']], { companyName: 0 }, options, rejected, () => undefined)
-      ).rejects.toThrow('closed');
+      const stopped = await runLeadImport(
+        [['Acme']],
+        { companyName: 0 },
+        options,
+        rejected,
+        () => undefined
+      );
+      expect(stopped.error).toEqual(expect.objectContaining({ message: 'closed' }));
       expect(rejected.send).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('returns every row that is not confirmed when a request fails halfway', async () => {
+    const rows = Array.from({ length: CHUNK_SIZE + 2 }, (_, index) => [index === 1 ? 'Bad' : 'Co']);
+    const fake = transport();
+    const { send } = fake;
+    fake.send = vi.fn<ImportTransport['send']>(async (id, body) => {
+      if (fake.sent.length > 0) throw Object.assign(new Error('closed'), { statusCode: 409 });
+      return send(id, body);
+    });
+    const kept = [{ line: 5, error: 'unclear amount' }];
+    const result = await runLeadImport(
+      rows,
+      { companyName: 0 },
+      { ...options, kept },
+      fake,
+      () => undefined
+    );
+    expect(result.stopped).toBe(true);
+    expect(result.error).toBeInstanceOf(Error);
+    expect(result.failures).toEqual([
+      { line: 3, error: 'no name' },
+      ...kept,
+      { line: CHUNK_SIZE + 3, error: 'not confirmed' },
+    ]);
+    expect(result.progress).toMatchObject({ sent: CHUNK_SIZE + 1, failed: 3 });
+  });
+
+  it('is not stopped when every row is confirmed and only the last call fails', async () => {
+    const fake = transport({
+      finish: vi.fn(async () => {
+        throw Object.assign(new Error('closed'), { statusCode: 409 });
+      }),
+    });
+    const result = await runLeadImport(
+      [['Acme']],
+      { companyName: 0 },
+      options,
+      fake,
+      () => undefined
+    );
+    expect(result).toMatchObject({ stopped: false, failures: [], error: { message: 'closed' } });
   });
 
   it('stops between chunks when cancelled and still finishes the import', async () => {
@@ -270,6 +357,8 @@ describe('runLeadImport', () => {
     );
     expect(fake.sent).toHaveLength(1);
     expect(result.progress.sent).toBe(CHUNK_SIZE);
+    expect(result.stopped).toBe(true);
+    expect(result.failures).toHaveLength(CHUNK_SIZE * 2);
     expect(fake.finish).toHaveBeenCalled();
   });
 });
