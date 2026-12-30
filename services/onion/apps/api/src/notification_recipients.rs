@@ -15,7 +15,10 @@ use onion_platform::authorization::EffectiveAccess;
 use onion_platform::backplane::Backplane;
 use sqlx::MySqlPool;
 
-use super::{hr::TimeOffNotices, sales::Notices, IdentityService};
+use super::{
+    hr::TimeOffNotices, sales::Notices, till_payments::TillPayments, IdentityAdapter,
+    IdentityService,
+};
 
 const APPS: [(&str, &str); 4] = [
     ("hr", "hr:time_off:approve"),
@@ -241,6 +244,232 @@ fn identity(pool: &MySqlPool) -> Arc<IdentityService> {
         String::new(),
         Duration::ZERO,
     ))
+}
+
+/// Rows of one kind of notice about an invoice, waiting for the ones the till sends on its own.
+async fn invoice_notices(b: &Business, event: &str, invoice: i64, expected: i64) -> i64 {
+    let mut count = -1;
+    for _ in 0..200 {
+        count = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM hub_notifications WHERE event_type=? AND subject_id=? AND subject_type='finance_invoice' AND resolved_at IS NULL",
+        )
+        .bind(event)
+        .bind(invoice)
+        .fetch_one(&b.pool)
+        .await
+        .unwrap();
+        if count == expected {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    count
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_invoice_paid_at_the_till_is_announced_once() {
+    use onion_notifications::domain::Event;
+    use onion_pos_cash_movements::register::{router, Register};
+    use onion_pos_orders::application::{resume::Gate, Orders};
+    use tower::ServiceExt;
+
+    const PAID: &str = "finance.invoice.payment_received";
+    const OVERDUE: &str = "finance.invoice.overdue";
+
+    let b = business().await;
+    let identity = identity(&b.pool);
+    let adapter = Arc::new(IdentityAdapter(identity.clone()));
+    let backplane = Arc::new(Backplane::from_env().unwrap());
+    let inbox = |pool: &MySqlPool| {
+        Inbox::new(
+            Arc::new(onion_notifications::infrastructure::SqlxInbox(pool.clone())),
+            identity.clone(),
+            backplane.clone(),
+        )
+    };
+    let invoices = |inbox: Inbox| {
+        Arc::new(Invoices {
+            identity: identity.clone(),
+            inbox,
+            backplane: backplane.clone(),
+            tenant: identity.clone(),
+            store: onion_finance_invoices::infrastructure::Store(b.pool.clone()),
+        })
+    };
+    let till = |invoices: Arc<Invoices>| {
+        router(Register {
+            payments: Arc::new(TillPayments(invoices)),
+            safe_locations: Arc::new(super::safe_locations::Locations(Arc::new(
+                onion_pos_access::application::MemberLocationsService::new(
+                    Arc::new(
+                        onion_pos_access::infrastructure::SqlxMemberLocationRepository::new(
+                            b.pool.clone(),
+                        ),
+                    ),
+                    adapter.clone(),
+                ),
+            ))),
+            files: onion_cdn::file_links::FileLinks {
+                base: String::new(),
+                secret: String::new(),
+            },
+            tenant: adapter.clone(),
+            orders: Orders {
+                repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(b.pool.clone())),
+                backplane: backplane.clone(),
+            },
+            gate: Arc::new(Gate::new("fixture", adapter.clone())),
+            ledger: onion_pos_store_credit::infrastructure::Ledger(b.pool.clone()),
+        })
+    };
+
+    // The till is signed in with the owner's account, and an admin stands at it with a PIN.
+    let (owner, admin) = (b.people["owner"], b.people["admin"]);
+    let location = insert(&b.pool, format!("INSERT INTO pos_locations (business_id,owner_id,name,currency) VALUES ({},{owner},'Cafe','USD')", b.id)).await;
+    let session = insert(&b.pool, format!("INSERT INTO pos_sessions (business_id,owner_id,staff_id,location_id,status) VALUES ({},{owner},{owner},{location},'open')", b.id)).await;
+    let roster = insert(&b.pool, format!("INSERT INTO pos_users (business_id,owner_id,user_id,location_id,name,is_active) VALUES ({},{owner},{admin},{location},'Admin',TRUE)", b.id)).await;
+    let customer = insert(
+        &b.pool,
+        format!(
+            "INSERT INTO crm_customers (business_id,owner_id,first_name) VALUES ({},{owner},'Ann')",
+            b.id
+        ),
+    )
+    .await;
+    let mut bills = Vec::new();
+    for (number, due_date, due) in [
+        ("T-1", "2026-01-02", 5),
+        ("T-2", "2026-01-03", 7),
+        ("T-3", "2026-01-04", 9),
+    ] {
+        let id = insert(&b.pool, format!("INSERT INTO finance_invoices (owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_due,currency) VALUES ({0},{0},{customer},'{number}','Ann','sent','2026-01-01','{due_date}',{due},{due},'USD')", b.id)).await;
+        inbox(&b.pool)
+            .notify(
+                &Event {
+                    business: b.id,
+                    app: "finance".into(),
+                    event: OVERDUE.into(),
+                    subject_type: "finance_invoice".into(),
+                    subject_id: id,
+                    subject_title: number.into(),
+                    title: "Invoice overdue".into(),
+                    needs_action: true,
+                    ..Default::default()
+                },
+                vec![owner],
+            )
+            .await
+            .unwrap();
+        bills.push(id);
+    }
+    let access = identity.effective_access(b.id, owner).await.unwrap();
+    let device = AuthUser {
+        user_id: owner,
+        business_id: b.id,
+        effective_access: Some(access),
+        ..Default::default()
+    };
+    let (pin, _) = Gate::new("fixture", adapter.clone())
+        .issue(b.id, location, admin, roster, owner)
+        .unwrap();
+    let pay = |app: axum::Router, key: &str, amount: i64| {
+        let request = axum::http::Request::post("/pos/cash/v1/entries")
+            .extension(device.clone())
+            .body(axum::body::Body::from(
+                serde_json::json!({
+                    "client_entry_id": key, "type": "customer_payment", "amount": amount,
+                    "currency": "USD", "payment_method": "card", "branch_id": location.to_string(),
+                    "session_id": session.to_string(), "customer_id": customer.to_string(),
+                    "operator_token": pin,
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        async move {
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            assert!(
+                status.is_success(),
+                "{status} {}",
+                String::from_utf8_lossy(&body)
+            );
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            body["entry"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap()
+        }
+    };
+
+    // Eight settles the first invoice and a part of the second.
+    let service = invoices(inbox(&b.pool));
+    let app = till(service.clone());
+    let entry = pay(app.clone(), "payment-0001", 8).await;
+    let told = ["group", "inherited role", "owner", "role", "role and group"];
+    for invoice in &bills[..2] {
+        assert_eq!(
+            invoice_notices(&b, PAID, *invoice, told.len() as i64).await,
+            told.len() as i64
+        );
+        assert_eq!(b.notified(PAID, *invoice).await, told);
+    }
+    assert_eq!(invoice_notices(&b, OVERDUE, bills[0], 0).await, 0);
+    let wording: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT title,body,subject_title,link FROM hub_notifications WHERE business_id=? AND event_type=? AND user_id=? ORDER BY subject_id",
+    )
+    .bind(b.id)
+    .bind(PAID)
+    .bind(owner)
+    .fetch_all(&b.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        wording,
+        [("5.00 USD", "T-1", bills[0]), ("3.00 USD", "T-2", bills[1])].map(|(body, number, id)| (
+            "Payment recorded".into(),
+            body.into(),
+            number.into(),
+            format!("/finance/invoices/{id}")
+        ))
+    );
+
+    // The same payment sent again, and asked for by another business, tells nobody more.
+    assert_eq!(pay(app.clone(), "payment-0001", 8).await, entry);
+    service.announce_till_payment(b.id, admin, entry).await;
+    service.announce_till_payment(b.id + 1, 0, entry).await;
+    for (event, counts) in [(PAID, [5, 5, 0]), (OVERDUE, [0, 1, 1])] {
+        for (invoice, count) in bills.iter().zip(counts) {
+            assert_eq!(
+                invoice_notices(&b, event, *invoice, count).await,
+                count,
+                "{event}"
+            );
+        }
+    }
+
+    // A payment stands when nobody can be told, and the rest of the second invoice is settled.
+    let closed = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    closed.close().await;
+    pay(till(invoices(inbox(&closed))), "payment-0002", 4).await;
+    let status: String = sqlx::query_scalar("SELECT status FROM finance_invoices WHERE id=?")
+        .bind(bills[1])
+        .fetch_one(&b.pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "paid");
+    // Sent again once it works, it is announced after all, and once.
+    let late = pay(app, "payment-0002", 4).await;
+    assert_eq!(invoice_notices(&b, PAID, bills[1], 10).await, 10);
+    assert_eq!(invoice_notices(&b, OVERDUE, bills[1], 0).await, 0);
+    service.announce_till_payment(b.id, admin, late).await;
+    assert_eq!(invoice_notices(&b, PAID, bills[1], 10).await, 10);
 }
 
 /// Everything in someone's access, with the lists the database returns in no
