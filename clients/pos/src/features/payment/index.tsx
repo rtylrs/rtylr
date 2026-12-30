@@ -528,6 +528,31 @@ const Payment: React.FC = () => {
     }
   };
 
+  /** Multi payment charges the order as it is saved, so the cart is saved first. */
+  const openMultiPay = async (): Promise<void> => {
+    if (!serverOrderId || chargeInFlight.current || discountSending) return;
+    chargeInFlight.current = true;
+    setProcessing(true);
+    try {
+      await trade.run(async ({ detail, write }) => {
+        const saved = await detail(serverOrderId);
+        if (saved.paymentStatus === "paid" || hasPendingGift(serverOrderId)) return;
+        await write(options => persistResumedOrder(buildResumeOrderPayload({
+          orderId: serverOrderId, items, locationId: Number(saved.locationId ?? 0),
+          tableId: tablesEnabled ? tableId : null,
+          orderType, customerId, customerName, notes, kitchenNotes,
+        }), options));
+        confirmOrderTotal(await detail(serverOrderId));
+      });
+      if (trade.current()) navigate(`/payment/${serverOrderId}`);
+    } catch (error) {
+      if (trade.current()) toast.error(errorText(error, t, "payment.multi.loadFailed"));
+    } finally {
+      setProcessing(false);
+      chargeInFlight.current = false;
+    }
+  };
+
   const handleRemoveUnresolvedItems = (): void => {
     if (unresolvedCartItems.length === 0) return;
     const removedNames = formatFailingItemNames(unresolvedCartItems);
@@ -599,7 +624,8 @@ const Payment: React.FC = () => {
               {serverOrderId && (
                 <button
                   className="text-xs text-pos-muted hover:text-pos-text border border-pos-border rounded-lg px-3 py-1.5 transition-colors"
-                  onClick={() => navigate(`/payment/${serverOrderId}`)}
+                  disabled={processing || discountSending}
+                  onClick={() => void openMultiPay()}
                 >
                   {t("payment.checkout.multiPay")}
                 </button>
