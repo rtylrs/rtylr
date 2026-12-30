@@ -17,6 +17,16 @@ export function canHrPermission(
   return canEffectiveAccess(effectiveAccess, permission);
 }
 
+/** Whoever lacks this still reads their own documents. */
+export function canViewEveryDocument(
+  effectiveAccess: EffectiveAccess | null | undefined = storedEffectiveAccess()
+): boolean {
+  return (
+    canHrPermission('hr:employees:manage', effectiveAccess) ||
+    canHrPermission('hr:employees:sensitive_view', effectiveAccess)
+  );
+}
+
 export function canViewCompensation(
   effectiveAccess: EffectiveAccess | null | undefined = storedEffectiveAccess()
 ): boolean {

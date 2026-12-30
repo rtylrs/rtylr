@@ -107,6 +107,7 @@
     "draftReviewError": "Impossible de vérifier le comptage enregistré. Vérifiez la file d’attente et vos droits d’accès, puis réessayez et recomptez les espèces.",
     "title": "Clôturer la caisse",
     "openedOn": "Ouverte le {{date}}",
+    "openedEarlier": "C'est votre propre caisse, ouverte depuis le {{date}}. Le montant attendu compte tout depuis cette date. La caisse d'une autre personne se clôture avec sa propre connexion.",
     "expectedCash": "Espèces attendues dans le tiroir",
     "expectedCashOffline": "Espèces attendues dans le tiroir (cet appareil, hors ligne)",
     "cashSales": "Ventes en espèces (cette caisse)",
@@ -250,6 +251,8 @@
       "note": "Note : {{note}}",
       "noItems": "Aucun article trouvé pour cette commande.",
       "addPayment": "Ajouter un paiement",
+      "part": "Part {{n}} sur {{total}} : {{amount}}",
+      "partsChanged": "Le total de la commande est maintenant de {{total}} : les parts ne correspondent plus. Saisissez chaque montant ici.",
       "remove": "Retirer",
       "finalize": "Valider {{amount}}",
       "lineCount_one": "{{count}} ligne",
@@ -258,7 +261,6 @@
     },
     "split": {
       "currentOrder": "Commande en cours",
-      "onlySeat": "Seuls les partages par place peuvent être confirmés pour le moment.",
       "failed": "Échec du partage de la commande",
       "mode": {
         "seat": "Par place",
@@ -271,8 +273,12 @@
       "splitN": "Part {{n}}",
       "sum": "Somme : {{sum}} / {{total}}",
       "mustMatch": "(doit correspondre au total)",
-      "itemsHint": "Touchez les articles sur l’écran Caisse pour les affecter à une part ; passez à « Par place » pour une affectation complète.",
-      "switchToSeat": "Passez à « Par place » pour confirmer le partage",
+      "itemsHint": "Chaque ligne va dans une seule part. Pour partager une ligne, partagez par montant.",
+      "needsTwo": "Répartissez les articles sur au moins deux parts pour confirmer.",
+      "emptyPart": "Chaque part doit avoir un montant.",
+      "twoDecimals": "Un montant peut avoir deux décimales au maximum.",
+      "saved": "Commande enregistrée. Encaissez chaque part, puis finalisez.",
+      "discounted": "Cette commande a une remise, qu’un partage par place ou par article ferait perdre. Partagez-la par montant.",
       "splitting": "Partage en cours…",
       "confirm": "Confirmer le partage",
       "done_one": "Commande partagée en {{count}} ticket. Ouverture du ticket 1 sur {{count}}.",
@@ -293,6 +299,8 @@
       "dueIn": "Total dans cette devise : {{amount}}",
       "addCurrency": "Ajouter une autre devise",
       "changeIn": "Monnaie rendue en",
+      "notTaken": "Cette entreprise n’accepte plus {{currency}}. Effacez ce montant ou choisissez une autre devise.",
+      "unreadable": "Le montant en {{currency}} est illisible. Saisissez-le sans virgule ni espace, par exemple 100000 ou 8.50.",
       "tooManyDecimals": "Cette devise n’accepte pas autant de décimales.",
       "noRate": "Cette devise n’a pas encore de taux de change. Demandez à un responsable de le définir.",
       "stillDue": "Reste à payer : {{amount}}"
@@ -510,10 +518,6 @@
       },
       "guests": "{{guests}}/{{seats}} couverts",
       "server": "Serveur : {{name}}"
-    },
-    "tip": {
-      "title": "Pourboire",
-      "custom": "Autre montant"
     },
     "categoryTabs": {
       "all": "Tous"
@@ -921,6 +925,12 @@
       "cashSalesAllRegisters": "Ventes en espèces, toutes les caisses"
     }
   },
+  "drawerCash": {
+    "thisDevice": "Espèces attendues, cet appareil uniquement",
+    "thisDeviceNote": "Le montant du serveur n’a pas pu être lu. Celui-ci ne compte que ce qui a été enregistré sur cet appareil.",
+    "waiting": "Les ventes et mouvements encore en attente sur cet appareil ne sont pas encore comptés dans ce montant.",
+    "reading": "Lecture des espèces du tiroir"
+  },
   "cashDrop": {
     "title": "Prélèvements et sorties de caisse",
     "openingFloat": "Fonds de caisse",
@@ -1048,7 +1058,7 @@
       "swap": "change de devises",
       "void": "annulation"
     },
-    "confirmTitle": "Effacer les ventes ci-dessous\u00a0?",
+    "confirmTitle": "Effacer les ventes ci-dessous ?",
     "confirmMessage": "Les ventes en attente de confirmation seront définitivement supprimées de cet appareil. Les mouvements d’espèces et les demandes de clôture restent dans la file.",
     "clearOrders_one": "{{count}} vente, {{amount}}",
     "clearOrders_many": "{{count}} ventes, {{amount}}",
@@ -1184,9 +1194,6 @@
       "title": "Taxes",
       "rate": "Taux de taxe (%)"
     },
-    "tips": {
-      "title": "Pourboires prédéfinis"
-    },
     "receipt": {
       "title": "Reçu",
       "footer": "Message de pied de page"
@@ -1319,31 +1326,12 @@
   },
   "staff": {
     "title": "Personnel",
-    "subtitle": "Gérez les codes PIN et les autorisations de cet établissement",
+    "subtitle": "Gérez les codes PIN de cet établissement",
     "managerAction": "gérer le personnel",
     "loadFailed": "Impossible de charger le personnel",
     "empty": "Aucun membre du personnel ne s’est encore connecté dans cet établissement. Affectez des membres de l’équipe à cet établissement depuis le tableau de bord ; ils définiront leur code PIN à la première connexion.",
     "inactive": "(inactif)",
-    "editorSubtitle": "Rôle et autorisations dans cet établissement",
-    "role": "Rôle",
-    "roles": {
-      "manager": "Responsable",
-      "cashier": "Caissier",
-      "server": "Serveur",
-      "bartender": "Barman",
-      "kitchen": "Cuisine"
-    },
-    "capabilities": {
-      "canVoid": "Invalider des commandes",
-      "canRefund": "Effectuer des remboursements",
-      "canApplyDiscount": "Appliquer des remises",
-      "canOpenDrawer": "Ouvrir le tiroir-caisse"
-    },
-    "on": "Activé",
-    "off": "Désactivé",
-    "maxDiscount": "Remise maximale (%)",
-    "maxDiscountHint": "0 signifie aucune remise.",
-    "zeroLimitWarning": "Les remises sont activées, mais la limite est de 0\u00a0: cette personne ne peut en accorder aucune. Fixez une limite supérieure à 0.",
+    "teamHint": "Ce que cette personne peut faire, comme les remboursements et les annulations, dépend de son rôle dans la page Équipe.",
     "resetPin": "Réinitialiser le code PIN (facultatif)",
     "resetPinPlaceholder": "Laissez vide pour conserver le code actuel",
     "pinHint": "De {{min}} à {{max}} chiffres",
@@ -1560,6 +1548,8 @@
       "errors": {
         "quantity": "Indiquez la quantité arrivée de chaque produit, ou retirez la ligne.",
         "tooMuch": "Une opération compte au plus 1 000 000 d’un même produit.",
+        "quantityTwoWays": "Une quantité comme 1,125 peut se lire de deux façons. Saisissez 1125 pour mille cent vingt-cinq, ou 1.125 pour un peu plus d’un.",
+        "unitCostTwoWays": "Un coût unitaire comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.500 pour un et demi.",
         "unitCost": "Indiquez un coût unitaire d’au plus 1 000 000 000 avec trois décimales au plus, ou laissez-le vide.",
         "tooManyLines": "Une opération compte au plus 100 lignes."
       }
@@ -1588,7 +1578,8 @@
         "cash": "Espèces",
         "card": "Carte",
         "whish": "Whish",
-        "omt": "OMT"
+        "omt": "OMT",
+        "on_account": "Sur compte"
       },
       "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
     },
@@ -1777,13 +1768,15 @@
         "swap_out": "Devise donnée lors d’un change",
         "swap_in": "Devise reçue lors d’un change",
         "customer_payment": "Paiement d’un client",
-        "customer_deposit": "Acompte d’un client"
+        "customer_deposit": "Acompte d’un client",
+        "delivery_on_account": "Livraison sur compte"
       },
       "payment_method": {
         "cash": "Espèces",
         "card": "Carte",
         "online": "En ligne",
-        "split": "Paiement partagé"
+        "split": "Paiement partagé",
+        "on_account": "Sur compte"
       },
       "review_status": {
         "none": "Non requise",
@@ -1883,6 +1876,8 @@
       "device_terminal_removed": "Caisse retirée",
       "device_settings_changed": "Paramètres modifiés",
       "device_synced_late": "Arrivé en retard sur le serveur",
+      "sale_cash_rate_flagged": "Taux de change d’une vente signalé pour vérification",
+      "gift_card_settled": "Payé avec une carte cadeau",
       "order_changed": "Commande modifiée",
       "order_driver_assigned": "Livreur choisi",
       "order_driver_changed": "Livreur changé",
@@ -1979,6 +1974,6 @@
     "overLimit": "Cette remise dépasse votre limite autorisée. Demandez à un responsable.",
     "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici.",
     "signInAgain": "Votre connexion par code PIN a pris fin. Saisissez à nouveau votre code PIN.",
-    "zeroLimit": "Votre limite de remise est de 0\u00a0: vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
+    "zeroLimit": "Votre limite de remise est de 0 : vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
   }
 }
