@@ -32,7 +32,7 @@ export function orderViewStatusQuery(view: OrderView, filter: OrderViewStatus | 
   return filter === 'all' ? orderViewStatuses(view).join(',') : filter;
 }
 
-const isNone = (id: string | undefined): boolean => ['', '0'].includes((id ?? '').trim());
+const isNone = (id: string | undefined): boolean => ['', '0'].includes(String(id ?? '').trim());
 
 /**
  * An order a guest placed on the menu. No staff member made it, and it has no
