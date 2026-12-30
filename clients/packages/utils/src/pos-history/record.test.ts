@@ -392,6 +392,15 @@ describe('order lines', () => {
     ).toMatchObject({ amount: 30, direction: 'out' });
   });
 
+  it('shows what a refund gave back in cash and the drawer that paid it', () => {
+    const rows = recordRows({
+      before: { ...order, status: 'paid' },
+      after: { ...order, status: 'refunded', amount: '100.00', cash_amount: 40, session_id: 12 },
+    });
+    expect(rows).toContainEqual({ field: 'cash_amount', before: null, after: expect.stringMatching(/^40/) });
+    expect(rows).toContainEqual({ field: 'session_id', before: null, after: '12' });
+  });
+
   it('names order codes in the record', () => {
     expect(valueKey('status', 'voided')).toBe('values.status.voided');
     expect(valueKey('approval', 'override')).toBe('values.approval.override');
