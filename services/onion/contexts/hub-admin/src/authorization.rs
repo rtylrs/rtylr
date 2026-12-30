@@ -162,7 +162,11 @@ fn build_snapshot(
     roles_by_id: &HashMap<i64, &Role>,
     all_permissions: &[String],
 ) -> Snapshot {
-    let roles = assigned_roles(&assignments, roles_by_id);
+    let assigned = assignments
+        .iter()
+        .flat_map(|assignment| assignment.role_ids.iter().copied())
+        .collect();
+    let roles = with_parents(assigned, roles_by_id);
     let mut dash_permissions: Vec<String> = Vec::new();
     for assignment in &assignments {
         if assignment.app_id != "dash" || !assignment.active {
@@ -213,13 +217,9 @@ fn build_snapshot(
     }
 }
 
-/// The assigned roles and every role they inherit from, so a page of people does
-/// not copy the whole role list for each person.
-fn assigned_roles(assignments: &[RoleAssignment], roles_by_id: &HashMap<i64, &Role>) -> Vec<Role> {
-    let mut pending: Vec<i64> = assignments
-        .iter()
-        .flat_map(|assignment| assignment.role_ids.iter().copied())
-        .collect();
+/// These roles and every role they inherit from, so a page of people does not copy
+/// the whole role list for each person.
+fn with_parents(mut pending: Vec<i64>, roles_by_id: &HashMap<i64, &Role>) -> Vec<Role> {
     let mut seen = HashSet::new();
     let mut roles = Vec::new();
     while let Some(role_id) = pending.pop() {
@@ -546,8 +546,8 @@ pub async fn get_effective_access_for_profile(
     Ok(resolve(snapshot))
 }
 
-/// App and permissions of each usable role. Unknown, archived and other
-/// businesses' roles are left out.
+/// App and rights of each usable role, with the rights of its parents. Unknown,
+/// archived and other businesses' roles are left out.
 pub async fn get_role_grants(
     pool: &MySqlPool,
     business_id: i64,
@@ -556,32 +556,28 @@ pub async fn get_role_grants(
     if role_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let mut query = QueryBuilder::<MySql>::new(
-        "SELECT r.id, r.app_id, rp.permission_key FROM authorization_roles r \
-         LEFT JOIN authorization_role_permissions rp ON rp.role_id = r.id \
-         WHERE r.lifecycle = 'active' AND r.is_archived = FALSE AND r.business_id IN (0, ",
-    );
-    query.push_bind(business_id).push(") AND r.id IN ");
-    push_ids(&mut query, role_ids);
-    let rows = query
-        .build_query_as::<(i64, String, Option<String>)>()
-        .fetch_all(pool)
-        .await
-        .map_err(|error| error.to_string())?;
-    let mut grants: HashMap<i64, (String, Vec<String>)> = HashMap::new();
-    for (role_id, app_id, permission) in rows {
-        let grant = grants
-            .entry(role_id)
-            .or_insert_with(|| (app_id, Vec::new()));
-        grant.1.extend(permission);
-    }
-    Ok(grants)
+    let roles = load_roles(pool, business_id).await?;
+    let roles = load_role_permissions(pool, business_id, roles).await?;
+    let roles_by_id: HashMap<i64, &Role> = roles.iter().map(|role| (role.id, role)).collect();
+    Ok(role_ids
+        .iter()
+        .filter_map(|role_id| {
+            let role = roles_by_id.get(role_id).filter(|role| !role.is_archived)?;
+            let app_id = role.app_id.clone().unwrap_or_else(|| "dash".to_string());
+            let line = with_parents(vec![*role_id], &roles_by_id);
+            Some((*role_id, (app_id, permissions_for_role(*role_id, &line))))
+        })
+        .collect())
 }
 
+/// Whether someone holds these rights and may pass them on for `scopes`, written as
+/// [`scope_signature`] does and empty for the whole business. A right they hold for
+/// some places only can be passed on for those places only.
 pub fn can_delegate_permissions(
     access: Option<&EffectiveAccess>,
     app_id: &str,
     permissions: &[String],
+    scopes: &str,
 ) -> bool {
     let Some(access) = access else {
         return false;
@@ -589,21 +585,33 @@ pub fn can_delegate_permissions(
     if access.is_owner || access.is_admin {
         return true;
     }
-    let granted: &[String] = if !app_id.is_empty() && app_id != "dash" {
-        let Some(app) = access
-            .apps
+    if app_id.is_empty() || app_id == "dash" {
+        return permissions
             .iter()
-            .find(|app| app.app_id == app_id && app.has_access)
-        else {
-            return false;
-        };
-        &app.permissions
-    } else {
-        &access.dash_permissions
-    };
-    permissions
+            .all(|permission| access.dash_permissions.contains(permission));
+    }
+    let Some(app) = access
+        .apps
         .iter()
-        .all(|permission| granted.iter().any(|existing| existing == permission))
+        .find(|app| app.app_id == app_id && app.has_access)
+    else {
+        return false;
+    };
+    permissions.iter().all(|permission| {
+        app.permissions.contains(permission)
+            && app
+                .permission_scopes
+                .get(permission)
+                .is_none_or(|held| scopes_within(held, scopes))
+    })
+}
+
+fn scopes_within(held: &[Scope], scopes: &str) -> bool {
+    held.is_empty()
+        || scopes.split(',').all(|scope| {
+            held.iter()
+                .any(|held| scope_signature(std::slice::from_ref(held)) == scope)
+        })
 }
 
 /// The given scopes that point at a record of this business.
