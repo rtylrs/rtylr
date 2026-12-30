@@ -13,7 +13,8 @@ db=moneyupgrade
 sql() { mysql --default-character-set=utf8mb4 -h"${DB_HOST:-127.0.0.1}" -P"${DB_PORT:-33306}" -uroot -N "$@"; }
 definitions() { for t in "${tables[@]}"; do sql "$1" -e "SHOW CREATE TABLE $t" | sed 's/ AUTO_INCREMENT=[0-9]*//'; done; }
 rows() { for t in "${tables[@]}"; do sql "$db" -e "SELECT * FROM $t ORDER BY id"; done; }
-wide() { sql "$db" -e "SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='$db' AND COLUMN_TYPE='decimal(18,2)'"; }
+# pos_refunds.cash_amount was added wide, after these files, so none widens it.
+wide() { sql "$db" -e "SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='$db' AND COLUMN_TYPE='decimal(18,2)' AND CONCAT(TABLE_NAME,'.',COLUMN_NAME) <> 'pos_refunds.cash_amount'"; }
 
 tables=("$@")
 sql -e "DROP DATABASE IF EXISTS $db; CREATE DATABASE $db"

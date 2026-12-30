@@ -3,6 +3,7 @@ import { canAccessHrPath } from '../../modules/hr/navigation';
 import { canAccessFinancePath } from '../../modules/finance/navigation';
 import { canAccessErpPath } from '../../modules/erp/navigation';
 import { canAccessCrmPath } from '../../modules/crm/navigation';
+import { canReadTillHistory } from '../../features/activity/till/access';
 import type { StoredUser } from '../stores/userStore';
 import {
   canEffectiveAccess,
@@ -47,6 +48,8 @@ export function canAccessPortalPath(user: StoredUser | null, pathname: string): 
     return canAccessCrmPath(user, '/crm/automations');
   if (pathname === '/pos' || pathname.startsWith('/pos/') || pathname === '/settings/pos')
     return false;
+  // Its own POS permission, which an owner without the POS has not got either.
+  if (pathname === '/audit/till') return canReadTillHistory(user.effectiveAccess);
   if (user.effectiveAccess.isOwner || user.effectiveAccess.isAdmin) return true;
   if (
     pathname === '/recruit' ||

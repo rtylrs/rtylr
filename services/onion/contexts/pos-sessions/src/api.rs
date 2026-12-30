@@ -553,6 +553,7 @@ async fn get_current_session(
             session: session.map(|row| CurrentSession {
                 id: row.id,
                 location_id: row.location_id,
+                opened_at: format_optional_time(row.opened_at),
             }),
         },
     );
@@ -802,6 +803,8 @@ struct BoundCloseBody {
     locationless: bool,
     #[serde(default, deserialize_with = "supplied_id")]
     expected_location_id: Option<String>,
+    #[serde(default, deserialize_with = "supplied_id")]
+    terminal_id: Option<String>,
     closing_float: f64,
     #[serde(default)]
     counts: Vec<JsonObject<BoundCount>>,
@@ -862,6 +865,11 @@ async fn bound_close_session(
         },
         _ => return invalid(),
     };
+    let terminal_id = match body.terminal_id.as_deref().map(canonical_id) {
+        Some(None) => return invalid(),
+        Some(id) => id,
+        None => None,
+    };
     let target = match body.mode.as_str() {
         "verified_current" => CloseTarget::VerifiedCurrent(location),
         "closed_only" => CloseTarget::ClosedOnly(location),
@@ -886,6 +894,7 @@ async fn bound_close_session(
         req.counts.len(),
         target,
         Some(business_id),
+        terminal_id,
     )
     .await
 }
@@ -933,6 +942,7 @@ async fn close_session(
         raw_count_len,
         CloseTarget::Legacy,
         None,
+        None,
     )
     .await
 }
@@ -944,6 +954,7 @@ async fn submit_close(
     raw_count_len: usize,
     target: CloseTarget,
     pinned_business_id: Option<i64>,
+    terminal_id: Option<i64>,
 ) -> Response {
     let id = req.id;
     let violations = validate_close_request(req, raw_count_len);
@@ -984,6 +995,7 @@ async fn submit_close(
                 staff_id: auth_user.user_id,
                 closing_float: req.closing_float.unwrap_or(0.0),
                 counts: domain_counts,
+                terminal_id,
             },
             target,
         )

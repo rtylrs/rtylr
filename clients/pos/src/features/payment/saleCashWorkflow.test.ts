@@ -108,6 +108,49 @@ describe('planSaleCash', () => {
     expect(p.stillDue).toBe(10);
   });
 
+  it.each([
+    ['LBP', '100,000'],
+    ['LBP', '8,50'],
+    ['LBP', 'abc'],
+    ['LBP', '-5'],
+    ['EUR', '\u0668\u066b\u0665'],
+  ])('stops the sale and names the row when %s %s cannot be read, although another row covers it', (currency, amountInput) => {
+    const p = plan({ rows: [{ currency: 'USD', amountInput: '20' }, { currency, amountInput }] });
+    expect(p.problem).toBe('unreadable');
+    expect(p.problemCurrency).toBe(currency);
+    expect(p.covered).toBe(false);
+    expect(p.tendered).toEqual([]);
+  });
+
+  it('reads 100.000 in a lira row as one hundred, which the panel shows', () => {
+    const p = plan({ rows: [{ currency: 'LBP', amountInput: '100.000' }] });
+    expect(p.problem).toBeNull();
+    expect(p.tendered[0].amount).toBe(100);
+    expect(p.covered).toBe(false);
+  });
+
+  it('counts an amount typed in Arabic digits', () => {
+    const p = plan({ rows: [{ currency: 'LBP', amountInput: '\u0661\u0660\u0660\u0660\u0660\u0660\u0660' }] });
+    expect(p.problem).toBeNull();
+    expect(p.tendered).toEqual([{ currency: 'LBP', amount: 1_000_000, exchangeRate: '89500' }]);
+  });
+
+  it('stops the sale when a row holds cash in a currency the business no longer takes', () => {
+    const p = plan({ rows: [{ currency: 'USD', amountInput: '20' }, { currency: 'GBP', amountInput: '5' }] });
+    expect(p.problem).toBe('notTaken');
+    expect(p.problemCurrency).toBe('GBP');
+    expect(p.covered).toBe(false);
+  });
+
+  it('still passes over a row left empty or at zero', () => {
+    const p = plan({
+      rows: [{ currency: 'USD', amountInput: '20' }, { currency: 'LBP', amountInput: ' ' }, { currency: 'KWD', amountInput: '0.000' }],
+    });
+    expect(p.problem).toBeNull();
+    expect(p.covered).toBe(true);
+    expect(p.tendered).toHaveLength(1);
+  });
+
   it('says the total in every currency, rounded up so paying it covers the sale', () => {
     const due = (currency: string, cashPart = 10) => amountDueIn({ cashPart, drawerCurrency: 'USD', currency, currencies });
     expect(due('USD')).toBe(10);

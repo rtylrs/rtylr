@@ -5,7 +5,8 @@ import ConfirmModal from '../../shared/components/ConfirmModal';
 import SearchBar from '../../shared/components/SearchBar';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { fetchLocationStaff, type StaffMember } from '../history/historyApi';
+import type { StaffMember } from '@voxire/utils/pos-history';
+import { fetchLocationStaff } from '../history/historyApi';
 
 const SEARCH_FROM = 9;
 

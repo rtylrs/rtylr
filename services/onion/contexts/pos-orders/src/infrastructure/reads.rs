@@ -59,6 +59,8 @@ fn order(r: MySqlRow) -> sqlx::Result<Order> {
         items: Vec::new(),
         driver_user_id: r.try_get("driver_user_id")?,
         driver_name: r.try_get("driver_name")?,
+        cash_paid: None,
+        cash_refunded: None,
     })
 }
 async fn items(pool: &MySqlPool, business: i64, orders: &mut [Order]) -> sqlx::Result<()> {
@@ -130,10 +132,18 @@ pub(super) async fn detail(pool: &MySqlPool, business: i64, id: i64) -> Result<O
         .try_map(order)
         .fetch_optional(pool);
     let ids = [id];
-    let (record, mut items) = tokio::try_join!(record, lines(pool, business, &ids, false))
-        .map_err(|_| OrderError::Internal)?;
+    let (record, mut items, cash) = tokio::try_join!(
+        record,
+        lines(pool, business, &ids, false),
+        super::refund_cash::order_cash(pool, business, id)
+    )
+    .map_err(|_| OrderError::Internal)?;
     let mut record = record.ok_or(OrderError::Missing)?;
     record.items = items.remove(&id).unwrap_or_default();
+    if let Some(cash) = cash {
+        record.cash_paid = Some(cash.paid as f64 / 100.0);
+        record.cash_refunded = Some(cash.refunded as f64 / 100.0);
+    }
     Ok(record)
 }
 

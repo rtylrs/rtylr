@@ -4,7 +4,8 @@
   "description": "Shared utility functions and hooks for Voxire apps",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pos-history": "./src/pos-history/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
