@@ -24,8 +24,10 @@ mod records;
 mod review;
 #[cfg(test)]
 mod review_tests;
+mod suppliers;
 const CREATE: &str = "finance:expenses:create";
 const VIEW: &str = "finance:expenses:view";
+const MANAGE_BILLS: &str = "finance:bills:manage";
 pub fn router(s: Arc<Expenses>) -> Router {
     Router::new()
         .route(
@@ -46,6 +48,7 @@ pub fn router(s: Arc<Expenses>) -> Router {
             "/finance/expenses/v1/expenses/{id}/status",
             axum::routing::patch(records::status),
         )
+        .route("/finance/expenses/v1/suppliers", get(suppliers::list))
         .route("/finance/expenses/v1/categories", get(list).post(create))
         .route(
             "/finance/expenses/v1/categories/{id}",
@@ -54,13 +57,16 @@ pub fn router(s: Arc<Expenses>) -> Router {
         .with_state(s)
 }
 async fn caller(s: &Expenses, u: &AuthUser, p: &str) -> Result<i64, Response> {
+    caller_with_any(s, u, &[p]).await
+}
+async fn caller_with_any(s: &Expenses, u: &AuthUser, any: &[&str]) -> Result<i64, Response> {
     let denied = || {
         onekit_error_response(
             StatusCode::FORBIDDEN,
             "You don't have permission to access this resource",
         )
     };
-    if !u.has_app_permission(APP_FINANCE, p) {
+    if !any.iter().any(|p| u.has_app_permission(APP_FINANCE, p)) {
         return Err(denied());
     }
     s.tenant

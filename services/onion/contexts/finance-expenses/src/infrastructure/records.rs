@@ -124,6 +124,22 @@ impl Store {
                 .is_some(),
         )
     }
+    /// One page of the active suppliers an expense or a bill can name.
+    pub async fn suppliers(
+        &self,
+        b: i64,
+        page_size: i64,
+        offset: i64,
+    ) -> sqlx::Result<(Vec<ExpenseSupplier>, bool)> {
+        let mut conn = self.0.acquire().await?;
+        let (suppliers, has_more) =
+            onion_erp_suppliers::named::active_names(&mut conn, b, page_size, offset).await?;
+        let suppliers = suppliers
+            .into_iter()
+            .map(|(id, name)| ExpenseSupplier { id, name })
+            .collect();
+        Ok((suppliers, has_more))
+    }
     pub async fn create(&self, b: i64, actor: i64, f: &CreateExpenseRequest) -> Result<i64, Error> {
         let mut conn = self.0.acquire().await?;
         write(&mut conn, b, actor, None, f).await
