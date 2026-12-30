@@ -92,6 +92,10 @@ jobs:
       - name: Tenant storage check
         run: pnpm --filter @rtylr/portal tenant-storage:check
 
+      # rust-backend.yml runs it too, for a server change that adds an event.
+      - name: Words for every POS History event
+        run: node scripts/check-history-words.mjs
+
       - name: Unit tests
         run: pnpm --filter @rtylr/portal test
 
