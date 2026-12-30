@@ -500,27 +500,6 @@ describe('RefundScreen confirm dialog', () => {
       expect(screen.queryAllByRole('button')).toHaveLength(0);
       expect(orderClient.getOrderDetail).not.toHaveBeenCalled();
     });
-
-    it('still retries a refund that was sent before', async () => {
-      refundClient.processRefund
-        .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
-        .mockResolvedValueOnce(refundAck);
-      const { rerender } = render(<RefundScreen />);
-      fireEvent.click(await screen.findByText('Issue Full Refund'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
-      await screen.findByText(i18n.t('refund.unconfirmed'));
-
-      params.orderId = '8';
-      orderClient.getOrderDetail.mockResolvedValueOnce({ order: { id: '8', sessionId: '23', total: 90 } });
-      rerender(<RefundScreen />);
-      await screen.findByRole('button', { name: 'Issue Full Refund' });
-      params.orderId = '7';
-      orderClient.getOrderDetail.mockRejectedValue(new TypeError('Failed to fetch'));
-      rerender(<RefundScreen />);
-      await screen.findByText(i18n.t('refund.orderUnread'));
-      expect(screen.queryByRole('button', { name: 'Issue Full Refund' })).toBeNull();
-      expect(isDisabled(screen.getByRole('button', { name: 'Try the same refund again' }))).toBe(false);
-    });
   });
 
   describe('typed amounts', () => {

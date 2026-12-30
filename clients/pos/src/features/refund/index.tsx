@@ -291,26 +291,11 @@ const RefundScreen: React.FC = () => {
     );
   }
 
-  const retrySent = unconfirmed && (
-    <div className="space-y-2">
-      <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => { confirmedFor.current = trade.current; void submit(unconfirmedRefund, true); }}
-        className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold disabled:opacity-50"
-      >
-        {busy ? t('refund.refunding') : t('refund.retrySame')}
-      </button>
-    </div>
-  );
-
   if (!read) {
     const failed = unreadOrderId === orderId;
     return (
       <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
         <div className="p-5 max-w-xl space-y-5">
-          {retrySent}
           {!onServer && (
             <p role="alert" className="font-medium text-destructive">{t('refund.errors.selectOrder')}</p>
           )}
@@ -479,7 +464,19 @@ const RefundScreen: React.FC = () => {
           </p>
         )}
         {nothingLeft && <p className="text-sm text-pos-muted">{t('refund.nothingLeft')}</p>}
-        {retrySent}
+        {unconfirmed && (
+          <div className="space-y-2">
+            <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => { confirmedFor.current = trade.current; void submit(unconfirmedRefund, true); }}
+              className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold disabled:opacity-50"
+            >
+              {busy ? t('refund.refunding') : t('refund.retrySame')}
+            </button>
+          </div>
+        )}
         <button
           onClick={askToConfirm}
           disabled={unconfirmed || giftRefundRefused || busy || nothingLeft || (!fullRefund && typedTotal <= 0) || cashPart === null || (reasonLists && !choiceReady(choice))}
