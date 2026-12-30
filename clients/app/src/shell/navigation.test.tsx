@@ -25,4 +25,18 @@ describe('Portal navigation', () => {
     expect(screen.getByRole('link', { name: 'Équipe' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: 'Équipe' })).toHaveAttribute('data-tour', 'team');
   });
+  it('selects Till history alone on its page under the audit log', () => {
+    location.pathname = '/audit/till';
+    render(
+      <>
+        <PortalNavLink path="/audit" label="Audit Log" icon={Home} />
+        <PortalNavLink path="/audit/till" label="Till history" icon={Home} />
+      </>
+    );
+    expect(screen.getByRole('link', { name: 'Till history' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(screen.getByRole('link', { name: 'Audit Log' })).not.toHaveAttribute('aria-current');
+  });
 });
