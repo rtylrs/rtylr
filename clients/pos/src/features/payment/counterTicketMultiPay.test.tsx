@@ -191,16 +191,15 @@ it.each(['drawer', 'location', 'identity', 'closing'])('blocks a conflicting mul
   expect(getOrderDetail).toHaveBeenCalledOnce();
 });
 
-it('leaves ordinary tipped checkout available', async () => {
+it('charges the order total by card although Tips is on', async () => {
   settings.tips = true;
   getOrderDetail.mockResolvedValue({ order: order({ sessionId: '0', subtotal: 10, total: 10 }) });
   render(<MultiPayment />);
-  fireEvent.click(await screen.findByRole('button', { name: /20%/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Card' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Card' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
   fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
   await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
-  expect(processPayment.mock.calls[0][0]).toMatchObject({ amountPaid: 12, paymentMethod: 'card' });
+  expect(processPayment.mock.calls[0][0]).toMatchObject({ amountPaid: 10, paymentMethod: 'card' });
   expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
 });
 
@@ -226,17 +225,6 @@ it('withholds checkout effects when another tab replaces a cart linked to a tick
   }
 });
 
-it('keeps a tip out of gift payments and a gift payment out of tips', async () => {
-  settings.tips = true;
-  getOrderDetail.mockResolvedValue({ order: order() });
-  render(<MultiPayment />);
-  fireEvent.click(await screen.findByText('10%'));
-  expect(screen.queryByText('Gift Card')).toBeNull();
-  fireEvent.click(screen.getByText('0%'));
-  fireEvent.click(screen.getByText('Gift Card'));
-  expect(screen.queryByText('10%')).toBeNull();
-});
-
 it('replays a paid gift ticket after remount, even if the card is now empty', async () => {
   settings.tips = true;
   const code = 'GC-RETRY';
@@ -252,7 +240,6 @@ it('replays a paid gift ticket after remount, even if the card is now empty', as
     await screen.findByText(/Available balance/);
     fireEvent.click(screen.getByText('Add Payment'));
     fireEvent.click(screen.getByText('Cash'));
-    expect(screen.queryByText('10%')).toBeNull();
     fireEvent.click(screen.getByText(/Finalize/));
   };
   settleGiftPayment.mockRejectedValueOnce(new TypeError('lost reply')).mockResolvedValueOnce({ orderId: '700', message: 'ok' });
@@ -474,3 +461,54 @@ it.each([
     expect(processPayment).not.toHaveBeenCalled();
   }
 );
+
+/** The amounts the server accepts: `tender` in pos-orders/src/domain/settlement.rs. */
+function serverTender(total: number, request: { paymentMethod: string; amountPaid: number; cashAmount: number }) {
+  const { paymentMethod, amountPaid, cashAmount } = request;
+  if (amountPaid < total) throw new Error('Amount paid is less than order total');
+  if (cashAmount > total + 0.005) throw new Error('Cash part is more than the order total');
+  if ((paymentMethod === 'cash' && cashAmount <= 0) || (paymentMethod !== 'cash' && cashAmount > total / 2 + 0.005)) {
+    throw new Error('Cash part does not match the payment method');
+  }
+}
+
+describe('a split payment with Tips on in a saved setting', () => {
+  beforeEach(() => { settings.tips = true; });
+
+  it('offers no tip', async () => {
+    getOrderDetail.mockResolvedValue({ order: order() });
+    render(<MultiPayment />);
+    await screen.findByRole('button', { name: 'Add Payment' });
+    expect(screen.queryByText('Tip')).toBeNull();
+    expect(screen.queryByText('20%')).toBeNull();
+  });
+
+  it.each([
+    ['dollars, all cash', 10, [['Cash', '6'], ['Cash', '4']], 'cash', 10],
+    ['lira, all cash', 900_000, [['Cash', '540000'], ['Cash', '360000']], 'cash', 900_000],
+    ['dinar, all cash', 7.5, [['Cash', '4.5'], ['Cash', '3']], 'cash', 7.5],
+    ['dollars, cash and card', 10, [['Cash', '4.5'], ['Card', '5.5']], 'card', 4.5],
+    ['lira, cash and card', 900_000, [['Cash', '500000'], ['Card', '400000']], 'cash', 500_000],
+    ['dinar, cash and card', 7.5, [['Card', '5.25'], ['Cash', '2.25']], 'card', 2.25],
+    ['parts that add up to 1.0499999999999998', 1.05, [['Cash', '0.36'], ['Cash', '0.69']], 'cash', 1.05],
+  ] as const)('sends exactly the order total: %s', async (_name, total, tenders, paymentMethod, cashAmount) => {
+    getOrderDetail.mockResolvedValue({ order: order({ sessionId: '0', subtotal: total, total }) });
+    processPayment.mockImplementation(async (request) => {
+      serverTender(total, request);
+      return { message: 'ok' };
+    });
+    render(<MultiPayment />);
+    await screen.findByRole('button', { name: 'Add Payment' });
+    for (const [method, amount] of tenders) {
+      fireEvent.click(screen.getByRole('button', { name: method }));
+      fireEvent.change(screen.getByRole('spinbutton'), { target: { value: amount } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(processPayment).toHaveBeenCalledOnce();
+    expect(processPayment.mock.calls[0][0]).toMatchObject({ paymentMethod, amountPaid: total, cashAmount });
+  });
+});

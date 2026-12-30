@@ -43,6 +43,7 @@ import OrderViewSwitch, { orderViewTabId } from './OrderViewSwitch';
 import { refusalText } from '../../shared/utils/translatableError';
 import {
   ACTIVE_ORDER_STATUSES,
+  isOnlineMenuOrder,
   orderViewOf,
   orderViewStatuses,
   orderViewStatusQuery,
@@ -75,11 +76,6 @@ const NEXT_KITCHEN_STATUS: Record<string, string> = {
   preparing: 'ready',
   ready: 'served',
 };
-
-function isOnlineMenuOrder(order: Order): boolean {
-  const sid = String(order.sessionId ?? '').trim();
-  return sid === '' || sid === '0';
-}
 
 function fullOrderNumber(order: Order): string {
   return order.orderNumber || String(order.id ?? '');
@@ -166,8 +162,8 @@ const OrdersForOperator: React.FC = () => {
     setNoSession(false);
     try {
       // Only scope by open register session on "This Shift"; "All Orders" and
-      // "Online Menu" omit sessionId so public digital menu orders (session_id IS NULL)
-      // appear directly in POS alongside register orders.
+      // "Online Menu" omit sessionId so public digital menu orders, which have no
+      // register session until their cash is taken, appear alongside register orders.
       const sessionId = scope === 'shift' ? String(await resolveViewedSessionId()) : undefined;
       if (!current()) return;
       const online = scope === 'online';
