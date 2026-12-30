@@ -1,5 +1,8 @@
 use crate::{domain::Page, wire::*};
-use onion_platform::search;
+use onion_platform::{
+    invoices::{today, LATE, OPEN},
+    search,
+};
 use sqlx::{mysql::MySqlRow, MySqlPool, QueryBuilder, Row};
 mod draft;
 pub mod pos_charge;
@@ -25,6 +28,7 @@ fn summary(r: &MySqlRow) -> sqlx::Result<InvoiceSummary> {
         amount_due: r.try_get("amount_due")?,
         created_at: r.try_get("created")?,
         project_id: r.try_get("project_id")?,
+        overdue: Some(r.try_get("late")?),
     })
 }
 impl Store {
@@ -170,16 +174,28 @@ impl Store {
     }
     pub async fn list(&self, b: i64, f: ListInvoicesRequest) -> sqlx::Result<ListInvoicesResponse> {
         let p = Page::new(f.page, f.page_size);
+        let today = today(b);
         let mut q = QueryBuilder::new(SUMMARY);
-        q.push(" FROM finance_invoices WHERE business_id=")
+        q.push(",COALESCE(")
+            .push(OPEN)
+            .push(" AND due_date<")
+            .push_bind(today)
+            .push(",FALSE) late FROM finance_invoices WHERE business_id=")
             .push_bind(b);
         if let Some(id) = f.customer_id.filter(|v| *v > 0) {
             q.push(" AND customer_id=").push_bind(id);
         } else if let Some(id) = f.project_id.filter(|v| *v > 0) {
             q.push(" AND project_id=").push_bind(id);
         }
+        let late = f.status == "overdue";
+        if late {
+            q.push(" AND ")
+                .push(OPEN)
+                .push(" AND due_date<")
+                .push_bind(today);
+        }
         for (condition, value) in [
-            (" AND status=", f.status),
+            (" AND status=", if late { String::new() } else { f.status }),
             (" AND issue_date>=", f.date_from),
             (" AND issue_date<=", f.date_to),
         ] {
@@ -201,10 +217,14 @@ impl Store {
             }
             q.push(")");
         }
-        q.push(" ORDER BY created_at DESC,id DESC LIMIT ")
-            .push_bind(p.limit + 1)
-            .push(" OFFSET ")
-            .push_bind(p.offset);
+        q.push(if late {
+            " ORDER BY due_date,id LIMIT "
+        } else {
+            " ORDER BY created_at DESC,id DESC LIMIT "
+        })
+        .push_bind(p.limit + 1)
+        .push(" OFFSET ")
+        .push_bind(p.offset);
         let mut invoices = q
             .build()
             .fetch_all(&self.0)
@@ -263,12 +283,12 @@ impl Store {
         })
     }
     pub async fn detail(&self, b: i64, id: i64) -> sqlx::Result<GetInvoiceResponse> {
-        let r=sqlx::query(sqlx::AssertSqlSafe(format!("{SUMMARY},owner_id,customer_id,COALESCE(client_email,'') email,COALESCE(client_address,'') address,COALESCE(client_tax_id,'') tax_id,
+        let r=sqlx::query(sqlx::AssertSqlSafe(format!("{SUMMARY},COALESCE({LATE},FALSE) late,owner_id,customer_id,COALESCE(client_email,'') email,COALESCE(client_address,'') address,COALESCE(client_tax_id,'') tax_id,
         CAST(COALESCE(subtotal,0) AS DOUBLE) subtotal,COALESCE(discount_type,'') discount_type,
         CAST(COALESCE(discount_value,0) AS DOUBLE) discount_value,CAST(COALESCE(discount_amount,0) AS DOUBLE) discount_amount,
         CAST(COALESCE(tax_rate,0) AS DOUBLE) tax_rate,CAST(COALESCE(tax_amount,0) AS DOUBLE) tax_amount,
         COALESCE(notes,'') notes,COALESCE(terms,'') terms,COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') updated
-        FROM finance_invoices WHERE business_id=? AND id=?"))).bind(b).bind(id).fetch_one(&self.0).await?;
+        FROM finance_invoices WHERE business_id=? AND id=?"))).bind(today(b)).bind(b).bind(id).fetch_one(&self.0).await?;
         let v = summary(&r)?;
         let items = async {
             sqlx::query("SELECT description,CAST(quantity AS DOUBLE),COALESCE(unit,''),CAST(unit_price AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),CAST(COALESCE(discount_pct,0) AS DOUBLE),CAST(COALESCE(sort_order,0) AS SIGNED),CAST(total AS DOUBLE) FROM finance_invoice_items WHERE invoice_id=? ORDER BY sort_order,id LIMIT 500").bind(id).fetch_all(&self.0).await
@@ -330,6 +350,7 @@ impl Store {
             total: v.total,
             amount_paid: v.amount_paid,
             amount_due: v.amount_due,
+            overdue: v.overdue,
             notes: r.try_get("notes")?,
             terms: r.try_get("terms")?,
             created_at: v.created_at,
