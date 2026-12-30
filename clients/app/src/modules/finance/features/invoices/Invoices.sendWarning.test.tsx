@@ -60,6 +60,9 @@ const DATA = {
   '6': { ...invoice('6', 'draft', COMPLETE), clientEmail: '' },
   '7': { ...invoice('7', 'draft', [line('Hours')]), clientEmail: '  ' },
   '8': { ...invoice('8', 'overdue', COMPLETE), clientEmail: undefined },
+  '9': invoice('9', 'cancelled', COMPLETE),
+  '10': invoice('10', 'void', COMPLETE),
+  '11': invoice('11', 'paid', COMPLETE),
 };
 type Id = keyof typeof DATA;
 
@@ -104,6 +107,12 @@ describe('sending the selected invoices', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sends()).toEqual(['1', '5']);
     expect(reads()).toEqual(['1', '5']);
+  });
+
+  it('leaves out cancelled and paid invoices', async () => {
+    await open('1', '9', '10', '11', '8');
+    const boxes = screen.getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes.map((box) => box.disabled)).toEqual([false, true, true, true, false]);
   });
 
   it('does not question the lines of an invoice that was already sent', async () => {
