@@ -28,6 +28,8 @@ import { formatExactCurrency } from '../../shared/utils/format';
 import { cashChoice, cashFits, cashLimit, leftToRefund, readMoney, type CashPart, type TypedMoney } from './refundCash';
 import { processRefund } from './refundWorkflow';
 import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { refundRefusal } from '../../shared/utils/orderStatus';
+import { withinLimit } from '../offline-queue/sendLimit';
 import { errorText } from '../../shared/utils/translatableError';
 
 const orderRefundClient = createOneKitClient(OrderRefundServiceClient, 'pos');
@@ -43,6 +45,18 @@ const REASONS = [
   { value: 'Manager decision', key: 'managerDecision' },
   { value: 'Other', key: 'other' },
 ] as const;
+
+/** How long the screen waits for the order before it offers to read it again. */
+const READ_LIMIT_MS = 10_000;
+
+/** Why an order could not be read. */
+type Unread = 'connection' | 'denied' | 'missing';
+
+function unreadReason(error: unknown): Unread {
+  if (!(error instanceof ApiError)) return 'connection';
+  if (error.statusCode === 403) return 'denied';
+  return error.statusCode === 404 ? 'missing' : 'connection';
+}
 
 /** Refusals the cashier can act on, by the server's words for them. */
 const REFUSALS: Record<string, 'register' | 'cashLeft' | 'tooMuch' | undefined> = {
@@ -109,7 +123,7 @@ const RefundScreen: React.FC = () => {
   // The order says how much can go back and in which way, so nothing is offered
   // until it is read.
   const [order, setOrder] = useState<Order | null>(null);
-  const [unreadOrderId, setUnreadOrderId] = useState<string>();
+  const [unreadOrder, setUnreadOrder] = useState<{ orderId?: string; why: Unread }>();
   const [readAttempt, setReadAttempt] = useState(0);
   const [picked, setPicked] = useState<{ orderId?: string; method: 'cash' | 'other' }>();
   const refundMethod = picked && picked.orderId === orderId ? picked.method : undefined;
@@ -125,15 +139,14 @@ const RefundScreen: React.FC = () => {
   useEffect(() => {
     if (!onServer) return;
     let active = true;
-    orderClient
-      .getOrderDetail({ orderId: String(Number(orderId)) })
+    withinLimit(orderClient.getOrderDetail({ orderId: String(Number(orderId)) }), READ_LIMIT_MS)
       .then((res) => {
         if (!active) return;
         if (res.order && res.order.id === orderId) applyDetail(res.order);
-        else setUnreadOrderId(orderId);
+        else setUnreadOrder({ orderId, why: 'connection' });
       })
-      .catch(() => {
-        if (active) setUnreadOrderId(orderId);
+      .catch((error: unknown) => {
+        if (active) setUnreadOrder({ orderId, why: unreadReason(error) });
       });
     return () => {
       active = false;
@@ -291,26 +304,36 @@ const RefundScreen: React.FC = () => {
     );
   }
 
-  if (!read) {
-    const failed = unreadOrderId === orderId;
+  const blocked = read && refundRefusal(read);
+  if (!read || blocked) {
+    const unread = unreadOrder && unreadOrder.orderId === orderId ? unreadOrder.why : undefined;
+    const unreadTexts = {
+      connection: t('refund.orderUnread'),
+      denied: t('refund.orderDenied'),
+      missing: t('refund.orderMissing'),
+    };
+    const blockedTexts = {
+      notPaid: t('refund.notPaid'),
+      onAccount: t('refund.onAccount'),
+      reversed: t('refund.reversed'),
+    };
+    const why = blocked ? blockedTexts[blocked] : !onServer ? t('refund.errors.selectOrder') : unread && unreadTexts[unread];
     return (
       <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
         <div className="p-5 max-w-xl space-y-5">
-          {!onServer && (
-            <p role="alert" className="font-medium text-destructive">{t('refund.errors.selectOrder')}</p>
+          {why ? (
+            <p role="alert" className="font-medium text-destructive">{why}</p>
+          ) : (
+            <p role="status" className="text-pos-muted">{t('refund.loadingOrder')}</p>
           )}
-          {onServer && !failed && <p role="status" className="text-pos-muted">{t('refund.loadingOrder')}</p>}
-          {onServer && failed && (
-            <div className="space-y-2">
-              <p role="alert" className="font-medium text-destructive">{t('refund.orderUnread')}</p>
-              <button
-                type="button"
-                onClick={() => { setUnreadOrderId(undefined); setReadAttempt((n) => n + 1); }}
-                className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold"
-              >
-                {t('refund.readAgain')}
-              </button>
-            </div>
+          {!read && unread && unread !== 'missing' && (
+            <button
+              type="button"
+              onClick={() => { setUnreadOrder(undefined); setReadAttempt((n) => n + 1); }}
+              className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold"
+            >
+              {t('refund.readAgain')}
+            </button>
           )}
         </div>
       </ScreenLayout>
