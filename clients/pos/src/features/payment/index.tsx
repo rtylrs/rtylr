@@ -317,6 +317,8 @@ const Payment: React.FC = () => {
         sessionId, locationId, businessId, settle, write, detail, saved: readSaved, rememberOrder, check, paymentTaken,
       }) => {
         const checkUnlessStored = () => { if (!stored) check(); };
+        // Read before the sale is stored: nothing checks the person after that.
+        const scope = useRegisterSessionStore.getState().activeSession?.scope;
         if (verifiedScope) giftScope(verifiedScope);
         const prior = verifiedScope && serverOrderId
           ? await priorGift(String(serverOrderId), verifiedScope, sessionId, locationId, recoveringGift,
@@ -419,7 +421,6 @@ const Payment: React.FC = () => {
           ? { ...receipt, id: String(checkout.orderId), orderId: posOrderNumber || String(checkout.orderId), counterTicketOrderId }
           : receipt);
         checkUnlessStored();
-        const scope = useRegisterSessionStore.getState().activeSession?.scope;
         finishing.current = true;
         resetAfterCheckout({ newOrder, clearCart });
         return { paid: null, result: checkout, receipt, counterTicketOrderId, posOrderNumber, scope, current: trade.unchangedCart() };
@@ -489,7 +490,9 @@ const Payment: React.FC = () => {
         });
       }
       if (!current()) {
-        if (result.status === "online" && trade.left()) {
+        if (result.status === "queued") {
+          toast.warning(t("payment.checkout.savedOffline"), trade.left() ? paidDetails(true) : undefined);
+        } else if (trade.left()) {
           tellPaid(posOrderNumber ?? String(result.orderId), true);
         }
         return;
@@ -570,8 +573,8 @@ const Payment: React.FC = () => {
     }
   };
 
-  /** For a payment that went through without this screen. With a receipt it still prints and opens the drawer. */
-  const tellPaid = (number: string, hasReceipt: boolean): void => {
+  /** What the cashier still has to know when this screen is gone. With a receipt it still prints and opens the drawer. */
+  const paidDetails = (hasReceipt: boolean) => {
     const change = multiCurrencyCash
       ? { due: saleCashPlan.changeAmount, amount: formatCurrency(saleCashPlan.changeAmount, saleCashPlan.changeCurrency) }
       : { due: cashTender.change ?? 0, amount: formatCurrency(cashTender.change ?? 0, storedDrawerCurrency ?? undefined) };
@@ -582,11 +585,12 @@ const Payment: React.FC = () => {
         : []),
       ...(hasReceipt ? [t("payment.alreadyPaid.receipt")] : []),
     ];
-    toast.success(t("payment.alreadyPaid.paid", { number }), {
-      description: details.join(" ") || undefined,
-      // Long enough to count the change by.
-      duration: PAID_MESSAGE_MS,
-    });
+    // Long enough to count the change by.
+    return { description: details.join(" ") || undefined, duration: PAID_MESSAGE_MS };
+  };
+  /** For a payment that went through without this screen. */
+  const tellPaid = (number: string, hasReceipt: boolean): void => {
+    toast.success(t("payment.alreadyPaid.paid", { number }), paidDetails(hasReceipt));
   };
 
   const handleRemoveUnresolvedItems = (): void => {
