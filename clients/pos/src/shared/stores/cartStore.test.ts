@@ -515,6 +515,20 @@ describe("cartStore", () => {
     expect(getState().orderType).toBe("delivery");
   });
 
+  it("shows the server's totals until the cart is changed", () => {
+    act(() => {
+      getState().clearCart();
+      getState().addItem({ productId: 1, name: "Cake", unitPrice: 50, taxRate: 10 });
+      getState().takeServerTotals({ subtotal: 60, discountAmount: 6, taxAmount: 5.4, total: 59.4 });
+    });
+    expect(getState().orderDiscount).toEqual({ type: "fixed", value: 6 });
+    expect([getState().subtotal(), getState().taxTotal(), getState().total()]).toEqual([60, 5.4, 59.4]);
+
+    act(() => getState().updateQuantity(getState().items[0].id, 2));
+    expect(getState().subtotal()).toBe(100);
+    expect(getState().total()).toBeCloseTo(103.4);
+  });
+
   // ── Clear ─────────────────────────────────────────────────────
 
   it("clears everything", () => {

@@ -114,7 +114,34 @@ export interface CartState {
   tableNumber: string | null;
 }
 
+/** What the server says the saved order comes to. */
+export interface OrderTotals {
+  subtotal?: number;
+  discountAmount?: number;
+  taxAmount?: number;
+  total?: number;
+}
+
+interface CartServerTotals {
+  /** Counts only while the lines and the discount are the ones it was read for. */
+  serverTotals: {
+    items: CartItem[];
+    orderDiscount: CartDiscount | null;
+    subtotal: number;
+    tax: number;
+    total: number;
+  } | null;
+}
+
 // ── Computed helpers ─────────────────────────────────────────────
+
+function currentServerTotals(state: CartState & CartServerTotals) {
+  const totals = state.serverTotals;
+  return totals?.items === state.items &&
+    totals.orderDiscount === state.orderDiscount
+    ? totals
+    : null;
+}
 
 function generateLineId(
   productId: number,
@@ -268,6 +295,8 @@ interface CartActions {
 
   // Order-level
   setOrderDiscount: (discount: CartDiscount | null) => void;
+  /** Shows the server's totals and discount until the cart is changed again. */
+  takeServerTotals: (order: OrderTotals) => void;
   setTip: (amount: number) => void;
   setOrderType: (type: CartState["orderType"]) => void;
   setNotes: (notes: string) => void;
@@ -343,10 +372,11 @@ const initialState: CartState = {
   tableNumber: null,
 };
 
-export const useCartStore = create<CartState & CartActions>()(
+export const useCartStore = create<CartState & CartServerTotals & CartActions>()(
   persist(
     (set, get) => ({
       ...initialState,
+      serverTotals: null,
 
       // ── Items ──────────────────────────────────────────────────────
 
@@ -454,6 +484,25 @@ export const useCartStore = create<CartState & CartActions>()(
               }
             : null,
         }),
+      takeServerTotals: (order) =>
+        set((state) => {
+          const discount = nonNegativeNumber(order.discountAmount ?? 0);
+          // A new list, so that what is on the screen is worked out again.
+          const items = [...state.items];
+          const orderDiscount: CartDiscount | null =
+            discount > 0 ? { type: "fixed", value: discount } : null;
+          return {
+            items,
+            orderDiscount,
+            serverTotals: {
+              items,
+              orderDiscount,
+              subtotal: order.subtotal ?? 0,
+              tax: order.taxAmount ?? 0,
+              total: order.total ?? 0,
+            },
+          };
+        }),
       setTip: (tipAmount) => set({ tipAmount: nonNegativeNumber(tipAmount) }),
       setOrderType: (orderType) => set({ orderType }),
       setNotes: (notes) => set({ notes }),
@@ -560,6 +609,8 @@ export const useCartStore = create<CartState & CartActions>()(
       // ── Computed ──────────────────────────────────────────────────
 
       subtotal: () => {
+        const saved = currentServerTotals(get());
+        if (saved) return saved.subtotal;
         return get().items.reduce(
           (sum, item) => sum + computeItemTotal(item),
           0,
@@ -588,6 +639,8 @@ export const useCartStore = create<CartState & CartActions>()(
       },
 
       taxTotal: () => {
+        const saved = currentServerTotals(get());
+        if (saved) return saved.tax;
         const { items, orderDiscount } = get();
         const sub = get().subtotal();
         const orderDiscountRatio = orderDiscount
@@ -604,6 +657,8 @@ export const useCartStore = create<CartState & CartActions>()(
       },
 
       total: () => {
+        const saved = currentServerTotals(get());
+        if (saved) return saved.total + get().tipAmount;
         const sub = get().subtotal();
         const disc = get().orderDiscount;
         const tax = get().taxTotal();
