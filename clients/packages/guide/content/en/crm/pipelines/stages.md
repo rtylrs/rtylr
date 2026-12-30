@@ -19,4 +19,4 @@ sources:
   - services/onion/contexts/crm-sales/src/infrastructure/deals.rs
 ---
 
-Order open stages from first contact to the last step before closing. The first is the starting point for deals without a stage selection. An open stage’s probability is a percentage from 0 to 100 used for weighted value. Setting it to 100 does not mark the deal as won.
+Keep at least one open stage and move deals out of a stage before removing it. Order open stages from first contact to the last step before closing. The first is the starting point for deals without a stage selection. An open stage’s probability is a percentage from 0 to 100 used for weighted value. Setting it to 100 does not mark the deal as won.

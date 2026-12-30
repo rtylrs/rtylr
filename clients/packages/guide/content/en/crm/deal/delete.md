@@ -21,4 +21,4 @@ sources:
   - services/onion/contexts/crm-sales/src/infrastructure/contracts.rs
 ---
 
-You cannot delete contracts. Even a draft contract blocks deletion. Deleting the deal removes tasks linked to it during lead conversion. It returns the linked lead to connected status and clears its conversion date. Company and contact changes remain. There is no undo here.
+You cannot delete contracts. Even a draft contract blocks deletion. Deleting the deal removes all linked tasks, including those linked during lead conversion, and all linked activities, including calls, emails, meetings and notes. The linked lead returns to connected status and loses its conversion date. Company and contact changes remain. There is no undo here.
