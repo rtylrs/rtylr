@@ -111,6 +111,8 @@ export interface PaymentEntry {
   amount: number;
   reference?: string;
   tipAmount?: number;
+  /** The part of an order split by amount that this pays, from 1. Stays on the till. */
+  part?: number;
   createdAt: string;
 }
 
