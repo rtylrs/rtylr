@@ -658,6 +658,8 @@ const Invoices: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={selected.has(inv.id)}
+                      // Selecting is for Send, which the server refuses for these two.
+                      disabled={inv.status === 'Paid' || inv.status === 'Cancelled'}
                       onChange={() => toggle(inv.id)}
                       style={{ accentColor: ACCENT }}
                     />
