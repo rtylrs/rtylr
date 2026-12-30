@@ -85,11 +85,12 @@ async fn a_lira_invoice_is_saved_and_paid_in_full() -> sqlx::Result<()> {
 #[ignore = "isolated Finance and HR schemas"]
 async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
-    // High ids: other tests share this table and take the low, automatic ones.
+    // High ids: other tests share this table and take the automatic ones. The highest goes
+    // first, so an automatic id given out in the meantime is above all three.
     sqlx::raw_sql("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,customer_id,project_id,issue_date,due_date) VALUES
-        (800001,1,1,'A','Northwind',8,7,'2026-01-01','2026-01-10'),
+        (800003,2,2,'C','Northwind',8,6,'2026-01-01','2026-01-10'),
         (800002,1,1,'B','Northwind',9,6,'2026-01-01','2026-01-10'),
-        (800003,2,2,'C','Northwind',8,6,'2026-01-01','2026-01-10');
+        (800001,1,1,'A','Northwind',8,7,'2026-01-01','2026-01-10');
         INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,total) VALUES(800001,'Service',1.125,8,9);
         INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,payment_date,method) VALUES
         (1,1,800001,5,'2026-01-03','cash'),(1,1,800001,4,'2026-01-02','card');

@@ -693,6 +693,15 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
          VALUES (1,4,10,7,'pair','swap_out',4,'USD','drawer',10,'exchange',NULL),
                 (1,4,10,7,'pair','swap_in',1.235,'KWD','exchange',NULL,'drawer',10)"
     ).execute(&mut *writer).await?;
+    // A card order with 5 in cash, whose cash went back before the close: it
+    // leaves the figures below as they are only if that cash part is counted.
+    sqlx::raw_sql(
+        "INSERT INTO pos_orders (id,owner_id,business_id,session_id,order_number,status,total,payment_method,payment_status,cash_amount)
+           VALUES (90,7,1,10,'split','refunded',20,'card','refunded',5);
+         INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,cash_amount) VALUES (7,1,90,10,20,5);",
+    )
+    .execute(&mut *writer)
+    .await?;
     let user = drawer_user(&[], Some(&[]));
     let close = service.close(&user, input);
     tokio::pin!(close);
@@ -2535,6 +2544,42 @@ async fn an_undone_entry_leaves_every_cash_figure_as_if_it_was_never_made() {
     assert_eq!(cash.movement_totals.len(), 1);
     assert_eq!(cash.movement_totals[0].kind, "cash_in");
     assert_eq!(cash.movement_totals[0].amount, "2.000");
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn refunds_count_the_cash_part_in_the_drawer_that_paid_it() {
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','KWD');
+         INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,opening_cash) VALUES
+            (10,7,1,7,4,100),(11,7,1,7,4,100);
+         INSERT INTO pos_orders(id,owner_id,business_id,session_id,order_number,total,payment_method,payment_status,cash_amount) VALUES
+            (1,7,1,10,'mostly card',10,'card','refunded',4),
+            (2,7,1,10,'mostly cash',10,'cash','refunded',6),
+            (3,7,1,10,'unsaid cash',10,'cash','paid',10),
+            (4,7,1,10,'unsaid card',10,'card','paid',4),
+            (5,7,2,10,'another business',10,'cash','refunded',10);
+         INSERT INTO pos_refunds(owner_id,business_id,order_id,session_id,amount,cash_amount) VALUES
+            (7,1,1,NULL,6,2.75),(7,1,1,11,4,1.25),
+            (7,1,2,10,10,0),
+            (7,1,3,10,1.05,NULL),(7,1,4,10,1.05,NULL),
+            (7,2,5,10,10,10)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let service =
+        SessionsService::new(Arc::new(SqlxSessionRepository::new(pool)), Arc::new(Tenant));
+    let user = drawer_user(&[4], Some(&[4]));
+    let sold = service.cash(1, &user, 10).await.unwrap();
+    assert_eq!(
+        (sold.currency.as_str(), sold.cash_sales, sold.cash_refunds),
+        ("KWD", 2400, 380)
+    );
+    assert_eq!(sold.expected_cents(), 12020);
+    let paid = service.cash(1, &user, 11).await.unwrap();
+    assert_eq!((paid.cash_refunds, paid.expected_cents()), (125, 9875));
 }
 
 #[tokio::test]

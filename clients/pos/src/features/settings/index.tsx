@@ -52,7 +52,6 @@ const featureOptions = (t: Translate): { key: POSFeatureKey; label: string }[] =
   { key: 'kitchenDisplay', label: t('settings.features.kitchenDisplay') },
   { key: 'modifiers', label: t('settings.features.modifiers') },
   { key: 'combos', label: t('settings.features.combos') },
-  { key: 'tips', label: t('settings.features.tips') },
   { key: 'giftCards', label: t('settings.features.giftCards') },
   { key: 'customers', label: t('settings.features.customers') },
   { key: 'inventory', label: t('settings.features.inventory') },
@@ -74,7 +73,6 @@ const SettingsScreen: React.FC = () => {
   const receiptFooter = useSettingsStore((st) => st.receiptFooter);
   const speedMode = useSettingsStore((st) => st.speedMode);
   const taxRate = useSettingsStore((st) => st.taxRate);
-  const tipPresets = useSettingsStore((st) => st.tipPresets);
   const reset = useSettingsStore((st) => st.reset);
   const setAutoLogoutMinutes = useSettingsStore((st) => st.setAutoLogoutMinutes);
   const setBarMode = useSettingsStore((st) => st.setBarMode);
@@ -88,7 +86,6 @@ const SettingsScreen: React.FC = () => {
   const setReceiptFooter = useSettingsStore((st) => st.setReceiptFooter);
   const setSpeedMode = useSettingsStore((st) => st.setSpeedMode);
   const setTaxRate = useSettingsStore((st) => st.setTaxRate);
-  const setTipPresets = useSettingsStore((st) => st.setTipPresets);
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
   const { locationId, terminalId, clearTerminalContext } = useTerminalContextStore();
@@ -132,12 +129,6 @@ const SettingsScreen: React.FC = () => {
       void discover();
     }
   }, [discover]);
-
-  const updateTip = (index: number, value: number) => {
-    const next = [...tipPresets];
-    next[index] = value / 100;
-    setTipPresets(next);
-  };
 
   const savePOSSettings = async () => {
     setSavingPOSSettings(true);
@@ -277,23 +268,6 @@ const SettingsScreen: React.FC = () => {
             className={INPUT_CLS}
           />
         </Section>
-
-        {features.tips && (
-          <Section title={t('settings.tips.title')}>
-            <div className="grid grid-cols-4 gap-2">
-              {tipPresets.map((pct, i) => (
-                <input
-                  key={i}
-                  type="number"
-                  step="1"
-                  value={Math.round(pct * 100)}
-                  onChange={(e) => updateTip(i, Number(e.target.value))}
-                  className="h-11 px-3 rounded-lg bg-white/8 border border-pos-border text-base text-pos-text outline-none focus:border-white/25 text-center"
-                />
-              ))}
-            </div>
-          </Section>
-        )}
 
         <Section title={t('settings.receipt.title')}>
           <label className="text-xs text-pos-muted">{t('settings.receipt.footer')}</label>

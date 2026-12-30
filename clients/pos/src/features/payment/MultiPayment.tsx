@@ -11,8 +11,8 @@ import { Loader2 } from 'lucide-react';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import OrderNotes from '../../shared/components/OrderNotes';
 import PaymentMethodTile from '../../shared/components/PaymentMethodTile';
-import TipSelector from '../../shared/components/TipSelector';
 import { formatCurrency } from '../../shared/utils/format';
+import { nextAmountPart, parseAmountParts, partsMakeTotal } from './amountParts';
 import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
@@ -62,12 +62,12 @@ const MultiPaymentScreen: React.FC = () => {
     () => parseSplitTicketsRouteState(location?.state),
     [location?.state],
   );
+  const amountParts = useMemo(() => parseAmountParts(location?.state), [location?.state]);
   // MultiPayment pays a PERSISTED order (route /payment/:orderId), so totals
   // come from that order — never the live cart, which is unrelated.
   const [order, setOrder] = useState<Order | null>(null);
   const [loadingOrder, setLoadingOrder] = useState(true);
   const [orderError, setOrderError] = useState<string | null>(null);
-  const [tip, setTip] = useState(0);
   const [payments, setPayments] = useState<PaymentEntry[]>([]);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [amount, setAmount] = useState('');
@@ -81,7 +81,6 @@ const MultiPaymentScreen: React.FC = () => {
   // A charge that got no answer may have gone through. The same payment keeps its
   // key, so the server repeats that answer instead of refusing a paid order.
   const unanswered = useRef<{ body: string; key: string } | null>(null);
-  const tipsEnabled = useSettingsStore((s) => s.features.tips);
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const addReceipt = useReceiptsStore((s) => s.add);
   const recordSplitCash = useCashDrawerStore((s) => s.recordSplitCash);
@@ -137,10 +136,16 @@ const MultiPaymentScreen: React.FC = () => {
   const hasGift = payments.some((p) => p.method === 'gift_card');
   const recoveringGift = (method === 'gift_card' || hasGift) && hasPendingGift(orderId);
   const settled = isSettled(order?.status) && !(recoveringGift && hasGift && order?.status === 'paid');
-  const appliedTip = tipsEnabled ? tip : 0;
-  const total = (order?.total ?? 0) + appliedTip;
+  // No tip here, as on the Payment screen: the payment contract has no field for
+  // one, so the server would refuse it or store it as change.
+  const total = order?.total ?? 0;
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = useMemo(() => Math.max(0, total - paid), [total, paid]);
+
+  // Saving the order can change its total, and then the parts typed before no longer make it.
+  const partsFit = amountParts !== null && order !== null && partsMakeTotal(amountParts, order.total ?? 0);
+  const part = partsFit ? nextAmountPart(amountParts, payments, remaining) : null;
+  const due = part?.amount ?? remaining;
 
   const verifyGiftCard = async () => {
     try {
@@ -163,10 +168,10 @@ const MultiPaymentScreen: React.FC = () => {
   };
 
   const addPayment = () => {
-    const value = Math.min(Number(amount || remaining), remaining);
+    const value = Math.min(Number(amount || due), remaining);
     if (!Number.isFinite(value) || value <= 0) return;
     if (method === 'gift_card') {
-      if (appliedTip > 0 || !verifiedCard || !gift.isCurrent() || (!recoveringGift && !verifiedCard.active)) {
+      if (!verifiedCard || !gift.isCurrent() || (!recoveringGift && !verifiedCard.active)) {
         toast.error(t('payment.giftCard.verifyFirst'));
         return;
       }
@@ -194,6 +199,7 @@ const MultiPaymentScreen: React.FC = () => {
           method,
           amount: applied,
           reference: verifiedCard.code,
+          part: part?.n,
           createdAt: new Date().toISOString(),
         },
       ]);
@@ -206,6 +212,7 @@ const MultiPaymentScreen: React.FC = () => {
         id: 'p_' + Math.random().toString(36).slice(2, 8),
         method,
         amount: value,
+        part: part?.n,
         createdAt: new Date().toISOString(),
       },
     ]);
@@ -301,7 +308,6 @@ const MultiPaymentScreen: React.FC = () => {
         const nextOrderId = splitQueue.splitTickets[nextSplitIndex];
         setPayments([]);
         setAmount('');
-        setTip(0);
         gift.edit('');
         toast.success(
           t('payment.multi.ticketPaidNext', {
@@ -440,7 +446,6 @@ const MultiPaymentScreen: React.FC = () => {
                     gift.edit('');
                     setPayments([]);
                     setAmount('');
-                    setTip(0);
                     navigate(`/payment/${ticketId}`, {
                       replace: true,
                       state: { splitTickets: splitQueue.splitTickets, splitIndex: idx },
@@ -526,12 +531,6 @@ const MultiPaymentScreen: React.FC = () => {
               <span>{t('payment.summary.tax')}</span>
               <span>{formatCurrency(tax)}</span>
             </div>
-            {tipsEnabled && (
-              <div className="flex justify-between text-sm text-pos-muted">
-                <span>{t('payment.summary.tip')}</span>
-                <span>{formatCurrency(appliedTip)}</span>
-              </div>
-            )}
             <div className="flex justify-between pt-2 mt-2 border-t border-pos-border">
               <span className="text-base font-bold text-pos-text">{t('payment.summary.total')}</span>
               <span className="text-base font-bold text-pos-text">{formatCurrency(total)}</span>
@@ -545,12 +544,11 @@ const MultiPaymentScreen: React.FC = () => {
               <span>{formatCurrency(remaining)}</span>
             </div>
           </div>
-          {tipsEnabled && method !== 'gift_card' && !hasGift && <TipSelector subtotal={subtotal + tax} onTipChange={setTip} />}
         </div>
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            {(['cash', 'card', 'gift_card', 'other'] as PaymentMethod[]).filter((m) => m !== 'gift_card' || appliedTip === 0).map((m) => (
+            {(['cash', 'card', 'gift_card', 'other'] as PaymentMethod[]).map((m) => (
               <PaymentMethodTile
                 key={m}
                 method={m}
@@ -597,11 +595,21 @@ const MultiPaymentScreen: React.FC = () => {
               )}
             </div>
           )}
+          {part && amountParts && (
+            <p role="status" className="text-sm font-semibold text-pos-text">
+              {t('payment.multi.part', { n: part.n, total: amountParts.length, amount: formatCurrency(part.amount) })}
+            </p>
+          )}
+          {amountParts && !partsFit && (
+            <p role="alert" className="text-sm text-amber-300">
+              {t('payment.multi.partsChanged', { total: formatCurrency(order.total ?? 0) })}
+            </p>
+          )}
           <div className="flex gap-2">
             <input
               type="number"
               inputMode="decimal"
-              placeholder={remaining.toFixed(2)}
+              placeholder={due.toFixed(2)}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className="flex-1 h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
