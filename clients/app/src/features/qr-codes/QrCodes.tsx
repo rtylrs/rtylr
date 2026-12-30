@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
@@ -112,13 +113,17 @@ const QrCodes: React.FC = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <QrCodeIcon size={17} style={{ color: 'var(--dash-text-muted)' }} />
-              <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
-                QR Codes
-              </h1>
+              <GuideBeside guide="menu.links" className="min-h-11 gap-4 pe-4">
+                <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
+                  QR Codes
+                </h1>
+              </GuideBeside>
             </div>
-            <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-dim)' }}>
-              Table links
-            </p>
+            <GuideBeside guide="menu.links.table" className="min-h-11 gap-4 pe-4">
+              <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-dim)' }}>
+                Table links
+              </p>
+            </GuideBeside>
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
