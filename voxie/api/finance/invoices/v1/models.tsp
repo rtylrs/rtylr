@@ -69,6 +69,9 @@ model InvoiceSummary {
   /** amount_due is the amount due value for this contract. */
   amount_due: float64;
 
+  /** overdue says whether the due date has passed with something left to pay. The server always sends it. */
+  overdue?: boolean;
+
   /** created_at is when the record was created. */
   created_at: string;
 
@@ -205,6 +208,9 @@ model InvoiceDetail {
 
   /** amount_due is the amount due value for this contract. */
   amount_due: float64;
+
+  /** overdue says whether the due date has passed with something left to pay. The server always sends it. */
+  overdue?: boolean;
 
   /** notes is the notes value for this contract. */
   notes: string;
@@ -382,7 +388,10 @@ model GetInvoiceResponse {
 }
 
 model ListInvoicesRequest {
-  /** status filters invoices by lifecycle state. */
+  /**
+   * status filters invoices by lifecycle state. overdue lists every invoice
+   * past its due date with something left to pay, whatever its stored state.
+   */
   @query("status")
   status: string;
 
