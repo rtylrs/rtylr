@@ -111,6 +111,32 @@ impl Store {
             notes: p.notes,
         })
     }
+    /// What a customer's payment at the till paid on each invoice, by its Register entry.
+    pub async fn till_payments(
+        &self,
+        b: i64,
+        entry: i64,
+    ) -> sqlx::Result<Vec<RecordPaymentResponsePayload>> {
+        sqlx::query("SELECT id,invoice_id,CAST(amount AS DOUBLE),COALESCE(currency,''),DATE_FORMAT(payment_date,'%Y-%m-%d'),method,reference,COALESCE(notes,'') FROM finance_payments WHERE business_id=? AND reference=? ORDER BY id LIMIT 500")
+            .bind(b)
+            .bind(format!("pos-register-{entry}"))
+            .fetch_all(&self.0)
+            .await?
+            .iter()
+            .map(|r| {
+                Ok(RecordPaymentResponsePayload {
+                    id: r.try_get(0)?,
+                    invoice_id: r.try_get(1)?,
+                    amount: r.try_get(2)?,
+                    currency: r.try_get(3)?,
+                    payment_date: r.try_get(4)?,
+                    method: r.try_get(5)?,
+                    reference: r.try_get(6)?,
+                    notes: r.try_get(7)?,
+                })
+            })
+            .collect()
+    }
     pub async fn status(&self, b: i64, id: i64, to: &str) -> sqlx::Result<bool> {
         let mut tx = self.0.begin().await?;
         let from=sqlx::query_scalar::<_,String>("SELECT COALESCE(status,'') FROM finance_invoices WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_one(&mut *tx).await?;
