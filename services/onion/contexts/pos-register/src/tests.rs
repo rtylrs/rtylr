@@ -161,3 +161,43 @@ async fn open_invoices_and_bills_read_two_and_three_decimals() -> sqlx::Result<(
         .await?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_late_invoice_is_past_its_date_and_a_bill_keeps_its_status() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let (b, other) = (9_606_001_i64, 9_606_002_i64);
+    let clean = format!("DELETE FROM finance_invoices WHERE business_id IN ({b},{other}); DELETE FROM finance_bills WHERE business_id IN ({b},{other})");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices(owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,amount_due) VALUES
+        ({b},{b},8,'late','A','sent','2026-01-01','2026-01-01',5),
+        ({b},{b},8,'marked','A','overdue','2026-01-01','2999-01-01',5),
+        ({b},{b},8,'settled','A','overdue','2026-01-01','2026-01-01',0),
+        ({other},{other},8,'other','B','sent','2026-01-01','2026-01-01',5);
+        INSERT INTO finance_bills(owner_id,business_id,supplier_id,amount,due_date,status) VALUES
+        ({b},{b},8,5,'2026-01-01','pending'),({b},{b},8,5,'2999-01-01','overdue'),({b},{b},8,5,'2999-01-02','pending')")))
+        .execute(&pool).await?;
+    let catalog = Catalog(pool.clone());
+    let page = || Page {
+        business: b,
+        location: 0,
+        party: 8,
+        limit: 10,
+        offset: 0,
+    };
+    let invoices = catalog.invoices(page()).await?.invoices;
+    let invoices: Vec<_> = invoices
+        .iter()
+        .map(|i| (i.invoice_number.as_str(), i.overdue))
+        .collect();
+    assert_eq!(invoices, [("late", true), ("marked", false)]);
+    let bills = catalog.bills(page()).await?.bills;
+    let bills: Vec<_> = bills.iter().map(|bill| bill.overdue).collect();
+    assert_eq!(bills, [true, true, false]);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    Ok(())
+}
