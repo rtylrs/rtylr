@@ -471,9 +471,7 @@ async fn insert_assignment_scopes(
             .split_once(':')
             .filter(|(scope_type, scope_id)| !scope_type.is_empty() && !scope_id.is_empty())
         else {
-            return Err(PermissionError::Other(
-                "scope must be formatted as type:id".into(),
-            ));
+            return Err(PermissionError::InvalidScope);
         };
         if !scope_exists(&existing, scope_type, scope_id) {
             return Err(PermissionError::InvalidScope);
