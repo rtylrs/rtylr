@@ -12,6 +12,7 @@ onion-platform = { path = "../../crates/platform" }
 onion-erp-suppliers = { path = "../erp-suppliers" }
 onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 onion-pos-orders = { path = "../pos-orders" }
+serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
@@ -21,5 +22,4 @@ uuid = { version = "1", features = ["v4"] }
 async-trait.workspace = true
 hmac = "0.12"
 jsonwebtoken.workspace = true
-serde_json.workspace = true
 sha2.workspace = true

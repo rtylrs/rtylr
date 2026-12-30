@@ -5,6 +5,11 @@
 
 import { normalizeDigits } from './digits';
 
+/** Whether amounts are written with a decimal comma in this locale, as in French. */
+export function hasDecimalComma(locale: string): boolean {
+  return localeSeparators(locale).decimal === ',';
+}
+
 interface LocaleSeparators {
   decimal: string;
   group: string;

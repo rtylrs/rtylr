@@ -36,7 +36,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 vi.mock('../documents/DocumentVault', () => ({
-  default: () => null,
+  default: ({ employeeId }: { employeeId: number }) => <div>vault {employeeId}</div>,
 }));
 
 import EmployeeDetail from './EmployeeDetail';
@@ -125,5 +125,37 @@ describe('EmployeeDetail compensation gating', () => {
     fireEvent.click(screen.getByText('hrEmployees.employmentInfo'));
 
     expect(screen.getByText('hrEmployees.salary')).toBeInTheDocument();
+  });
+});
+
+describe('EmployeeDetail documents tab', () => {
+  const openDocuments = (permissions: string[], userId: number): void => {
+    const user = { id: userId, effectiveAccess: createEffectiveAccess('hr', { permissions }) };
+    mocks.effectiveAccess = user.effectiveAccess;
+    mocks.useGetEmployee.mockReturnValue({ data: baseEmployee, isLoading: false });
+    mocks.useUserStore.mockImplementation((selector: (state: { user: typeof user }) => unknown) =>
+      selector({ user })
+    );
+    render(<EmployeeDetail />);
+    fireEvent.click(screen.getByText('hrEmployees.documentsTab'));
+  };
+
+  it.each([['hr:employees:manage'], ['hr:employees:sensitive_view']])(
+    'opens for a holder of %s',
+    (permission) => {
+      openDocuments(['hr:employees:view', permission], 99);
+      expect(screen.getByText('vault 42')).toBeInTheDocument();
+    }
+  );
+
+  it('opens for the person it is about', () => {
+    openDocuments(['hr:employees:view'], 7);
+    expect(screen.getByText('vault 42')).toBeInTheDocument();
+  });
+
+  it('says no access to a colleague', () => {
+    openDocuments(['hr:employees:view'], 99);
+    expect(screen.getByText('hrErrors.unauthorized')).toBeInTheDocument();
+    expect(screen.queryByText('vault 42')).not.toBeInTheDocument();
   });
 });
