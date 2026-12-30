@@ -80,6 +80,8 @@ jobs:
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
         run: cargo test --locked -p onion-pos-audit --lib
+      - name: Test the Portal sidebar items
+        run: cargo test --locked -p onion-portal --lib
       - name: Check who can read customer details
         run: cargo test --locked -p onion-support-tickets -p onion-booking-appointments -p onion-store-orders --lib only_business_admins
       - name: POS statement reconciliation
@@ -127,6 +129,7 @@ jobs:
             internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_register_voids.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_entry_reviews.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql \
             internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql \
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
