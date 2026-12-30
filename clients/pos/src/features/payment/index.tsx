@@ -141,6 +141,9 @@ const Payment: React.FC = () => {
   // the same tick still reaches handleCharge. Without this synchronous claim a
   // double-tap starts two checkouts, and two checkouts are two sales.
   const chargeInFlight = useRef(false);
+  // The sale is paid and its cart is empty, but the receipt and the drawer are
+  // not done. This page stays until then: leaving it stops them.
+  const finishing = useRef(false);
 
   const subtotal = subtotalFn();
   const tax = taxTotalFn();
@@ -291,6 +294,7 @@ const Payment: React.FC = () => {
     setProcessing(true);
     setUnresolvedPriceIds(null);
     let confirmedGift: number | null = null;
+    let toReceipt = false;
     try {
       const order = buildCheckoutOrder({
         id: localOrderRef,
@@ -397,6 +401,7 @@ const Payment: React.FC = () => {
           ? { ...receipt, id: String(checkout.orderId), orderId: posOrderNumber || String(checkout.orderId), counterTicketOrderId }
           : receipt);
         check();
+        finishing.current = true;
         resetAfterCheckout({ newOrder, clearCart });
         return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
       }, !serverOrderId && queuesOffline(method));
@@ -496,7 +501,10 @@ const Payment: React.FC = () => {
         );
       }
 
-      if (current()) navigate("/receipt");
+      if (current()) {
+        toReceipt = true;
+        navigate("/receipt");
+      }
     } catch (error) {
       if (!trade.current()) return;
       if (confirmedGift !== null) {
@@ -520,6 +528,7 @@ const Payment: React.FC = () => {
         toast.error(errorText(error, t, "payment.paymentFailed"));
       }
     } finally {
+      finishing.current = toReceipt;
       setProcessing(false);
       chargeInFlight.current = false;
     }
@@ -540,12 +549,20 @@ const Payment: React.FC = () => {
   };
 
   useEffect(() => {
-    if (items.length === 0 && !(paidGiftOrder && chargeInFlight.current)) {
+    if (items.length === 0 && !finishing.current) {
       navigate("/", { replace: true });
     }
-  }, [items.length, navigate, paidGiftOrder]);
+  }, [items.length, navigate, processing]);
 
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    return processing ? (
+      <POSLayout>
+        <p role="status" className="h-full flex items-center justify-center p-6 text-sm text-pos-muted">
+          {t("payment.processing")}
+        </p>
+      </POSLayout>
+    ) : null;
+  }
 
   const methods: {
     id: CheckoutPaymentMethod;
