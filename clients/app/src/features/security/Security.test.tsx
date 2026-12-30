@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }));
 
 vi.mock('@voxire/components', () => ({
@@ -48,7 +48,6 @@ const loadedState = {
   twoFactorEnabled: false,
   mfaRequired: false,
   sessions: [],
-  trustedDevices: [],
 };
 
 describe('Security page load states', () => {
@@ -82,8 +81,8 @@ describe('Security page load states', () => {
     securityState.data = loadedState;
     render(<Security />);
 
-    expect(screen.getByText('Active sessions')).toBeInTheDocument();
-    expect(screen.getByText('Trusted devices')).toBeInTheDocument();
+    expect(screen.getByText('common.signedInDevices.title')).toBeInTheDocument();
+    expect(screen.queryByText('Trusted devices')).not.toBeInTheDocument();
   });
 
   it('offers one explicit all-sessions action instead of a per-row revoke', () => {
@@ -92,21 +91,17 @@ describe('Security page load states', () => {
       sessions: [
         {
           id: 'current',
-          device: 'Chrome on macOS',
-          browser: 'Chrome',
-          location: 'London',
+          userAgent: 'Chrome Macintosh',
           ip: '127.0.0.1',
           current: true,
-          lastActive: '2026-09-23T12:00:00Z',
+          signedInAt: '2026-09-23T12:00:00Z',
         },
         {
           id: 'other',
-          device: 'Safari on iPhone',
-          browser: 'Safari',
-          location: 'Paris',
+          userAgent: 'Safari iPhone',
           ip: '127.0.0.2',
           current: false,
-          lastActive: '2026-09-23T11:00:00Z',
+          signedInAt: '2026-09-23T11:00:00Z',
         },
       ],
     };
