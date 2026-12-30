@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useShortcutStore } from '../stores/shortcutStore';
 import { useCartStore } from '../stores/cartStore';
+import { useOrderDiscountStore } from '../stores/orderDiscountStore';
 
 // Global keyboard shortcuts:
 //   cmd/ctrl+k  command palette
@@ -39,6 +40,7 @@ export function useKeyboardShortcuts() {
       }
       if (e.key === 'F2') {
         e.preventDefault();
+        if (useOrderDiscountStore.getState().sending) return;
         // Read cart state live so the listener doesn't need to be
         // re-attached on every cart mutation.
         const { orderId, serverOrderId } = useCartStore.getState();
@@ -63,7 +65,7 @@ export function useKeyboardShortcuts() {
           tag === 'select' ||
           Boolean(target?.closest?.('[role="button"]'));
         const modalOpen = Boolean(document.querySelector('[aria-modal="true"]'));
-        if (!onInteractive && !modalOpen) {
+        if (!onInteractive && !modalOpen && !useOrderDiscountStore.getState().sending) {
           navigate('/payment');
         }
         return;
