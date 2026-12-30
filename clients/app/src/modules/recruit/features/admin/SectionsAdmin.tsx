@@ -470,7 +470,7 @@ const SectionEditor: React.FC<{
             label={t('recruitAdmin.sections.photoUrl')}
             hint={t('recruitAdmin.sections.photoHint')}
           >
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 sm:flex-nowrap">
               <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
               <button
                 type="button"
@@ -504,7 +504,7 @@ const SectionEditor: React.FC<{
             label={t('recruitAdmin.sections.videoUrl')}
             hint={t('recruitAdmin.sections.videoHint')}
           >
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 sm:flex-nowrap">
               <Input value={mediaUrl} onChange={setMediaUrl} type="url" />
               <button
                 type="button"
@@ -572,7 +572,7 @@ const PerksEditor: React.FC<{
       </div>
       <div className="space-y-2">
         {items.map((p, i) => (
-          <div key={i} className="flex flex-wrap gap-2">
+          <div key={i} className="flex flex-wrap gap-2 sm:flex-nowrap">
             <Input
               value={p.icon ?? ''}
               onChange={(v) => onChange(items.map((x, j) => (i === j ? { ...x, icon: v } : x)))}
@@ -675,7 +675,7 @@ const ValuesEditor: React.FC<{
       </div>
       <div className="space-y-2">
         {items.map((v, i) => (
-          <div key={i} className="flex flex-wrap gap-2">
+          <div key={i} className="flex flex-wrap gap-2 sm:flex-nowrap">
             <Input
               value={v.label}
               onChange={(val) =>

@@ -204,10 +204,10 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
   return (
     <>
       <HelmetContainer title={t('recruitAdmin.branding.metaTitle')} />
-      <div className="flex min-h-screen flex-col">
+      <div className="flex h-full flex-col">
         {/* Header - title + preview link. Stays pinned above the tabs. */}
         <div
-          className="border-b px-4 py-4 sm:px-10 sm:py-6"
+          className="sticky top-0 z-20 shrink-0 border-b px-4 py-2 sm:px-10 sm:py-6"
           style={{
             borderColor: 'var(--recruit-admin-border)',
             background: 'var(--recruit-admin-bg)',
@@ -242,7 +242,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
 
           {/* Tabs. Icon + label so the admin doesn't have to guess what's
             behind each. */}
-          <div className="mt-6 flex flex-wrap gap-1 text-sm">
+          <div className="mt-2 flex gap-1 overflow-x-auto text-sm sm:mt-6 sm:flex-wrap [&>button]:shrink-0">
             <TabButton active={tab === 'brand'} onClick={() => setTab('brand')} icon={<Layout />}>
               {t('recruitAdmin.branding.tabBrand')}
             </TabButton>
@@ -273,8 +273,8 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
           </div>
         </div>
 
-        <form onSubmit={onSubmit} className="flex-1">
-          <div className="px-4 py-6 sm:px-10 sm:py-8">
+        <form onSubmit={onSubmit} className="flex min-h-36 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-10 sm:py-8">
             {tab === 'brand' && (
               <Section maxWidth={640}>
                 <Row>
@@ -304,7 +304,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                   <Textarea value={aboutBlurb} onChange={setAboutBlurb} rows={4} />
                 </Field>
                 <Field label={t('recruitAdmin.branding.logoUrl')}>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                     <Input value={logoUrl} onChange={setLogoUrl} type="url" />
                     <button
                       type="button"
@@ -601,7 +601,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
                     label={t('recruitAdmin.branding.heroImageUrl')}
                     hint={t('recruitAdmin.branding.heroImageHint')}
                   >
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2 sm:flex-nowrap">
                       <Input value={heroImageUrl} onChange={setHeroImageUrl} type="url" />
                       <button
                         type="button"
@@ -675,7 +675,7 @@ const CustomizationAdmin: React.FC = (): React.JSX.Element => {
           </div>
 
           <div
-            className="flex items-center justify-end gap-3 border-t px-4 py-4 sm:px-10"
+            className="sticky bottom-0 z-10 flex shrink-0 items-center justify-end gap-3 border-t px-4 py-4 sm:px-10"
             style={{
               borderColor: 'var(--recruit-admin-border)',
               background: 'var(--recruit-admin-bg)',
@@ -786,7 +786,7 @@ const ColorField: React.FC<{
   hint?: string;
 }> = ({ label, value, onChange, hint }) => (
   <Field label={label} hint={hint}>
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2 sm:flex-nowrap">
       <input
         type="color"
         value={value || '#000000'}
