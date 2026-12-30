@@ -38,6 +38,7 @@ const SERVER_TOTAL: Record<string, number> = {
   'single cash line': 16.2,
   'percentage discount and tax': 220.15,
   'half-cent boundary': 0.14,
+  'exact half cent': 4.12,
   'repeating decimal price': 92.3,
   'many sub-cent lines': 2.16,
   'odd fractional quantity': 47.17,
@@ -51,6 +52,7 @@ const FIXTURES: Array<{ name: string; items: Item[] }> = [
     items: [{ unitPrice: 100, quantity: 2, discountPct: 7.5, taxRate: 19 }],
   },
   { name: 'half-cent boundary', items: [{ unitPrice: 0.145, quantity: 1 }] },
+  { name: 'exact half cent', items: [{ unitPrice: 3.75, quantity: 1, taxRate: 10 }] },
   {
     name: 'repeating decimal price',
     items: [{ unitPrice: 33.33, quantity: 3, discountPct: 12.5, taxRate: 5.5 }],

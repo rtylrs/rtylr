@@ -10,7 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-interface Line { unitPrice: number; quantity: number; taxRate: number; modifierIds?: number[] }
+interface Line { unitPrice: number; quantity: number; taxRate: number; modifierIds?: number[]; discountPct?: number }
 interface Stored {
   discount: number;
   total: number;
@@ -27,7 +27,10 @@ const server = vi.hoisted(() => {
       ? (2 * Math.round(value * 50)) / 100
       : Number(value.toFixed(2));
   const sums = (lines: Line[]) => {
-    const price = (line: Line) => (line.unitPrice + (line.modifierIds?.length ?? 0) * EXTRA) * line.quantity;
+    const price = (line: Line) => {
+      const gross = (line.unitPrice + (line.modifierIds?.length ?? 0) * EXTRA) * line.quantity;
+      return gross - gross * ((line.discountPct ?? 0) / 100);
+    };
     const subtotal = lines.reduce((sum, line) => sum + price(line), 0);
     const tax = lines.reduce((sum, line) => sum + (price(line) * line.taxRate) / 100, 0);
     return { subtotal, tax };
@@ -134,6 +137,7 @@ import { useKeyboardShortcuts } from '../../shared/hooks/useKeyboardShortcuts';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import Discount from '../discount';
 import HeldOrders from '../orders/HeldOrders';
@@ -174,6 +178,7 @@ beforeEach(() => {
     },
   }));
   useCashDrawerStore.setState({ recordCashSale, recordSplitCash });
+  useOfflineQueueStore.setState({ queue: [] });
   discountOrder.mockImplementation(async (request: { discountValue: number }) => {
     server.discount(request.discountValue);
     return {};
@@ -662,15 +667,77 @@ it.each([
   expect(booked(null)).toMatchObject({ sent: [total], stored: { paid: total, change: 0, drawer: total }, tillDrawer: [total] });
 });
 
-it('asks once, not for ever, when the server rounds half a cent the other way', async () => {
-  server.open([{ unitPrice: 3.75, quantity: 1, taxRate: 10 }]);
-  await reopen();
+/** $3.75 with 10% tax is 4.125, and the server stores 4.12. */
+const HALF_A_CENT: Line = { unitPrice: 3.75, quantity: 1, taxRate: 10 };
+const halfCentSale = () => {
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({ productId: 5, name: 'Tea', ...HALF_A_CENT });
+};
+
+it.each(['a new order', 'a reopened order'])('takes half a cent to the server\'s cent at once, for %s', async kind => {
+  if (kind === 'a new order') {
+    halfCentSale();
+    open('/');
+    await orderPage();
+  } else {
+    server.open([HALF_A_CENT]);
+    await reopen();
+  }
   await tender('cash');
-  fireEvent.click(confirmButton());
-  await waitFor(() => expect(confirmButton().textContent).toContain('$4.12'));
-  await waitFor(() => expect(confirmButton()).toHaveProperty('disabled', false));
+  const asked = confirmButton().textContent;
   fireEvent.click(confirmButton());
   await screen.findByText('Receipt page');
-  expect(toast.error).toHaveBeenCalledOnce();
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(booked(asked)).toMatchObject({
+    asked: 'Confirm Payment · $4.12',
+    sent: [4.12],
+    stored: { total: 4.12, paid: 4.12, change: 0, drawer: 4.12 },
+    tillDrawer: [4.12],
+  });
+});
+
+it.each(['cash', 'card'])('takes 5%% off a new sale of $2.50 to $2.38 by %s', async method => {
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({ productId: 5, name: 'Tea', unitPrice: 2.5, discountPct: 5 });
+  open('/');
+  await orderPage();
+  await tender(method);
+  const asked = confirmButton().textContent;
+  fireEvent.click(confirmButton());
+  await screen.findByText('Receipt page');
+  expect(toast.error).not.toHaveBeenCalled();
+  const drawer = method === 'cash' ? 2.38 : 0;
+  expect(booked(asked)).toMatchObject({
+    asked: 'Confirm Payment · $2.38',
+    sent: [2.38],
+    stored: { total: 2.38, paid: 2.38, change: 0, drawer },
+    tillDrawer: drawer ? [drawer] : [],
+  });
+});
+
+it('splits a sale of half a cent into parts that make its total', async () => {
+  halfCentSale();
+  open('/');
+  await orderPage();
+  await splitByAmount();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Split' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Payment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+  await screen.findByText(/Receipts? page/);
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(processPayment.mock.calls.map(([request]) => request.amountPaid)).toEqual([4.12]);
   expect(server.state.order).toMatchObject({ total: 4.12, paid: 4.12, change: 0 });
+});
+
+it('keeps an offline sale with the amount the server will store', async () => {
+  halfCentSale();
+  createOrder.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  open('/');
+  await orderPage();
+  await tender('cash');
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(useOfflineQueueStore.getState().queue).toHaveLength(1));
+  expect(useOfflineQueueStore.getState().queue[0].tender?.amountPaid).toBe(4.12);
+  expect(recordCashSale.mock.calls.map(([amount]) => amount)).toEqual([4.12]);
 });

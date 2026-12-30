@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   orderSubtotal,
   roundCents,
+  roundTotal,
   calcTax,
   calcChange,
   canCharge,
@@ -39,6 +40,31 @@ describe('roundCents', () => {
 
   it('rounds 0 to 0', () => {
     expect(roundCents(0)).toBe(0);
+  });
+});
+
+describe('roundTotal', () => {
+  // The totals the server stores: domain/settlement.rs and api/tests/cash_settlement/cents.rs.
+  it.each([
+    [0, 0],
+    [1.665, 1.67],
+    [1.664, 1.66],
+    [8.129999999999999, 8.13],
+    [1.0499999999999998, 1.05],
+    // The two nearest numbers to 1.005 lie on either side of the half.
+    [1.005, 1],
+    [1.0050000000000001, 1.01],
+    [4.135, 4.13],
+    // An exact half goes to the even cent.
+    [4.125, 4.12],
+    [4.375, 4.38],
+    [4.625, 4.62],
+    [4.875, 4.88],
+    [16_650, 16_650],
+    [8_910_000, 8_910_000],
+    [120_000_000.125, 120_000_000.12],
+  ])('writes %s as the server does', (total, stored) => {
+    expect(roundTotal(total)).toBe(stored);
   });
 });
 

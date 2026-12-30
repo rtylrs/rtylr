@@ -44,10 +44,8 @@ it.each([
   expect(confirm()).toBe(saved().total);
 });
 
-it('asks once when the server rounds half a cent the other way, then takes its total', () => {
+it('takes an exact half cent to the same cent as the server', () => {
   fill([[3.75, 1, 10]]);
-  expect(useCartStore.getState().total()).toBe(4.125);
-  expect(confirm).toThrow(OrderTotalChangedError);
   expect(useCartStore.getState().total()).toBe(4.12);
   expect(confirm()).toBe(4.12);
 });

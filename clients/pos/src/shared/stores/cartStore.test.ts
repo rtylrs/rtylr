@@ -209,6 +209,28 @@ describe("cartStore", () => {
     expect(getState().subtotal()).toBe(80);
   });
 
+  it.each([
+    [0.5, 3, 5, 1.43],
+    [0.75, 2, 5, 1.43],
+    [0.05, 1, 10, 0.04],
+  ])("ends %s x %s less %s%% on the server's cent", (unitPrice, quantity, percent, total) => {
+    act(() => {
+      getState().addItem({ productId: 1, name: "Gum", unitPrice, quantity });
+      getState().setItemDiscount(getState().items[0].lineId, percent, 0);
+    });
+
+    expect(getState().total()).toBe(total);
+  });
+
+  it("adds a stored tip to the total in cents", () => {
+    act(() => {
+      getState().addItem({ productId: 1, name: "Tea", unitPrice: 3.75, taxRate: 10 });
+      getState().setTip(1.01);
+    });
+
+    expect(getState().total()).toBeCloseTo(4.12 + 1.01, 10);
+  });
+
   it("applies flat discount to item", () => {
     act(() => {
       getState().addItem({ productId: 1, name: "Burger", unitPrice: 100 });
