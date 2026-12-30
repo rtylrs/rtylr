@@ -712,7 +712,8 @@
       "registerRequired": "Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé.",
       "tooMuch": "Ce remboursement dépasse ce qu’il reste sur cette commande. Aucun montant n’a été remboursé. Vérifiez le montant et réessayez.",
       "twoWays": "Un montant comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.5 pour un et demi.",
-      "decimals": "Saisissez un montant avec deux décimales au plus, par exemple 1500 ou 12.50."
+      "decimals": "Saisissez un montant avec deux décimales au plus, par exemple 1500 ou 12.50.",
+      "separators": "Saisissez le montant sans espaces ni séparateurs, par exemple 1500000."
     }
   },
   "receipts": {
