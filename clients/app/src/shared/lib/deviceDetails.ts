@@ -31,7 +31,7 @@ export function getDeviceDetails(userAgent: string): DeviceDetails {
 
   const isTablet =
     /ipad|tablet|playbook|silk/.test(ua) ||
-    (/android/.test(ua) && !/android tv|googletv|smart-tv|tv/.test(ua));
+    (/android/.test(ua) && !/mobile|android tv|googletv|smart-tv|tv/.test(ua));
   const kind: DeviceKind = isTablet
     ? 'tablet'
     : /iphone|android.*mobile|mobile/.test(ua)
