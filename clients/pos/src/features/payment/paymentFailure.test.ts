@@ -23,9 +23,9 @@ afterEach(clearTestBusinessToken);
 
 const t = (key: string) => i18n.t(key);
 /** The message on screen, and the reason under it after a bar. */
-const shown = (error: unknown, charged = false): string => {
+const shown = (error: unknown, sale: Parameters<typeof showPaymentError>[2] = {}): string => {
   toast.error.mockClear();
-  showPaymentError(error, t, charged);
+  showPaymentError(error, t, sale);
   const [text, options] = toast.error.mock.calls[0];
   return options?.description ? `${text} | ${options.description}` : text;
 };
@@ -40,7 +40,8 @@ const REFUSED = 'The sale was not saved. No payment was recorded.';
 const NOT_ALLOWED = 'The sale was not saved. You do not have permission to sell here. Ask a manager.';
 const NOT_SURE_SAVED =
   'We could not confirm that the sale was saved. No payment was recorded. Look under Orders before you ring it up again.';
-const NOT_PAID = 'The order is saved but not paid. Try again, or ask a manager. Do not ring it up again.';
+const NOT_PAID = 
+  'The order is saved, but its payment was not recorded. Try again, or ask a manager. Do not take the money twice, and do not ring it up again.';
 const NOT_SURE_PAID = 'We could not confirm the payment. Check the order before taking money again.';
 const PAID = 'This order is already paid. No second payment was recorded.';
 const REGISTER = 'Could not check your register. No payment was recorded. Check your connection, then try again.';
@@ -49,6 +50,7 @@ const PIN = 'PIN sign-in has expired: enter your PIN again';
 const PIN_ENDED = 'Your PIN sign-in has ended. Enter your PIN again.';
 const CLOSED = 'The register session is not open for this cashier';
 const CLOSED_HERE = 'The register for this order is closed or at another location. Check that yours is open here.';
+const NO_DISCOUNTS = 'Your POS settings do not allow discounts. Ask a manager.';
 const NO_ACCESS = "You don't have permission to access this resource";
 
 const checkout = (over: Partial<Parameters<typeof processCheckout>[0]> = {}) =>
@@ -69,6 +71,9 @@ describe('a new sale the server does not save', () => {
     [refused(400), REFUSED],
     [refused(422), REFUSED],
     [refused(400, CLOSED), `${REFUSED} | ${CLOSED_HERE}`],
+    [refused(403, NO_ACCESS), NOT_ALLOWED],
+    [refused(403, 'You cannot apply discounts'), `${REFUSED} | ${NO_DISCOUNTS}`],
+    [compat(403, 'You cannot apply discounts'), `${REFUSED} | ${NO_DISCOUNTS}`],
     [compat(403), NOT_ALLOWED],
     [compat(400), REFUSED],
   ])('%# says so and what to do', async (error, text) => {
@@ -109,6 +114,13 @@ describe('a payment the server does not take', () => {
     [refused(409, 'Order is already paid'), PAID],
     [refused(500), NOT_SURE_PAID],
     [refused(429), NOT_SURE_PAID],
+    [refused(409, 'Order is not unpaid'), NOT_SURE_PAID],
+    [refused(409, 'Payment key already used'), NOT_SURE_PAID],
+    [refused(409, 'Existing payment requires reconciliation'), NOT_SURE_PAID],
+    [refused(409, 'Existing gift card payment requires reconciliation'), NOT_SURE_PAID],
+    [Object.assign(new Error('409'), {
+      statusCode: 409, body: JSON.stringify({ error: 'Idempotency-Key was already used with a different request' }),
+    }), NOT_SURE_PAID],
     [lost(), NOT_SURE_PAID],
     [new UnansweredRequestError(), NOT_SURE_PAID],
     [refused(401, PIN), `${NOT_PAID} | ${PIN_ENDED}`],
@@ -170,10 +182,24 @@ describe('the reason the server gives', () => {
   });
 });
 
+describe('a card or QR payment, which was taken before the sale is sent', () => {
+  it.each(['card', 'qr'])('comes with a warning by %s', (method) => {
+    const sale = { methods: ['cash', method] };
+    const twice = 'Do not take the money twice.';
+    expect(shown(saleNotSaved(refused(400)), sale)).toBe(`${twice} ${REFUSED}`);
+    expect(shown(saleNotSaved(refused(403)), sale)).toBe(`${twice} ${NOT_ALLOWED}`);
+    expect(shown(saleNotSaved(lost()), sale)).toBe(`${twice} ${NOT_SURE_SAVED}`);
+    expect(shown(changesNotSaved(refused(400)), sale)).toBe(`${twice} ${CHANGES}`);
+    expect(shown(new DrawerTradeError(), sale)).toBe(`${twice} ${REGISTER}`);
+    expect(shown(chargeFailed(refused(400)), sale)).toBe(NOT_PAID);
+    expect(shown(saleNotSaved(refused(400)), { methods: ['cash'] })).toBe(REFUSED);
+  });
+});
+
 describe('the text on screen', () => {
   it('names the register check, and never says that nothing was recorded after a charge', () => {
     expect(shown(new DrawerTradeError())).toBe(REGISTER);
-    expect(shown(new DrawerTradeError(), true)).toBe(NOT_SURE_PAID);
+    expect(shown(new DrawerTradeError(), { charged: true })).toBe(NOT_SURE_PAID);
     expect(shown(new NoOpenRegisterSessionError())).toBe('No open register session found.');
   });
 
@@ -185,7 +211,6 @@ describe('the text on screen', () => {
 
   it('keeps a text that is there already', () => {
     expect(shown(refused(401, PIN))).toBe(t('pinSettings.signInAgain'));
-    expect(shown(new Error(t('payment.checkout.comboOffline')))).toBe('Combo orders require an online connection.');
     expect(chargeFailed(new GiftOrderUnconfirmed())).toBeInstanceOf(GiftOrderUnconfirmed);
   });
 

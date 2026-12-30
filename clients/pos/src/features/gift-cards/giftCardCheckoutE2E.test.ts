@@ -6,10 +6,15 @@ import {
   processCheckout,
 } from '../payment/checkoutWorkflow';
 import { finalizeMultiPayment } from '../payment/multiPaymentWorkflow';
+import { showPaymentError } from '../payment/paymentFailure';
+import i18n from '../../test/i18n';
 import type { CartItem } from '../../shared/stores/cartStore';
+import { DrawerTradeError } from '../close-session/drawerTrade';
 import type { PaymentEntry } from '../../shared/types/pos';
 
 const settleGiftPayment = vi.hoisted(() => vi.fn());
+const toast = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 vi.mock('@voxire/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({ settleGiftPayment }),
@@ -73,10 +78,31 @@ describe('gift card checkout', () => {
 
   it('never settles the remainder or books cash if the server refuses a card', async () => {
     settleGiftPayment.mockRejectedValueOnce({ statusCode: 409 });
-    await expect(processCheckout(checkout)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(processCheckout(checkout)).rejects.toMatchObject({ key: 'payment.failed.paymentRefused' });
     expect(chargeOrder).not.toHaveBeenCalled();
     expect(checkout.enqueueOffline).not.toHaveBeenCalled();
     expect(checkout.recordCashSale).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, "You don't have permission to access this resource"],
+    [400, 'Tenders must exactly cover the order total'],
+    [409, 'Original register session unavailable'],
+  ])('is not sure of a card that is refused with %i after a try without an answer', async (statusCode, message) => {
+    const refusal = Object.assign(new Error('refused'), { statusCode, body: JSON.stringify({ message }) });
+    const text = async () => {
+      const error = await processCheckout({ ...checkout, existingOrderId: 301 }).catch((thrown: unknown) => thrown);
+      showPaymentError(error, (key) => i18n.t(key), { orderId: 301, methods: ['gift_card'] });
+      return toast.error.mock.lastCall?.[0];
+    };
+    const notSure = 'We could not confirm the payment. Check the order before taking money again.';
+    settleGiftPayment.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(refusal);
+    expect(await text()).toBe(notSure);
+    const [first] = settleGiftPayment.mock.calls;
+    expect(await text()).toBe(notSure);
+    expect(settleGiftPayment.mock.calls[1]).toEqual(first);
+    showPaymentError(new DrawerTradeError(), (key) => i18n.t(key), { orderId: 301 });
+    expect(toast.error.mock.lastCall?.[0]).toBe(notSure);
   });
 
   it.each([[20], [15, 15]])('sends the cards and remaining cash together', async (...amounts) => {

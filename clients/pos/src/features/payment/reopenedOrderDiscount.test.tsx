@@ -316,7 +316,8 @@ it('charges lira less their discount', async () => {
   expect(server.state.order).toMatchObject({ total: 8_910_000, change: 0, drawer: 8_910_000 });
 });
 
-const NOT_PAID = 'The order is saved but not paid. Try again, or ask a manager. Do not ring it up again.';
+const NOT_PAID =
+  'The order is saved, but its payment was not recorded. Try again, or ask a manager. Do not take the money twice, and do not ring it up again.';
 const refusal = (statusCode: number, message: string) =>
   Object.assign(new Error(`unexpected status ${statusCode}`), { statusCode, body: JSON.stringify({ message }) });
 
@@ -430,6 +431,45 @@ it.each([
   expect(processPayment).not.toHaveBeenCalled();
   expect(useOfflineQueueStore.getState().queue).toEqual([]);
   expect(useCartStore.getState().items).toHaveLength(1);
+});
+
+it.each([
+  ['a 500', { status: 500, code: 'INTERNAL', message: 'Internal server error' }],
+  ['no answer', { status: 0, code: 'NETWORK', message: 'Failed to fetch' }],
+])('is not sure of an order with an extra after %s, and does not queue it', async (_kind, error) => {
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({
+    productId: 5, name: 'Latte', unitPrice: 4, taxRate: 0, modifiers: [{ id: 9, name: 'Oat milk', priceDelta: 0.75 }],
+  });
+  open('/');
+  await orderPage();
+  await tender('cash');
+  post.mockResolvedValueOnce({ isOk: () => false, isErr: () => true, error });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+  expect(toast.error).toHaveBeenCalledWith(
+    'We could not confirm that the sale was saved. No payment was recorded. Look under Orders before you ring it up again.',
+    expect.objectContaining({ description: undefined }),
+  );
+  expect(useOfflineQueueStore.getState().queue).toEqual([]);
+  expect(recordCashSale).not.toHaveBeenCalled();
+});
+
+it('says that a sale is stored when the drawer check fails after it was queued', async () => {
+  newCart();
+  open('/');
+  await orderPage();
+  await tender('cash');
+  createOrder.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  const stop = useOfflineQueueStore.subscribe(({ queue }) => {
+    if (queue.length) useCashDrawerStore.setState({ opened: false });
+  });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(toast.warning.mock.calls.length + toast.error.mock.calls.length).toBe(1));
+  stop();
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(toast.warning).toHaveBeenCalledWith('Cash order saved offline. It will sync when connection returns.');
+  expect(useOfflineQueueStore.getState().queue).toHaveLength(1);
 });
 
 it('pays such an order from Orders after Complete Order', async () => {
