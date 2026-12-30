@@ -156,6 +156,21 @@ jobs:
             internal/modules/pos/sql/schema/pos/zz_pos_order_money_precision.sql \
             ../../.github/scripts/money-precision-orders-seed.sql \
             pos_orders pos_order_items crm_customers
+      - name: Refund cash part reaches the refunds table production has
+        run: |
+          refunds() { docker exec settlement-mysql mysql -uroot -pfixture -N "$1" -e 'SHOW CREATE TABLE pos_refunds' | sed 's/ AUTO_INCREMENT=[0-9]*//'; }
+          fresh=$(refunds readregression)
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE refund_upgrade;
+            CREATE TABLE refund_upgrade.pos_refunds LIKE readregression.pos_refunds'
+          docker exec settlement-mysql mysql -uroot -pfixture refund_upgrade -e 'ALTER TABLE pos_refunds DROP COLUMN cash_amount;
+            INSERT INTO pos_refunds (owner_id,business_id,order_id,amount) VALUES (1,1,1,12.34)'
+          for db in readregression refund_upgrade refund_upgrade; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture "$db" < internal/modules/pos/orders/sql/migration_20261229_refund_cash_amount.sql
+          done
+          test "$fresh" = "$(refunds readregression)"
+          test "$fresh" = "$(refunds refund_upgrade)"
+          # A refund from before the column says nothing about its cash part.
+          test "$(docker exec settlement-mysql mysql -uroot -pfixture -N refund_upgrade -e 'SELECT amount, cash_amount IS NULL FROM pos_refunds')" = "$(printf '12.34\t1')"
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
