@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18n from 'i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportLeadRowsBody } from '@voxire/voxie/crm/sales/v1/types';
 import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
 
-const mocks = vi.hoisted(() => ({ send: vi.fn() }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), finish: vi.fn(), toast: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: mocks.toast, success: vi.fn() } }));
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@tanstack/react-query', () => ({
@@ -26,7 +27,7 @@ vi.mock('./data/queries', () => ({
   importClient: {
     startLeadImport: async () => ({ import: { id: '9' } }),
     importLeadRows: mocks.send,
-    finishLeadImport: async () => ({}),
+    finishLeadImport: mocks.finish,
   },
   salesErrorMessage: () => 'failed',
   useLeadImports: () => ({ data: [] }),
@@ -44,6 +45,7 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mocks.send.mockResolvedValue({ results: [] });
+    mocks.finish.mockResolvedValue({});
     await initTestI18nFrom(locales, language);
   });
 
@@ -190,7 +192,35 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
     expect(await screen.findByText(words.import.stopped)).toBeInTheDocument();
     expect(screen.queryByText(words.import.finished)).toBeNull();
     const [, cedar, olive] = parseCsv(await download(2), ';');
-    expect(cedar).toEqual(['Cedar', '8,50', words.import.unconfirmed]);
+    expect(cedar).toEqual(['Cedar', '8,50', words.import.maybeSaved]);
+    expect(screen.getByRole('button', { name: words.import.viewLeads })).toBeInTheDocument();
+    expect(
+      screen.getByText(i18n.t('crmSales.import.maybeSavedNote', { button: words.import.viewLeads }))
+    ).toBeInTheDocument();
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
     expect(olive?.slice(0, 2)).toEqual(['Olive', '1.500 ?']);
+  });
+
+  it('is finished, without an error message, when only the closing call fails', async () => {
+    mocks.finish.mockRejectedValueOnce(Object.assign(new Error('closed'), { statusCode: 409 }));
+    render(<LeadImport />);
+    choose('Company;Deal value\nCedar;8,50\n');
+    await screen.findByText('8.50');
+    fireEvent.click(start());
+    expect(await screen.findByText(words.import.finished)).toBeInTheDocument();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('keeps the marks when the language changes on the result page', async () => {
+    render(<LeadImport />);
+    choose('Company;Deal value\nCedar;8.50\nOlive;2k\nPine;1,500\n');
+    await screen.findByRole('region', { name: words.import.unreadTitle });
+    fireEvent.click(start());
+    await screen.findByText(words.import.finished);
+    const held = language === 'fr' ? 2 : 1;
+    await act(() => i18n.changeLanguage(language === 'fr' ? 'en' : 'fr'));
+    const offered = await download(held);
+    expect(offered).toContain('Olive;2k ?;');
+    expect(offered.includes('Pine;"1,500 ?";')).toBe(language === 'fr');
   });
 });
