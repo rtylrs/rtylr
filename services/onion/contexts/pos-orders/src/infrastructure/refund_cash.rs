@@ -22,7 +22,8 @@ pub(super) async fn order_cash(
             CAST(COALESCE(SUM(COALESCE(r.cash_amount,IF(o.payment_method='cash',r.amount,0))),0) AS CHAR) refunded,
             CAST(COALESCE(SUM(r.amount),0) AS CHAR) returned
          FROM pos_orders o LEFT JOIN pos_refunds r ON r.business_id=o.business_id AND r.order_id=o.id
-         WHERE o.business_id=? AND o.id=? AND o.payment_status IN ('paid','refunded') GROUP BY o.id",
+         WHERE o.business_id=? AND o.id=? AND o.payment_status IN ('paid','refunded')
+         GROUP BY o.id,o.cash_amount,o.payment_method,o.total",
     )
     .bind(business)
     .bind(order)
