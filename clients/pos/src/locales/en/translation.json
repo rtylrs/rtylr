@@ -166,7 +166,7 @@
       "saleNotAllowed": "The sale was not saved. You do not have permission to sell here. Ask a manager.",
       "saleUnconfirmed": "We could not confirm that the sale was saved. No payment was recorded. Look under Orders before you ring it up again.",
       "changesNotSaved": "The changes to this order could not be saved. No payment was recorded. Try again, or ask a manager.",
-      "paymentRefused": "The order is saved, but its payment was not recorded. Try again, or ask a manager. Do not take the money twice, and do not ring it up again.",
+      "paymentRefused": "The order is saved, but its payment is not recorded. Try again or ask a manager, and do not enter the order again.",
       "notTwice": "Do not take the money twice.",
       "alreadyPaid": "This order is already paid. No second payment was recorded.",
       "unconfirmed": "We could not confirm the payment. Check the order before taking money again.",
