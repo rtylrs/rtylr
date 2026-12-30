@@ -16,6 +16,9 @@ export class DrawerTradeError extends TranslatableError {
   }
 }
 
+/** A request to the server got no answer in time, so nobody knows whether it did its work. */
+export class UnansweredRequestError extends DrawerTradeError {}
+
 interface DrawerTrade {
   scope: CloseScope;
   /** Recheck after any asynchronous preparation, immediately before posting. */

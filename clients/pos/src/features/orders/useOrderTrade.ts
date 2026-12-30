@@ -8,7 +8,7 @@ import { useRegisterSessionStore } from '../../shared/stores/registerSessionStor
 import { closeIdentity, trustedSessionId } from '../close-session/closeIdentity';
 import { markDrawerMovement } from '../close-session/drawerMovement';
 import { resolveCloseSessionId, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
-import { DrawerTradeError, withDrawerTrade } from '../close-session/drawerTrade';
+import { DrawerTradeError, UnansweredRequestError, withDrawerTrade } from '../close-session/drawerTrade';
 import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import { withinLimit } from '../offline-queue/sendLimit';
 import { isPaidOrder } from './paidCart';
@@ -140,7 +140,7 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
           return result;
         } catch (error) {
           controller.abort();
-          if (error instanceof Error && error.name === 'NoAnswerInTimeError') throw new DrawerTradeError();
+          if (error instanceof Error && error.name === 'NoAnswerInTimeError') throw new UnansweredRequestError();
           throw error;
         }
       };
