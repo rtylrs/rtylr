@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
+import { GuideMarker } from '@voxire/guide';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -64,7 +66,9 @@ const MenuReviewsPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <Star size={18} style={{ color: 'var(--dash-text-muted)' }} />
-              <h1 className="text-lg font-semibold">{t('common.nav.menuReviews')}</h1>
+              <GuideBeside guide="menu.reviews" className="min-h-11 gap-4 pe-4">
+                <h1 className="text-lg font-semibold">{t('common.nav.menuReviews')}</h1>
+              </GuideBeside>
             </div>
             <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-muted)' }}>
               {t('design.pagesEditor.reviewsHint')}
@@ -91,9 +95,11 @@ const MenuReviewsPage: React.FC = () => {
               className="flex items-center gap-2 rounded-lg border px-3 py-1.5"
               style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
             >
-              <label htmlFor="reviews-live-toggle" className="text-xs font-medium cursor-pointer">
-                {t('design.menuApp.enableReviewsPage')}
-              </label>
+              <GuideBeside guide="menu.reviews.publish" className="min-h-11 gap-4 pe-4">
+                <label htmlFor="reviews-live-toggle" className="text-xs font-medium cursor-pointer">
+                  {t('design.menuApp.enableReviewsPage')}
+                </label>
+              </GuideBeside>
               <Switch
                 id="reviews-live-toggle"
                 disabled={isSaving || isPublishing}
@@ -181,7 +187,7 @@ const MenuReviewsPage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredReviews.map((rev) => (
+            {filteredReviews.map((rev, index) => (
               <div
                 key={rev.id}
                 className="rounded-xl border p-4 space-y-2"
@@ -220,7 +226,10 @@ const MenuReviewsPage: React.FC = () => {
                   </div>
                 </div>
                 <p className="text-sm">{rev.comment}</p>
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {index === 0 && (
+                    <GuideMarker topic="menu.reviews.moderate" className="mx-4 my-4" />
+                  )}
                   {rev.status !== 'approved' && (
                     <Button
                       size="sm"
@@ -245,6 +254,7 @@ const MenuReviewsPage: React.FC = () => {
                       {t('design.pagesEditor.hide')}
                     </Button>
                   )}
+                  {index === 0 && <GuideMarker topic="menu.reviews.delete" className="mx-4 my-4" />}
                   <Button
                     size="sm"
                     variant="ghost"
