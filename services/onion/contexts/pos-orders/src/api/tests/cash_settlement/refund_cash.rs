@@ -295,6 +295,42 @@ async fn a_refund_without_a_cash_part_counts_as_it_always_did() -> sqlx::Result<
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn an_order_says_how_much_of_it_was_refunded_in_any_way() -> sqlx::Result<()> {
+    let shop = Shop::open("USD").await?;
+    let split = shop
+        .sale(Some(shop.till), "card", "100.00", Some("40.00"))
+        .await?;
+    let other = shop
+        .sale(Some(shop.till), "cash", "100.00", Some("100.00"))
+        .await?;
+    let refunded = |detail: Value| {
+        (
+            detail["refunded"].as_f64(),
+            detail["cash_refunded"].as_f64(),
+        )
+    };
+    assert_eq!(refunded(shop.detail(split).await), (Some(0.), Some(0.)));
+
+    for (key, refund, all, cash) in [
+        ("card only", body(30., 0.), 30., 0.),
+        ("some cash", body(20.5, 10.), 50.5, 10.),
+        ("unsaid", unsaid(9.5), 60., 10.),
+    ] {
+        let (status, answer) = shop.refund(split, key, refund).await;
+        assert_eq!(status, 200, "{key}: {answer}");
+        assert_eq!(
+            refunded(shop.detail(split).await),
+            (Some(all), Some(cash)),
+            "{key}"
+        );
+    }
+    // The refunds of one order never show on another.
+    assert_eq!(refunded(shop.detail(other).await), (Some(0.), Some(0.)));
+    shop.clear().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn the_cash_part_never_exceeds_the_refund_or_the_cash_taken() -> sqlx::Result<()> {
     let shop = Shop::open("USD").await?;
     let split = shop
