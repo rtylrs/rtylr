@@ -265,6 +265,8 @@ const InvoiceDetail: React.FC = () => {
   // The server refuses to send a paid or cancelled invoice. A draft is sent
   // for the first time; anything else goes to the client again.
   const sendable = invoice.status !== 'Paid' && invoice.status !== 'Cancelled';
+  // The server refuses to void an invoice that has a payment.
+  const voidable = sendable && !(invoice.paid ?? 0);
   const balanceDue = Math.max(0, invoice.amount - (invoice.paid ?? 0));
   const invoiceNumber = invoice.number?.trim() || invoice.id;
 
@@ -331,7 +333,7 @@ const InvoiceDetail: React.FC = () => {
                   : t('financeInvoices.detail.sendAgain')}
               </button>
             )}
-            {canSendInvoice && invoice.status !== 'Paid' && invoice.status !== 'Cancelled' && (
+            {canSendInvoice && voidable && (
               <button
                 type="button"
                 style={{
