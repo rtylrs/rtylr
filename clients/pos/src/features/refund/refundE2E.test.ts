@@ -1,7 +1,7 @@
 /**
  * End-to-end: processRefund chains API call → cash drawer adjustment.
  * Cash drawer movement is driven by the tender the cashier confirms in the
- * Refund UI, and the full-refund total comes from server order data first.
+ * Refund UI.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { processRefund } from './refundWorkflow';
@@ -13,10 +13,8 @@ describe('processRefund - full cash refund', () => {
 
     await processRefund({
       orderId: '1',
-      fullRefund: true,
-      amountInput: '',
+      amount: 50,
       reason: 'Customer changed mind',
-      orderTotal: 50,
       cashPart: 'all',
       refundOrder,
       recordCashRefund,
@@ -39,10 +37,8 @@ describe('processRefund - full card refund', () => {
 
     await processRefund({
       orderId: '2',
-      fullRefund: true,
-      amountInput: '',
+      amount: 50,
       reason: 'Wrong item',
-      orderTotal: 50,
       cashPart: 'none',
       refundOrder,
       recordCashRefund,
@@ -61,8 +57,7 @@ describe('processRefund - partial refund', () => {
 
     await processRefund({
       orderId: '1',
-      fullRefund: false,
-      amountInput: '20',
+      amount: 20,
       reason: 'Partial complaint',
       cashPart: 'all',
       refundOrder,
@@ -80,8 +75,7 @@ describe('processRefund - partial refund', () => {
     await expect(
       processRefund({
         orderId: '1',
-        fullRefund: false,
-        amountInput: '0',
+        amount: 0,
         reason: 'Test',
         cashPart: 'all',
         refundOrder,
@@ -98,8 +92,7 @@ describe('processRefund - partial refund', () => {
 
     await processRefund({
       orderId: '1',
-      fullRefund: false,
-      amountInput: '20',
+      amount: 20,
       reason: 'Partial complaint',
       cashPart: 5,
       refundOrder,
@@ -120,8 +113,7 @@ describe('processRefund - API failure', () => {
     await expect(
       processRefund({
         orderId: '1',
-        fullRefund: false,
-        amountInput: '15',
+        amount: 15,
         reason: 'Test failure',
         cashPart: 'all',
         refundOrder,

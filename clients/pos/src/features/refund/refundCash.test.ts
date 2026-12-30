@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cashChoice, cashLimit, readCashPart } from './refundCash';
+import { cashChoice, cashFits, cashLimit, leftToRefund, readMoney } from './refundCash';
 
 describe('cashChoice', () => {
   it.each([
@@ -30,22 +30,61 @@ describe('cashLimit', () => {
   });
 });
 
-describe('readCashPart', () => {
+describe('leftToRefund', () => {
   it.each([
-    ['0', 0],
-    ['40', 40],
-    ['12.35', 12.35],
-    ['', null],
-    ['-1', null],
-    ['40.01', null],
-    ['1.234', null],
-    ['abc', null],
-  ])('reads %j', (typed, cash) => {
-    expect(readCashPart(typed, 100, 40)).toBe(cash);
+    ['an order never refunded', { total: 100, refunded: 0 }, 30, 100],
+    ['an order refunded in part', { total: 100, refunded: 30.1 }, 100, 69.9],
+    ['an order refunded in full', { total: 100, refunded: 100 }, 100, 0],
+    ['a tip refunded on top of the total', { total: 10, refunded: 12 }, 10, 0],
+    ['a server that does not say', { total: 100 }, 30, 100],
+    ['an order without a total', { total: 0 }, 30, 30],
+    ['an order that is not read', null, 30, 30],
+    ['no order and no receipt', null, undefined, 0],
+  ] as const)('reads %s', (_name, order, receipt, left) => {
+    expect(leftToRefund(order, receipt)).toBe(left);
   });
+});
 
-  it('is never more than the refund itself', () => {
-    expect(readCashPart('20', 15, 40)).toBeNull();
-    expect(readCashPart('15', 15, 40)).toBe(15);
+describe('readMoney', () => {
+  const cases: [string, string, string | number][] = [
+    ['0', 'en', 0],
+    ['40', 'en', 40],
+    ['12.35', 'en', 12.35],
+    ['1,50', 'en', 1.5],
+    ['1,50', 'ar', 1.5],
+    ['1,50', 'fr', 1.5],
+    ['1,500', 'en', 1500],
+    ['1,500', 'ar', 1500],
+    ['1,500', 'fr', 'twoWays'],
+    ['1.500', 'en', 'decimals'],
+    ['1.500', 'ar', 'decimals'],
+    ['1.500', 'fr', 'decimals'],
+    ['12.345', 'en', 'decimals'],
+    ['12.345', 'ar', 'decimals'],
+    ['12.345', 'fr', 'decimals'],
+    ['12,3456', 'fr', 'decimals'],
+    ['\u0661\u0662\u066b\u0665\u0660', 'ar', 12.5],
+    ['\u0661\u066c\u0665\u0660\u0660', 'ar', 1500],
+    ['\u0661\u0662\u066b\u0663\u0664\u0665', 'ar', 'decimals'],
+    ['89,500,000', 'en', 89500000],
+    ['', 'en', 'amount'],
+    ['-1', 'en', 'amount'],
+    ['1e3', 'en', 'amount'],
+    ['abc', 'en', 'amount'],
+  ];
+  it.each(cases)('reads %j in %s as %s', (typed, locale, read) => {
+    expect(readMoney(typed, locale)).toEqual(typeof read === 'number' ? { value: read } : { problem: read });
+  });
+});
+
+describe('cashFits', () => {
+  it.each([
+    [40, 100, 40, true],
+    [40.01, 100, 40, false],
+    [15, 15, 40, true],
+    [20, 15, 40, false],
+    [0, 15, 40, true],
+  ])('says whether %s of a refund of %s fits %s left', (cash, refund, left, fits) => {
+    expect(cashFits(cash, refund, left)).toBe(fits);
   });
 });

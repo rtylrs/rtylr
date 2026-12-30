@@ -1,4 +1,6 @@
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
+import { readsTwoWays, typedDecimal } from '../../shared/utils/amount';
+import { normalizeDigits } from '../../shared/utils/digits';
 
 /** What goes back in cash: the whole refund, none of it, or the amount the cashier gave. */
 export type CashPart = 'all' | 'none' | number;
@@ -38,10 +40,39 @@ export function cashLimit(choice: CashChoice, inCash: boolean, refund: number): 
   return toCents(refund) > toCents(choice.left) ? choice.left : null;
 }
 
-/** The cash part a cashier typed, or null when it is not an amount this refund can give back in cash. */
-export function readCashPart(typed: string, refund: number, left: number): number | null {
-  if (typed.trim() === '') return null;
-  const cash = Number(typed);
-  if (!Number.isFinite(cash) || cash < 0 || toCents(cash) / 100 !== cash) return null;
-  return toCents(cash) <= Math.min(toCents(refund), toCents(left)) ? cash : null;
+/**
+ * What a full refund gives back: the order's total less what went back before.
+ * The receipt on this till stands in for an order that is not read; 0 when
+ * neither has a total or nothing is left.
+ */
+export function leftToRefund(order: Pick<Order, 'total' | 'refunded'> | null, receiptTotal = 0): number {
+  if (!order?.total) return receiptTotal;
+  return Math.max(toCents(order.total) - toCents(order.refunded ?? 0), 0) / 100;
+}
+
+/** An amount of money as typed, or why it is not one the server can keep. */
+export type TypedMoney =
+  | { value: number }
+  | { problem: 'twoWays' | 'decimals' | 'amount' };
+
+const DECIMALS_KEPT = 2;
+const TOO_MANY_DECIMALS = /^\d+[.,\u066b]\d{3,}$/;
+
+/**
+ * Reads typed money. More than two decimals are refused, even zeros: "1.500"
+ * is as likely to mean fifteen hundred as one and a half.
+ */
+export function readMoney(typed: string, locale: string): TypedMoney {
+  if (readsTwoWays(typed, locale)) return { problem: 'twoWays' };
+  const plain = typedDecimal(typed, locale);
+  if (plain === null) {
+    return { problem: TOO_MANY_DECIMALS.test(normalizeDigits(typed.trim())) ? 'decimals' : 'amount' };
+  }
+  if ((plain.split('.')[1] ?? '').length > DECIMALS_KEPT) return { problem: 'decimals' };
+  return { value: Number(plain) };
+}
+
+/** Whether a refund can give back this much in cash. */
+export function cashFits(cash: number, refund: number, left: number): boolean {
+  return toCents(cash) <= Math.min(toCents(refund), toCents(left));
 }
