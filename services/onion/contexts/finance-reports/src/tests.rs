@@ -114,3 +114,53 @@ async fn lifetime_totals_read_two_and_three_decimals() -> sqlx::Result<()> {
         .await?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn the_dashboard_lists_what_open_invoices_still_owe_after_their_due_date() -> sqlx::Result<()>
+{
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let (b, other) = (9_605_001_i64, 9_605_002_i64);
+    let clean = format!("DELETE FROM finance_invoices WHERE business_id IN ({b},{other})");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES
+        ({b},{b},'cancelled','A','cancelled','2026-01-01','2026-01-02',50,0,50,'USD'),
+        ({b},{b},'void','A','void','2026-01-01','2026-01-03',50,0,50,'USD'),
+        ({b},{b},'draft','A','draft','2026-01-01','2026-01-04',50,0,50,'USD'),
+        ({b},{b},'settled','A','overdue','2026-01-01','2026-01-05',50,50,0,'USD'),
+        ({b},{b},'sent','A','sent','2026-01-01','2026-01-06',10,0,10,'USD'),
+        ({b},{b},'viewed','A','viewed','2026-01-01','2026-01-07',20,0,20,'USD'),
+        ({b},{b},'partial','A','partial','2026-01-01','2026-01-08',30,5,25,'USD'),
+        ({b},{b},'overdue','A','overdue','2026-01-01','2026-01-09',40,0,40,'USD'),
+        ({b},{b},'one cent','A','partial','2026-01-01','2026-01-10',10,9.99,0.01,'USD'),
+        ({b},{b},'sixth','A','sent','2026-01-01','2026-01-11',5,0,5,'USD'),
+        ({b},{b},'due today','A','sent','2026-01-01','2026-01-20',60,0,60,'USD'),
+        ({other},{other},'other','B','sent','2026-01-01','2026-01-06',70,0,70,'USD')")))
+        .execute(&pool).await?;
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 1, 20).unwrap();
+    let dashboard = Store(pool.clone()).dashboard(b, today).await?;
+    let listed: Vec<_> = dashboard
+        .overdue_invoices
+        .iter()
+        .map(|i| (i.invoice_number.as_str(), i.amount_due, i.days_overdue))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("sent", 10., 14),
+            ("viewed", 20., 13),
+            ("partial", 25., 12),
+            ("overdue", 40., 11),
+            ("one cent", 0.01, 10)
+        ]
+    );
+    assert_eq!(dashboard.overdue_invoice_count, 6);
+    assert_eq!(dashboard.overdue_amount, 100.01);
+    assert_eq!(dashboard.total_receivable, 160.01);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    Ok(())
+}

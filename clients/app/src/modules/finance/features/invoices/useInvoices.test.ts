@@ -345,3 +345,33 @@ describe('useRecordPayment', () => {
     );
   });
 });
+
+describe('the Finance dashboard after a change to an invoice', () => {
+  const DASHBOARD = ['finance', 'finance-dashboard'];
+
+  const open = () => {
+    const client = new QueryClient();
+    client.setQueryData(DASHBOARD, {});
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client }, children);
+    return { wrapper, stale: () => client.getQueryState(DASHBOARD)?.isInvalidated };
+  };
+
+  it.each(['Cancelled', 'Sent'] as const)('is read again when it is %s', async (status) => {
+    mockInvoicesClient.updateInvoiceStatus.mockResolvedValue({ message: 'ok' });
+    const { wrapper, stale } = open();
+    const { result } = renderHook(() => useUpdateInvoiceStatus(), { wrapper });
+    expect(stale()).toBe(false);
+    await act(() => result.current.mutateAsync({ id: '1', status }));
+    expect(stale()).toBe(true);
+  });
+
+  it('is read again when it is paid', async () => {
+    mockPaymentsClient.recordPayment.mockResolvedValue({ message: 'ok' });
+    const { wrapper, stale } = open();
+    const { result } = renderHook(() => useRecordPayment(), { wrapper });
+    const payment = { id: '1', amount: 5, currency: 'USD', paymentDate: '2026-06-01' };
+    await act(() => result.current.mutateAsync({ ...payment, reference: '' }));
+    expect(stale()).toBe(true);
+  });
+});

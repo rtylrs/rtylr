@@ -82,8 +82,8 @@ model ListAuditRequest {
   /**
    * location_id is the till's location. A till always sends it, with its PIN
    * employee's token in X-POS-Operator-Token; it decides what that person may
-   * see. Leaving it out reads every location, which needs History at every
-   * location.
+   * see. Leaving it out reads every location the caller may read all of
+   * History at, and is refused when there is none.
    */
   @query("location_id")
   @encode(string)
@@ -112,6 +112,29 @@ model ListAuditRequest {
   @query("entity_type")
   entity_type: string;
 
+  /**
+   * min_amount keeps lines whose amount is at least this, as a decimal string
+   * such as "12.50". The amount is the one the till shows on the line, whatever
+   * its direction. Needs currency.
+   */
+  @query("min_amount")
+  min_amount: string;
+
+  /** max_amount keeps lines whose amount is at most this. Needs currency. */
+  @query("max_amount")
+  max_amount: string;
+
+  /**
+   * currency is the one the amounts are in, such as "USD". Amounts are never
+   * converted, so a line in another currency does not match.
+   */
+  @query("currency")
+  currency: string;
+
+  /** person keeps lines whose person's name, as the line shows it, contains this. */
+  @query("person")
+  person: string;
+
   /** Maximum lines to return. Defaults to 50 and is capped at 100. */
   @query("limit")
   limit: int32;
@@ -127,8 +150,16 @@ model ListAuditResponse {
 
   /**
    * scope is what the caller was allowed to see: own (their own lines at
-   * this location, last 24 hours), location (everyone at this location) or
-   * business (every location).
+   * this location, last 24 hours), location (everyone at this location, or at
+   * each location they may read when none was asked for) or business (every
+   * location).
    */
   scope: string;
+
+  /**
+   * applied_filters names the amount, person and group filters this answer was
+   * narrowed by. A server that does not know a filter ignores it, so a reader
+   * checks here before calling the lines filtered.
+   */
+  applied_filters?: string[];
 }

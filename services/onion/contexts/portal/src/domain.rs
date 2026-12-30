@@ -128,13 +128,19 @@ const WORKSPACE_ITEMS: &[Item] = &[
     },
     Item {
         id: "roles",
-        label: "Permissions",
+        label: "Roles",
         required: false,
         bottom: false,
     },
     Item {
         id: "auditLog",
         label: "Audit Log",
+        required: false,
+        bottom: false,
+    },
+    Item {
+        id: "tillHistory",
+        label: "Till history",
         required: false,
         bottom: false,
     },
@@ -549,4 +555,50 @@ pub fn describe_order(area: &Area, arrangement: &Arrangement) -> String {
     }
     text.push('.');
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NAVIGATION: &str =
+        include_str!("../../../internal/modules/portal/internal/catalog/navigation.json");
+
+    #[test]
+    fn the_sidebar_items_are_the_ones_the_portal_is_checked_against() {
+        let map: serde_json::Value = serde_json::from_str(NAVIGATION).unwrap();
+        for name in AREAS {
+            let expected: Vec<_> = map[name]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| {
+                    (
+                        item["id"].as_str().unwrap(),
+                        item["label"].as_str().unwrap(),
+                    )
+                })
+                .collect();
+            let known: Vec<_> = area(name)
+                .unwrap()
+                .items
+                .iter()
+                .map(|item| (item.id, item.label))
+                .collect();
+            assert_eq!(known, expected);
+        }
+    }
+
+    #[test]
+    fn an_arrangement_keeps_the_till_history_where_it_was_put() {
+        let workspace = area(WORKSPACE).unwrap();
+        let sent = Arrangement {
+            top: vec!["tillHistory".into(), "dashboard".into()],
+            hidden: vec!["groups".into()],
+            ..Default::default()
+        };
+        let kept = workspace.resolve(Some(&sent));
+        assert_eq!(kept.top[0], "tillHistory");
+        assert_eq!(kept.hidden, ["groups"]);
+    }
 }

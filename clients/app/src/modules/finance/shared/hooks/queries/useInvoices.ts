@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseMutationResult,
 } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -95,6 +96,13 @@ export function withIdempotencyKey<TData, TError, TVariables>(
   };
 }
 
+/** Refreshes what a change to an invoice's status or payments can move. */
+export function refreshInvoice(queryClient: QueryClient, id: string): void {
+  void queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
+  void queryClient.invalidateQueries({ queryKey: ['finance', 'invoice', id] });
+  void queryClient.invalidateQueries({ queryKey: ['finance', 'finance-dashboard'] });
+}
+
 export const useSendInvoice = () => {
   const queryClient = useQueryClient();
   const { t } = useTranslation('financeCommon');
@@ -112,8 +120,7 @@ export const useSendInvoice = () => {
       return { message: res.message ?? '' };
     },
     onSuccess: (_data: SendInvoiceResponse, variables: Keyed<SendInvoiceRequest>) => {
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['finance', 'invoice', variables.invoiceId] });
+      refreshInvoice(queryClient, variables.invoiceId);
       const to = variables.clientEmail?.trim();
       toast.success(to ? t('financeInvoices.sent', { to }) : t('financeInvoices.send.markedSent'));
     },

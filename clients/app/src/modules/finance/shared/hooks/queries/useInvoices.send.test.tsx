@@ -36,7 +36,7 @@ describe('useSendInvoice', () => {
     mockClient.sendInvoice.mockResolvedValue({ message: 'sent' });
   });
 
-  it('invalidates both the invoice list and the sent invoice detail', async () => {
+  it('invalidates the invoice list, the sent invoice detail and the dashboard', async () => {
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
     const { result } = renderHook(() => useSendInvoice(), {
@@ -49,5 +49,6 @@ describe('useSendInvoice', () => {
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoices'] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'invoice', 'inv-9'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['finance', 'finance-dashboard'] });
   });
 });

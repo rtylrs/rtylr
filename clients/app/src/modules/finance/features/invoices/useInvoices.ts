@@ -15,6 +15,7 @@ import { InvoicePaymentServiceClient } from '@voxire/voxie/finance/invoices/paym
 import type { Invoice } from '../../shared/services/financeApi';
 import { invoiceSchema } from '../../shared/schemas/invoices';
 import {
+  refreshInvoice,
   useListInvoices,
   withIdempotencyKey,
   type Keyed,
@@ -221,14 +222,10 @@ export function useUpdateInvoiceStatus() {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: Invoice['status'] }) =>
       invoicesClient.updateInvoiceStatus({ id, body: { status: STATUS_TO_API[status] } }),
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ['finance', 'invoices'] });
-      qc.invalidateQueries({ queryKey: ['finance', 'invoice', variables.id] });
-    },
+    onSuccess: (_data, variables) => refreshInvoice(qc, variables.id),
     onError: (error, variables) => {
       // A refusal can mean that somebody else changed the invoice meanwhile.
-      qc.invalidateQueries({ queryKey: ['finance', 'invoices'] });
-      qc.invalidateQueries({ queryKey: ['finance', 'invoice', variables.id] });
+      refreshInvoice(qc, variables.id);
       toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));
     },
   });
@@ -303,10 +300,7 @@ export function useRecordPayment() {
         },
         { headers: { 'Idempotency-Key': idempotencyKey } }
       ),
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ['finance', 'invoices'] });
-      qc.invalidateQueries({ queryKey: ['finance', 'invoice', variables.id] });
-    },
+    onSuccess: (_data, variables) => refreshInvoice(qc, variables.id),
     onError: (error) => toast.error(getOneKitErrorMessage(error, t('financeErrors.generic'))),
   });
 

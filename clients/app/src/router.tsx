@@ -16,6 +16,7 @@ import { FullScreenLoader } from './shared/components/FullScreenLoader';
 import { BusinessRoute } from './shared/utils/BusinessRoute';
 import NoMatch from './features/extras/NoMatch';
 import { createFlowRoutes } from './modules/flow/routes';
+import { tillHistorySearchSchema } from './features/activity/till/search';
 import { AppFlagGuard, FLAG_KEYS, isTenantMenuHost, resolveAppUrl } from '@voxire/config';
 import { createCrmRoutes } from './modules/crm/routes';
 import { createHrRoutes } from './modules/hr/routes';
@@ -57,6 +58,7 @@ const Groups = React.lazy(() => import('./features/team/Groups'));
 const GroupDetail = React.lazy(() => import('./features/team/GroupDetail'));
 const Roles = React.lazy(() => import('./features/permissions/Roles'));
 const Audit = React.lazy(() => import('./features/activity/Audit'));
+const TillHistory = React.lazy(() => import('./features/activity/till/TillHistory'));
 const Notifications = React.lazy(() => import('./features/notifications/Notifications'));
 
 const ThemeCustomizer = React.lazy(() => import('./features/extras/Theme'));
@@ -311,6 +313,18 @@ const auditRoute = createRoute({
     return canManageDash(user) ? wrap(<Audit />) : <Navigate to="/" replace />;
   },
 });
+// Not for Dash managers only: a location's manager may read its History.
+const tillHistoryRoute = createRoute({
+  getParentRoute: () => businessRoute,
+  path: '/audit/till',
+  validateSearch: tillHistorySearchSchema,
+  component: () =>
+    wrap(
+      <AppFlagGuard flag={FLAG_KEYS.APP_POS_REGISTER}>
+        <TillHistory />
+      </AppFlagGuard>
+    ),
+});
 
 const notificationsRoute = createRoute({
   getParentRoute: () => businessRoute,
@@ -438,6 +452,7 @@ function buildPortalRouteTree() {
       teamMemberDetailRoute,
       rolesRoute,
       auditRoute,
+      tillHistoryRoute,
       notificationsRoute,
       notificationsSettingsRedirectRoute,
       accountRedirectRoute,
