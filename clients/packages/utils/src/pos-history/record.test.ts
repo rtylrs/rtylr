@@ -6,6 +6,7 @@ import {
   lineSummary,
   personName,
   reasonList,
+  splitRejection,
   recordRows,
   reviewedKey,
   valueKey,
@@ -572,6 +573,20 @@ describe('a reviewed entry', () => {
 
   it('picks the reason of a confirmed entry from the cash list', () => {
     expect(reasonList({ action })).toBe('cash');
+    expect(reasonList({ action, after: { review_status: 'approved' } })).toBe('cash');
+  });
+
+  it('picks the reason of a rejected entry from the correction list', () => {
+    expect(reasonList({ action, after: { review_status: 'rejected' } })).toBe('correction');
+  });
+
+  it.each([
+    ['wrong_amount', 'wrong_amount', null],
+    ['wrong_amount: Typed 25: not 12', 'wrong_amount', 'Typed 25: not 12'],
+    ['Wrong till: Typed 25', 'Wrong till: Typed 25', null],
+    ['أُدخل بالخطأ', 'أُدخل بالخطأ', null],
+  ])('takes the note off a listed reason, and leaves other text whole: %s', (text, reason, note) => {
+    expect(splitRejection(text)).toEqual({ reason, note });
   });
 
   it('says when the entry was made without a PIN, and nothing when it was not', () => {
