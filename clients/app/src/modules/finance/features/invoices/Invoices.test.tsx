@@ -121,6 +121,26 @@ describe('Invoices table layout', () => {
   });
 });
 
+describe('Invoices payment', () => {
+  it('is offered on open invoices only', () => {
+    const statuses = ['Draft', 'Sent', 'Overdue', 'Paid', 'Cancelled'];
+    useInvoicesMock.mockReturnValue({
+      data: {
+        invoices: statuses.map((status) => ({ ...invoice, id: status, status })),
+        hasMore: false,
+      },
+      isLoading: false,
+    });
+    render(<Invoices />);
+
+    const offered = screen.getAllByRole('button', { name: /^Mark invoice .* paid$/ });
+    expect(offered.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Mark invoice Sent paid',
+      'Mark invoice Overdue paid',
+    ]);
+  });
+});
+
 describe('Invoices total', () => {
   it('leaves cancelled invoices out', () => {
     useInvoicesMock.mockReturnValue({

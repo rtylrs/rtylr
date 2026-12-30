@@ -142,6 +142,52 @@ async fn a_till_payment_settles_a_lira_tab_in_its_own_business() -> sqlx::Result
     Ok(())
 }
 
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_till_payment_passes_over_cancelled_and_void_invoices() -> sqlx::Result<()> {
+    let _turn = TURN.lock().await;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = 9_602_007_i64;
+    let clean = format!("DELETE FROM finance_payments WHERE business_id={b}; DELETE FROM finance_customer_payments WHERE business_id={b}; DELETE FROM finance_invoices WHERE business_id={b}");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices(owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES
+        ({b},{b},8,'1','A','cancelled','2026-01-01','2026-01-02',30,0,30,'USD'),
+        ({b},{b},8,'2','A','void','2026-01-01','2026-01-03',20,0,20,'USD'),
+        ({b},{b},8,'3','A','sent','2026-01-01','2026-01-09',10,0,10,'USD')")))
+        .execute(&pool).await?;
+    let left = apply(
+        &pool,
+        Payment {
+            business: b,
+            customer: 8,
+            cents: 1500,
+            currency: "USD",
+            method: "card",
+            reference: "till-cancelled",
+            day: chrono::NaiveDate::from_ymd_opt(2026, 1, 20).unwrap(),
+            location: 0,
+        },
+    )
+    .await?;
+    assert_eq!(left, 500);
+    let invoices: Vec<(String, String, String)> = sqlx::query_as("SELECT status,CAST(amount_paid AS CHAR),CAST(amount_due AS CHAR) FROM finance_invoices WHERE business_id=? ORDER BY invoice_number")
+        .bind(b).fetch_all(&pool).await?;
+    assert_eq!(
+        invoices,
+        [
+            ("cancelled".into(), "0.00".into(), "30.00".into()),
+            ("void".into(), "0.00".into(), "20.00".into()),
+            ("paid".into(), "10.00".into(), "0.00".into()),
+        ]
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    Ok(())
+}
+
 /// The payment tables as they will be once amounts keep three decimals.
 async fn three_decimal_tables() -> sqlx::Result<MySqlPool> {
     let url = std::env::var("ONION_TEST_DATABASE_URL").unwrap();

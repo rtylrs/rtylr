@@ -168,6 +168,20 @@ describe('InvoiceDetail status', () => {
     const sendButtons = screen.queryAllByRole('button', { name: /detail\.send/ });
     expect(sendButtons.map((b) => b.textContent?.trim())).toEqual(send ? [send] : []);
   });
+
+  // A void invoice reads Cancelled too.
+  it.each([
+    ['Draft', 1],
+    ['Sent', 1],
+    ['Overdue', 1],
+    ['Paid', 0],
+    ['Cancelled', 0],
+  ] as const)('on %s offers Record Payment %i times', (status, times) => {
+    mocks.status = status;
+    render(<InvoiceDetail />);
+
+    expect(screen.queryAllByRole('button', { name: 'Record Payment' })).toHaveLength(times);
+  });
 });
 
 describe('InvoiceDetail project', () => {
