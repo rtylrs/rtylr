@@ -1,7 +1,8 @@
 /**
  * A cashier reopens a saved order, gives a discount with F2 and takes the
  * payment. The screens are the real ones; the server is played here with the
- * rules of pos-orders: what a discount, a save and a payment store.
+ * rules of pos-orders: what a discount, a save and a payment store. It takes
+ * the prices of the lines as they are sent, where the real one looks them up.
  */
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -9,7 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-interface Line { unitPrice: number; quantity: number; taxRate: number }
+interface Line { unitPrice: number; quantity: number; taxRate: number; modifierIds?: number[] }
 interface Stored {
   discount: number;
   total: number;
@@ -18,17 +19,20 @@ interface Stored {
   drawer?: number;
 }
 const server = vi.hoisted(() => {
+  /** What the server adds to a price for each extra it is told of. */
+  const EXTRA = 0.75;
   /** Two decimals, an exact half to the even cent, as the server writes its totals. */
   const cents = (value: number) =>
     Number.isInteger(value * 8) && !Number.isInteger(value * 4)
       ? (2 * Math.round(value * 50)) / 100
       : Number(value.toFixed(2));
   const sums = (lines: Line[]) => {
-    const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
-    const tax = lines.reduce((sum, line) => sum + (line.unitPrice * line.quantity * line.taxRate) / 100, 0);
+    const price = (line: Line) => (line.unitPrice + (line.modifierIds?.length ?? 0) * EXTRA) * line.quantity;
+    const subtotal = lines.reduce((sum, line) => sum + price(line), 0);
+    const tax = lines.reduce((sum, line) => sum + (price(line) * line.taxRate) / 100, 0);
     return { subtotal, tax };
   };
-  const state = { lines: [] as Line[], order: { discount: 0, total: 0 } as Stored };
+  const state = { status: 'pending', lines: [] as Line[], order: { discount: 0, total: 0 } as Stored };
   return {
     state,
     reset(unitPrice = 50) {
@@ -36,6 +40,7 @@ const server = vi.hoisted(() => {
     },
     open(lines: Line[]) {
       const { subtotal, tax } = sums(lines);
+      state.status = 'pending';
       state.lines = lines;
       state.order = { discount: 0, total: cents(subtotal + tax) };
     },
@@ -44,7 +49,7 @@ const server = vi.hoisted(() => {
       const { discount, total } = state.order;
       return {
         order: {
-          id: '31', orderNumber: '31', sessionId: '10', locationId: '1', status: 'pending', subtotal,
+          id: '31', orderNumber: '31', sessionId: '10', locationId: '1', status: state.status, subtotal,
           taxAmount: total ? cents(total - subtotal + discount) : tax, discountAmount: discount, total,
           items: state.lines.map((line, i) => ({
             id: String(41 + i), menuItemId: String(5 + i), name: 'Cake', ...line, status: 'pending',
@@ -90,6 +95,7 @@ const createOrder = vi.hoisted(() => vi.fn());
 const discountOrder = vi.hoisted(() => vi.fn());
 const processPayment = vi.hoisted(() => vi.fn());
 const put = vi.hoisted(() => vi.fn());
+const post = vi.hoisted(() => vi.fn());
 const print = vi.hoisted(() => vi.fn());
 vi.mock('@voxire/api', async original => ({
   ...(await original<typeof import('@voxire/api')>()),
@@ -106,7 +112,7 @@ vi.mock('@voxire/api', async original => ({
     }),
     openOrderTicket: async () => ({}),
   }),
-  createRestRouteClient: () => ({ put }),
+  createRestRouteClient: () => ({ put, post }),
 }));
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@voxire/config', async original => ({
@@ -156,6 +162,10 @@ beforeEach(() => {
   createOrder.mockImplementation(async (request: { items: Line[] }) => {
     server.save(request.items);
     return { orderId: '31', orderNumber: '31' };
+  });
+  post.mockImplementation(async (_path: string, payload: { items: Line[] }) => {
+    server.save(payload.items);
+    return { isOk: () => true, value: { orderId: '31', orderNumber: '31' } };
   });
   useEmployeeSessionStore.setState(({ employee }) => ({
     employee: employee && {
@@ -227,7 +237,20 @@ async function discount(percent = 10) {
   await waitFor(() => expect(screen.queryByLabelText('Discount %')).toBeNull());
 }
 
+const TOTAL_CHANGED = 'The total of this order has changed. Check the new total, then confirm again.';
 const CONFIRM = /^(Confirm Payment ·|Put .* on account)/;
+/** Complete Order, then the order's payment as the Orders page opens it. */
+async function payFromOrders() {
+  fireEvent.click(await orderPage());
+  await screen.findByText('Orders page');
+  cleanup();
+  open('/payment/31');
+  expect(await screen.findAllByText('$99.00')).not.toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+  await screen.findByText(/Receipts? page/);
+}
+
 const confirmButton = () => screen.getByRole('button', { name: CONFIRM });
 /** Opens Payment and fills in the tender. */
 async function tender(method: string) {
@@ -255,7 +278,6 @@ function booked(asked: string | null) {
     printed: print.mock.calls.map(([receipt]) => [receipt.total, receipt.discountAmount]),
   };
 }
-const TOTAL_CHANGED = 'The total of this order has changed. Check the new total, then confirm again.';
 
 it.each(['cash', 'card', 'on_account'])('charges a reopened order less its discount by %s', async method => {
   await reopen();
@@ -289,24 +311,104 @@ it('charges lira less their discount', async () => {
   expect(server.state.order).toMatchObject({ total: 8_910_000, change: 0, drawer: 8_910_000 });
 });
 
-it('takes a discount given after the first charge failed', async () => {
-  useCartStore.getState().newOrder();
-  useCartStore.getState().addItem({ productId: 5, name: 'Cake', unitPrice: 50, quantity: 2, taxRate: 10 });
+/** A new order is saved, and then its payment is refused. */
+async function failedCharge() {
   open('/');
   await orderPage();
   processPayment.mockRejectedValueOnce(new Error('declined'));
-  await tender('card');
+  await tender('cash');
   fireEvent.click(confirmButton());
-  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Payment failed. Please try again.'));
   expect(useCartStore.getState().serverOrderId).toBe(31);
+}
+const back = () => fireEvent.click(screen.getByRole('button', { name: /Back to POS/ }));
 
+function newCart() {
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({ productId: 5, name: 'Cake', unitPrice: 50, quantity: 2, taxRate: 10 });
+}
+
+it.each(['on the payment screen', 'after going back to the cart'])(
+  'takes a discount given after the payment failed, %s',
+  async place => {
+    newCart();
+    await failedCharge();
+    if (place !== 'on the payment screen') back();
+    await discount();
+    await tender('cash');
+    const asked = confirmButton().textContent;
+    fireEvent.click(confirmButton());
+    await screen.findByText('Receipt page');
+    expect(booked(asked)).toEqual({
+      asked: 'Confirm Payment · $99.00',
+      sent: [110, 99],
+      stored: { discount: 10, total: 99, paid: 99, change: 0, drawer: 99 },
+      tillDrawer: [99],
+      printed: [[99, 10]],
+    });
+  },
+);
+
+it('pays such an order from Orders after Complete Order', async () => {
+  newCart();
+  await failedCharge();
+  back();
   await discount();
-  await tender('card');
-  const asked = confirmButton().textContent;
+  await payFromOrders();
+  expect(server.state.order).toEqual({ discount: 10, total: 99, paid: 99, change: 0, drawer: 99 });
+  expect(recordSplitCash).toHaveBeenCalledWith(99, '31');
+});
+
+it('keeps the price of an extra and of a combo when the order is saved again', async () => {
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({
+    productId: 5, name: 'Latte', unitPrice: 4, quantity: 2, taxRate: 10, modifiers: [{ id: 9, name: 'Oat milk', priceDelta: 0.75 }],
+  });
+  useCartStore.getState().addItem({ productId: 1, comboId: 8, name: 'Breakfast', unitPrice: 12 });
+  await failedCharge();
+  expect(server.state.order.total).toBe(22.45);
+  back();
+  await discount();
+  await tender('cash');
+  toast.error.mockClear();
   fireEvent.click(confirmButton());
   await screen.findByText('Receipt page');
-  expect(asked).toBe('Confirm Payment · $99.00');
-  expect(server.state.order).toMatchObject({ total: 99, paid: 99, change: 0 });
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(put).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+    items: [expect.objectContaining({ menuItemId: 5, modifierIds: [9] }), expect.objectContaining({ comboId: 8 })],
+  }), expect.anything());
+  // 21.50 less 10%, and the tax of 0.95 less 10%: 20.205.
+  expect(processPayment).toHaveBeenLastCalledWith(expect.objectContaining({ amountPaid: 20.21 }), expect.anything());
+  expect(server.state.order).toMatchObject({ total: 20.21, paid: 20.21, change: 0 });
+});
+
+it('takes the exact cash of a total with a third decimal', async () => {
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({ productId: 5, name: 'Gum', unitPrice: 1.04, quantity: 1, taxRate: 10 });
+  expect(useCartStore.getState().total()).toBeGreaterThan(1.14);
+  open('/');
+  await orderPage();
+  await tender('cash');
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1.14' } });
+  await waitFor(() => expect(confirmButton()).toHaveProperty('disabled', false));
+  fireEvent.click(confirmButton());
+  await screen.findByText('Receipt page');
+  expect(booked(null)).toMatchObject({ sent: [1.14], stored: { paid: 1.14, change: 0 }, tillDrawer: [1.14] });
+});
+
+it('opens Multi payment for an order the kitchen started on, without saving it', async () => {
+  await reopen();
+  server.state.status = 'preparing';
+  put.mockClear();
+  server.state.order.discount = 10;
+  server.state.order.total = 99;
+  await tender('cash');
+  fireEvent.click(screen.getByRole('button', { name: 'Multi-pay' }));
+  await waitFor(() => expect(confirmButton().textContent).toContain('$99.00'));
+  expect(toast.error).toHaveBeenCalledWith(TOTAL_CHANGED);
+  fireEvent.click(screen.getByRole('button', { name: 'Multi-pay' }));
+  await screen.findByRole('button', { name: 'Add Payment' });
+  expect(put).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -456,14 +558,7 @@ it('saves the cart before Multi payment charges the order', async () => {
 it('leaves the order with its discount in Orders, where it is paid in full', async () => {
   await reopen();
   await discount();
-  fireEvent.click(await orderPage());
-  await screen.findByText('Orders page');
-  cleanup();
-  open('/payment/31');
-  expect(await screen.findAllByText('$99.00')).not.toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
-  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
-  await screen.findByText(/Receipts? page/);
+  await payFromOrders();
   expect(server.state.order).toEqual({ discount: 10, total: 99, paid: 99, change: 0, drawer: 99 });
   expect(recordSplitCash).toHaveBeenCalledWith(99, '31');
 });
