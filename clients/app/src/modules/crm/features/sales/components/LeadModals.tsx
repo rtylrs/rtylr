@@ -1,3 +1,4 @@
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
@@ -90,6 +91,8 @@ export const ConvertLeadModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.lead.convert"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.convert.title')}
       footer={
         <>
@@ -232,6 +235,8 @@ export const DisqualifyModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.lead.disqualify"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.disqualify.title')}
       footer={
         <>
