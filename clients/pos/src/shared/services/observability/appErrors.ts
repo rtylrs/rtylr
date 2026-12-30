@@ -15,6 +15,14 @@ type CaptureException = (
   }
 ) => unknown;
 
+/** A refusal whose reason the cashier is not shown, so that it is not lost. */
+export function reportPaymentRefusal(stage: string, status: number, reason: string): void {
+  Sentry.captureMessage(`Till payment refused: ${reason || 'no reason given'}`, {
+    level: 'warning',
+    tags: { surface: 'payment', stage, status },
+  });
+}
+
 export function reportReactError(
   error: Error,
   info: React.ErrorInfo,
