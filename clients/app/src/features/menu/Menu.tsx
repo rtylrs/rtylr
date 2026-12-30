@@ -112,13 +112,7 @@ const Menu: React.FC = () => {
     if (!id) return;
     const nextActive = item.details?.isActive === false;
     updateMenuItemMutation.mutate(
-      {
-        id,
-        name: item.details?.name ?? '',
-        salePrice: toFiniteNumber(item.details?.price),
-        isActive: nextActive,
-        stock: toFiniteNumber((item.details as { stock?: number } | undefined)?.stock),
-      },
+      { id, isActive: nextActive },
       {
         onSuccess: () => {
           toast.success(nextActive ? 'Item activated on menu' : 'Item hidden from menu');
