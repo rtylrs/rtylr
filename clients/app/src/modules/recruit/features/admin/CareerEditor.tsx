@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogTitle } from '../../../../shared/components/ui/dialog';
@@ -103,7 +104,7 @@ const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSav
         <form
           onSubmit={onSubmit}
           onClick={(e) => e.stopPropagation()}
-          className="flex h-full w-full max-w-2xl flex-col overflow-y-auto"
+          className="flex h-full w-full max-w-2xl flex-col overflow-hidden"
           style={{
             background: 'var(--recruit-admin-surface)',
             borderLeft: '1px solid var(--recruit-admin-border)',
@@ -116,24 +117,31 @@ const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSav
               background: 'var(--recruit-admin-surface)',
             }}
           >
-            <DialogTitle className="text-lg font-semibold">
-              {career
-                ? t('recruitAdmin.careerEditor.editTitle')
-                : t('recruitAdmin.careerEditor.newTitle')}
-            </DialogTitle>
+            <GuideBeside guide="recruit.role" className="gap-4 pe-5 min-h-11 me-8">
+              <DialogTitle className="text-lg font-semibold">
+                {career
+                  ? t('recruitAdmin.careerEditor.editTitle')
+                  : t('recruitAdmin.careerEditor.newTitle')}
+              </DialogTitle>
+            </GuideBeside>
           </div>
 
-          <div className="flex-1 space-y-5 px-6 py-6">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6">
             <Row>
               <Field label={t('recruitAdmin.careerEditor.title')} required>
                 <Input value={title} onChange={setTitle} required />
               </Field>
-              <Field
-                label={t('recruitAdmin.careerEditor.slug')}
-                hint={t('recruitAdmin.careerEditor.slugHint')}
+              <GuideBeside
+                guide="recruit.role.slug"
+                className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
               >
-                <Input value={slug} onChange={setSlug} />
-              </Field>
+                <Field
+                  label={t('recruitAdmin.careerEditor.slug')}
+                  hint={t('recruitAdmin.careerEditor.slugHint')}
+                >
+                  <Input value={slug} onChange={setSlug} />
+                </Field>
+              </GuideBeside>
             </Row>
 
             <Row>
@@ -181,9 +189,14 @@ const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSav
             </Field>
 
             <div className="grid grid-cols-3 gap-4">
-              <Field label={t('recruitAdmin.careerEditor.salaryMin')}>
-                <Input value={salaryMin} onChange={setSalaryMin} type="number" />
-              </Field>
+              <GuideBeside
+                guide="recruit.role.pay"
+                className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
+              >
+                <Field label={t('recruitAdmin.careerEditor.salaryMin')}>
+                  <Input value={salaryMin} onChange={setSalaryMin} type="number" />
+                </Field>
+              </GuideBeside>
               <Field label={t('recruitAdmin.careerEditor.salaryMax')}>
                 <Input value={salaryMax} onChange={setSalaryMax} type="number" />
               </Field>
@@ -193,15 +206,20 @@ const CareerEditor: React.FC<Props> = ({ career, pending = false, onClose, onSav
             </div>
 
             {canPublish || career?.isPublished ? (
-              <label className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  checked={isPublished}
-                  onChange={(e) => setIsPublished(e.target.checked)}
-                  className="h-4 w-4"
-                />
-                <span className="text-sm">{t('recruitAdmin.careerEditor.publish')}</span>
-              </label>
+              <GuideBeside
+                guide="recruit.role.publish"
+                className="gap-4 pe-5 min-h-11 [&>label]:min-w-0 [&>label]:flex-1"
+              >
+                <label className="flex items-center gap-2 pt-2">
+                  <input
+                    type="checkbox"
+                    checked={isPublished}
+                    onChange={(e) => setIsPublished(e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <span className="text-sm">{t('recruitAdmin.careerEditor.publish')}</span>
+                </label>
+              </GuideBeside>
             ) : (
               <p className="pt-2 text-sm text-[var(--dash-text-muted)]">
                 {t('recruitAdmin.careerEditor.draftOnly')}

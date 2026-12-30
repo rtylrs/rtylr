@@ -21,6 +21,8 @@
   "prepTimeLabel": "وقت التحضير (دقيقة)",
   "prepTimePlaceholder": "غير محدد",
   "prepTimeInvalid": "يجب أن يكون وقت التحضير عددًا صحيحًا من 0 إلى {{max}} دقيقة",
+  "priceInvalid": "أدخل سعرًا صالحًا، 0 أو أكثر",
+  "stockInvalid": "أدخل كمية مخزون صالحة، 0 أو أكثر",
   "prepTimeSaveFailed": "تم حفظ العنصر، لكن لم يتم حفظ وقت التحضير",
   "items": {
     "uncategorized": "بدون فئة"

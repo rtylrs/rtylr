@@ -172,8 +172,8 @@ describe('closing the New Product dialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add product' }));
     expect(screen.getByTestId('qap-name')).toHaveValue('');
     expect(screen.getByLabelText('Country of origin')).toHaveValue('');
-    expect(screen.getByLabelText('Cost price')).toHaveValue(null);
-    expect(screen.getByLabelText('Sale price')).toHaveValue(null);
+    expect(screen.getByLabelText('Cost price')).toHaveValue('');
+    expect(screen.getByLabelText('Sale price')).toHaveValue('');
     await userEvent.keyboard('{Escape}');
     expect(question()).toBeNull();
     expect(modal()).toBeNull();

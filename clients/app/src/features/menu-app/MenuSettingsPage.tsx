@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -14,6 +16,7 @@ import {
 import { useMenuBranchProfile } from './useMenuBranchProfile';
 
 interface SettingSwitchProps {
+  guide?: GuideTopicId;
   id: string;
   label: string;
   hint?: string;
@@ -21,12 +24,21 @@ interface SettingSwitchProps {
   onChange: (checked: boolean) => void;
 }
 
-const SettingSwitch: React.FC<SettingSwitchProps> = ({ id, label, hint, checked, onChange }) => (
+const SettingSwitch: React.FC<SettingSwitchProps> = ({
+  guide,
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}) => (
   <div className="flex items-center justify-between gap-3 py-1.5">
     <div className="min-w-0">
-      <label htmlFor={id} className="block text-sm font-medium cursor-pointer select-none">
-        {label}
-      </label>
+      <GuideBeside guide={guide} className="gap-4 min-h-11 pe-4">
+        <label htmlFor={id} className="block text-sm font-medium cursor-pointer select-none">
+          {label}
+        </label>
+      </GuideBeside>
       {hint && (
         <span className="block text-xs" style={{ color: 'var(--dash-text-muted)' }}>
           {hint}
@@ -123,7 +135,9 @@ const MenuSettingsPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <Settings size={18} style={{ color: 'var(--dash-text-muted)' }} />
-              <h1 className="text-lg font-semibold">{t('common.nav.menuSettings')}</h1>
+              <GuideBeside guide="menu.settings" className="min-h-11 gap-4 pe-4">
+                <h1 className="text-lg font-semibold">{t('common.nav.menuSettings')}</h1>
+              </GuideBeside>
             </div>
             <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-muted)' }}>
               {t('design.studio.featuresSubtitle')}
@@ -161,18 +175,20 @@ const MenuSettingsPage: React.FC = () => {
                 t('design.studio.save')
               )}
             </Button>
-            <Button
-              size="sm"
-              variant="accent"
-              disabled={isSaving || isPublishing}
-              onClick={() => void publishLive()}
-            >
-              {t('design.studio.publish')}
-            </Button>
+            <GuideBeside guide="menu.studio.publish" className="min-h-11 gap-4 pe-4">
+              <Button
+                size="sm"
+                variant="accent"
+                disabled={isSaving || isPublishing}
+                onClick={() => void publishLive()}
+              >
+                {t('design.studio.publish')}
+              </Button>
+            </GuideBeside>
           </div>
         </div>
 
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           {/* Ordering & Fulfillment */}
           {platformOrderingEnabled && (
             <section
@@ -181,6 +197,7 @@ const MenuSettingsPage: React.FC = () => {
             >
               <h2 className="text-sm font-semibold mb-2">{t('design.sections.features')}</h2>
               <SettingSwitch
+                guide="menu.settings.ordering"
                 id="ms-ordering"
                 label={t('design.studio.orderingEnabled')}
                 checked={Boolean(features.enableOrdering)}
@@ -234,7 +251,13 @@ const MenuSettingsPage: React.FC = () => {
             className="rounded-xl border p-5 space-y-2"
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
-            <h2 className="text-sm font-semibold mb-2">{t('design.studio.tableService')}</h2>
+            <GuideBeside
+              guide="menu.settings.table"
+              enabled={platformTableActionsEnabled}
+              className="min-h-11 gap-4 pe-4"
+            >
+              <h2 className="text-sm font-semibold mb-2">{t('design.studio.tableService')}</h2>
+            </GuideBeside>
             {platformTableActionsEnabled && (
               <>
                 <SettingSwitch
@@ -264,6 +287,7 @@ const MenuSettingsPage: React.FC = () => {
               </>
             )}
             <SettingSwitch
+              guide="menu.settings.search"
               id="ms-search"
               label={t('design.studio.searchAndFilters')}
               checked={Boolean(features.enableSearch)}
@@ -273,6 +297,7 @@ const MenuSettingsPage: React.FC = () => {
             />
             {platformCrmCaptureEnabled && (
               <SettingSwitch
+                guide="menu.settings.capture"
                 id="ms-crm"
                 label={t('design.studio.crmCapture')}
                 hint={t('design.studio.crmCaptureHint')}
@@ -288,7 +313,9 @@ const MenuSettingsPage: React.FC = () => {
               className="rounded-xl border p-5 space-y-3"
               style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
             >
-              <h2 className="text-sm font-semibold">{t('design.sections.currencies')}</h2>
+              <GuideBeside guide="menu.settings.currency" className="min-h-11 gap-4 pe-4">
+                <h2 className="text-sm font-semibold">{t('design.sections.currencies')}</h2>
+              </GuideBeside>
               <div className="space-y-2">
                 {currencies.map((cur) => (
                   <div
@@ -322,18 +349,18 @@ const MenuSettingsPage: React.FC = () => {
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-4 gap-2 pt-1">
+              <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4">
                 <Input
                   value={newCurCode}
                   onChange={(e) => setNewCurCode(e.target.value.toUpperCase())}
                   placeholder="EUR"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
                 <Input
                   value={newCurSymbol}
                   onChange={(e) => setNewCurSymbol(e.target.value)}
                   placeholder="€"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
                 <Input
                   type="number"
@@ -341,11 +368,12 @@ const MenuSettingsPage: React.FC = () => {
                   value={newCurRate}
                   onChange={(e) => setNewCurRate(e.target.value)}
                   placeholder="0.92"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
                 <Button
                   size="sm"
                   variant="outline"
+                  className="min-h-11 whitespace-normal px-2"
                   disabled={!newCurCode.trim() || !newCurSymbol.trim() || upsertCurrency.isPending}
                   onClick={() => {
                     upsertCurrency.mutate({
@@ -371,7 +399,9 @@ const MenuSettingsPage: React.FC = () => {
             className="rounded-xl border p-5 space-y-3"
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
-            <h2 className="text-sm font-semibold">{t('design.sections.languages')}</h2>
+            <GuideBeside guide="menu.settings.languages" className="min-h-11 gap-4 pe-4">
+              <h2 className="text-sm font-semibold">{t('design.sections.languages')}</h2>
+            </GuideBeside>
             <div className="flex flex-wrap gap-2">
               {(['en', 'fr', 'ar'] as const).map((loc) => {
                 const active = enabledLocales.includes(loc);
@@ -393,15 +423,18 @@ const MenuSettingsPage: React.FC = () => {
               })}
             </div>
             {platformAiTranslateEnabled && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={translateMenu.isPending || catalogItems.length === 0}
-                onClick={handleAiTranslate}
-              >
-                <Sparkles className="w-3.5 h-3.5 me-1.5" />
-                {t('design.studio.aiTranslate')}
-              </Button>
+              <GuideBeside guide="menu.settings.translate" className="min-h-11 gap-4 pe-4">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-11 min-w-0 shrink whitespace-normal text-start"
+                  disabled={translateMenu.isPending || catalogItems.length === 0}
+                  onClick={handleAiTranslate}
+                >
+                  <Sparkles className="w-3.5 h-3.5 me-1.5" />
+                  {t('design.studio.aiTranslate')}
+                </Button>
+              </GuideBeside>
             )}
           </section>
 
@@ -410,8 +443,10 @@ const MenuSettingsPage: React.FC = () => {
             className="rounded-xl border p-5 space-y-3"
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
-            <h2 className="text-sm font-semibold">{t('design.sections.payment')}</h2>
-            <div className="flex gap-2">
+            <GuideBeside guide="menu.settings.payment" className="min-h-11 gap-4 pe-4">
+              <h2 className="text-sm font-semibold">{t('design.sections.payment')}</h2>
+            </GuideBeside>
+            <div className="flex flex-wrap gap-2">
               {(
                 [
                   { id: 'pos', label: t('design.studio.payAtPos') },
@@ -446,7 +481,7 @@ const MenuSettingsPage: React.FC = () => {
                     patchConfig({ payment: { mode: 'redirect', redirectUrl: e.target.value } })
                   }
                   placeholder="https://pay.example.com/checkout"
-                  className="h-9 text-sm"
+                  className="min-h-11 min-w-0 text-base"
                 />
               </div>
             )}

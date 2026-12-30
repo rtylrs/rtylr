@@ -24,6 +24,7 @@ const TEXT = {
     draft: 'Create draft',
     transfer: 'New Stock Transfer',
     variant: 'New Variant',
+    create: 'Create',
     addItem: '+ Add item',
     product: 'Product',
     quantity: 'Qty',
@@ -45,6 +46,7 @@ const TEXT = {
     draft: 'إنشاء مسودة',
     transfer: 'تحويل مخزون جديد',
     variant: 'متغير جديد',
+    create: 'إنشاء',
     addItem: '+ إضافة عنصر',
     product: 'المنتج',
     quantity: 'الكمية',
@@ -197,11 +199,11 @@ for (const language of MOBILE_LANGUAGES) {
     const sent = await captureWrite(page, '/erp/variant/v1/variants', 'POST');
     await page.goto(`${ERP_URL}/variants`);
     await page.getByRole('button', { name: /New Variant$/ }).tap();
-    const form = formBox(page, text.variant, 'Create');
+    const form = formBox(page, text.variant, text.create);
     await form.getByRole('combobox').selectOption(ERP_LONG_PRODUCT_ID);
     await form.getByPlaceholder(text.name).fill('Large');
     const price = form.getByLabel(text.price, { exact: true });
-    const create = form.getByRole('button', { name: 'Create', exact: true });
+    const create = form.getByRole('button', { name: text.create, exact: true });
     await create.tap();
 
     await expectAsked(price, text.noPrice);

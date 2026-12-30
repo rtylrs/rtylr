@@ -1,3 +1,6 @@
+import { GuideMarker } from '@voxire/guide';
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -89,10 +92,12 @@ const DealDetail: React.FC = () => {
       />
       <header className="sales-header">
         <div>
-          <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {deal.title}
-            <DealStatusBadge status={deal.status} />
-          </h1>
+          <GuideBeside guide="crm.deal" className="gap-4 pe-5 min-h-11">
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {deal.title}
+              <DealStatusBadge status={deal.status} />
+            </h1>
+          </GuideBeside>
           <p>
             <Money value={deal.value} billing={deal.billing} />
             {pipeline && ` · ${pipeline.name}`}
@@ -107,14 +112,20 @@ const DealDetail: React.FC = () => {
             </Button>
           )}
           {closed && (
-            <Button
-              variant="outline"
-              onClick={() => reopen.mutate({ id: deal.id ?? '' })}
-              disabled={reopen.isPending}
+            <GuideBeside
+              guide="crm.deal.reopen"
+              enabled={canCrmPermission('crm:customers:edit')}
+              className="gap-4 pe-5 min-h-11"
             >
-              <RotateCcw size={13} />
-              {t('crmSales.dealDetail.reopen')}
-            </Button>
+              <Button
+                variant="outline"
+                onClick={() => reopen.mutate({ id: deal.id ?? '' })}
+                disabled={reopen.isPending}
+              >
+                <RotateCcw size={13} />
+                {t('crmSales.dealDetail.reopen')}
+              </Button>
+            </GuideBeside>
           )}
           <Button variant="outline" onClick={() => setEditing(true)}>
             <Pencil size={13} />
@@ -134,6 +145,11 @@ const DealDetail: React.FC = () => {
 
       {stages.length > 0 && (
         <div className="sales-stages" role="group" aria-label={t('crmSales.fields.stage')}>
+          {!closed &&
+            stages.some((item) => item.kind === 'open' && item.id !== deal.stageId) &&
+            canCrmPermission('crm:customers:edit') && (
+              <GuideMarker topic="crm.deals.move" className="me-4" />
+            )}
           {stages
             .filter((item) => item.kind === 'open')
             .map((item) => (
@@ -290,6 +306,8 @@ const DealDetail: React.FC = () => {
       <LoseDealModal deal={deal} open={losing} onClose={() => setLosing(false)} />
       <ContractModal open={drafting} onClose={() => setDrafting(false)} deal={deal} />
       <ConfirmModal
+        guide="crm.deal.delete"
+        guideEnabled={canCrmPermission('crm:customers:delete')}
         open={deleting}
         onClose={() => setDeleting(false)}
         onConfirm={() =>

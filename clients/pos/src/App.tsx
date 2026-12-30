@@ -24,6 +24,7 @@ import {
   usePinSignInExpiry,
   useOnlineStatus,
   useStockAlerts,
+  useFreshCaretChat,
 } from './shared/hooks';
 import { restoreUserSessionFromCookie } from './shared/services/auth/sessionRestore';
 import { endPreviousPersonSession } from './shared/services/auth/previousPerson';
@@ -111,6 +112,7 @@ const AppShell = (): React.JSX.Element => {
   const hasRestoredSession = useRef(false);
 
   useTokenBusinessWatcher();
+  useFreshCaretChat();
   useQueueWarnings();
   useSignOutSync(hydratedBusinessId);
 

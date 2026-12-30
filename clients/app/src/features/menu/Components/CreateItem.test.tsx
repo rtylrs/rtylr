@@ -275,6 +275,73 @@ describe('CreateItem edit URL itemId decoding (T-1006)', () => {
   });
 });
 
+describe('CreateItem sends only what was changed', () => {
+  async function openItem() {
+    renderForm();
+    await waitFor(() => expect(screen.getByLabelText('Name *')).toHaveValue('Flat white'));
+  }
+  async function sent() {
+    await waitFor(() => expect(mutations.update).toHaveBeenCalledTimes(1));
+    return mutations.update.mock.calls[0]![0];
+  }
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('sends a new price without the stock it loaded', async () => {
+    await openItem();
+    type('Price *', '5');
+    save();
+    expect(await sent()).toEqual({ id: '42', salePrice: 5 });
+  });
+
+  it('sends a typed stock, zero included, without the price', async () => {
+    await openItem();
+    type('Stock', '0');
+    save();
+    expect(await sent()).toEqual({ id: '42', stock: 0 });
+  });
+
+  it('sends a new name and description alone', async () => {
+    await openItem();
+    type('Name *', 'Cortado');
+    type('Description (optional)', 'Small and strong');
+    save();
+    expect(await sent()).toEqual({
+      id: '42',
+      name: 'Cortado',
+      description: 'Small and strong',
+    });
+  });
+
+  it.each([
+    ['Stock', '', 'Enter a valid stock count of 0 or more'],
+    ['Stock', '-2', 'Enter a valid stock count of 0 or more'],
+    ['Price *', '', 'Please enter a valid non-negative price'],
+  ])('refuses %s "%s" instead of saving 0', async (label, value, message) => {
+    await openItem();
+    type(label, value);
+    save();
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(message));
+    expect(mutations.update).not.toHaveBeenCalled();
+  });
+
+  it('creates a new item, which has a SKU and no stock field', async () => {
+    routeState.searchStr = '';
+    renderForm();
+    expect(screen.queryByLabelText('Stock')).not.toBeInTheDocument();
+    type('Name *', 'Mocha');
+    type('Price *', '4.5');
+    type('SKU (optional)', 'MOC-1');
+    save();
+    await waitFor(() => expect(mutations.create).toHaveBeenCalledTimes(1));
+    expect(mutations.create.mock.calls[0]![0]).toEqual({
+      name: 'Mocha',
+      sku: 'MOC-1',
+      salePrice: 4.5,
+    });
+  });
+});
+
 describe('CreateItem category', () => {
   const category = () => screen.getByLabelText('Category');
 
