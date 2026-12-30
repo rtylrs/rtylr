@@ -4,7 +4,7 @@ use crate::{
     domain::{
         adjustments::clean_reason,
         resume::Failure,
-        settlement::{PaymentRequest, Reversal},
+        settlement::{stored_method, PaymentRequest, Reversal},
     },
 };
 use axum::routing::post;
@@ -181,6 +181,8 @@ async fn payment(
     let business = api.business(&user, can_edit_items(&user)).await?;
     let scope =
         payment_scope(&user, business, "pos:orders:create").map_err(IntoResponse::into_response)?;
+    let fail = |e| legacy::failure(e, "Failed to process payment");
+    p.payment_method = stored_method(&p.payment_method).map_err(fail)?.into();
     api.orders
         .pay(
             business,
@@ -189,7 +191,7 @@ async fn payment(
             api.observer.as_ref(),
         )
         .await
-        .map_err(|e| legacy::failure(e, "Failed to process payment"))?;
+        .map_err(fail)?;
     Ok(json_response(
         StatusCode::OK,
         &ProcessPaymentResponse {

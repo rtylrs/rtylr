@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../shared/components/GuideBeside';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
@@ -127,14 +128,18 @@ const MenuOverviewPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <UtensilsCrossed size={18} style={{ color: 'var(--dash-text-muted)' }} />
-              <h1 className="text-lg font-semibold">{t('common.nav.menuOverview')}</h1>
+              <GuideBeside guide="menu.overview" className="min-h-11 gap-4 pe-4">
+                <h1 className="text-lg font-semibold">{t('common.nav.menuOverview')}</h1>
+              </GuideBeside>
               <Badge variant={remoteProfile?.publishedAt ? 'success' : 'secondary'}>
                 {remoteProfile?.publishedAt ? t('design.studio.liveBadge') : 'Draft'}
               </Badge>
             </div>
-            <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-muted)' }}>
-              {t('design.menuApp.overviewSubtitle')}
-            </p>
+            <GuideBeside guide="menu.overview.numbers" className="min-h-11 gap-4 pe-4">
+              <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-muted)' }}>
+                {t('design.menuApp.overviewSubtitle')}
+              </p>
+            </GuideBeside>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -175,12 +180,14 @@ const MenuOverviewPage: React.FC = () => {
             style={{ background: 'var(--dash-surface)', borderColor: 'var(--dash-border)' }}
           >
             <div className="min-w-0">
-              <div
-                className="text-[11px] uppercase font-medium"
-                style={{ color: 'var(--dash-text-muted)' }}
-              >
-                {t('design.menuApp.liveStorefrontUrl')}
-              </div>
+              <GuideBeside guide="menu.overview.link" className="min-h-11 gap-4 pe-4">
+                <div
+                  className="text-[11px] uppercase font-medium"
+                  style={{ color: 'var(--dash-text-muted)' }}
+                >
+                  {t('design.menuApp.liveStorefrontUrl')}
+                </div>
+              </GuideBeside>
               <p className="text-sm font-mono font-medium truncate mt-0.5">{publicUrl}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">

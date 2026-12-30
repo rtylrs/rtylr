@@ -3,15 +3,15 @@ use super::*;
 use serde_json::{json, Value};
 
 /// A branch with an open drawer that sells one product per price.
-struct Branch {
-    pool: MySqlPool,
+pub(super) struct Branch {
+    pub(super) pool: MySqlPool,
     app: Router,
-    business: i64,
-    location: i64,
-    till: i64,
+    pub(super) business: i64,
+    pub(super) location: i64,
+    pub(super) till: i64,
 }
 impl Branch {
-    async fn open(currency: &str) -> sqlx::Result<Self> {
+    pub(super) async fn open(currency: &str) -> sqlx::Result<Self> {
         let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
         let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
         sqlx::query("INSERT INTO businesses(id,owner_id,name,currency) VALUES(?,?,?,?)")
@@ -40,10 +40,10 @@ impl Branch {
             location,
         })
     }
-    async fn send(&self, path: String, key: &str, body: Value) -> (StatusCode, Value) {
+    pub(super) async fn send(&self, path: String, key: &str, body: Value) -> (StatusCode, Value) {
         self.send_as(self.business, path, key, body).await
     }
-    async fn send_as(
+    pub(super) async fn send_as(
         &self,
         business: i64,
         path: String,
@@ -71,17 +71,7 @@ impl Branch {
     }
     /// A new order at this price and tax, made the way the till makes it.
     async fn sell(&self, price: &str, tax: i64, quantity: f64) -> sqlx::Result<i64> {
-        let product = sqlx::query(
-            "INSERT INTO erp_products(owner_id,business_id,name,sale_price,tax_rate,is_active,is_supply)
-             VALUES(?,?,'Tea',?,?,TRUE,FALSE)",
-        )
-        .bind(self.business)
-        .bind(self.business)
-        .bind(price)
-        .bind(tax)
-        .execute(&self.pool)
-        .await?
-        .last_insert_id();
+        let product = self.product(price, tax).await?;
         let (status, made) = self
             .send(
                 "/pos/orders/v1/orders".into(),
@@ -96,12 +86,25 @@ impl Branch {
         assert_eq!(status, StatusCode::OK, "{made}");
         Ok(made["order_id"].as_str().unwrap().parse().unwrap())
     }
-    async fn pay(&self, order: i64, key: &str, body: &Value) -> (StatusCode, Value) {
+    pub(super) async fn product(&self, price: &str, tax: i64) -> sqlx::Result<u64> {
+        Ok(sqlx::query(
+            "INSERT INTO erp_products(owner_id,business_id,name,sale_price,tax_rate,is_active,is_supply)
+             VALUES(?,?,'Tea',?,?,TRUE,FALSE)",
+        )
+        .bind(self.business)
+        .bind(self.business)
+        .bind(price)
+        .bind(tax)
+        .execute(&self.pool)
+        .await?
+        .last_insert_id())
+    }
+    pub(super) async fn pay(&self, order: i64, key: &str, body: &Value) -> (StatusCode, Value) {
         let path = format!("/pos/orders/payments/v1/orders/{order}/payment");
         self.send(path, key, body.clone()).await
     }
     /// The order's payment status, total, amount paid, change and cash.
-    async fn stored(&self, order: i64) -> sqlx::Result<[String; 5]> {
+    pub(super) async fn stored(&self, order: i64) -> sqlx::Result<[String; 5]> {
         let row: (String, String, String, String, String) = sqlx::query_as(
             "SELECT payment_status,CAST(total AS CHAR),CAST(amount_paid AS CHAR),CAST(change_due AS CHAR),
              CAST(COALESCE(cash_amount,0) AS CHAR) FROM pos_orders WHERE business_id=? AND id=?",
@@ -121,7 +124,7 @@ impl Branch {
         .fetch_one(&self.pool)
         .await
     }
-    async fn close(self) -> sqlx::Result<()> {
+    pub(super) async fn close(self) -> sqlx::Result<()> {
         sqlx::query(
             "DELETE i FROM pos_order_items i JOIN pos_orders o ON i.order_id=o.id WHERE o.business_id=?",
         )
@@ -130,6 +133,7 @@ impl Branch {
         .await?;
         for table in [
             "pos_audit_log",
+            "pos_refunds",
             "pos_outbox",
             "pos_order_sequences",
             "pos_orders",
@@ -152,7 +156,7 @@ impl Branch {
     }
 }
 
-fn key() -> String {
+pub(super) fn key() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
