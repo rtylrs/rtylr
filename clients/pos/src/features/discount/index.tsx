@@ -1,6 +1,4 @@
-import { createOneKitClient } from '@voxire/api';
-import { OrderDiscountServiceClient } from '@voxire/voxie/pos/orders/discounts/v1/client';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -18,8 +16,9 @@ import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import { formatCurrency } from '../../shared/utils/format';
 import { buildDiscountRequest, type DiscountMode } from './discountWorkflow';
 import { errorText } from '../../shared/utils/translatableError';
-
-const orderDiscountClient = createOneKitClient(OrderDiscountServiceClient, 'pos');
+import { useCartStore } from '../../shared/stores/cartStore';
+import { useOrderDiscountStore } from '../../shared/stores/orderDiscountStore';
+import { useDiscountOrder } from './useDiscountOrder';
 
 const DiscountScreen: React.FC = () => {
   const { t } = useTranslation();
@@ -32,11 +31,20 @@ const DiscountScreen: React.FC = () => {
   // With the Register on, the reason comes from the owner's list, with a note.
   const reasonLists = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
-  const [submitting, setSubmitting] = useState(false);
+  const submitting = useOrderDiscountStore((s) => s.sending);
+  const { known, failed, unsaved, read, send } = useDiscountOrder(orderId);
+
+  // Leaving while a discount is sent must not go back a second time.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const submit = async () => {
-    if (submitting) return;
-    setSubmitting(true);
+    if (useOrderDiscountStore.getState().sending) return;
     try {
       const request = buildDiscountRequest({
         orderId,
@@ -49,13 +57,19 @@ const DiscountScreen: React.FC = () => {
         toast.error(t('discount.limit', { limit: maxDiscountPct }));
         return;
       }
-      await orderDiscountClient.discountOrder(request.payload);
-      toast.success(t('discount.applied'));
-      navigate(-1);
+      if (await send(request.payload)) {
+        const { serverOrderId, total, tipAmount } = useCartStore.getState();
+        toast.success(
+          String(serverOrderId) === orderId
+            ? t('discount.appliedTotal', { total: formatCurrency(total() - tipAmount) })
+            : t('discount.applied')
+        );
+      } else {
+        toast.warning(t('discount.totalUnread'));
+      }
+      if (mounted.current) navigate(-1);
     } catch (error) {
       toast.error(errorText(error, t, 'discount.failed'));
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -81,6 +95,34 @@ const DiscountScreen: React.FC = () => {
           </>
         ) : (
           <>
+            {known && (
+              <dl className="rounded-lg border border-pos-border p-3 space-y-1 text-sm">
+                <div className="flex justify-between text-pos-muted">
+                  <dt>{t('discount.soFar')}</dt>
+                  <dd>{formatCurrency(known.discount)}</dd>
+                </div>
+                <div className="flex justify-between font-bold text-pos-text">
+                  <dt>{t('discount.totalNow')}</dt>
+                  <dd>{formatCurrency(known.total)}</dd>
+                </div>
+              </dl>
+            )}
+            {!known && !failed && !unsaved && !submitting && (
+              <p role="status" className="text-sm text-pos-muted">{t('discount.reading')}</p>
+            )}
+            {failed && (
+              <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-sm text-amber-300">
+                <p>{t('discount.readFailed')}</p>
+                <button
+                  type="button"
+                  onClick={() => void read()}
+                  disabled={submitting}
+                  className="h-11 px-4 rounded-lg bg-white/8 font-semibold text-pos-text"
+                >
+                  {t('discount.readAgain')}
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setMode('percent')}
@@ -136,6 +178,7 @@ const DiscountScreen: React.FC = () => {
               disabled={
                 !canSubmit ||
                 submitting ||
+                (!known && !unsaved) ||
                 (mode === 'percent' && discountPreview > 100) ||
                 (reasonLists && !choiceReady(choice))
               }
