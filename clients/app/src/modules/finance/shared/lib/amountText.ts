@@ -161,3 +161,37 @@ export function readQuantity(typed: string, decimal: string): number | undefined
   const pointIsDecimal = text.includes('.') && !text.includes(',');
   return amountToNumber(text, pointIsDecimal ? '.' : decimal);
 }
+
+/** A whole part as it may be typed: digits only, or complete groups of three. */
+const WHOLE_PART = /^(\d*|[1-9]\d{0,2}([.,\s])\d{3}(\2\d{3})*)$/;
+/** "1,500": thousands, or one and a half with three decimals. */
+const ONE_COMMA_GROUP = /^[1-9]\d{0,2},\d{3}$/;
+
+/**
+ * Reads an amount for a field that asks again when it is not sure: the plain
+ * decimal text with exactly `decimals` decimals, or undefined. It never passes
+ * the amount through a float. `decimal` is the language's own decimal mark.
+ *
+ * A lone point is always the decimal mark, so "1.500" has one decimal too many
+ * for a field with two and is refused. A comma before three digits groups
+ * thousands, so "1,500" is 1500, but a language that writes decimals with a
+ * comma reads it two ways, and there it is refused. Any other comma is the
+ * decimal mark: "8,50" is 8.50. A mark that neither groups nor starts the
+ * decimals is refused too.
+ */
+export function readExactAmount(
+  typed: string,
+  decimals: number,
+  decimal: string
+): string | undefined {
+  // An Arabic thousands mark groups as a space does, and has to group as well.
+  const text = plainAmount(typed.replace(/\u066C/g, ' '), '.').trim();
+  if (decimal === ',' && ONE_COMMA_GROUP.test(text)) return undefined;
+  const at = decimalAt(text, '.');
+  const whole = at === -1 ? text : text.slice(0, at);
+  const fraction = at === -1 ? '' : text.slice(at + 1);
+  if (!/\d/.test(text) || !WHOLE_PART.test(whole)) return undefined;
+  if (!/^\d*$/.test(fraction) || fraction.length > decimals) return undefined;
+  const units = digitsOf(whole).replace(/^0+(?=\d)/, '') || '0';
+  return decimals === 0 ? units : `${units}.${fraction.padEnd(decimals, '0')}`;
+}
