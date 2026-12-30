@@ -183,6 +183,17 @@ describe('the reason the server gives', () => {
 });
 
 describe('a card or QR payment, which was taken before the sale is sent', () => {
+  it.each([['on_account'], ['gift_card']])('does not speak of money for a refused payment by %s', (method) => {
+    const text = 'The order is saved, but its payment is not recorded. Try again or ask a manager, and do not enter the order again.';
+    expect(shown(chargeFailed(refused(400)), { methods: [method] })).toBe(text);
+    expect(shown(chargeFailed(refused(400)), { methods: ['on_account', 'gift_card'] })).toBe(text);
+  });
+  it.each([[['cash']], [['card']], [['qr']], [['gift_card', 'cash']], [[]]])(
+    'forbids to take the money twice for a refused payment by %j',
+    (methods) => {
+      expect(shown(chargeFailed(refused(400)), { methods })).toMatch(/^Do not take the money twice\. The order is saved/);
+    }
+  );
   it.each(['card', 'qr'])('comes with a warning by %s', (method) => {
     const sale = { methods: ['cash', method] };
     const twice = 'Do not take the money twice.';
