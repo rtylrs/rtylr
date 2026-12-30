@@ -147,6 +147,7 @@
     "removeFailed": "The currency could not be removed.",
     "rateSaved": "Rate for {{code}} saved",
     "rateFailed": "The rate could not be saved.",
+    "rateForbidden": "You don't have permission to change exchange rates.",
     "overrideCleared": "{{code}} uses the automatic rate again"
   },
   "reasons": {
