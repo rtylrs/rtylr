@@ -44,7 +44,13 @@ pub trait SafeLocations: Send + Sync {
     ) -> Result<bool, String>;
 }
 
+/// Told once a customer's payment is on their invoices. The till does not wait for it.
+pub trait PaymentNotices: Send + Sync {
+    fn paid(&self, entry: &CashMovement);
+}
+
 pub struct Register {
+    pub payments: Arc<dyn PaymentNotices>,
     pub safe_locations: Arc<dyn SafeLocations>,
     pub files: onion_cdn::file_links::FileLinks,
     pub tenant: Arc<dyn TenantResolver>,
@@ -224,6 +230,8 @@ async fn create(
                 .backplane
                 .invalidate(&[format!("cache:finance_invoices:{business}:*")])
                 .await;
+            // Also after a failure: the invoices are paid before the rest becomes credit.
+            s.payments.paid(&entry);
         }
         ok
     } else {

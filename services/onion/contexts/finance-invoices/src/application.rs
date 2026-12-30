@@ -46,6 +46,22 @@ impl Invoices {
             .await?;
         Ok(())
     }
+    /// Announces each invoice a customer's payment at the till went to. A repeat tells nobody
+    /// twice, and the payment stands when a notice cannot be sent.
+    pub async fn announce_till_payment(&self, b: i64, actor: i64, entry: i64) {
+        let payments = match self.store.till_payments(b, entry).await {
+            Ok(payments) => payments,
+            Err(error) => {
+                eprintln!("Failed to read what till payment {entry} paid: {error}");
+                return;
+            }
+        };
+        for payment in &payments {
+            if let Err(error) = self.announce(b, actor, payment).await {
+                eprintln!("Failed to announce invoice payment {}: {error}", payment.id);
+            }
+        }
+    }
     async fn recipients(&self, b: i64, creator: Option<i64>) -> Result<Vec<i64>, String> {
         let mut audience = self.inbox.audience(b).await.map_err(|e| e.to_string())?;
         if let Some(id) = creator {
@@ -61,6 +77,15 @@ impl Invoices {
             .await
     }
     pub async fn overdue(&self, today: chrono::NaiveDate) -> sqlx::Result<()> {
+        // Paid or cancelled where nobody cleared the notice, or where clearing it failed.
+        match self.store.settled_overdue().await {
+            Ok(settled) => {
+                for (b, id) in settled {
+                    self.resolve(b, id).await;
+                }
+            }
+            Err(error) => eprintln!("Failed to find overdue notices of closed invoices: {error}"),
+        }
         for candidate in self.store.candidates(today).await? {
             let Some(stage) = candidate.stage(today) else {
                 continue;
