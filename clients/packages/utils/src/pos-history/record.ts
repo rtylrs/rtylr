@@ -21,6 +21,8 @@ export const RECORD_FIELDS = [
   'counted',
   'difference',
   'amount',
+  'cash_amount',
+  'session_id',
   'base_amount',
   'payment_method',
   'exchange_rate',
@@ -192,7 +194,7 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (field === 'gap_percent') return `${shown}%`;
   if (COUNT_FIELDS.has(field) && typeof state.currency === 'string')
     return `${shown} ${state.currency}`;
-  if (field === 'amount' && typeof state.currency === 'string') return `${shown} ${state.currency}`;
+  if ((field === 'amount' || field === 'cash_amount') && typeof state.currency === 'string') return `${shown} ${state.currency}`;
   if (field === 'base_amount' && typeof state.base_currency === 'string')
     return `${shown} ${state.base_currency}`;
   return shown;
