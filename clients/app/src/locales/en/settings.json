@@ -122,6 +122,7 @@
     "fetchedAt": "Fetched {{when}}",
     "automaticBeside": "Automatic rate:",
     "overrideLabel": "Rate: how many {{code}} 1 {{base}} buys",
+    "readAs": "This will be saved as",
     "invalidRate": "Enter a number above 0, with up to 10 decimals.",
     "save": "Save",
     "override": "Override rate",
