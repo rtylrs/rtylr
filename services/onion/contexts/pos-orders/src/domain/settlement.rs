@@ -7,6 +7,12 @@ pub struct Tender {
     pub drawer: f64,
 }
 
+/// An amount in cents, rounded the way an order's total is stored: a till may add
+/// up prices and tax to 1.665 where the order says 1.67.
+fn cents(amount: f64) -> f64 {
+    format!("{amount:.2}").parse().unwrap_or(amount)
+}
+
 pub fn tender(
     status: &str,
     payment: &str,
@@ -37,13 +43,16 @@ pub fn tender(
             drawer: 0.0,
         });
     }
+    if cash.is_some_and(|n| n < 0.0) {
+        return Err(Failure::Internal);
+    }
+    let (paid, cash) = (cents(paid), cash.map(cents));
     if paid < total {
         return Err(Failure::Invalid("Amount paid is less than order total"));
     }
     let drawer = match cash {
         None if method == "cash" => total,
         None => 0.0,
-        Some(n) if n < 0.0 => return Err(Failure::Internal),
         Some(n) if n > total + 0.005 => {
             return Err(Failure::Invalid("Cash part is more than the order total"))
         }
