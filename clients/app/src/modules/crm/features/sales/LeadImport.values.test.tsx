@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18n from 'i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImportLeadRowsBody } from '@voxire/voxie/crm/sales/v1/types';
 import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
@@ -56,6 +57,23 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
   };
   const sent = (call: number): ImportLeadRowsBody => mocks.send.mock.calls[call]?.[0].body;
 
+  /** Downloads the failed rows and returns the file as text. */
+  const download = (count: number): Promise<string> => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    URL.revokeObjectURL = () => undefined;
+    return new Promise((resolve) => {
+      URL.createObjectURL = (blob) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsText(blob as Blob);
+        return 'blob:failed';
+      };
+      fireEvent.click(
+        screen.getByRole('button', { name: i18n.t('crmSales.import.downloadFailed', { count }) })
+      );
+    });
+  };
+
   it('keeps rows out while nobody can read their amount, and says so before and after', async () => {
     render(<LeadImport />);
     choose('Company;Deal value\nCedar;8,50\nOlive;1.500\nPine;2k\n');
@@ -90,18 +108,13 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
   });
 
   it('takes the kept rows back from the offered file, each with every detail', async () => {
-    const files: Blob[] = [];
-    URL.createObjectURL = (blob) => `blob:${files.push(blob as Blob)}`;
-    URL.revokeObjectURL = () => undefined;
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-
     render(<LeadImport />);
     choose(
       'Company;Name;Email;Phone;"Deal, value";Notes\n' +
         'Cedar;Sam Test;;;8,50\n' +
         ';Lee Test;;;1.500\n' +
         ';Ana Test;ana@example.invalid;;1.500;"a, b; c"\n' +
-        ';Max Test;;70 123 456;1.500;"says ""hi"""\n' +
+        ';Max Test;;+961 70 123 456;1.500;"says ""hi"""\n' +
         '"Olive; Sons";Kim Test;;;1.500;"two\nlines"\n' +
         'Cedar;Sam Test;;;1.500\n'
     );
@@ -111,13 +124,7 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
     fireEvent.click(start());
     await waitFor(() => expect(screen.getByText(words.import.finished)).toBeInTheDocument());
     expect(sent(0).rows).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: /5/ }));
-
-    const offered = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.readAsText(files[0]);
-    });
+    const offered = await download(5);
     // Split as the chosen file was, with the reason in its own column behind the details.
     const [header, ...rows] = parseCsv(offered, ';');
     expect(header).toEqual([
@@ -128,7 +135,7 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
     for (const row of rows) expect(row[6]).toContain('1.500');
 
     fireEvent.click(screen.getByRole('button', { name: words.import.another }));
-    choose(offered.replace(/;1\.500;/g, ';8,50;'));
+    choose(offered.replace(/;1\.500 \?;/g, ';8,50;'));
     fireEvent.change(await screen.findByLabelText(words.import.fields.value), {
       target: { value: '4' },
     });
@@ -139,9 +146,51 @@ describe.each(['en', 'ar', 'fr'])('importing amounts in %s', (language) => {
     expect(sent(1).rows?.map((row) => row.lead)).toEqual([
       lead({ firstName: 'Lee', companyName: '', email: '', phone: '', notes: '' }),
       lead({ firstName: 'Ana', email: 'ana@example.invalid', notes: 'a, b; c' }),
-      lead({ firstName: 'Max', phone: '70 123 456', notes: 'says "hi"' }),
+      lead({ firstName: 'Max', phone: '+961 70 123 456', notes: 'says "hi"' }),
       lead({ firstName: 'Kim', companyName: 'Olive; Sons', notes: 'two\nlines' }),
       lead({ firstName: 'Sam', companyName: 'Cedar', notes: '' }),
     ]);
+  });
+
+  it('holds the offered rows again until each amount is corrected', async () => {
+    render(<LeadImport />);
+    choose('Company;Deal value\nCedar;8,50\nOlive;1,500\nPine;١,٥٠٠\n');
+    await screen.findByRole('region', { name: words.import.unreadTitle });
+    fireEvent.click(start());
+    await screen.findByText(words.import.finished);
+    const offered = await download(2);
+    expect(offered).toContain('Olive;"1,500 ?";');
+
+    // Nothing was corrected: without the row that says 8,50, 1,500 would read as 1500.
+    fireEvent.click(screen.getByRole('button', { name: words.import.another }));
+    choose(offered);
+    const held = await screen.findByRole('region', { name: words.import.unreadTitle });
+    expect(within(held).getAllByRole('listitem')).toHaveLength(2);
+    expect(start()).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: words.import.chooseAnother }));
+    choose(offered.replace('"1,500 ?"', '1500'));
+    await screen.findByRole('region', { name: words.import.unreadTitle });
+    fireEvent.click(start());
+    await screen.findByText(words.import.finished);
+    expect(sent(1).rows).toEqual([
+      expect.objectContaining({
+        lead: expect.objectContaining({ companyName: 'Olive', value: '1500.00' }),
+      }),
+    ]);
+    expect(await download(1)).toContain('Pine;"١,٥٠٠ ?";');
+  });
+
+  it('offers every row that is not confirmed when the import breaks off', async () => {
+    mocks.send.mockRejectedValue(Object.assign(new Error('closed'), { statusCode: 409 }));
+    render(<LeadImport />);
+    choose('Company;Deal value\nCedar;8,50\nOlive;1.500\n');
+    await screen.findByRole('region', { name: words.import.unreadTitle });
+    fireEvent.click(start());
+    expect(await screen.findByText(words.import.stopped)).toBeInTheDocument();
+    expect(screen.queryByText(words.import.finished)).toBeNull();
+    const [, cedar, olive] = parseCsv(await download(2), ';');
+    expect(cedar).toEqual(['Cedar', '8,50', words.import.unconfirmed]);
+    expect(olive?.slice(0, 2)).toEqual(['Olive', '1.500 ?']);
   });
 });
