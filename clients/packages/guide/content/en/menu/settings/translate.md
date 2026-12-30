@@ -19,4 +19,4 @@ sources:
   - services/onion/contexts/pos-orders/src/infrastructure/checkout.rs
 ---
 
-You also need menu editing permission. Check the branch and languages. The action sends nonempty names and descriptions from the loaded catalog. It can overwrite generated translations and manual entries beyond the first 5,000 checked. Results save separately and may include unchanged text. An error can leave partial updates. Review each language before retrying.
+The first translation saved at a branch for a language stops its public menu from using business defaults for that language. This can hide manual translations without deleting them. Automatic translation checks only the selected branch. You also need menu editing permission. Check the branch and languages. The action sends nonempty names and descriptions from the loaded catalog. It can overwrite generated translations and manual entries beyond the first 5,000 checked. Results save separately and may include unchanged text. An error can leave partial updates. Review each language before retrying.
