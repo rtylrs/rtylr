@@ -71,7 +71,10 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
       hr: 'Human Resources',
       erp: 'Operations',
       crm: 'CRM',
+      menu: 'Menu',
       insights: 'Insights',
+      recruit: 'Recruit',
+      pager: 'Rennili',
     },
   },
   fr: {
@@ -112,7 +115,10 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
       hr: 'Ressources humaines',
       erp: 'Opérations',
       crm: 'CRM',
+      menu: 'Menu',
       insights: 'Insights',
+      recruit: 'Recrutement',
+      pager: 'Rennili',
     },
   },
   ar: {
@@ -152,7 +158,10 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
       hr: 'الموارد البشرية',
       erp: 'العمليات',
       crm: 'CRM',
+      menu: 'القائمة',
       insights: 'التحليلات',
+      recruit: 'التوظيف',
+      pager: 'رنّيلي',
     },
   },
 };
