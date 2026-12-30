@@ -71,13 +71,18 @@ vi.mock('../../shared/stores/receiptsStore', () => ({
 
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 beforeEach(() => {
   resetTradeDrawer();
   openTradeDrawer();
   getCurrentSession.mockReset().mockResolvedValue({ hasOpenSession: true, session: { id: '10', locationId: '1' } });
   useCashDrawerStore.setState({ recordCashRefund });
 });
-afterEach(() => { cleanup(); resetTradeDrawer(); });
+afterEach(() => { cleanup(); resetTradeDrawer(); useTillCurrencyStore.getState().clear(); });
+
+// Plain values: a failed check on an element prints the whole page, which takes minutes.
+const isDisabled = (button: HTMLElement): boolean => (button as HTMLButtonElement).disabled;
+const valueOf = (field: HTMLElement): string => (field as HTMLInputElement).value;
 
 /** The Idempotency-Key header of each refund request, in order. */
 function sentKeys(): unknown[] {
@@ -210,7 +215,7 @@ describe('RefundScreen confirm dialog', () => {
     }));
     render(<RefundScreen />);
     fireEvent.click(await screen.findByText('Partial Refund'));
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: /Issue / }));
     const confirm = await screen.findByRole('button', { name: 'Refund' });
     vi.useFakeTimers();
@@ -478,6 +483,163 @@ describe('RefundScreen confirm dialog', () => {
     } finally {
       localReceipt.value = undefined;
     }
+  });
+
+  describe('typed amounts', () => {
+    afterEach(() => switchLanguage('en'));
+
+    async function typePartial(lang: 'en' | 'ar' | 'fr', typed: string): Promise<HTMLElement> {
+      await switchLanguage(lang);
+      render(<RefundScreen />);
+      fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.partial') }));
+      fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: typed } });
+      // The button names the amount, which is what each case is about.
+      const [send] = screen.getAllByRole('button').slice(-1);
+      return send;
+    }
+
+    it.each([
+      ['en', '1,50', 1.5],
+      ['ar', '1,50', 1.5],
+      ['fr', '1,50', 1.5],
+      ['en', '1,500', 1500],
+      ['ar', '1,500', 1500],
+      ['ar', '\u0661\u0662\u066b\u0665', 12.5],
+    ] as const)('sends in %s the amount %s as %s', async (lang, typed, amount) => {
+      const send = await typePartial(lang, typed);
+      expect(isDisabled(send)).toBe(false);
+      fireEvent.click(send);
+      fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+      await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
+      expect(refundClient.processRefund.mock.calls[0][0]).toMatchObject({ amount, cashAmount: amount });
+    });
+
+    it.each([
+      ['fr', '1,500', 'refund.errors.twoWays'],
+      ['en', '1.500', 'refund.errors.decimals'],
+      ['ar', '1.500', 'refund.errors.decimals'],
+      ['fr', '1.500', 'refund.errors.decimals'],
+      ['en', '12.345', 'refund.errors.decimals'],
+      ['en', '0', 'refund.errors.amountRequired'],
+    ] as const)('refuses in %s the amount %s and says why', async (lang, typed, key) => {
+      const send = await typePartial(lang, typed);
+      expect(isDisabled(send)).toBe(true);
+      expect(i18n.exists(key)).toBe(true);
+      expect(screen.getByText(i18n.t(key))).toBeTruthy();
+    });
+  });
+
+  it('reads the cash part the same way, and refuses a third decimal', async () => {
+    orderClient.getOrderDetail.mockResolvedValue({
+      order: { id: '7', sessionId: '23', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0, refunded: 0 },
+    });
+    render(<RefundScreen />);
+    const field = await screen.findByLabelText('Cash part');
+    const issue = screen.getByRole('button', { name: 'Issue Full Refund' });
+    fireEvent.change(field, { target: { value: '12.345' } });
+    expect(isDisabled(issue)).toBe(true);
+    expect(screen.getByText(i18n.t('refund.errors.decimals'))).toBeTruthy();
+    fireEvent.change(field, { target: { value: '12,50' } });
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
+    expect(refundClient.processRefund.mock.calls[0][0]).toMatchObject({ amount: 100, cashAmount: 12.5 });
+  });
+
+  it('shows every amount in the currency of the drawer', async () => {
+    useTillCurrencyStore.getState().setDrawerCurrency('LBP');
+    orderClient.getOrderDetail.mockResolvedValue({
+      order: { id: '7', sessionId: '23', total: 900000, paymentMethod: 'card', cashPaid: 400000, cashRefunded: 0, refunded: 0 },
+    });
+    const { container } = render(<RefundScreen />);
+    await screen.findByLabelText('Cash part');
+    expect(container.textContent).toMatch(/Up to LBP.400,000/);
+    fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
+    expect(screen.getByRole('dialog').textContent).toMatch(/In cash: LBP.400,000\. .*other: LBP.500,000/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Partial Refund' }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '150,000' } });
+    expect(screen.getByRole('button', { name: /^Issue LBP.150,000$/ })).toBeTruthy();
+    expect(container.textContent).not.toContain('$');
+  });
+
+  describe('an order refunded in part before', () => {
+    const order = { id: '7', sessionId: '23', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0, refunded: 80 };
+
+    it('gives back in full only what is left', async () => {
+      orderClient.getOrderDetail.mockResolvedValue({ order });
+      render(<RefundScreen />);
+      // Of the 40 in cash, no more than the 20 left can go back.
+      expect(valueOf(await screen.findByLabelText('Cash part'))).toBe('20');
+      fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+      await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
+      expect(refundClient.processRefund.mock.calls[0][0]).toMatchObject({ amount: 20, cashAmount: 20 });
+    });
+
+    it('offers no full refund once nothing is left', async () => {
+      orderClient.getOrderDetail.mockResolvedValue({ order: { ...order, refunded: 100 } });
+      render(<RefundScreen />);
+      expect(await screen.findByText(i18n.t('refund.nothingLeft'))).toBeTruthy();
+      expect(isDisabled(screen.getByRole('button', { name: 'Issue Full Refund' }))).toBe(true);
+    });
+
+    it.each(['en', 'ar', 'fr'] as const)('says in %s when the refund is more than what is left, and reads the order again', async (lang) => {
+      await switchLanguage(lang);
+      try {
+        orderClient.getOrderDetail.mockResolvedValueOnce({ order: { ...order, refunded: 0 } }).mockResolvedValue({ order });
+        refundClient.processRefund.mockRejectedValueOnce(
+          new ApiError(400, JSON.stringify({ message: 'Refund exceeds order total' })),
+        );
+        render(<RefundScreen />);
+        const field = await screen.findByLabelText(i18n.t('refund.cashPart'));
+        expect(valueOf(field)).toBe('40');
+        fireEvent.click(screen.getByRole('button', { name: i18n.t('refund.issueFull') }));
+        fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+
+        expect(i18n.exists('refund.errors.tooMuch')).toBe(true);
+        expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('refund.errors.tooMuch'));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(toastMock.error).not.toHaveBeenCalled();
+        await waitFor(() => expect(valueOf(field)).toBe('20'));
+        expect(recordCashRefund).not.toHaveBeenCalled();
+      } finally {
+        await switchLanguage('en');
+      }
+    });
+  });
+
+  it('keeps the amounts of an open confirm window when the order is read late', async () => {
+    localReceipt.value = { id: 'r7', orderId: '7', total: 30, printedAt: '2026-12-24T10:00:00Z', items: [], payments: [] };
+    let deliver: (detail: unknown) => void = () => {};
+    orderClient.getOrderDetail.mockReturnValueOnce(new Promise((resolve) => { deliver = resolve; }));
+    try {
+      render(<RefundScreen />);
+      fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.textContent).toMatch(/In cash: \$30\.00\. .*other: \$0\.00/);
+      await act(async () => {
+        deliver({ order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0, refunded: 0 } });
+      });
+      expect(await screen.findByText(i18n.t('refund.noCashLeft'))).toBeTruthy();
+      expect(dialog.textContent).toMatch(/In cash: \$30\.00\. .*other: \$0\.00/);
+      fireEvent.click(screen.getByRole('button', { name: 'Refund' }));
+      await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
+      expect(refundClient.processRefund.mock.calls[0][0]).toMatchObject({ amount: 30, cashAmount: 30 });
+    } finally {
+      localReceipt.value = undefined;
+    }
+  });
+
+  it('says when a full refund has no total to give back', async () => {
+    orderClient.getOrderDetail.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
+    expect(toastMock.error).toHaveBeenCalledWith(i18n.t('refund.errors.totalUnknown'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(refundClient.processRefund).not.toHaveBeenCalled();
   });
 
   it('uses a new refund key for another order', async () => {
