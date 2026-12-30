@@ -53,10 +53,12 @@ export function leftToRefund(order: Pick<Order, 'total' | 'refunded'> | null, re
 /** An amount of money as typed, or why it is not one the server can keep. */
 export type TypedMoney =
   | { value: number }
-  | { problem: 'twoWays' | 'decimals' | 'amount' };
+  | { problem: 'twoWays' | 'decimals' | 'separators' | 'amount' };
 
 const DECIMALS_KEPT = 2;
 const TOO_MANY_DECIMALS = /^\d+[.,\u066b]\d{3,}$/;
+/** A number written with spaces, points or commas in a way that is not read, such as 1.500.000. */
+const SEPARATED = /^\d+(?:[\s.,\u066b\u066c]+\d+)+$/;
 
 /**
  * Reads typed money. More than two decimals are refused, even zeros: "1.500"
@@ -66,7 +68,9 @@ export function readMoney(typed: string, locale: string): TypedMoney {
   if (readsTwoWays(typed, locale)) return { problem: 'twoWays' };
   const plain = typedDecimal(typed, locale);
   if (plain === null) {
-    return { problem: TOO_MANY_DECIMALS.test(normalizeDigits(typed.trim())) ? 'decimals' : 'amount' };
+    const text = normalizeDigits(typed.trim());
+    if (TOO_MANY_DECIMALS.test(text)) return { problem: 'decimals' };
+    return { problem: SEPARATED.test(text) ? 'separators' : 'amount' };
   }
   if ((plain.split('.')[1] ?? '').length > DECIMALS_KEPT) return { problem: 'decimals' };
   return { value: Number(plain) };

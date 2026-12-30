@@ -265,6 +265,8 @@ const RefundScreen: React.FC = () => {
         setRefusedOrderId(orderId);
       } else if (trade.current() && known) {
         setConfirm(false);
+        // The server refused this very refund, so an earlier lost answer moved no money.
+        setUnconfirmedRefund(undefined);
         setRefusal({ orderId, kind: known });
         if (known !== 'register') reloadOrder();
       } else if (trade.current()) {
@@ -291,6 +293,7 @@ const RefundScreen: React.FC = () => {
   };
   const problemText = (typed: TypedMoney, otherwise: string): string => {
     if (!('problem' in typed) || typed.problem === 'amount') return otherwise;
+    if (typed.problem === 'separators') return t('refund.errors.separators');
     return typed.problem === 'twoWays' ? t('refund.errors.twoWays') : t('refund.errors.decimals');
   };
   const subtitle = orderId ? t('orders.orderNumber', { number: orderId }) : t('pos.order.title');
