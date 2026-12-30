@@ -494,6 +494,10 @@ describe('rejecting, settling and writing off', () => {
   it.each([
     ['voided', 'wrong_amount', 'Wrong amount'],
     ['voided', 'Wrong till', 'Wrong till'],
+    ['rejected', 'wrong_amount', 'Wrong amount'],
+    ['rejected', 'entered_by_mistake: Typed twice', 'Entered by mistake: Typed twice'],
+    ['rejected', 'أُدخل بالخطأ', 'أُدخل بالخطأ'],
+    ['rejected', 'Wrong till: Typed 25', 'Wrong till: Typed 25'],
     ['settled', 'other', 'other'],
   ])('says why a %s entry was decided: %s', (reviewStatus, reviewReason, shown) => {
     open({ ...rejected, reviewStatus, reviewVersion: 2, register: { ...register, reviewReason } });
