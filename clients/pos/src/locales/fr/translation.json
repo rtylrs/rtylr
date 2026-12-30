@@ -168,7 +168,7 @@
       "saleNotAllowed": "La vente n’a pas été enregistrée. Vous n’avez pas l’autorisation de vendre ici. Adressez-vous à un responsable.",
       "saleUnconfirmed": "Impossible de confirmer que la vente a été enregistrée. Aucun paiement n’a été enregistré. Regardez dans Commandes avant de la saisir à nouveau.",
       "changesNotSaved": "Les modifications de cette commande n’ont pas pu être enregistrées. Aucun paiement n’a été enregistré. Réessayez ou adressez-vous à un responsable.",
-      "paymentRefused": "N’encaissez pas deux fois. La commande est enregistrée, mais son paiement ne l’est pas. Réessayez ou adressez-vous à un responsable. Ne ressaisissez pas la commande.",
+      "paymentRefused": "La commande est enregistrée, mais son paiement ne l’est pas. Réessayez ou adressez-vous à un responsable, et ne ressaisissez pas la commande.",
       "notTwice": "N’encaissez pas deux fois.",
       "alreadyPaid": "Cette commande est déjà payée. Aucun second paiement n’a été enregistré.",
       "unconfirmed": "Impossible de confirmer le paiement. Vérifiez la commande avant d’encaisser à nouveau.",
