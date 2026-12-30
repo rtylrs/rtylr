@@ -368,6 +368,12 @@
       "unavailable": "Indisponible"
     }
   },
+  "caret": {
+    "title": "Comment puis-je vous aider ?",
+    "placeholder": "Demandez comment faire quelque chose…",
+    "refundStarter": "Comment rembourser une commande ?",
+    "holdStarter": "Comment mettre une commande en attente ?"
+  },
   "layout": {
     "toggleTheme": "Changer de thème",
     "endSession": "Terminer la session",

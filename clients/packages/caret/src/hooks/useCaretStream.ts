@@ -290,8 +290,10 @@ export function useCaretStream({
     const store = useCaretStore.getState();
     switch (event.type) {
       case "session":
+        // The server starts a new chat when it cannot continue the one asked for.
         if (
-          !store.tabs.find((candidate) => candidate.id === tabId)?.sessionId
+          store.tabs.find((candidate) => candidate.id === tabId)?.sessionId !==
+          event.sessionId
         ) {
           store.setSessionId(event.sessionId, tabId);
         }

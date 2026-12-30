@@ -25,6 +25,8 @@ export interface HeaderBarProps {
   expanded?: boolean;
   /** Present only for the 'overlay' variant - toggles between floating and maximized. */
   onToggleExpand?: () => void;
+  /** Shows only the controls of the open chat. */
+  chatOnly?: boolean;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -33,9 +35,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   title,
   expanded,
   onToggleExpand,
+  chatOnly = false,
 }) => {
   const close = useCaretStore((s) => s.close);
-  const view = useCaretUIStore((s) => s.view);
+  const storedView = useCaretUIStore((s) => s.view);
+  const view = chatOnly ? "chat" : storedView;
   const setView = useCaretUIStore((s) => s.setView);
 
   return (
@@ -53,7 +57,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     >
       {view === "chat" ? (
         <>
-          {title && (
+          {title && !chatOnly && (
             <button
               type="button"
               onClick={() => setView("history")}
@@ -104,7 +108,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
       <span style={{ flex: 1 }} />
 
-      <HistoryHover />
+      {!chatOnly && <HistoryHover />}
 
       {onToggleExpand && (
         <Tooltip label={expanded ? "Restore" : "Maximize"}>
@@ -119,17 +123,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </Tooltip>
       )}
 
-      <Tooltip label="Settings">
-        <IconButton
-          className="caret-chrome-button"
-          size="md"
-          label="Settings"
-          active={view === "settings"}
-          onClick={() => setView("settings")}
-        >
-          <Settings size={13} />
-        </IconButton>
-      </Tooltip>
+      {!chatOnly && (
+        <Tooltip label="Settings">
+          <IconButton
+            className="caret-chrome-button"
+            size="md"
+            label="Settings"
+            active={view === "settings"}
+            onClick={() => setView("settings")}
+          >
+            <Settings size={13} />
+          </IconButton>
+        </Tooltip>
+      )}
 
       {!hideClose && (
         <Tooltip label="Close">
