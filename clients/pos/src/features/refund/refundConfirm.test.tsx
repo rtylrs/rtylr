@@ -91,7 +91,7 @@ async function openConfirmDialog() {
 describe('RefundScreen confirm dialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', total: 50 } });
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 50 } });
     refundClient.processRefund.mockResolvedValue(refundAck);
   });
 
@@ -124,7 +124,7 @@ describe('RefundScreen confirm dialog', () => {
     expect(navigate).not.toHaveBeenCalled();
 
     params.orderId = '8';
-    orderClient.getOrderDetail.mockResolvedValueOnce({ order: { id: '8', sessionId: '23', total: 50 } });
+    orderClient.getOrderDetail.mockResolvedValueOnce({ order: { id: '8', sessionId: '23', paymentStatus: 'paid', total: 50 } });
     rerender(<RefundScreen />);
     expect(screen.queryByRole('alert')).toBeNull();
     const next = await screen.findByRole('button', { name: i18n.t('refund.issueFull') });
@@ -320,14 +320,14 @@ describe('RefundScreen confirm dialog', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
 
     await act(async () => {
-      deliver({ order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 } });
+      deliver({ order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 } });
     });
     expect(screen.queryByRole('status')).toBeNull();
     expect(isDisabled(screen.getByRole('button', { name: 'Issue Full Refund' }))).toBe(false);
   });
 
   describe('an order paid by card and cash', () => {
-    const split = { id: '7', sessionId: '23', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0 };
+    const split = { id: '7', sessionId: '23', paymentStatus: 'paid', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0 };
     const cashField = () => screen.findByLabelText('Cash part') as Promise<HTMLInputElement>;
     const sent = () => refundClient.processRefund.mock.calls.map((call) => call[0]);
     beforeEach(() => orderClient.getOrderDetail.mockResolvedValue({ order: split }));
@@ -409,7 +409,7 @@ describe('RefundScreen confirm dialog', () => {
   it('asks for the cash part when a cash refund is above the cash of the order', async () => {
     // Paid 12 with the tip, of which the order's 10 counts as cash.
     orderClient.getOrderDetail.mockResolvedValue({
-      order: { id: '7', sessionId: '23', total: 10, amountPaid: 12, paymentMethod: 'cash', cashPaid: 10, cashRefunded: 0 },
+      order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 10, amountPaid: 12, paymentMethod: 'cash', cashPaid: 10, cashRefunded: 0 },
     });
     render(<RefundScreen />);
     fireEvent.click(await screen.findByRole('button', { name: 'Partial Refund' }));
@@ -435,7 +435,7 @@ describe('RefundScreen confirm dialog', () => {
 
   it('gives back an order without cash only by card or another way', async () => {
     orderClient.getOrderDetail.mockResolvedValue({
-      order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 },
+      order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 },
     });
     render(<RefundScreen />);
     expect(await screen.findByText(i18n.t('refund.noCashLeft'))).toBeTruthy();
@@ -460,7 +460,7 @@ describe('RefundScreen confirm dialog', () => {
         .mockRejectedValueOnce(new TypeError('Failed to fetch'))
         .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
         .mockResolvedValueOnce({
-          order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 },
+          order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 },
         });
       render(<RefundScreen />);
       for (const reads of [1, 2]) {
@@ -485,12 +485,44 @@ describe('RefundScreen confirm dialog', () => {
 
     it.each([
       ['no order', {}],
-      ['another order', { order: { id: '8', sessionId: '23', total: 90 } }],
+      ['another order', { order: { id: '8', sessionId: '23', paymentStatus: 'paid', total: 90 } }],
     ])('treats an answer with %s as not read', async (_name, answer) => {
       orderClient.getOrderDetail.mockResolvedValue(answer);
       render(<RefundScreen />);
       expect((await screen.findByRole('alert')).textContent).toMatch(/Could not load this order/);
       expect(screen.queryByRole('button', { name: 'Issue Full Refund' })).toBeNull();
+    });
+
+    it.each([
+      ['en', 403, 'You cannot view this order, so you cannot refund it. Ask a manager for the right to view orders.', 'Try again'],
+      ['ar', 403, 'لا تملك صلاحية عرض هذا الطلب، لذلك لا يمكنك استرداد قيمته. اطلب من المدير صلاحية عرض الطلبات.', 'حاول مرة أخرى'],
+      ['fr', 403, 'Vous n’avez pas le droit de consulter cette commande : vous ne pouvez pas la rembourser. Demandez ce droit à un responsable.', 'Réessayer'],
+      ['en', 404, 'This order was not found, so it cannot be refunded.', null],
+      ['ar', 404, 'لم يُعثر على هذا الطلب، لذلك لا يمكن استرداد قيمته.', null],
+      ['fr', 404, 'Cette commande est introuvable : elle ne peut pas être remboursée.', null],
+    ] as const)('says in %s what a %i means, and offers only what can help', async (lang, statusCode, message, again) => {
+      await switchLanguage(lang);
+      orderClient.getOrderDetail.mockRejectedValue(new ApiError(statusCode, '{}'));
+      render(<RefundScreen />);
+      expect((await screen.findByRole('alert')).textContent).toBe(message);
+      expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(again ? [again] : []);
+    });
+
+    it('stops waiting for an answer that never comes, and reads the order on the next try', async () => {
+      vi.useFakeTimers();
+      try {
+        orderClient.getOrderDetail.mockReturnValueOnce(new Promise(() => {}));
+        render(<RefundScreen />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
+        expect(screen.queryByRole('alert')).toBeNull();
+        await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+        expect(screen.getByRole('alert').textContent).toMatch(/Check your connection/);
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(isDisabled(screen.getByRole('button', { name: 'Issue Full Refund' }))).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it.each(['current', 'ORD-1A2B'])('asks for a valid order when there is none to read (%s)', (id) => {
@@ -499,6 +531,42 @@ describe('RefundScreen confirm dialog', () => {
       expect(screen.getByRole('alert').textContent).toBe(i18n.t('refund.errors.selectOrder'));
       expect(screen.queryAllByRole('button')).toHaveLength(0);
       expect(orderClient.getOrderDetail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('an order the server refunds in no way', () => {
+    afterEach(() => switchLanguage('en'));
+    const open = { status: 'open', paymentStatus: 'unpaid' };
+    const onAccount = { status: 'paid', paymentStatus: 'paid', paymentMethod: 'on_account' };
+    const voided = { status: 'voided', paymentStatus: 'unpaid', paymentMethod: 'cash' };
+
+    it.each([
+      ['en', 'an open order', open, 'This order is not paid in full yet, so it cannot be refunded.'],
+      ['ar', 'an open order', open, 'لم يُدفع هذا الطلب بالكامل بعد، لذلك لا يمكن استرداد قيمته.'],
+      ['fr', 'an open order', open, 'Cette commande n’est pas encore entièrement payée : elle ne peut pas être remboursée.'],
+      ['en', 'an order on account', onAccount, 'This order is on the customer’s account, so it cannot be refunded here.'],
+      ['ar', 'an order on account', onAccount, 'هذا الطلب مسجّل على حساب العميل، لذلك لا يمكن استرداد قيمته هنا.'],
+      ['fr', 'an order on account', onAccount, 'Cette commande est sur le compte du client : elle ne peut pas être remboursée ici.'],
+      ['en', 'a voided order', voided, 'This order was voided or cancelled, so it cannot be refunded.'],
+      ['ar', 'a voided order', voided, 'أُبطل هذا الطلب أو أُلغي، لذلك لا يمكن استرداد قيمته.'],
+      ['fr', 'a voided order', voided, 'Cette commande a été invalidée ou annulée : elle ne peut pas être remboursée.'],
+    ] as const)('says only why in %s for %s', async (lang, _name, facts, message) => {
+      await switchLanguage(lang);
+      orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', total: 50, ...facts } });
+      render(<RefundScreen />);
+      expect((await screen.findByRole('alert')).textContent).toBe(message);
+      expect(screen.queryAllByRole('button')).toHaveLength(0);
+      expect(screen.queryByRole('combobox')).toBeNull();
+    });
+
+    it('still says that an order was already refunded in full', async () => {
+      orderClient.getOrderDetail.mockResolvedValue({ order: {
+        id: '7', sessionId: '23', status: 'refunded', paymentStatus: 'refunded', total: 50, paymentMethod: 'cash',
+        cashPaid: 50, cashRefunded: 50, refunded: 50,
+      } });
+      render(<RefundScreen />);
+      expect(await screen.findByText(i18n.t('refund.nothingLeft'))).toBeTruthy();
+      expect(isDisabled(screen.getByRole('button', { name: 'Issue Full Refund' }))).toBe(true);
     });
   });
 
@@ -551,7 +619,7 @@ describe('RefundScreen confirm dialog', () => {
 
   it('reads the cash part the same way, and refuses a third decimal', async () => {
     orderClient.getOrderDetail.mockResolvedValue({
-      order: { id: '7', sessionId: '23', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0, refunded: 0 },
+      order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0, refunded: 0 },
     });
     render(<RefundScreen />);
     const field = await screen.findByLabelText('Cash part');
@@ -569,7 +637,7 @@ describe('RefundScreen confirm dialog', () => {
   it('shows every amount in the currency of the drawer', async () => {
     useTillCurrencyStore.getState().setDrawerCurrency('LBP');
     orderClient.getOrderDetail.mockResolvedValue({
-      order: { id: '7', sessionId: '23', total: 900000, paymentMethod: 'card', cashPaid: 400000, cashRefunded: 0, refunded: 0 },
+      order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 900000, paymentMethod: 'card', cashPaid: 400000, cashRefunded: 0, refunded: 0 },
     });
     const { container } = render(<RefundScreen />);
     await screen.findByLabelText('Cash part');
@@ -584,7 +652,7 @@ describe('RefundScreen confirm dialog', () => {
   });
 
   describe('an order refunded in part before', () => {
-    const order = { id: '7', sessionId: '23', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0, refunded: 80 };
+    const order = { id: '7', sessionId: '23', paymentStatus: 'paid', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0, refunded: 80 };
 
     it('gives back in full only what is left', async () => {
       orderClient.getOrderDetail.mockResolvedValue({ order });
@@ -653,7 +721,7 @@ describe('RefundScreen confirm dialog', () => {
   });
 
   it('keeps the amounts of an open confirm window when the order is read again', async () => {
-    const paidInCash = { id: '7', sessionId: '23', total: 50, paymentMethod: 'cash', cashPaid: 50, cashRefunded: 0, refunded: 0 };
+    const paidInCash = { id: '7', sessionId: '23', paymentStatus: 'paid', total: 50, paymentMethod: 'cash', cashPaid: 50, cashRefunded: 0, refunded: 0 };
     let deliver: (detail: unknown) => void = () => {};
     orderClient.getOrderDetail
       .mockResolvedValueOnce({ order: paidInCash })
@@ -676,7 +744,7 @@ describe('RefundScreen confirm dialog', () => {
   });
 
   it('says when a full refund has no total to give back', async () => {
-    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23' } });
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', paymentStatus: 'paid' } });
     render(<RefundScreen />);
     fireEvent.click(await screen.findByRole('button', { name: 'Issue Full Refund' }));
     expect(toastMock.error).toHaveBeenCalledWith(i18n.t('refund.errors.totalUnknown'));
@@ -691,7 +759,7 @@ describe('RefundScreen confirm dialog', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
 
     params.orderId = '8';
-    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '8', sessionId: '23', total: 50 } });
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '8', sessionId: '23', paymentStatus: 'paid', total: 50 } });
     rerender(<RefundScreen />);
     fireEvent.click(await screen.findByText('Issue Full Refund'));
     fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
@@ -766,7 +834,7 @@ describe('RefundScreen reason, with the Register on', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     flag.on = true;
-    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', total: 50 } });
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', paymentStatus: 'paid', total: 50 } });
     refundClient.processRefund.mockResolvedValue(refundAck);
   });
 
@@ -835,7 +903,7 @@ describe('RefundScreen reason, with the Register on', () => {
 it.each(['closing', 'wrong business', 'changed drawer', 'matching'])('guards historical refund under the current payout drawer (%s)', async variant => {
   vi.clearAllMocks();
   orderClient.getOrderDetail.mockResolvedValue({ order: {
-    id: '7', sessionId: '23', total: 50, ownerId: variant === 'wrong business' ? '202' : '101',
+    id: '7', sessionId: '23', paymentStatus: 'paid', total: 50, ownerId: variant === 'wrong business' ? '202' : '101',
   } });
   refundClient.processRefund.mockReset().mockImplementationOnce(async () => {
     if (variant === 'changed drawer') openTradeDrawer(11);
