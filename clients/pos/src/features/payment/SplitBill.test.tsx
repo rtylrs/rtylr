@@ -19,6 +19,7 @@ const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning:
 const cartState = vi.hoisted(() => ({
   items: [] as Array<Record<string, unknown>>,
   total: (): number => 25,
+  tipAmount: 0,
   serverOrderId: 42 as number | null,
   setServerOrderId: vi.fn(),
   clearCart: vi.fn(),
@@ -281,6 +282,54 @@ describe('SplitBill new order confirm flow', () => {
     expect(navigate).toHaveBeenCalledWith('/payment/501', {
       state: { splitTickets: ['501', '502'], splitIndex: 0 },
     });
+  });
+
+  it.each([
+    ['unchanged', 9, 1],
+    ['changed since', 4, 0],
+  ])('never splits an order that is already paid (%s)', async (_cart, paidTotal, closed) => {
+    cartState.serverOrderId = 300;
+    cartState.total = () => 9;
+    getOrderDetail.mockResolvedValue({
+      order: {
+        id: '300', sessionId: '9', locationId: '7', orderNumber: 'ORD-300',
+        status: 'paid', paymentStatus: 'paid', paymentMethod: 'card', total: paidTotal, amountPaid: paidTotal,
+        items: [
+          { id: '901', menuItemId: '101', name: 'Espresso', quantity: 1 },
+          { id: '902', menuItemId: '102', name: 'Croissant', quantity: 1 },
+        ],
+      },
+    });
+    confirm();
+    if (closed) await waitFor(() => expect(cartState.newOrder).toHaveBeenCalledOnce());
+    else expect((await screen.findByRole('alert')).textContent).toContain('ORD-300');
+    expect(cartState.newOrder).toHaveBeenCalledTimes(closed);
+    expect(persist).not.toHaveBeenCalled();
+    expect(splitOrder).not.toHaveBeenCalled();
+    cartState.total = () => 25;
+  });
+
+  it('splits an order that was saved again by its new item numbers', async () => {
+    cartState.serverOrderId = 300;
+    const before = await getOrderDetail();
+    getOrderDetail.mockClear();
+    persist.mockImplementation(async () => {
+      // Saving an order gives its items new numbers.
+      getOrderDetail.mockResolvedValue({
+        order: {
+          ...before.order,
+          items: before.order.items.map((item: { id: string }) => ({ ...item, id: `1${item.id}` })),
+        },
+      });
+    });
+    confirm();
+    await waitFor(() => expect(splitOrder).toHaveBeenCalledOnce());
+    expect(persist).toHaveBeenCalledOnce();
+    expect(splitOrder.mock.calls[0][0]).toEqual({
+      orderId: '300',
+      splits: [{ itemIds: ['1901'] }, { itemIds: ['1902'] }],
+    });
+    persist.mockReset();
   });
 
   it('splits by items the same way, naming the splits', async () => {
