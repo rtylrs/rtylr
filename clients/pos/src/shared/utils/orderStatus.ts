@@ -1,5 +1,6 @@
 // Pure helpers for working with order status values.
 
+import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import type { OrderStatus } from '../types/pos';
 
 const ORDER_STATUS_LABEL_KEYS: Record<OrderStatus, string> = {
@@ -36,9 +37,21 @@ export function isOrderFinalized(status: OrderStatus): boolean {
   return status === 'paid' || status === 'voided' || status === 'refunded' || status === 'cancelled';
 }
 
-/** Return true if the order is eligible for a refund. */
-export function isRefundable(status: OrderStatus): boolean {
-  return status === 'paid';
+type RefundFacts = Pick<Order, 'status' | 'paymentStatus' | 'paymentMethod'>;
+
+/**
+ * Why the server refuses every refund of an order, or null when it takes one.
+ * An order that was refunded in full is not refused here: nothing is left on it.
+ */
+export function refundRefusal(order: RefundFacts): 'onAccount' | 'reversed' | 'notPaid' | null {
+  if (order.paymentMethod === 'on_account') return 'onAccount';
+  if (order.status === 'voided' || order.status === 'cancelled') return 'reversed';
+  return order.paymentStatus === 'paid' || order.paymentStatus === 'refunded' ? null : 'notPaid';
+}
+
+/** Return true if the order can be refunded and was not refunded in full. */
+export function isRefundable(order: RefundFacts): boolean {
+  return refundRefusal(order) === null && order.paymentStatus !== 'refunded' && order.status !== 'refunded';
 }
 
 /** Return true if the order is eligible for a void. */

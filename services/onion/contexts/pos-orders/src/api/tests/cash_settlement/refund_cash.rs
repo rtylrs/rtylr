@@ -295,6 +295,98 @@ async fn a_refund_without_a_cash_part_counts_as_it_always_did() -> sqlx::Result<
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn an_order_says_how_much_of_it_was_refunded_in_any_way() -> sqlx::Result<()> {
+    let shop = Shop::open("USD").await?;
+    let split = shop
+        .sale(Some(shop.till), "card", "100.00", Some("40.00"))
+        .await?;
+    let other = shop
+        .sale(Some(shop.till), "cash", "100.00", Some("100.00"))
+        .await?;
+    let refunded = |detail: Value| {
+        (
+            detail["refunded"].as_f64(),
+            detail["cash_refunded"].as_f64(),
+        )
+    };
+    assert_eq!(refunded(shop.detail(split).await), (Some(0.), Some(0.)));
+
+    for (key, refund, all, cash) in [
+        ("card only", body(30., 0.), 30., 0.),
+        ("some cash", body(20.5, 10.), 50.5, 10.),
+        ("unsaid", unsaid(9.5), 60., 10.),
+    ] {
+        let (status, answer) = shop.refund(split, key, refund).await;
+        assert_eq!(status, 200, "{key}: {answer}");
+        assert_eq!(
+            refunded(shop.detail(split).await),
+            (Some(all), Some(cash)),
+            "{key}"
+        );
+    }
+    // The refunds of one order never show on another.
+    assert_eq!(refunded(shop.detail(other).await), (Some(0.), Some(0.)));
+
+    // Nor do those of another business, even filed under this order's number.
+    let neighbour = Shop::open("USD").await?;
+    sqlx::query(
+        "INSERT INTO pos_refunds(owner_id,business_id,order_id,amount,cash_amount,reason)
+         VALUES (?,?,?,70,70,'theirs')",
+    )
+    .bind(neighbour.business)
+    .bind(neighbour.business)
+    .bind(split)
+    .execute(&neighbour.pool)
+    .await?;
+    assert_eq!(refunded(shop.detail(split).await), (Some(60.), Some(10.)));
+    neighbour.clear().await?;
+
+    // Paid 12 for an order of 10: the tip can go back too, and is counted.
+    let tipped = shop
+        .sale(Some(shop.till), "cash", "10.00", Some("10.00"))
+        .await?;
+    sqlx::query("UPDATE pos_orders SET amount_paid=12 WHERE business_id=? AND id=?")
+        .bind(shop.business)
+        .bind(tipped)
+        .execute(&shop.pool)
+        .await?;
+    let (status, answer) = shop.refund(tipped, "with tip", body(12., 10.)).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(refunded(shop.detail(tipped).await), (Some(12.), Some(10.)));
+    shop.clear().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn two_refunds_at_once_never_give_back_more_than_was_paid() -> sqlx::Result<()> {
+    let shop = Shop::open("USD").await?;
+    let sale = shop
+        .sale(Some(shop.till), "cash", "100.00", Some("60.00"))
+        .await?;
+    // The cash covers the one in cash, so only the total can refuse either.
+    let (card, cash) = tokio::join!(
+        shop.refund(sale, "by card", body(60., 0.)),
+        shop.refund(sale, "in cash", body(60., 60.)),
+    );
+    let mut statuses = [card.0, cash.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 400], "{card:?} {cash:?}");
+    let (lost, paid) = if card.0 == 400 {
+        (card.1, 6000)
+    } else {
+        (cash.1, 0)
+    };
+    assert!(
+        lost.to_string().contains("Refund exceeds order total"),
+        "{lost}"
+    );
+    assert_eq!(shop.cash(shop.till).await.cash_refunds, paid);
+    assert_eq!(shop.detail(sale).await["refunded"].as_f64(), Some(60.));
+    shop.clear().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn the_cash_part_never_exceeds_the_refund_or_the_cash_taken() -> sqlx::Result<()> {
     let shop = Shop::open("USD").await?;
     let split = shop

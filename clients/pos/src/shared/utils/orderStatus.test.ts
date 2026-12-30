@@ -4,6 +4,7 @@ import {
   isOrderEditable,
   isOrderFinalized,
   isRefundable,
+  refundRefusal,
   isVoidable,
   orderStatusColor,
 } from './orderStatus';
@@ -89,21 +90,21 @@ describe('isOrderFinalized', () => {
   });
 });
 
-describe('isRefundable', () => {
-  it('returns true for paid orders', () => {
-    expect(isRefundable('paid')).toBe(true);
-  });
-
-  it('returns false for open orders', () => {
-    expect(isRefundable('open')).toBe(false);
-  });
-
-  it('returns false for voided orders', () => {
-    expect(isRefundable('voided')).toBe(false);
-  });
-
-  it('returns false for refunded orders', () => {
-    expect(isRefundable('refunded')).toBe(false);
+describe('refundRefusal and isRefundable', () => {
+  it.each([
+    ['a paid order', 'paid', 'paid', 'cash', null, true],
+    ['a paid order still in the kitchen', 'preparing', 'paid', 'card', null, true],
+    ['an order refunded in full', 'refunded', 'refunded', 'cash', null, false],
+    ['an open order', 'open', 'unpaid', undefined, 'notPaid', false],
+    ['an order paid in part', 'open', 'partial', 'cash', 'notPaid', false],
+    ['an order without a payment status', 'paid', undefined, 'cash', 'notPaid', false],
+    ['an order on account', 'paid', 'paid', 'on_account', 'onAccount', false],
+    ['a voided order', 'voided', 'paid', 'cash', 'reversed', false],
+    ['a cancelled order', 'cancelled', 'paid', 'card', 'reversed', false],
+  ] as const)('reads %s', (_name, status, paymentStatus, paymentMethod, refusal, refundable) => {
+    const order = { status, paymentStatus, paymentMethod };
+    expect(refundRefusal(order)).toBe(refusal);
+    expect(isRefundable(order)).toBe(refundable);
   });
 });
 
