@@ -305,6 +305,22 @@ it.each(['cash', 'card', 'on_account'])('charges a reopened order less its disco
   });
 });
 
+it.each([
+  ['a sale of half a cent', { unitPrice: 12.5, taxRate: 11 }, 0, [12.5, 0, 1.38, 13.88]],
+  ['a product with its own discount', { unitPrice: 10, taxRate: 10, discountPct: 20 }, 0, [10, 2, 0.8, 8.8]],
+  ['both discounts', { unitPrice: 10, taxRate: 10, discountPct: 20 }, 10, [10, 2.8, 0.72, 7.92]],
+])('prints lines that add up to the total for %s', async (_, line, percent, expected) => {
+  server.open([{ quantity: 1, ...line }]);
+  await reopen();
+  if (percent) await discount(percent);
+  await tender('card');
+  fireEvent.click(confirmButton());
+  await screen.findByText('Receipt page');
+  const [receipt] = print.mock.calls[0];
+  expect([receipt.subtotal, receipt.discountAmount, receipt.taxAmount, receipt.total]).toEqual(expected);
+  expect([receipt.amountPaid, receipt.changeDue]).toEqual([receipt.total, 0]);
+});
+
 it('charges lira less their discount', async () => {
   server.reset(4_500_000);
   await reopen();
