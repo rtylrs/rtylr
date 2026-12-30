@@ -492,14 +492,15 @@ export type ReasonListName =
   | 'waste'
   | 'staff_meal'
   | 'correction';
+const REVIEWED = 'register.entry.reviewed';
 const REASON_LISTS: Partial<Record<string, ReasonListName>> = {
   'order.voided': 'void',
   'order.refunded': 'refund',
   'order.discounted': 'discount',
   'register.entry.recorded': 'cash',
   'register.entry.receipt_attached': 'cash',
-  // A confirmed entry keeps the cashier's reason. A rejection's is stored in words.
-  'register.entry.reviewed': 'cash',
+  // A confirmed entry keeps the cashier's reason. A rejection has one of its own.
+  [REVIEWED]: 'cash',
   'stock.wasted': 'waste',
   'stock.staff_meal': 'staff_meal',
   'register.entry.voided': 'correction',
@@ -512,11 +513,28 @@ const USE_REASON_LISTS: Partial<Record<string, ReasonListName>> = {
   staff_meal: 'staff_meal',
 };
 
+/** Whether the line is a manager's rejection of an entry. */
+export function isRejection(
+  line: Pick<HistoryLine, 'action'> & Partial<Pick<HistoryLine, 'after'>>
+): boolean {
+  return line.action === REVIEWED && line.after?.review_status === 'rejected';
+}
+
+/**
+ * A rejection's reason without its note. The server keeps both as one text: the
+ * code of a listed reason, then the note. Any other text is whole, as written.
+ */
+export function splitRejection(text: string): { reason: string; note: string | null } {
+  const [, reason, note] = /^([a-z]+(?:_[a-z]+)*): ([\s\S]+)$/.exec(text) ?? [];
+  return reason && note ? { reason, note } : { reason: text, note: null };
+}
+
 /** The list a line's reason was picked from, or null when it was written or coded. */
 export function reasonList(
   line: Pick<HistoryLine, 'action'> & Partial<Pick<HistoryLine, 'after'>>
 ): ReasonListName | null {
   if (line.action === DISCARDED) return USE_REASON_LISTS[String(line.after?.use_kind)] ?? null;
+  if (isRejection(line)) return 'correction';
   return REASON_LISTS[line.action] ?? null;
 }
 

@@ -1,6 +1,7 @@
 import type { HistoryLine } from './line';
 import {
   codedReasonKey,
+  isRejection,
   isTillAccount,
   lineSummary,
   namesChosenPerson,
@@ -8,6 +9,7 @@ import {
   reasonCodes,
   reasonList,
   reviewedKey,
+  splitRejection,
   valueKey,
   type LineSummary,
   type NamedSetting,
@@ -72,6 +74,11 @@ export function registerText(
 /** The reason as the reader should see it: a stored code in words, free text as written. */
 export function reasonText(line: HistoryLine, reason: string, words: HistoryWords): string {
   const list = reasonList(line);
+  if (list && isRejection(line)) {
+    const { reason: code, note } = splitRejection(reason);
+    const named = words.reason(list, code);
+    if (named) return note ? `${named}: ${note}` : named;
+  }
   return reasonCodes(line, reason)
     .map((code) => {
       const key = codedReasonKey(line, code);
