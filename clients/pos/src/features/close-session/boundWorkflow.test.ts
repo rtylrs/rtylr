@@ -49,6 +49,7 @@ function expectBound(mode: string) {
     mode,
     expected_staff_id: '1',
     expected_location_id: '4',
+    terminal_id: '2',
     locationless: false,
     closing_float: 95,
     counts: payload.counts,

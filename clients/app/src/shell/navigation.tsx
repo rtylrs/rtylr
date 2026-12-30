@@ -28,6 +28,7 @@ import {
   User,
   Users,
   UtensilsCrossed,
+  ReceiptText,
 } from 'lucide-react';
 import {
   HomeIcon,
@@ -58,6 +59,12 @@ export const rawNavItems: PortalNavItem[] = [
   { key: 'groups', path: '/team/groups', icon: Folder },
   { key: 'roles', path: '/roles', icon: Shield },
   { key: 'auditLog', path: '/audit', icon: History },
+  {
+    key: 'tillHistory',
+    path: '/audit/till',
+    icon: ReceiptText,
+    flag: FLAG_KEYS.APP_POS_REGISTER,
+  },
   { key: 'extensions', path: '/extensions', icon: ToyBrick },
 ];
 export const menuNavItems: PortalNavItem[] = [
@@ -186,7 +193,8 @@ export function PortalNavLink({
     path === '/finance' ||
     path === '/hr' ||
     path === '/settings' ||
-    path === '/automations'
+    path === '/automations' ||
+    path === '/audit'
       ? pathname === path
       : path === '/crm/sales'
         ? pathname === path ||

@@ -6,13 +6,14 @@ use axum::response::Response;
 use axum::routing::{delete, get, post};
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
+use onion_platform::authorization::Scope;
 use onion_platform::http::{
     first_query_value, json_response, parse_query_i32, parse_query_i64, read_limited_body,
     validation_error_response,
 };
 use voxie_contracts::contracts::hub::permission::v1::types as permission;
 
-use crate::authorization::can_delegate_permissions;
+use crate::authorization::{can_delegate_permissions, scope_signature};
 use crate::permission::domain::{
     AssignRoleInput, AssignmentFilter, AuditFilter, CreateRoleInput, PermissionError, Role,
     RoleAssignment, RoleFilter, UpdateRoleInput,
@@ -68,8 +69,35 @@ fn can_archive_roles(user: Option<&AuthUser>) -> bool {
     user.is_some_and(|user| user.has_dashboard_permission("hub:roles:archive"))
 }
 
-fn can_delegate_role_mutation(user: &AuthUser, app_id: &str, permissions: &[String]) -> bool {
-    can_delegate_permissions(user.effective_access.as_ref(), app_id, permissions)
+/// Refuses unless the person may pass on these rights, together with those of the
+/// parent role, for `scopes`. A role itself holds for the whole business: no scopes.
+async fn require_rights(
+    service: &PermissionService,
+    user: &AuthUser,
+    business_id: i64,
+    app_id: &str,
+    own: &[String],
+    parent_role_id: Option<i64>,
+    scopes: &[String],
+) -> Result<(), Response> {
+    let rights = service
+        .full_rights(business_id, own, parent_role_id)
+        .await
+        .map_err(|error_value| role_api_error(error_value, "Failed to get role"))?;
+    let scopes: Vec<Scope> = scopes
+        .iter()
+        .filter_map(|scope| scope.split_once(':'))
+        .map(|(scope_type, id)| Scope {
+            scope_type: scope_type.to_string(),
+            id: id.to_string(),
+        })
+        .collect();
+    let access = user.effective_access.as_ref();
+    if can_delegate_permissions(access, app_id, &rights, &scope_signature(&scopes)) {
+        Ok(())
+    } else {
+        Err(permission_denied())
+    }
 }
 
 fn role_api_error(error_value: PermissionError, fallback: &str) -> Response {
@@ -80,7 +108,8 @@ fn role_api_error(error_value: PermissionError, fallback: &str) -> Response {
         }
         PermissionError::InvalidPermission
         | PermissionError::InvalidAssignmentTarget
-        | PermissionError::InvalidScope => {
+        | PermissionError::InvalidScope
+        | PermissionError::ParentCircle => {
             error(StatusCode::BAD_REQUEST, "Invalid role authorization input")
         }
         PermissionError::DelegationCeiling => permission_denied(),
@@ -151,28 +180,27 @@ async fn resolve_business(service: &PermissionService, user: &AuthUser) -> Resul
         .map_err(|_| permission_denied())
 }
 
-fn role_ceiling_error(user: &AuthUser, role: &Role) -> Option<Response> {
-    let permissions = role.permissions.clone().unwrap_or_default();
-    if !can_delegate_role_mutation(user, &role.app_id, &permissions) {
-        Some(permission_denied())
-    } else {
-        None
-    }
-}
-
 async fn require_role_ceiling(
     service: &Arc<PermissionService>,
     user: &AuthUser,
     business_id: i64,
     role_id: i64,
+    scopes: &[String],
 ) -> Result<Role, Response> {
     let role = service
         .get_managed_role(business_id, role_id)
         .await
         .map_err(|error_value| role_api_error(error_value, "Failed to get role"))?;
-    if let Some(response) = role_ceiling_error(user, &role) {
-        return Err(response);
-    }
+    require_rights(
+        service,
+        user,
+        business_id,
+        &role.app_id,
+        role.permissions.as_deref().unwrap_or_default(),
+        role.parent_role_id,
+        scopes,
+    )
+    .await?;
     Ok(role)
 }
 
@@ -315,8 +343,18 @@ async fn create_role(
         return error(StatusCode::BAD_REQUEST, "Name is required");
     }
     let app_id = req.app_id.clone().unwrap_or_default();
-    if !can_delegate_role_mutation(&user, &app_id, &req.permissions) {
-        return permission_denied();
+    if let Err(response) = require_rights(
+        &service,
+        &user,
+        business_id,
+        &app_id,
+        &req.permissions,
+        req.parent_role_id,
+        &[],
+    )
+    .await
+    {
+        return response;
     }
     let role = match service
         .create_managed_role(
@@ -390,16 +428,23 @@ async fn update_role(
         Ok(id) => id,
         Err(response) => return response,
     };
-    let role = match service.get_managed_role(business_id, id).await {
+    let role = match require_role_ceiling(&service, &user, business_id, id, &[]).await {
         Ok(role) => role,
-        Err(error_value) => return role_api_error(error_value, "Failed to get role"),
+        Err(response) => return response,
     };
     let permissions = body.permissions.clone();
-    let current_permissions = role.permissions.clone().unwrap_or_default();
-    if !can_delegate_role_mutation(&user, &role.app_id, &permissions)
-        || !can_delegate_role_mutation(&user, &role.app_id, &current_permissions)
+    if let Err(response) = require_rights(
+        &service,
+        &user,
+        business_id,
+        &role.app_id,
+        &permissions,
+        body.parent_role_id,
+        &[],
+    )
+    .await
     {
-        return permission_denied();
+        return response;
     }
     let updated = match service
         .update_managed_role(
@@ -454,7 +499,7 @@ async fn delete_role(
         Ok(id) => id,
         Err(response) => return response,
     };
-    if let Err(response) = require_role_ceiling(&service, &user, business_id, id).await {
+    if let Err(response) = require_role_ceiling(&service, &user, business_id, id, &[]).await {
         return response;
     }
     if let Err(error_value) = service
@@ -539,13 +584,8 @@ async fn clone_role(
         Ok(id) => id,
         Err(response) => return response,
     };
-    let source_role = match service.get_managed_role(business_id, req.id).await {
-        Ok(role) => role,
-        Err(error_value) => return role_api_error(error_value, "Failed to get role"),
-    };
-    let permissions = source_role.permissions.clone().unwrap_or_default();
-    if !can_delegate_role_mutation(&user, &source_role.app_id, &permissions) {
-        return permission_denied();
+    if let Err(response) = require_role_ceiling(&service, &user, business_id, req.id, &[]).await {
+        return response;
     }
     let role = match service
         .clone_managed_role(
@@ -596,7 +636,7 @@ async fn archive_role(
         Ok(id) => id,
         Err(response) => return response,
     };
-    if let Err(response) = require_role_ceiling(&service, &user, business_id, req.id).await {
+    if let Err(response) = require_role_ceiling(&service, &user, business_id, req.id, &[]).await {
         return response;
     }
     let role = match service
@@ -709,13 +749,10 @@ async fn assign_role(
         Err(response) => return response,
     };
     let role_id = req.role_id.unwrap_or(0);
-    let role = match service.get_managed_role(business_id, role_id).await {
-        Ok(role) => role,
-        Err(error_value) => return role_api_error(error_value, "Failed to get role"),
-    };
-    let permissions = role.permissions.clone().unwrap_or_default();
-    if !can_delegate_role_mutation(&user, &role.app_id, &permissions) {
-        return permission_denied();
+    if let Err(response) =
+        require_role_ceiling(&service, &user, business_id, role_id, &req.scopes).await
+    {
+        return response;
     }
     let assignment = match service
         .assign_managed_role(
@@ -768,8 +805,14 @@ async fn remove_role_assignment(
         Ok(assignment) => assignment,
         Err(error_value) => return role_api_error(error_value, "Failed to get role assignment"),
     };
-    if let Err(response) =
-        require_role_ceiling(&service, &user, business_id, assignment.role_id).await
+    if let Err(response) = require_role_ceiling(
+        &service,
+        &user,
+        business_id,
+        assignment.role_id,
+        &assignment.scopes,
+    )
+    .await
     {
         return response;
     }

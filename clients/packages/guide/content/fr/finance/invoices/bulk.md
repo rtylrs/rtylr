@@ -3,4 +3,4 @@ title: Envoyer plusieurs factures
 summary: Confirmez chaque envoi séparément.
 ---
 
-Vérifiez votre sélection avant de commencer. Chaque confirmation affiche un identifiant interne. Après chaque envoi réussi, la confirmation suivante s’ouvre. Si vous interrompez la série, décochez les factures déjà envoyées avant de recommencer pour éviter un second envoi.
+Si vous sélectionnez plusieurs factures, vérifiez les adresses e-mail manquantes et les brouillons incomplets. Si d’autres factures sont prêtes, vous pouvez écarter les factures signalées. Confirmez chaque facture séparément. Marquer une facture comme envoyée sans adresse n’envoie aucun e-mail. Si vous interrompez la série, décochez les factures déjà envoyées avant de reprendre.

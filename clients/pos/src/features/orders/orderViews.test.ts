@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
-import { orderViewOf, orderViewStatusQuery, sortActiveOrders } from './orderViews';
+import { isOnlineMenuOrder, orderViewOf, orderViewStatusQuery, sortActiveOrders } from './orderViews';
 
 describe('orderViewOf', () => {
   it('puts every order still in progress under Active', () => {
@@ -26,6 +26,29 @@ describe('orderViewStatusQuery', () => {
     expect(orderViewStatusQuery('active', 'all')).toBe('pending,confirmed,preparing,ready');
     expect(orderViewStatusQuery('past', 'all')).toBe('served,paid,cancelled,voided,refunded');
     expect(orderViewStatusQuery('past', 'paid')).toBe('paid');
+  });
+});
+
+describe('isOnlineMenuOrder', () => {
+  const none = [undefined, '', '0'];
+
+  it.each(none.flatMap((sessionId) => [...none, '7'].map((staffId) => ({ sessionId, staffId }))))(
+    'counts an order without a register session as online: %j',
+    (order) => expect(isOnlineMenuOrder(order)).toBe(true)
+  );
+
+  it.each(none)('still counts it once its cash is in a drawer, with staff %j', (staffId) => {
+    expect(isOnlineMenuOrder({ sessionId: '4', staffId })).toBe(true);
+  });
+
+  it('reads ids that arrive as numbers', () => {
+    const numbers: Order = JSON.parse('{"sessionId":4,"staffId":7}');
+    expect(isOnlineMenuOrder(numbers)).toBe(false);
+    expect(isOnlineMenuOrder({ ...numbers, ...JSON.parse('{"staffId":0}') })).toBe(true);
+  });
+
+  it('does not count an order a staff member made at a register', () => {
+    expect(isOnlineMenuOrder({ sessionId: '4', staffId: '7' })).toBe(false);
   });
 });
 

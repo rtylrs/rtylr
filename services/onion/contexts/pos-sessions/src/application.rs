@@ -44,6 +44,7 @@ impl CloseCountState {
 pub struct SessionHistoryEvent {
     pub business_id: i64,
     pub branch_id: i64,
+    pub terminal_id: Option<i64>,
     pub session_id: Option<i64>,
     pub employee_id: i64,
     pub recorded_by_user_id: i64,
@@ -73,6 +74,7 @@ impl SessionHistoryEvent {
         Self {
             business_id,
             branch_id: location_id,
+            terminal_id: None,
             session_id: Some(session_id),
             employee_id: actor,
             recorded_by_user_id: actor,

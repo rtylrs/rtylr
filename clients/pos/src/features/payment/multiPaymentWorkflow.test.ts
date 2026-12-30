@@ -1,6 +1,6 @@
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { collapsePayments, finalizeMultiPayment } from './multiPaymentWorkflow';
+import { cashPart, collapsePayments, finalizeMultiPayment } from './multiPaymentWorkflow';
 import type { PaymentEntry } from '../../shared/types/pos';
 
 const payments: PaymentEntry[] = [
@@ -33,6 +33,18 @@ describe('collapsePayments', () => {
       amountPaid: 55,
       cashAmount: 30,
     });
+  });
+
+  it.each([
+    [1.05, 0.36, 0.69],
+    [1.14, 0.13, 1.0099999999999998],
+  ])('sends and books exactly %d for %d and %d in cash', (total, first, second) => {
+    const split: PaymentEntry[] = [first, second].map((amount, i) => (
+      { id: `p${i}`, method: 'cash', amount, createdAt: '2026-05-06T00:00:00.000Z' }
+    ));
+    expect(first + second).toBeLessThan(total);
+    expect(collapsePayments('1', split)).toMatchObject({ amountPaid: total, cashAmount: total });
+    expect(cashPart(split)).toBe(total);
   });
 
   it('tells the server how much of a split went into the drawer as cash', () => {

@@ -187,7 +187,7 @@ export const hrNavSections: NavSection[] = [
         i18nKey: 'hrNav.oneOnOnes',
         path: '/hr/one-on-ones',
         icon: MessageSquare,
-        permission: 'hr:employees:view',
+        permission: 'hr:employees:manage',
       },
       {
         i18nKey: 'hrNav.performance',

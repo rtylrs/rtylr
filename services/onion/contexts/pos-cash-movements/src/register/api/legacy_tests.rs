@@ -167,6 +167,296 @@ async fn an_adjustment_needs_a_managers_pin_and_is_recorded_under_them() -> sqlx
     Ok(())
 }
 
+type AdjustmentLine = (
+    i64,
+    i64,
+    Option<i64>,
+    Option<i64>,
+    i64,
+    Option<i64>,
+    Option<i64>,
+    String,
+    serde_json::Value,
+);
+
+fn adjustment(branch: i64, terminal: i64, session: i64) -> Request {
+    Request::new(axum::body::Body::from(
+        serde_json::json!({
+            "branch_id":branch.to_string(), "terminal_id":terminal.to_string(),
+            "session_id":session.to_string(), "employee_id":"7", "amount":1.25,
+            "reason":"count_correction"
+        })
+        .to_string(),
+    ))
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_adjustment_has_one_history_line_that_names_its_approver() -> sqlx::Result<()> {
+    let pool = migrated_pool().await?;
+    links::manager_roster(&pool).await?;
+    let send = |s: Arc<Register>, till: AuthUser, request: Request| async move {
+        let answer = adjust(State(s), Extension(till), request).await;
+        answer.unwrap_or_else(|error| error).status()
+    };
+    let lines = || {
+        sqlx::query_as::<_, AdjustmentLine>(
+            "SELECT business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,
+                    recorded_by_user_id,reason,after_state
+             FROM pos_audit_log WHERE action='register.entry.recorded' AND entity_type='register_entry'
+             ORDER BY id",
+        )
+        .fetch_all(&pool)
+    };
+    let north = links::service(&pool, member(APPROVE, "2", Some("2")));
+    let pin = north.gate.issue(1, 2, 9, 19, 7).unwrap().0;
+    let till = member("pos:orders:view", "2", None);
+
+    // Refused: no PIN, and a manager without cash approval.
+    let cashier = links::service(&pool, member(DROP, "2", Some("2")));
+    let theirs = cashier.gate.issue(1, 2, 9, 19, 7).unwrap().0;
+    for (s, request, status) in [
+        (
+            north.clone(),
+            adjustment(2, 12, 22),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            cashier,
+            pinned(adjustment(2, 12, 22), &theirs),
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        assert_eq!(send(s, till.clone(), request).await, status);
+    }
+    assert!(lines().await?.is_empty());
+
+    let answer = send(
+        north.clone(),
+        till.clone(),
+        pinned(adjustment(2, 12, 22), &pin),
+    );
+    assert_eq!(answer.await, StatusCode::OK);
+    let mut manager = member(APPROVE, "4", Some("4"));
+    manager.business_id = 2;
+    let south = links::service(&pool, manager);
+    let south_pin = south.gate.issue(2, 4, 9, 20, 7).unwrap().0;
+    let mut south_till = member("pos:orders:view", "4", None);
+    south_till.business_id = 2;
+    let answer = send(south, south_till, pinned(adjustment(4, 14, 24), &south_pin));
+    assert_eq!(answer.await, StatusCode::OK);
+
+    let written = lines().await?;
+    let expected = [
+        (1, 2, Some(12), Some(22), 9, Some(19), Some(7), "Supervisor"),
+        (2, 4, Some(14), Some(24), 9, Some(20), Some(7), "South"),
+    ];
+    assert_eq!(written.len(), expected.len());
+    for (line, (business, branch, terminal, session, who, roster, account, name)) in
+        written.into_iter().zip(expected)
+    {
+        let (b, l, t, s, employee, pos_user, recorder, reason, state) = line;
+        assert_eq!(
+            (b, l, t, s, employee, pos_user, recorder),
+            (business, branch, terminal, session, who, roster, account)
+        );
+        assert_eq!(reason, "count_correction");
+        assert_eq!(state["approved_by"], name);
+        assert_eq!(state["type"], "cash_in");
+        assert_eq!(state["amount"], "1.25");
+        assert_eq!(state["currency"], "USD");
+    }
+
+    // Sent again under the same key, it is the same adjustment.
+    for _ in 0..2 {
+        let input = Input {
+            branch_id: Some(2),
+            terminal_id: Some(12),
+            session_id: Some(22),
+            client_entry_id: Some("adjust-key-1".into()),
+            r#type: Some("cash_in".into()),
+            reason: Some("count_correction".into()),
+            ..Default::default()
+        };
+        let acting = application::Acting {
+            business: 1,
+            actor: Actor {
+                employee: 9,
+                roster: Some(19),
+            },
+            approved_by: Some(9),
+            policy: application::SessionLocation::Optional,
+        };
+        let recorded = north.legacy(7, input, CurrencyAmount(2000), acting).await;
+        assert!(recorded.is_ok());
+    }
+    assert_eq!(lines().await?.len(), 3);
+
+    // Without its line, the adjustment is not recorded either.
+    let count = "SELECT COUNT(*) FROM pos_cash_movements";
+    let before: i64 = sqlx::query_scalar(count).fetch_one(&pool).await?;
+    assert_eq!(before, 3);
+    sqlx::query("ALTER TABLE pos_audit_log DROP COLUMN action")
+        .execute(&pool)
+        .await?;
+    let answer = send(north, till, pinned(adjustment(2, 12, 22), &pin));
+    assert_eq!(answer.await, StatusCode::INTERNAL_SERVER_ERROR);
+    let after: i64 = sqlx::query_scalar(count).fetch_one(&pool).await?;
+    assert_eq!(after, before);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_adjustment_of_ones_own_drawer_needs_someone_else() -> sqlx::Result<()> {
+    let pool = migrated_pool().await?;
+    links::manager_roster(&pool).await?;
+    // Session 26 is the drawer that account 9, the manager's own, opened.
+    sqlx::query("UPDATE pos_sessions SET staff_id=9 WHERE business_id=1 AND id=26")
+        .execute(&pool)
+        .await?;
+    let till = |account: i64| {
+        let mut user = member("pos:orders:view", "2", None);
+        user.user_id = account;
+        user
+    };
+    for manager in [
+        member(APPROVE, "2", Some("2")),
+        actor(1, true, false, Some("")),
+        actor(1, false, true, Some("")),
+    ] {
+        let s = links::service(&pool, manager);
+        let send = |account: i64, session: i64| {
+            let pin = s.gate.issue(1, 2, 9, 19, account).unwrap().0;
+            let request = pinned(adjustment(2, 12, session), &pin);
+            adjust(State(s.clone()), Extension(till(account)), request)
+        };
+        let refused = send(9, 26).await.unwrap_err();
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        let body = axum::body::to_bytes(refused.into_body(), 65536).await;
+        let body: serde_json::Value = serde_json::from_slice(&body.unwrap()).unwrap();
+        assert_eq!(body["code"], "register_drawer_own");
+        for table in ["pos_cash_movements", "pos_audit_log"] {
+            let left: i64 =
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+                    .fetch_one(&pool)
+                    .await?;
+            assert_eq!(left, 0, "{table}");
+        }
+        // What they approved before does not make the drawer theirs.
+        for _ in 0..2 {
+            assert_eq!(send(7, 22).await.unwrap().status(), StatusCode::OK);
+        }
+        for table in ["pos_cash_movements", "pos_audit_log"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
+                .execute(&pool)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn whoever_took_part_in_the_shift_by_pin_does_not_adjust_its_drawer() -> sqlx::Result<()> {
+    let pool = migrated_pool().await?;
+    links::manager_roster(&pool).await?;
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE fixture LIKE pos_refunds;
+         ALTER TABLE fixture RENAME TO pos_refunds;",
+    )
+    .execute(&pool)
+    .await?;
+    let entry = |business: i64, session: i64, employee: i64, roster: i64| {
+        format!(
+            "INSERT INTO pos_cash_movements
+                (business_id,branch_id,session_id,employee_id,pos_user_id,recorded_by_user_id,type,amount,currency)
+             VALUES ({business},2,{session},{employee},{roster},7,'cash_out',1,'USD')"
+        )
+    };
+    // A refund with its History line.
+    let refund = |business: i64, session: i64, employee: i64, roster: i64| {
+        format!(
+            "INSERT INTO pos_refunds (id,owner_id,business_id,order_id,session_id,amount,refunded_by)
+             VALUES (51,{business},{business},41,{session},1,7);
+             INSERT INTO pos_audit_log
+                (business_id,branch_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,history_key)
+             VALUES ({business},2,NULL,{employee},{roster},7,'order.refunded','order',41,'order.refunded:41:51')"
+        )
+    };
+    let void = format!(
+        "{};
+         INSERT INTO pos_cash_movements
+            (business_id,branch_id,session_id,employee_id,pos_user_id,recorded_by_user_id,type,amount,currency,void_of_id)
+         VALUES (1,2,22,9,19,7,'void',1,'USD',LAST_INSERT_ID())",
+        entry(1, 22, 11, 23)
+    );
+    let signed_in = "INSERT INTO pos_audit_log
+            (business_id,branch_id,terminal_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id)
+         VALUES (1,2,12,9,19,7,'people.signed_in','pos_user',19)";
+    let cases = [
+        ("only signed in", signed_in.to_owned(), StatusCode::OK),
+        ("an entry", entry(1, 22, 9, 19), StatusCode::FORBIDDEN),
+        ("a refund", refund(1, 22, 9, 19), StatusCode::FORBIDDEN),
+        ("a colleague's entry", entry(1, 22, 11, 23), StatusCode::OK),
+        ("the void of a colleague's entry", void, StatusCode::OK),
+        (
+            "a colleague's refund",
+            refund(1, 22, 11, 23),
+            StatusCode::OK,
+        ),
+        (
+            "an entry of an earlier shift",
+            entry(1, 27, 9, 19),
+            StatusCode::OK,
+        ),
+        (
+            "a refund of an earlier shift",
+            refund(1, 27, 9, 19),
+            StatusCode::OK,
+        ),
+        (
+            "another business's entry",
+            entry(2, 22, 9, 19),
+            StatusCode::OK,
+        ),
+        (
+            "another business's refund",
+            refund(2, 22, 9, 19),
+            StatusCode::OK,
+        ),
+    ];
+    for manager in [
+        member(APPROVE, "2", Some("2")),
+        actor(1, true, false, Some("")),
+    ] {
+        let s = links::service(&pool, manager);
+        let pin = s.gate.issue(1, 2, 9, 19, 7).unwrap().0;
+        for (name, sql, status) in &cases {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.clone()))
+                .execute(&pool)
+                .await?;
+            let till = member("pos:orders:view", "2", None);
+            let request = pinned(adjustment(2, 12, 22), &pin);
+            let answer = adjust(State(s.clone()), Extension(till), request).await;
+            let answer = answer.unwrap_or_else(|error| error);
+            assert_eq!(answer.status(), *status, "{name}");
+            let recorded: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM pos_cash_movements WHERE approved_by IS NOT NULL",
+            )
+            .fetch_one(&pool)
+            .await?;
+            assert_eq!(recorded, i64::from(*status == StatusCode::OK), "{name}");
+            for table in ["pos_cash_movements", "pos_audit_log", "pos_refunds"] {
+                sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
+                    .execute(&pool)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn action_and_view_grants_must_cover_the_submitted_branch() {
     let pool = MySqlPoolOptions::new().connect_lazy_with(Default::default());

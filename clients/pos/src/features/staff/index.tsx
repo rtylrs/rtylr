@@ -3,7 +3,7 @@ import { UserServiceClient } from '@voxire/voxie/pos/user/v1/client';
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import { Loader2, ShieldCheck, UserX, KeyRound } from 'lucide-react';
+import { Loader2, UserX, KeyRound } from 'lucide-react';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import ManagerRequired from '../../shared/components/ManagerRequired';
 import { useCapabilities } from '../../shared/hooks/useCapabilities';
@@ -16,41 +16,13 @@ import {
   buildStaffUpdate,
   type StaffUser,
   type StaffEdits,
-  type StaffRole,
 } from './staffWorkflow';
 
 const userClient = createOneKitClient(UserServiceClient, 'pos');
 
-const ROLE_OPTIONS: StaffRole[] = ['manager', 'cashier', 'server', 'bartender', 'kitchen'];
-
-const CAP_FIELDS: { key: keyof StaffEdits; labelKey: string }[] = [
-  { key: 'canVoid', labelKey: 'staff.capabilities.canVoid' },
-  { key: 'canRefund', labelKey: 'staff.capabilities.canRefund' },
-  { key: 'canApplyDiscount', labelKey: 'staff.capabilities.canApplyDiscount' },
-  { key: 'canOpenDrawer', labelKey: 'staff.capabilities.canOpenDrawer' },
-];
-
-/** Display labels only: the role id itself is what the API stores. */
-const ROLE_LABEL_KEYS: Record<StaffRole, string> = {
-  manager: 'staff.roles.manager',
-  cashier: 'staff.roles.cashier',
-  server: 'staff.roles.server',
-  bartender: 'staff.roles.bartender',
-  kitchen: 'staff.roles.kitchen',
-};
-
 const PIN_RANGE = { min: PIN_MIN_LENGTH, max: PIN_MAX_LENGTH };
 
-const editsFromUser = (u: StaffUser): StaffEdits => ({
-  role: u.role,
-  isActive: u.isActive,
-  maxDiscountPct: u.maxDiscountPct,
-  canVoid: u.canVoid,
-  canRefund: u.canRefund,
-  canOpenDrawer: u.canOpenDrawer,
-  canApplyDiscount: u.canApplyDiscount,
-  newPin: '',
-});
+const editsFromUser = (u: StaffUser): StaffEdits => ({ isActive: u.isActive, newPin: '' });
 
 const StaffScreen: React.FC = () => {
   const { t } = useTranslation();
@@ -154,10 +126,8 @@ const StaffScreen: React.FC = () => {
                   <div>
                     <p className="text-sm font-semibold text-pos-text flex items-center gap-1.5">
                       {u.name}
-                      {u.role === 'manager' && <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />}
                       {!u.isActive && <span className="text-[10px] text-pos-muted">{t('staff.inactive')}</span>}
                     </p>
-                    <p className="text-[11px] text-pos-muted">{t(ROLE_LABEL_KEYS[u.role])}</p>
                   </div>
                 </div>
               </button>
@@ -178,70 +148,7 @@ const StaffScreen: React.FC = () => {
           >
             <div>
               <h2 className="text-base font-bold text-pos-text">{selected.name}</h2>
-              <p className="text-[11px] text-pos-muted">{t('staff.editorSubtitle')}</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs text-pos-muted">{t('staff.role')}</label>
-              <select
-                value={edits.role}
-                onChange={(e) => setEdits({ ...edits, role: e.target.value as StaffRole })}
-                className="w-full h-11 px-3 rounded-lg bg-pos-bg border border-pos-border text-pos-text text-sm outline-none"
-              >
-                {ROLE_OPTIONS.map((r) => (
-                  <option key={r} value={r}>
-                    {t(ROLE_LABEL_KEYS[r])}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {CAP_FIELDS.map((c) => {
-                const on = Boolean(edits[c.key]);
-                return (
-                  <button
-                    key={c.key}
-                    onClick={() => setEdits({ ...edits, [c.key]: !on })}
-                    className="flex items-center justify-between px-3 py-2.5 rounded-lg text-start text-xs"
-                    style={{
-                      background: on ? 'rgba(16,185,129,0.08)' : 'var(--pos-input, rgba(255,255,255,0.04))',
-                      border: `1px solid ${on ? 'rgba(16,185,129,0.4)' : 'transparent'}`,
-                    }}
-                  >
-                    <span className={on ? 'text-emerald-400 font-medium' : 'text-pos-muted'}>
-                      {t(c.labelKey)}
-                    </span>
-                    <span className={on ? 'text-emerald-400' : 'text-pos-muted'}>{on ? t('staff.on') : t('staff.off')}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="staff-max-discount" className="text-xs text-pos-muted">
-                {t('staff.maxDiscount')}
-              </label>
-              <input
-                id="staff-max-discount"
-                type="number"
-                inputMode="decimal"
-                value={edits.maxDiscountPct}
-                onChange={(e) => setEdits({ ...edits, maxDiscountPct: Number(e.target.value) || 0 })}
-                aria-describedby="staff-max-discount-hint"
-                className="w-full h-11 px-3 rounded-lg bg-pos-bg border border-pos-border text-pos-text text-sm outline-none"
-              />
-              <p id="staff-max-discount-hint" className="text-[11px] text-pos-muted">
-                {t('staff.maxDiscountHint')}
-              </p>
-              {edits.canApplyDiscount && !(edits.maxDiscountPct > 0) && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
-                >
-                  {t('staff.zeroLimitWarning')}
-                </p>
-              )}
+              <p className="text-xs text-pos-muted">{t('staff.teamHint')}</p>
             </div>
 
             <div className="space-y-1.5">

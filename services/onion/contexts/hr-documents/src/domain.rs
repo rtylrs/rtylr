@@ -14,6 +14,25 @@ pub enum LegacyDocumentError {
     Other(String),
 }
 
+/// Whose documents a caller may read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentReader {
+    Everyone,
+    /// Documents of the staff and employee records linked to this user.
+    Own {
+        user_id: i64,
+    },
+}
+
+impl DocumentReader {
+    pub fn own_user_id(self) -> Option<i64> {
+        match self {
+            Self::Everyone => None,
+            Self::Own { user_id } => Some(user_id),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct LegacyDocumentRecord {
     pub id: i64,
