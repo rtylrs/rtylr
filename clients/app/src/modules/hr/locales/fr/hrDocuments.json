@@ -8,6 +8,13 @@
   "filterEmployee": "Employé",
   "filterSelect": "Sélectionner",
   "filterType": "Type",
+  "offerLetter": "Lettre d'offre",
+  "drop": {
+    "here": "Glissez-déposez un fichier ici",
+    "browse": "ou cliquez pour parcourir ({{types}})",
+    "uploading": "Envoi du fichier...",
+    "failed": "Échec de l'envoi"
+  },
   "emptyTitle": "Aucun document",
   "emptyDescription": "Téléchargez I-9, W4, contrats et autres fichiers.",
   "table": {
