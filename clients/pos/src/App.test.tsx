@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearTestBusinessToken, makeTestJwt, setTestBusinessToken } from './test/tokenHelper';
@@ -54,9 +55,11 @@ async function openTill(): Promise<void> {
   useEmployeeSessionStore.setState({ employee, isActive: true });
   useTerminalContextStore.setState({ businessId: '101', locationId: 3, terminalId: 12 });
   render(
-    <MemoryRouter>
-      <App />
-    </MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
   await screen.findByText('Selling');
   expect(pinSignOut).not.toHaveBeenCalled();
