@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../shared/components/GuideBeside';
 import React, { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -331,9 +332,15 @@ const MenuCategories: React.FC = () => {
       style={{ background: 'var(--dash-card)', borderColor: 'var(--dash-border)' }}
     >
       <div>
-        <h2 id={titleId} className="text-lg font-semibold text-primary">
-          {t('menu.categories.title')}
-        </h2>
+        <GuideBeside
+          guide="menu.items.categories"
+          enabled={canCreate || canRename || canDelete}
+          className="min-h-11 gap-4 pe-4"
+        >
+          <h2 id={titleId} className="text-lg font-semibold text-primary">
+            {t('menu.categories.title')}
+          </h2>
+        </GuideBeside>
         <p className="mt-1 text-sm" style={{ color: 'var(--dash-text-muted)' }}>
           {t('menu.categories.description')}
         </p>
@@ -416,6 +423,8 @@ const MenuCategories: React.FC = () => {
       )}
 
       <ConfirmDialog
+        guide="menu.items.remove"
+        guideEnabled={canDelete}
         open={pendingDelete !== null}
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
