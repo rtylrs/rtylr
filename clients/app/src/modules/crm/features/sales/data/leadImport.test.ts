@@ -222,6 +222,7 @@ describe('runLeadImport', () => {
     billing: 'one_time',
     decimal: '.',
     unconfirmed: 'not confirmed',
+    maybeSaved: 'maybe saved',
   };
 
   it('sends file rows in chunks with their line numbers and collects failures', async () => {
@@ -300,29 +301,39 @@ describe('runLeadImport', () => {
   });
 
   it('returns every row that is not confirmed when a request fails halfway', async () => {
-    const rows = Array.from({ length: CHUNK_SIZE + 2 }, (_, index) => [index === 1 ? 'Bad' : 'Co']);
+    vi.useFakeTimers();
+    const rows = Array.from({ length: 2 * CHUNK_SIZE + 2 }, (_, index) => [
+      index === 1 ? 'Bad' : 'Co',
+    ]);
     const fake = transport();
     const { send } = fake;
     fake.send = vi.fn<ImportTransport['send']>(async (id, body) => {
-      if (fake.sent.length > 0) throw Object.assign(new Error('closed'), { statusCode: 409 });
+      if (fake.sent.length > 0) throw new Error('connection lost');
       return send(id, body);
     });
     const kept = [{ line: 5, error: 'unclear amount' }];
-    const result = await runLeadImport(
+    const running = runLeadImport(
       rows,
       { companyName: 0 },
       { ...options, kept },
       fake,
       () => undefined
     );
-    expect(result.stopped).toBe(true);
+    await vi.runAllTimersAsync();
+    const result = await running;
+    vi.useRealTimers();
+    expect(fake.send).toHaveBeenCalledTimes(4);
+    expect(result).toMatchObject({ stopped: true, maybeSaved: CHUNK_SIZE });
     expect(result.error).toBeInstanceOf(Error);
+    // The second group was sent and never answered, so the server may have saved it.
+    const second = Array.from({ length: CHUNK_SIZE }, (_, index) => CHUNK_SIZE + 3 + index);
     expect(result.failures).toEqual([
       { line: 3, error: 'no name' },
       ...kept,
-      { line: CHUNK_SIZE + 3, error: 'not confirmed' },
+      ...second.map((line) => ({ line, error: 'maybe saved' })),
+      { line: 2 * CHUNK_SIZE + 3, error: 'not confirmed' },
     ]);
-    expect(result.progress).toMatchObject({ sent: CHUNK_SIZE + 1, failed: 3 });
+    expect(result.progress).toMatchObject({ sent: CHUNK_SIZE + 1, failed: CHUNK_SIZE + 3 });
   });
 
   it('is not stopped when every row is confirmed and only the last call fails', async () => {
@@ -359,6 +370,8 @@ describe('runLeadImport', () => {
     expect(result.progress.sent).toBe(CHUNK_SIZE);
     expect(result.stopped).toBe(true);
     expect(result.failures).toHaveLength(CHUNK_SIZE * 2);
+    expect(result.maybeSaved).toBe(0);
+    expect(result.failures.every(({ error }) => error === 'not confirmed')).toBe(true);
     expect(fake.finish).toHaveBeenCalled();
   });
 });
