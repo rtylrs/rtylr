@@ -32,8 +32,8 @@ import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { useReasonList } from '../../shared/services/reasons/useReasonList';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
-import { fetchSessionCash } from '../close-session/sessionCash';
 import CurrencySwapForm from '../cash-drop/CurrencySwapForm';
+import DrawerCashTiles from '../cash-drop/DrawerCashTiles';
 import RegisterEntryForm from './RegisterEntryForm';
 import StockUseForm from './stock-use/StockUseForm';
 import { useRegisterTypeSelection } from './useRegisterTypeSelection';
@@ -126,11 +126,7 @@ const RegisterForDrawer: React.FC = () => {
   const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
   const cashReadable = useCashDrawerStore((s) => s.cashReadable);
-  const openingFloat = useCashDrawerStore((s) => s.openingFloat);
-  const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
   const queue = useCashMovementQueueStore((s) => s.queue);
-  // An undo that waits, or is refused, changes the figure from the queue.
-  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat, queue]);
   const currencies = useTillCurrencyStore((s) => s.currencies);
   const refreshCurrencies = useTillCurrencyStore((s) => s.refresh);
   const locationId = useTerminalContextStore((s) => s.locationId);
@@ -225,9 +221,8 @@ const RegisterForDrawer: React.FC = () => {
 
   useEffect(() => {
     // Offline the last currencies and rates stay, so an entry made now keeps
-    // the rate the till had. Reading the session's cash remembers its currency.
+    // the rate the till had.
     refreshCurrencies().catch(() => undefined);
-    fetchSessionCash().catch(() => undefined);
   }, [refreshCurrencies]);
 
   useEffect(() => {
@@ -274,22 +269,7 @@ const RegisterForDrawer: React.FC = () => {
           'aria-labelledby': registerTabId('record'),
         })}
       >
-        {cashReadable && openingFloat != null && expectedCash != null && (
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-              <div className="text-xs text-pos-muted uppercase">{t('register.openingFloat')}</div>
-              <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
-                {money(openingFloat)}
-              </div>
-            </div>
-            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-              <div className="text-xs text-pos-muted uppercase">{t('register.expectedCash')}</div>
-              <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
-                {money(expectedCash)}
-              </div>
-            </div>
-          </div>
-        )}
+        <DrawerCashTiles floatLabel={t('register.openingFloat')} expectedLabel={t('register.expectedCash')} />
 
         {typeSelection.loading ? (
           <p role="status" className="text-sm text-pos-muted">

@@ -13,7 +13,7 @@ async fn read(logs: &Logs, user: &AuthUser, location: i64) -> Vec<(i64, Option<S
     })
     .unwrap();
     let access = scope(user, &mut filter).unwrap();
-    let page = logs.page(user.business_id, filter, access).await.unwrap();
+    let page = logs.page(user.business_id, filter, &access).await.unwrap();
     let mut lines: Vec<_> = page
         .logs
         .into_iter()

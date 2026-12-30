@@ -14,7 +14,7 @@ vi.mock('../../../layouts/ScreenLayout', () => ({
 }));
 vi.mock('../../close-session/sessionCash', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../close-session/sessionCash')>()),
-  fetchSessionCash: vi.fn(async () => ({})),
+  fetchSessionCash: vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
 }));
 vi.mock('../../../shared/services/reasons/useReasonList', () => ({
   useReasonList: (kind: string) => ({
