@@ -474,7 +474,7 @@ async fn an_invoice_paid_at_the_till_is_announced_once() {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn the_overdue_job_clears_notices_of_paid_invoices() {
+async fn the_overdue_job_clears_notices_of_closed_invoices() {
     let b = business().await;
     let identity = identity(&b.pool);
     let backplane = Arc::new(Backplane::from_env().unwrap());
@@ -499,8 +499,11 @@ async fn the_overdue_job_clears_notices_of_paid_invoices() {
         .unwrap();
     let mut notices = Vec::new();
     for (business, reader) in [(b.id, b.people["owner"]), (there, neighbour)] {
-        for (number, status, due, open) in [("P-1", "partial", 3, true), ("P-2", "paid", 0, false)]
-        {
+        for (number, status, due, open) in [
+            ("P-1", "partial", 3, true),
+            ("P-2", "paid", 0, false),
+            ("P-3", "cancelled", 5, false),
+        ] {
             let invoice = insert(&b.pool, format!("INSERT INTO finance_invoices (owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due) VALUES ({business},{business},'{number}','Ann','{status}','2026-01-01','2026-01-02',5,5-{due},{due})")).await;
             for (told, open) in [
                 (business, open),
