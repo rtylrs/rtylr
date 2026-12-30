@@ -205,6 +205,23 @@ describe('runLeadImport', () => {
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ sent: CHUNK_SIZE + 3 }));
   });
 
+  it('leaves kept rows out, counts them as failed and keeps the line numbers', async () => {
+    const fake = transport();
+    const start = vi.spyOn(fake, 'start');
+    const kept = [{ line: 3, error: 'unclear amount' }];
+    const result = await runLeadImport(
+      [['Cedar'], ['Olive'], ['Pine']],
+      { companyName: 0 },
+      { ...options, kept },
+      fake,
+      () => undefined
+    );
+    expect(start).toHaveBeenCalledWith('list.csv', 2);
+    expect(fake.sent).toEqual([[2, 4]]);
+    expect(result.progress).toMatchObject({ total: 3, sent: 3, created: 2, failed: 1 });
+    expect(result.failures).toEqual(kept);
+  });
+
   it('retries a transient failure but not a rejected request', async () => {
     vi.useFakeTimers();
     try {

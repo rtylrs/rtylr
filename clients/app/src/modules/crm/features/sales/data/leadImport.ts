@@ -303,6 +303,8 @@ export interface ImportOptions {
   billing: string;
   /** The decimal mark of the value column. */
   decimal: string;
+  /** Rows that stay out of the import, each with its reason. They count as failed. */
+  kept?: ImportFailure[];
 }
 
 export interface ImportProgress {
@@ -360,26 +362,33 @@ export async function runLeadImport(
   onProgress: (progress: ImportProgress) => void,
   signal?: AbortSignal
 ): Promise<{ progress: ImportProgress; failures: ImportFailure[] }> {
+  const { kept = [] } = options;
+  const keptLines = new Set(kept.map(({ line }) => line));
+  const ready = rows
+    .map((row, index) => ({ row, line: index + 2 }))
+    .filter(({ line }) => !keptLines.has(line));
   const progress: ImportProgress = {
-    sent: 0,
+    sent: kept.length,
     total: rows.length,
     created: 0,
     updated: 0,
     skipped: 0,
-    failed: 0,
+    failed: kept.length,
   };
-  const failures: ImportFailure[] = [];
-  const started = await withRetries(() => transport.start(options.fileName, rows.length), signal);
+  const failures: ImportFailure[] = [...kept];
+  const started = await withRetries(() => transport.start(options.fileName, ready.length), signal);
   const id = started.id ?? '';
   progress.importId = id;
   onProgress({ ...progress });
 
-  for (let offset = 0; offset < rows.length; offset += CHUNK_SIZE) {
+  for (let offset = 0; offset < ready.length; offset += CHUNK_SIZE) {
     if (signal?.aborted) break;
-    const chunk: ImportLeadRow[] = rows.slice(offset, offset + CHUNK_SIZE).map((row, index) => ({
-      row: offset + index + 2,
-      lead: rowToLead(row, mapping, options.billing, options.decimal),
-    }));
+    const chunk: ImportLeadRow[] = ready
+      .slice(offset, offset + CHUNK_SIZE)
+      .map(({ row, line }) => ({
+        row: line,
+        lead: rowToLead(row, mapping, options.billing, options.decimal),
+      }));
     const response = await withRetries(
       () =>
         transport.send(id, {
@@ -391,10 +400,11 @@ export async function runLeadImport(
       signal
     );
     for (const result of response.results ?? []) countResult(progress, failures, result);
-    progress.sent = Math.min(rows.length, offset + chunk.length);
+    progress.sent += chunk.length;
     onProgress({ ...progress });
   }
   await withRetries(() => transport.finish(id));
+  failures.sort((a, b) => a.line - b.line);
   return { progress, failures };
 }
 
