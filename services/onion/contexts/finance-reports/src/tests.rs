@@ -134,6 +134,8 @@ async fn the_dashboard_lists_what_open_invoices_still_owe_after_their_due_date()
         ({b},{b},'viewed','A','viewed','2026-01-01','2026-01-07',20,0,20,'USD'),
         ({b},{b},'partial','A','partial','2026-01-01','2026-01-08',30,5,25,'USD'),
         ({b},{b},'overdue','A','overdue','2026-01-01','2026-01-09',40,0,40,'USD'),
+        ({b},{b},'one cent','A','partial','2026-01-01','2026-01-10',10,9.99,0.01,'USD'),
+        ({b},{b},'sixth','A','sent','2026-01-01','2026-01-11',5,0,5,'USD'),
         ({b},{b},'due today','A','sent','2026-01-01','2026-01-20',60,0,60,'USD'),
         ({other},{other},'other','B','sent','2026-01-01','2026-01-06',70,0,70,'USD')")))
         .execute(&pool).await?;
@@ -150,11 +152,13 @@ async fn the_dashboard_lists_what_open_invoices_still_owe_after_their_due_date()
             ("sent", 10., 14),
             ("viewed", 20., 13),
             ("partial", 25., 12),
-            ("overdue", 40., 11)
+            ("overdue", 40., 11),
+            ("one cent", 0.01, 10)
         ]
     );
-    assert_eq!(dashboard.overdue_invoice_count, 4);
-    assert_eq!(dashboard.total_receivable, 155.);
+    assert_eq!(dashboard.overdue_invoice_count, 6);
+    assert_eq!(dashboard.overdue_amount, 100.01);
+    assert_eq!(dashboard.total_receivable, 160.01);
     sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
         .execute(&pool)
         .await?;
