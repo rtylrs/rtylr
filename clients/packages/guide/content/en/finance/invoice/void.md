@@ -1,6 +1,6 @@
 ---
 title: Voiding an invoice
-summary: Check for payments before confirming.
+summary: For an invoice that has no payment.
 sources:
   - clients/app/src/modules/finance/features/invoices/useInvoices.ts
   - services/onion/contexts/finance-invoices/src/api.rs
@@ -17,4 +17,4 @@ sources:
   - clients/app/src/modules/finance/shared/hooks/queries/useInvoices.ts
 ---
 
-Voiding requests cancellation. A cancelled invoice cannot return to draft or accept new payments. If the invoice is partially paid, its status can stay unchanged even after a success message. Check the status and payment history before issuing a replacement.
+Voiding requests cancellation. A cancelled invoice cannot return to draft or accept new payments. An invoice that already has a payment cannot be voided, so Void is not shown on it.
