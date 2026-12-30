@@ -85,8 +85,8 @@
     "alreadyOpenToast": "La caisse est déjà ouverte",
     "alreadyOpenSince": "Votre caisse est ouverte depuis le {{date}}. L’ouvrir à nouveau n’a rien changé : vérifiez son fonds de caisse dans « Résumé de la journée », ou demandez à un responsable, avant d’ajouter des espèces.",
     "alreadyOpenCheck": "Votre caisse était déjà ouverte. L’ouvrir à nouveau n’a rien changé : vérifiez son fonds de caisse dans « Résumé de la journée », ou demandez à un responsable, avant d’ajouter des espèces.",
-    "openAt": "Votre caisse est encore ouverte à l’établissement {{location}}. Fermez-la là-bas avant d’en ouvrir une ici.",
-    "openElsewhere": "Votre caisse est encore ouverte dans un autre établissement. Fermez-la là-bas avant d’en ouvrir une ici.",
+    "openAt": "La caisse de ce compte est encore ouverte à l’établissement {{location}}. Clôturez-la là-bas avant d’en ouvrir une ici.",
+    "openElsewhere": "La caisse de ce compte est encore ouverte dans un autre établissement. Clôturez-la là-bas avant d’en ouvrir une ici.",
     "checking": "Vérification de la session de caisse",
     "errors": {
       "invalidFloat": "Saisissez un fonds de caisse valide.",

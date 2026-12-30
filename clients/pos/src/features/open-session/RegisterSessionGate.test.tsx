@@ -173,7 +173,7 @@ describe('RegisterSessionGate', () => {
       api.getCurrentSession.mockResolvedValue(elsewhere);
       renderGate();
       expect(
-        await screen.findByText('Your drawer is still open at Jounieh. Close it there before you open one here.')
+        await screen.findByText("This account's drawer is still open at Jounieh. Close it there before you open one here.")
       ).toBeTruthy();
       expect(screen.queryByText(/connection/)).toBeNull();
     });
@@ -186,7 +186,7 @@ describe('RegisterSessionGate', () => {
       api.getCurrentSession.mockResolvedValue(elsewhere);
       renderGate();
       expect((await screen.findByRole('alert')).textContent).toBe(
-        'Your drawer is still open at another location. Close it there before you open one here.'
+        "This account's drawer is still open at another location. Close it there before you open one here."
       );
       await waitFor(() => expect(api.getMyLocations).toHaveBeenCalled());
       await act(async () => undefined);

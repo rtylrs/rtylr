@@ -14,7 +14,7 @@ interface RegisterSessionState {
   status: RegisterSessionStatus;
   submittingOrigin?: string;
   cashRevision: number;
-  /** The other location where this person's drawer is still open, while that blocks this till. */
+  /** The other location where this account's drawer is still open, while that blocks this till. */
   openElsewhere: number | null;
   activeSession: ActiveRegisterSession | null;
   setStatus: (status: RegisterSessionStatus) => void;
