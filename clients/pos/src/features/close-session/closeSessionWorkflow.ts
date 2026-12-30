@@ -5,7 +5,6 @@ import { ApiError, SessionServiceClient } from "@voxire/voxie/pos/session/v1/cli
 import type { CloseSessionRequest } from "@voxire/voxie/pos/session/v1/types";
 import { readsAsLostConnection, isRetryableTransportError, UnsendableEntryError } from "../../shared/utils/errorClassify";
 import { typedDecimals } from "../../shared/utils/decimals";
-import { getI18n } from "react-i18next";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 import { trustedSessionId, drawerOwner, hasCloseAccount, activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
@@ -234,7 +233,10 @@ export async function resolveViewedSessionId(): Promise<number> {
 class DrawerVerificationError extends TranslatableError {
   readonly statusCode = 409;
   constructor() {
-    super(getI18n().t("closeSession.verifyDrawer"), "closeSession.verifyDrawer");
+    super(
+      "Could not verify this drawer. Check your connection and access, then try again.",
+      "closeSession.verifyDrawer",
+    );
   }
 }
 
