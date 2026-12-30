@@ -520,6 +520,9 @@ describe('RefundScreen confirm dialog', () => {
       ['ar', '1.500', 'refund.errors.decimals'],
       ['fr', '1.500', 'refund.errors.decimals'],
       ['en', '12.345', 'refund.errors.decimals'],
+      ['en', '1.500.000', 'refund.errors.separators'],
+      ['ar', '1 500', 'refund.errors.separators'],
+      ['fr', '1,500,000', 'refund.errors.separators'],
       ['en', '0', 'refund.errors.amountRequired'],
     ] as const)('refuses in %s the amount %s and says why', async (lang, typed, key) => {
       const send = await typePartial(lang, typed);
@@ -607,6 +610,29 @@ describe('RefundScreen confirm dialog', () => {
         await switchLanguage('en');
       }
     });
+  });
+
+  it('unlocks the refund when the retry of a lost answer is refused, and keeps its key', async () => {
+    refundClient.processRefund
+      .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
+      .mockRejectedValueOnce(new ApiError(400, JSON.stringify({ message: 'Refund exceeds order total' })))
+      .mockResolvedValueOnce(refundAck);
+    fireEvent.click(await openConfirmDialog());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+
+    expect(await screen.findByText(i18n.t('refund.errors.tooMuch'))).toBeTruthy();
+    // One message, and the screen works again.
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Try the same refund again' })).toBeNull();
+    const issue = screen.getByRole('button', { name: 'Issue Full Refund' });
+    expect(isDisabled(issue)).toBe(false);
+    expect(recordCashRefund).not.toHaveBeenCalled();
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(new Set(sentKeys()).size).toBe(1);
+    expect(sentKeys()).toHaveLength(3);
   });
 
   it('keeps the amounts of an open confirm window when the order is read late', async () => {
