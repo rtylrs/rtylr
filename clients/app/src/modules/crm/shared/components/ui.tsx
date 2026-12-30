@@ -327,6 +327,7 @@ export const Modal: React.FC<{
 // ── ConfirmModal ─────────────────────────────────────────────────
 export const ConfirmModal: React.FC<{
   guide?: GuideTopicId;
+  guideEnabled?: boolean;
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -341,6 +342,7 @@ export const ConfirmModal: React.FC<{
   title,
   description,
   guide,
+  guideEnabled,
   confirmLabel,
   variant = 'primary',
 }) => {
@@ -369,7 +371,7 @@ export const ConfirmModal: React.FC<{
       }
     >
       {description && (
-        <GuideBeside guide={guide}>
+        <GuideBeside guide={guide} enabled={guideEnabled}>
           <p
             style={{ fontSize: '13px', color: 'var(--hub-text-muted)', margin: 0, lineHeight: 1.6 }}
           >

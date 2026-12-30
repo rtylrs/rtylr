@@ -9,6 +9,8 @@ export interface WelcomeHeroProps {
   onStarter: (starter: CaretStarter) => void;
   /** 'lg' for the full-screen/overlay home experience, 'sm' for the inline side panel. */
   size?: 'sm' | 'lg';
+  /** 'start' follows the reading direction, for starters in the person's language. */
+  align?: 'left' | 'start';
 }
 
 function timeGreeting(): string {
@@ -24,7 +26,12 @@ function timeGreeting(): string {
  * A short greeting and a single tidy list of suggestions; the composer is
  * docked separately by the panel so it stays put whether this is showing or not.
  */
-export const WelcomeHero: React.FC<WelcomeHeroProps> = ({ emptyState, onStarter, size = 'sm' }) => {
+export const WelcomeHero: React.FC<WelcomeHeroProps> = ({
+  emptyState,
+  onStarter,
+  size = 'sm',
+  align = 'left',
+}) => {
   const isLarge = size === 'lg';
   const rows = [emptyState.primaryAction, ...emptyState.suggestions].slice(0, isLarge ? 5 : 4);
 
@@ -81,7 +88,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({ emptyState, onStarter,
             border: `1px solid ${caretTokens.border}`,
             background: caretTokens.surface,
             overflow: 'hidden',
-            textAlign: 'left',
+            textAlign: align,
             animationDelay: '60ms',
           }}
         >
@@ -102,7 +109,7 @@ export const WelcomeHero: React.FC<WelcomeHeroProps> = ({ emptyState, onStarter,
                 background: 'transparent',
                 color: caretTokens.text,
                 cursor: 'pointer',
-                textAlign: 'left',
+                textAlign: align,
               }}
             >
               <span

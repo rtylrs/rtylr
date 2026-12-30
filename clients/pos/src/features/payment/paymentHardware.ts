@@ -2,6 +2,7 @@ import { openConfiguredCashDrawer } from '../../shared/services/hardware/cashDra
 import { openDrawerSerial, openDrawerNetwork } from '../../shared/services/hardware/crossPlatformDrawer';
 import { printReceipt } from '../../shared/services/hardware/receiptPrinter';
 import type { ReceiptData, PrinterTransport } from '../../shared/services/hardware/receiptPrinter';
+import { canUseNativeHardware } from '../../shared/utils/platform';
 import type { PrinterSettings } from '../../shared/stores/settingsStore';
 import type { CartItem } from '../../shared/stores/cartStore';
 
@@ -61,6 +62,20 @@ export async function printReceiptAndOpenDrawer(
   }
 
   return { kind: 'ok' };
+}
+
+/** Windows opens the drawer with a command of its own. Serial and network send it on the printer's line. */
+export function drawerHasOwnCommand(printer: PrinterSettings): boolean {
+  return resolveTransport(printer).type === 'windows';
+}
+
+/** Whether this till can open the drawer itself. A till in the browser cannot. */
+export function tillOpensDrawer(printer: PrinterSettings): boolean {
+  return (
+    canUseNativeHardware() &&
+    printer.cashDrawerKick &&
+    (!drawerHasOwnCommand(printer) || printer.name.trim() !== '')
+  );
 }
 
 /** Open cash drawer only (no receipt), routing through the correct transport. */

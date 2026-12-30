@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -116,10 +118,12 @@ const LeadDetail: React.FC = () => {
       />
       <header className="sales-header">
         <div>
-          <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {title}
-            <LeadStatusBadge status={data.status} />
-          </h1>
+          <GuideBeside guide="crm.lead" className="gap-4 pe-5 min-h-11">
+            <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {title}
+              <LeadStatusBadge status={data.status} />
+            </h1>
+          </GuideBeside>
           <p>
             {[data.companyName ? person : '', data.jobTitle].filter(Boolean).join(' · ') ||
               t('crmSales.leadDetail.noPerson')}
@@ -187,7 +191,15 @@ const LeadDetail: React.FC = () => {
           <section className="sales-panel" aria-label={t('crmSales.leadDetail.details')}>
             <h2>{t('crmSales.leadDetail.details')}</h2>
             <dl className="sales-fields">
-              <dt>{t('crmSales.fields.rep')}</dt>
+              <dt>
+                <GuideBeside
+                  guide="crm.lead.assign"
+                  enabled={canCrmPermission('crm:customers:edit')}
+                  className="gap-4 pe-4 min-h-11"
+                >
+                  <span>{t('crmSales.fields.rep')}</span>
+                </GuideBeside>
+              </dt>
               <dd>
                 <RepPicker
                   label={t('crmSales.fields.rep')}
@@ -218,13 +230,19 @@ const LeadDetail: React.FC = () => {
               <dd>{data.attemptCount ?? 0}</dd>
             </dl>
             {['new', 'attempting', 'connected'].includes(data.status ?? '') && (
-              <Button
-                variant="ghost"
-                onClick={() => setStatus('nurture')}
-                disabled={update.isPending}
+              <GuideBeside
+                guide="crm.lead.nurture"
+                enabled={canCrmPermission('crm:customers:edit')}
+                className="flex-wrap gap-5 min-h-11 mt-4"
               >
-                {t('crmSales.leadDetail.markNurture')}
-              </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setStatus('nurture')}
+                  disabled={update.isPending}
+                >
+                  {t('crmSales.leadDetail.markNurture')}
+                </Button>
+              </GuideBeside>
             )}
           </section>
           {data.notes && (
@@ -259,6 +277,8 @@ const LeadDetail: React.FC = () => {
       />
       <DisqualifyModal lead={data} open={disqualifying} onClose={() => setDisqualifying(false)} />
       <ConfirmModal
+        guide="crm.lead.delete"
+        guideEnabled={canCrmPermission('crm:customers:delete')}
         open={deleting}
         onClose={() => setDeleting(false)}
         onConfirm={() =>

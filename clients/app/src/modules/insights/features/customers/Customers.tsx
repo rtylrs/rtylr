@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Users, UserPlus, UserMinus, Star, DollarSign } from 'lucide-react';
@@ -103,9 +104,11 @@ const Customers: React.FC = (): React.JSX.Element => {
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.customers.metaTitle')} />
       <div ref={chartScope}>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.customers.title')}
-        </h1>
+        <GuideBeside guide="insights.customers" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.customers.title')}
+          </h1>
+        </GuideBeside>
       </div>
 
       {kpisLoading ? (
@@ -202,9 +205,11 @@ const Customers: React.FC = (): React.JSX.Element => {
         className="rounded-xl p-5"
         style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
       >
-        <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.customers.ltv')}
-        </h2>
+        <GuideBeside guide="insights.customers.lifetime" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.customers.ltv')}
+          </h2>
+        </GuideBeside>
         {ltvLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -245,9 +250,11 @@ const Customers: React.FC = (): React.JSX.Element => {
         className="rounded-xl p-5"
         style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
       >
-        <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.customers.churn')}
-        </h2>
+        <GuideBeside guide="insights.customers.churn" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.customers.churn')}
+          </h2>
+        </GuideBeside>
         {churnLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (

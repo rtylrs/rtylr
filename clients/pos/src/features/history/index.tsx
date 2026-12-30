@@ -152,7 +152,7 @@ const LineDetail: React.FC<{
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="history-detail-title" className="text-base font-semibold text-pos-text">
-            {actionText(line.action, words)}
+            {actionText(line, words)}
           </h2>
           <p className="text-sm text-pos-muted">{formatDate(line.createdAt, i18n.language)}</p>
         </div>

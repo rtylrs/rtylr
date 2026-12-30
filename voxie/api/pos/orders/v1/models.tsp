@@ -96,6 +96,9 @@ model Order {
 
   /** cash_refunded is how much cash was already handed back for a paid order. Only on a single order, not on lists. */
   cash_refunded?: float64;
+
+  /** refunded is how much of a paid order was already refunded, in cash or another way. Only on a single order, not on lists. */
+  refunded?: float64;
 }
 
 // ── Create Order ──────────────────────────────────────────────────

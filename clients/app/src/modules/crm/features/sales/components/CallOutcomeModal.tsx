@@ -13,6 +13,7 @@ const CallOutcomeModal: React.FC<{ call: FinishedCall; onClose: () => void }> = 
   const { taskId, ...subject } = call;
   return (
     <Modal
+      guide="crm.calls.outcome"
       open
       onClose={onClose}
       title={t('crmSales.activity.finishedTitle')}

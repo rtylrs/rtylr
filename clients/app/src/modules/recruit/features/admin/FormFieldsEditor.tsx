@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -91,10 +92,18 @@ const FormFieldsEditor: React.FC<Props> = ({ careerId }) => {
     >
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <div className="text-sm font-semibold">{t('recruitAdmin.questions.heading')}</div>
-          <div className="text-xs text-[var(--dash-text-dim)]">
-            {t('recruitAdmin.questions.hint')}
-          </div>
+          <GuideBeside guide="recruit.role.questions" className="gap-4 pe-5 min-h-11">
+            <div className="text-sm font-semibold">{t('recruitAdmin.questions.heading')}</div>
+          </GuideBeside>
+          <GuideBeside
+            guide="recruit.role.remove"
+            enabled={fields.length > 0}
+            className="gap-4 pe-5 min-h-11"
+          >
+            <div className="text-xs text-[var(--dash-text-dim)]">
+              {t('recruitAdmin.questions.hint')}
+            </div>
+          </GuideBeside>
         </div>
       </div>
 
@@ -232,7 +241,7 @@ const FormFieldRow: React.FC<{
       className="rounded-md border p-3"
       style={{ borderColor: 'var(--recruit-admin-border-strong)' }}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1 rounded-md bg-[var(--dash-hover)] px-2 py-1 text-xs text-[var(--dash-text-muted)]">
           {meta?.icon}
           {t(`recruitAdmin.questions.kind.${field.kind}`)}
@@ -241,7 +250,7 @@ const FormFieldRow: React.FC<{
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           onBlur={commit}
-          className="flex-1 rounded-md border bg-[var(--dash-hover)] px-2.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dash-text)]"
+          className="min-w-0 flex-1 basis-32 rounded-md border bg-[var(--dash-hover)] px-2.5 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dash-text)]"
           style={{ borderColor: 'var(--recruit-admin-border-strong)' }}
           placeholder={t('recruitAdmin.questions.labelPlaceholder')}
         />
@@ -304,7 +313,7 @@ const FormFieldRow: React.FC<{
                   setOptions(next);
                 }}
                 onBlur={commit}
-                className="flex-1 rounded-md border bg-[var(--dash-hover)] px-2.5 py-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dash-text)]"
+                className="min-w-0 flex-1 rounded-md border bg-[var(--dash-hover)] px-2.5 py-1.5 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dash-text)]"
                 style={{ borderColor: 'var(--recruit-admin-border-strong)' }}
                 placeholder={t('recruitAdmin.questions.optionPlaceholder', { number: i + 1 })}
               />

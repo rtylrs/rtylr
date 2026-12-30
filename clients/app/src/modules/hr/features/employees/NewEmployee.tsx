@@ -1,4 +1,7 @@
 import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import NumberField from '../../../../shared/components/NumberField';
+import { showRefused } from '../../../../shared/components/FieldError';
+import { useTypedNumber } from '../../../../shared/hooks/useTypedNumber';
 import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { useNavigate } from '@tanstack/react-router';
@@ -105,23 +108,34 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
     accountCreationMode: 'hr_created',
     jobTitle: '',
   });
+  const [pay, setPay] = useState({ monthlySalary: '', hourlyRate: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const readNumber = useTypedNumber();
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
+    const refusedPay: Record<string, string> = {};
+    const readPay = (name: keyof typeof pay): number | undefined => {
+      const read = readNumber(pay[name], { decimals: 2 });
+      if ('value' in read) return read.value || undefined;
+      refusedPay[name] = read.problem;
+      return undefined;
+    };
     const result = employeeSchema.safeParse({
       ...form,
+      monthlySalary: readPay('monthlySalary'),
+      hourlyRate: readPay('hourlyRate'),
       userId: canReadTeam ? Number(new FormData(e.currentTarget).get('userId')) : 0,
     });
-    if (!result.success) {
-      const fieldErrors: Record<string, string> = {};
-      for (const issue of result.error.issues) {
+    if (!result.success || Object.keys(refusedPay).length > 0) {
+      const fieldErrors: Record<string, string> = { ...refusedPay };
+      for (const issue of result.error?.issues ?? []) {
         const field = issue.path[0];
         if (typeof field === 'string') {
           fieldErrors[field] = issue.message;
         }
       }
-      setErrors(fieldErrors);
+      showRefused(() => setErrors(fieldErrors));
       return;
     }
     setErrors({});
@@ -164,7 +178,7 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
   const field = (
     label: string,
     name: keyof EmployeeFormData,
-    type: 'text' | 'number' | 'date' = 'text'
+    type: 'text' | 'date' = 'text'
   ): React.JSX.Element => (
     <div>
       <GuideBeside
@@ -180,17 +194,32 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
           {label}
         </label>
       </GuideBeside>
-      <input
-        id={name}
-        type={type}
-        value={form[name] as string | number}
-        onChange={(e) => {
-          const value = type === 'number' ? Number(e.target.value) : e.target.value;
-          setForm((f) => ({ ...f, [name]: value }));
-        }}
-        style={inputStyle}
-      />
-      {errors[name] && <p className="mt-1 text-xs text-red-500">{errors[name]}</p>}
+      {name === 'monthlySalary' || name === 'hourlyRate' ? (
+        <NumberField
+          id={name}
+          value={pay[name]}
+          onChange={(text) => {
+            setPay((current) => ({ ...current, [name]: text }));
+            setErrors(({ [name]: _corrected, ...others }) => others);
+          }}
+          error={errors[name]}
+          style={inputStyle}
+        />
+      ) : (
+        <>
+          <input
+            id={name}
+            type={type}
+            value={form[name] as string | number}
+            onChange={(e) => {
+              const { value } = e.target;
+              setForm((f) => ({ ...f, [name]: value }));
+            }}
+            style={inputStyle}
+          />
+          {errors[name] && <p className="mt-1 text-xs text-red-500">{errors[name]}</p>}
+        </>
+      )}
     </div>
   );
 
@@ -405,8 +434,8 @@ const NewEmployee = ({ onCancel, isWizardMode }: NewEmployeeProps): React.JSX.El
               </select>
             </div>
 
-            {field(t('hrEmployees.form.monthlySalary'), 'monthlySalary', 'number')}
-            {field(t('hrEmployees.form.hourlyRate'), 'hourlyRate', 'number')}
+            {field(t('hrEmployees.form.monthlySalary'), 'monthlySalary')}
+            {field(t('hrEmployees.form.hourlyRate'), 'hourlyRate')}
           </div>
 
           <div className="mt-6 flex items-center justify-end gap-2">

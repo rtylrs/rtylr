@@ -21,4 +21,4 @@ sources:
   - services/onion/contexts/erp-products/src/infrastructure.rs
 ---
 
-Margin is the difference between sale price and cost divided by the sale price, shown as a percentage. The comparison price is a separate reference. Enter tax as a percentage. A blank cost, sale price or tax rate is sent as zero.
+Margin is the difference between sale price and cost divided by the sale price, shown as a percentage. The comparison price is a separate reference. Enter tax as a percentage. A cost, sale price or tax rate that was never set can stay blank and counts as zero. To remove a saved one, enter 0: a cleared field is not accepted.
