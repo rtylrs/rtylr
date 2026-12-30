@@ -195,7 +195,9 @@ beforeEach(() => {
   saveTestCart(cart);
   settleGiftPayment.mockReset();
   getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', isActive: true, currentBalance: 50 } });
-  getOrderDetail.mockReset().mockResolvedValue({ order: { id: '500', sessionId: '10', locationId: '1' } });
+  getOrderDetail.mockReset().mockImplementation(async () => ({
+    order: { id: '500', sessionId: '10', locationId: '1', total: cart.total() - cart.tipAmount },
+  }));
   createOrder.mockReset().mockResolvedValue({ orderId: '500' });
   processPayment.mockReset().mockResolvedValue({ message: 'Payment processed' });
   printReceipt.mockResolvedValue({ kind: 'ok' });

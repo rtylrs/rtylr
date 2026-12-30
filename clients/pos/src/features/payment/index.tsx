@@ -15,7 +15,10 @@ import { useSettingsStore } from "../../shared/stores/settingsStore";
 import { useBusinessName } from "../../shared/hooks/useBusinessName";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
 import { useOrderTrade } from "../orders/useOrderTrade";
+import { confirmOrderTotal } from "../orders/orderTotal";
+import { useOrderDiscountStore } from "../../shared/stores/orderDiscountStore";
 import { formatCurrency } from "../../shared/utils/format";
+import { lineBeforeDiscount, roundTotal } from "../../shared/utils/orderCalc";
 import { closePaidCart, isPaidOrder, type PaidCart } from "../orders/paidCart";
 import { PaidCartNotice } from "../orders/PaidCartNotice";
 import { errorText } from "../../shared/utils/translatableError";
@@ -31,7 +34,7 @@ import {
 import { roundCents } from "../../shared/utils/orderCalc";
 import { giftScope, GiftOrderUnconfirmed, hasPendingGift, pendingGiftForMutation, priorGift, settleGift } from "./giftSettlement";
 import { useGiftVerification } from "./useGiftVerification";
-import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
+import { buildReceiptFromOrder, printedAmounts, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
 import type { OfflineCashLine } from "../../shared/types/pos";
@@ -67,6 +70,8 @@ const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
 
 const RENNILI_PRINT_WAIT_MS = 2500;
 const PAID_MESSAGE_MS = 20_000;
+/** The server saves changes to an order only before the kitchen starts on it. */
+const CHANGEABLE = ["held", "pending", "confirmed"];
 
 const settleWithin = <T,>(promise: Promise<T>, ms: number): Promise<T | null> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -160,7 +165,7 @@ const Payment: React.FC = () => {
   // `total()` includes the cart's stored tip (e.g. a resumed held order);
   // subtracting it keeps the charge equal to the tip-free total the server
   // computes from the order lines.
-  const grandTotal = Math.max(0, totalFn() - storedTip + appliedTip);
+  const grandTotal = roundTotal(Math.max(0, totalFn() - storedTip + appliedTip));
   const cashTender = buildCashTender(cashAmount, grandTotal);
 
   // A business that takes more than one currency takes cash in any of them,
@@ -214,6 +219,7 @@ const Payment: React.FC = () => {
   }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
+  const discountSending = useOrderDiscountStore((s) => s.sending);
   const alreadyPaid = paidGiftOrder !== null && paidGiftOrder === serverOrderId;
 
   // There is no card terminal or payment provider wired into this app, so
@@ -291,7 +297,7 @@ const Payment: React.FC = () => {
       );
       return;
     }
-    if (chargeInFlight.current || alreadyPaid) return;
+    if (chargeInFlight.current || alreadyPaid || discountSending) return;
     chargeInFlight.current = true;
     setProcessing(true);
     setUnresolvedPriceIds(null);
@@ -354,7 +360,7 @@ const Payment: React.FC = () => {
           persistExistingOrder: serverOrderId
             ? () => write(options => persistResumedOrder(buildResumeOrderPayload({
                 ...input, orderId: serverOrderId, locationId: Number(saved?.locationId ?? 0),
-              }), options))
+              }), options)).then(async () => confirmOrderTotal(await detail(serverOrderId)))
             : undefined,
           createOrder: async generatedPayload => {
             const created = await write(options => requiresCompatOrder(items)
@@ -475,14 +481,22 @@ const Payment: React.FC = () => {
       const fullOrderNumber = posOrderNumber ?? order.id;
       const ticketUrl = await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS);
       if (!current()) return;
+      const amounts = printedAmounts({
+        // The cart's own subtotal has the discounts of single products off already.
+        subtotal: items.reduce((sum, item) => sum + lineBeforeDiscount(item), 0),
+        discount,
+        tax,
+        tip: appliedTip,
+        total: grandTotal,
+      });
       const hwResult = await printReceiptAndOpenDrawer({
         printer,
         items,
-        subtotal,
-        taxAmount: tax,
-        discountAmount: discount,
-        tipAmount: appliedTip,
-        total: grandTotal,
+        subtotal: amounts.subtotal,
+        taxAmount: amounts.tax,
+        discountAmount: amounts.discount,
+        tipAmount: amounts.tip,
+        total: amounts.total,
         paymentMethod: printedPaymentMethod(method),
         // A sale paid in another currency prints its total; the receipt does
         // not yet show each currency handed over.
@@ -558,6 +572,42 @@ const Payment: React.FC = () => {
       } else {
         toast.error(errorText(error, t, "payment.paymentFailed"));
       }
+    } finally {
+      setProcessing(false);
+      chargeInFlight.current = false;
+    }
+  };
+
+  /** Multi payment charges the order as it is saved, so the cart is saved first. */
+  const openMultiPay = async (): Promise<void> => {
+    if (!serverOrderId || chargeInFlight.current || discountSending) return;
+    chargeInFlight.current = true;
+    setProcessing(true);
+    try {
+      const paid = await trade.run(async ({ detail, saved: readSaved, write, check }) => {
+        const saved = await readSaved(serverOrderId);
+        if (hasPendingGift(serverOrderId)) return null;
+        if (isPaidOrder(saved)) return closePaidCart(saved, check);
+        if (!CHANGEABLE.includes(saved.status ?? "")) {
+          confirmOrderTotal(saved);
+          return null;
+        }
+        await write(options => persistResumedOrder(buildResumeOrderPayload({
+          orderId: serverOrderId, items, locationId: Number(saved.locationId ?? 0),
+          tableId: tablesEnabled ? tableId : null,
+          orderType, customerId, customerName, notes, kitchenNotes,
+        }), options));
+        confirmOrderTotal(await detail(serverOrderId));
+        return null;
+      });
+      if (paid) {
+        setPaidCart(paid);
+        if (paid.closed) toast.success(t("payment.alreadyPaid.closed", { number: paid.number }));
+        return;
+      }
+      if (trade.current()) navigate(`/payment/${serverOrderId}`);
+    } catch (error) {
+      if (trade.current()) toast.error(errorText(error, t, "payment.multi.loadFailed"));
     } finally {
       setProcessing(false);
       chargeInFlight.current = false;
@@ -652,7 +702,8 @@ const Payment: React.FC = () => {
               {serverOrderId && (
                 <button
                   className="text-xs text-pos-muted hover:text-pos-text border border-pos-border rounded-lg px-3 py-1.5 transition-colors"
-                  onClick={() => navigate(`/payment/${serverOrderId}`)}
+                  disabled={processing || discountSending}
+                  onClick={() => void openMultiPay()}
                 >
                   {t("payment.checkout.multiPay")}
                 </button>
@@ -903,7 +954,7 @@ const Payment: React.FC = () => {
           <button
             className="w-full py-3.5 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
             onClick={handleCharge}
-            disabled={processing || alreadyPaid || !tenderSatisfied}
+            disabled={processing || alreadyPaid || discountSending || !tenderSatisfied}
           >
             {processing ? (
               <span className="inline-flex items-center gap-2">

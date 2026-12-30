@@ -318,6 +318,7 @@ describe('SplitBill new order confirm flow', () => {
       getOrderDetail.mockResolvedValue({
         order: {
           ...before.order,
+          total: cartState.total(),
           items: before.order.items.map((item: { id: string }) => ({ ...item, id: `1${item.id}` })),
         },
       });
@@ -391,6 +392,8 @@ describe('SplitBill new order confirm flow', () => {
       routeParams.orderId = '300';
       cartState.serverOrderId = 300;
       persist.mockResolvedValue(undefined);
+      const detail = await getOrderDetail();
+      getOrderDetail.mockResolvedValue({ order: { ...detail.order, total: 3.5 } });
       confirmAmounts('2.00', '1.50');
 
       await waitFor(() => expect(navigate).toHaveBeenCalledWith('/payment/300', expect.anything()));

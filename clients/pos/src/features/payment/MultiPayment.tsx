@@ -1,4 +1,5 @@
 import { useOrderTrade } from '../orders/useOrderTrade';
+import { OrderTotalChangedError, sameTotal } from '../orders/orderTotal';
 import { DrawerTradeError } from '../close-session/drawerTrade';
 import { errorText } from '../../shared/utils/translatableError';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
@@ -22,6 +23,7 @@ import { useGiftVerification } from './useGiftVerification';
 import { cashPart, finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { useOrderDiscountStore } from '../../shared/stores/orderDiscountStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
@@ -75,6 +77,7 @@ const MultiPaymentScreen: React.FC = () => {
   const { code: giftCardCode, checking: verifyingCard, card: verifiedCard } = gift;
   const loadedScope = useRef<GiftScope | null>(null);
   const [busy, setBusy] = useState(false);
+  const discountSending = useOrderDiscountStore((s) => s.sending);
   // Same reason as the checkout screen: `busy` disables the button on the next
   // render only, so a second tap in the same tick would charge twice.
   const finalizing = useRef(false);
@@ -240,7 +243,7 @@ const MultiPaymentScreen: React.FC = () => {
       toast.error(t('payment.multi.exceeds'));
       return;
     }
-    if (finalizing.current) return;
+    if (finalizing.current || discountSending) return;
     finalizing.current = true;
     setBusy(true);
     let giftPaid = false;
@@ -264,7 +267,12 @@ const MultiPaymentScreen: React.FC = () => {
           giftPaid = true;
           return true;
         }
-        const saved = await detail(Number(orderId), prior?.order ?? order);
+        // Read again: another till may have changed the order since this screen opened.
+        const saved = await detail(Number(orderId), prior?.order);
+        if (!sameTotal(saved.total ?? 0, total)) {
+          setOrder(saved);
+          throw new OrderTotalChangedError();
+        }
         if (hasGift && scope) giftScope(scope);
         await finalizeMultiPayment({
           orderId,
@@ -642,7 +650,7 @@ const MultiPaymentScreen: React.FC = () => {
           </ul>
           <button
             onClick={finalize}
-            disabled={busy || remaining > 0.001 || settled}
+            disabled={busy || discountSending || remaining > 0.001 || settled}
             className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
           >
             {busy

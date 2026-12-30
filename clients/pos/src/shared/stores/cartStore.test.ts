@@ -209,6 +209,28 @@ describe("cartStore", () => {
     expect(getState().subtotal()).toBe(80);
   });
 
+  it.each([
+    [0.5, 3, 5, 1.43],
+    [0.75, 2, 5, 1.43],
+    [0.05, 1, 10, 0.04],
+  ])("ends %s x %s less %s%% on the server's cent", (unitPrice, quantity, percent, total) => {
+    act(() => {
+      getState().addItem({ productId: 1, name: "Gum", unitPrice, quantity });
+      getState().setItemDiscount(getState().items[0].lineId, percent, 0);
+    });
+
+    expect(getState().total()).toBe(total);
+  });
+
+  it("adds a stored tip to the total in cents", () => {
+    act(() => {
+      getState().addItem({ productId: 1, name: "Tea", unitPrice: 3.75, taxRate: 10 });
+      getState().setTip(1.01);
+    });
+
+    expect(getState().total()).toBeCloseTo(4.12 + 1.01, 10);
+  });
+
   it("applies flat discount to item", () => {
     act(() => {
       getState().addItem({ productId: 1, name: "Burger", unitPrice: 100 });
@@ -513,6 +535,20 @@ describe("cartStore", () => {
 
     act(() => getState().setOrderType("delivery"));
     expect(getState().orderType).toBe("delivery");
+  });
+
+  it("shows the server's totals until the cart is changed", () => {
+    act(() => {
+      getState().clearCart();
+      getState().addItem({ productId: 1, name: "Cake", unitPrice: 50, taxRate: 10 });
+      getState().takeServerTotals({ subtotal: 60, discountAmount: 6, taxAmount: 5.4, total: 59.4 });
+    });
+    expect(getState().orderDiscount).toEqual({ type: "fixed", value: 6 });
+    expect([getState().subtotal(), getState().taxTotal(), getState().total()]).toEqual([60, 5.4, 59.4]);
+
+    act(() => getState().updateQuantity(getState().items[0].id, 2));
+    expect(getState().subtotal()).toBe(100);
+    expect(getState().total()).toBeCloseTo(103.4);
   });
 
   // ── Clear ─────────────────────────────────────────────────────

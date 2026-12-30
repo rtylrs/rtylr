@@ -7,7 +7,7 @@ import type {
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
 import { type GiftDrawer, type GiftScope, captureGiftCart, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
-import { roundCents } from "../../shared/utils/orderCalc";
+import { roundCents, roundTotal } from "../../shared/utils/orderCalc";
 import {
   extractUnresolvedPricedItemIds,
   UnresolvedPriceError,
@@ -119,7 +119,8 @@ interface ProcessCheckoutParams {
   giftCartItems?: CartItem[];
   giftDrawer?: GiftDrawer;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
-  persistExistingOrder?: () => Promise<void>;
+  /** Saves the cart to its order and gives the total the server has for it now. */
+  persistExistingOrder?: () => Promise<number>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
   settle?: (post: () => Promise<void>, mode?: 'offline') => Promise<void>;
   recordCashSale: (amount: number, orderId: string) => void;
@@ -208,7 +209,8 @@ export function buildCheckoutOrder({
     tax,
     tip,
     discount: Math.max(0, discount),
-    total,
+    // The server refuses 4.995 for the 5.00 it stores.
+    total: roundTotal(total),
     createdAt,
     paidAt: createdAt,
     customerId: String(customerId ?? ""),
@@ -335,7 +337,7 @@ export async function processCheckout({
   }
   if (!recovering && persistExistingOrder) {
     try {
-      await persistExistingOrder();
+      order = { ...order, total: await persistExistingOrder() };
     } catch (error) {
       if (error instanceof TranslatableError) throw error;
       const unresolvedIds = extractUnresolvedPricedItemIds(error);

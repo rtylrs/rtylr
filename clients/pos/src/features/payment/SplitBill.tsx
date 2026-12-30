@@ -9,11 +9,13 @@ import ScreenLayout from '../../layouts/ScreenLayout';
 import { formatCurrency } from '../../shared/utils/format';
 import { parseLocalizedAmount, sanitiseAmountInput } from '../../shared/utils/amount';
 import { useCartStore } from '../../shared/stores/cartStore';
+import { useOrderDiscountStore } from '../../shared/stores/orderDiscountStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { splitEvenly } from '../../shared/utils/orderCalc';
 import { DrawerTradeError } from '../close-session/drawerTrade';
 import { useOrderTrade } from '../orders/useOrderTrade';
+import { confirmOrderTotal, OrderTotalChangedError } from '../orders/orderTotal';
 import { closePaidCart, isPaidOrder, type PaidCart } from '../orders/paidCart';
 import { PaidCartNotice } from '../orders/PaidCartNotice';
 import { pendingGiftForMutation } from './giftSettlement';
@@ -74,6 +76,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
   // CURRENT total so the fields never go stale after cart changes.
   const [amountInputs, setAmountInputs] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const discountSending = useOrderDiscountStore((s) => s.sending);
   const [paidCart, setPaidCart] = useState<PaidCart | null>(null);
   const [unresolvedPriceIds, setUnresolvedPriceIds] =
     useState<UnresolvedPricedItemIds | null>(null);
@@ -146,7 +149,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
   };
 
   const confirm = async (): Promise<void> => {
-    if (confirming || !ready) return;
+    if (confirming || discountSending || !ready) return;
     setConfirming(true);
     setUnresolvedPriceIds(null);
     try {
@@ -177,6 +180,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
               ...input, orderId: existingId, locationId: Number(order.locationId ?? 0),
             });
             await write(options => persistResumedOrder(payload, options));
+            confirmOrderTotal(await detail(existingId));
           },
         };
         // The parts of one order are charged together, so none can be paid
@@ -234,6 +238,8 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
             ? t('payment.unresolved.toastWithNames', { names })
             : t('payment.unresolved.toast'),
         );
+      } else if (error instanceof OrderTotalChangedError) {
+        toast.error(t(error.key));
       } else {
         toast.error(t(error instanceof DiscountedSplitError ? 'payment.split.discounted' : 'payment.split.failed'));
       }
@@ -411,7 +417,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
         </div>
         <button
           onClick={() => void confirm()}
-          disabled={confirming || !ready}
+          disabled={confirming || discountSending || !ready}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold text-base hover:opacity-90 transition disabled:opacity-40"
         >
           {confirming ? t('payment.split.splitting') : t('payment.split.confirm')}

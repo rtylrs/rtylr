@@ -6,7 +6,12 @@ import { switchLanguage } from '../../test/i18n';
 const capabilities = vi.hoisted(() => ({ canApplyDiscount: true, maxDiscountPct: 100, discountLimitZero: false }));
 const { flag, discountOrder } = vi.hoisted(() => ({ flag: { on: false }, discountOrder: vi.fn() }));
 
-vi.mock('@voxire/api', () => ({ createOneKitClient: () => ({ discountOrder }) }));
+const getOrderDetail = vi.hoisted(() => async () => ({ order: { id: '7', total: 20 } }));
+
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
+  createOneKitClient: () => ({ discountOrder, getOrderDetail }),
+}));
 vi.mock('@voxire/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/config')>()),
   useFeatureFlag: () => flag.on,
@@ -97,7 +102,7 @@ describe('discount screen', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
     expect(apply).toHaveProperty('disabled', true);
     fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: ' Birthday ' } });
-    expect(apply).toHaveProperty('disabled', false);
+    await waitFor(() => expect(apply).toHaveProperty('disabled', false));
     fireEvent.click(screen.getByRole('radio', { name: 'Promotion' }));
     fireEvent.click(apply);
 

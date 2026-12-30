@@ -1,5 +1,6 @@
 import type { CheckoutPaymentMethod } from './checkoutWorkflow';
 import type { Order, PaymentMethod, Receipt } from '../../shared/types/pos';
+import { roundCents, roundTotal } from '../../shared/utils/orderCalc';
 import { parseOrderNotes } from '../../shared/utils/orderNotes';
 
 const RECEIPT_PAYMENT_METHOD: Record<CheckoutPaymentMethod, PaymentMethod> = {
@@ -24,6 +25,38 @@ export function receiptAmountPaid(receipt: Receipt): number {
 
 export function receiptBalanceDue(receipt: Receipt): number {
   return Math.max(0, receipt.total - receiptAmountPaid(receipt));
+}
+
+/** How the total of a sale came about. */
+export interface ReceiptAmounts {
+  subtotal: number;
+  discount: number;
+  tax: number;
+  tip: number;
+  total: number;
+}
+
+/**
+ * The money lines as the printer takes them. It refuses a receipt whose lines
+ * miss the total, which happens to lines rounded one by one. A cent too much or
+ * too little goes into the discount, or off the subtotal when there is none, and
+ * never into the tax. Lines that miss by more are left out: the total is right.
+ */
+export function printedAmounts(sale: ReceiptAmounts): ReceiptAmounts {
+  const total = roundTotal(sale.total);
+  let subtotal = roundTotal(sale.subtotal);
+  let discount = roundTotal(sale.discount);
+  const tax = roundTotal(sale.tax);
+  const tip = roundTotal(sale.tip);
+
+  const off = roundCents(subtotal - discount + tax + tip - total);
+  if (discount > 0) discount = roundCents(discount + off);
+  else subtotal = roundCents(subtotal - off);
+
+  const alone = !(Math.abs(off) <= 0.01) || subtotal < 0 || discount > subtotal;
+  return alone
+    ? { subtotal: total, discount: 0, tax: 0, tip: 0, total }
+    : { subtotal, discount, tax, tip, total };
 }
 
 interface BuildReceiptFromOrderParams {

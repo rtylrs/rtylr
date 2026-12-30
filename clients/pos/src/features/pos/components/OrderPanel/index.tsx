@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { createOneKitClient } from "@voxire/api";
 import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { useCartStore } from "../../../../shared/stores/cartStore";
+import { useOrderDiscountStore } from "../../../../shared/stores/orderDiscountStore";
 import { useHeldOrdersStore } from "../../../../shared/stores/heldOrdersStore";
 import { useSettingsStore } from "../../../../shared/stores/settingsStore";
 import ConfirmModal from "../../../../shared/components/ConfirmModal";
@@ -134,6 +135,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
   const orderDiscount = useCartStore((s) => s.orderDiscount);
   const tipAmount = useCartStore((s) => s.tipAmount);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
+  const discountSending = useOrderDiscountStore((s) => s.sending);
   const tableId = useCartStore((s) => s.tableId);
   const orderType = useCartStore((s) => s.orderType);
   const notes = useCartStore((s) => s.notes);
@@ -149,6 +151,11 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
   const subtotal = useMemo(
     () => subtotalFn(),
     [subtotalFn, items, orderDiscount],
+  );
+  // The lines show their own discounts, this is the one on the whole order.
+  const discount = useMemo(
+    () => (orderDiscount?.type === "percentage" ? subtotal * (orderDiscount.value / 100) : (orderDiscount?.value ?? 0)),
+    [orderDiscount, subtotal],
   );
   const tax = useMemo(() => taxTotalFn(), [taxTotalFn, items, orderDiscount]);
   const grandTotal = useMemo(
@@ -375,6 +382,12 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
               <span>{t("pos.order.subtotal")}</span>
               <span>{formatCurrency(subtotal)}</span>
             </div>
+            {discount > 0 && (
+              <div className="flex justify-between text-pos-muted">
+                <span>{t("payment.summary.discount")}</span>
+                <span>-{formatCurrency(discount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-pos-muted">
               <span>{t("pos.order.tax")}</span>
               <span>{formatCurrency(tax)}</span>
@@ -386,14 +399,14 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
-              disabled={submittingOrder}
+              disabled={submittingOrder || discountSending}
               className="h-12 rounded-xl bg-white/10 text-pos-text font-semibold text-sm hover:bg-white/20 transition disabled:opacity-40"
               onClick={onHold}
             >
               {t("pos.order.hold")}
             </button>
             <button
-              disabled={submittingOrder}
+              disabled={submittingOrder || discountSending}
               className="h-12 rounded-xl bg-white/10 text-pos-text font-semibold text-sm hover:bg-white/20 transition disabled:opacity-40"
               onClick={() => navigate("/split-bill/current")}
             >
@@ -403,7 +416,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
           <button
             className="w-full h-11 rounded-xl bg-white/10 text-pos-text font-semibold text-sm hover:bg-white/20 transition disabled:opacity-40 inline-flex items-center justify-center gap-2"
             onClick={handleCompleteOrder}
-            disabled={submittingOrder}
+            disabled={submittingOrder || discountSending}
             title={
               serverOrderId ? t("pos.order.saveResumedHint") : undefined
             }
@@ -414,7 +427,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
             {submittingOrder ? t("pos.order.saving") : t("pos.order.complete")}
           </button>
           <button
-            disabled={submittingOrder}
+            disabled={submittingOrder || discountSending}
             className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 transition-opacity active:scale-[0.98] disabled:opacity-40"
             onClick={() => navigate("/payment")}
           >

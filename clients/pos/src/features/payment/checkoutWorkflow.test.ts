@@ -72,6 +72,17 @@ describe("buildCheckoutOrder", () => {
       { id: "1::", name: "Burger", price: 10, quantity: 2, notes: "" },
     ]);
   });
+
+  it.each([
+    ["$1.50 at 11%", 1.5 + 1.5 * 0.11, 1.67],
+    ["$4.50 at 11%", 4.5 + 4.5 * 0.11, 5],
+    ["3 at $2.71 without tax", 2.71 * 3, 8.13],
+    ["3 at 5000 lira at 11%", 15000 + 15000 * 0.11, 16650],
+  ])("takes the total in cents, as the server stores it: %s", (_sale, total, cents) => {
+    expect(
+      buildCheckoutOrder({ id: "local-1", items, subtotal: 0, tax: 0, total, createdAt: "2026-05-06T00:00:00.000Z" }).total,
+    ).toBe(cents);
+  });
 });
 
 describe("processCheckout", () => {
@@ -116,7 +127,7 @@ describe("processCheckout", () => {
   });
 
   it("persists a resumed cart before charging the existing order", async () => {
-    const persistExistingOrder = vi.fn(() => Promise.resolve());
+    const persistExistingOrder = vi.fn(async () => 21.6);
     const chargeOrder = vi.fn(() => Promise.resolve());
 
     const result = await processCheckout({
