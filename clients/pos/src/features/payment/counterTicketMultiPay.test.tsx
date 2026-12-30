@@ -188,7 +188,8 @@ it.each(['drawer', 'location', 'identity', 'closing'])('blocks a conflicting mul
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
   expect(processPayment).not.toHaveBeenCalled();
   expect(navigate).not.toHaveBeenCalled();
-  expect(getOrderDetail).toHaveBeenCalledOnce();
+  // Once to open the screen; another drawer or location shows on the read before the charge.
+  expect(getOrderDetail).toHaveBeenCalledTimes(['drawer', 'location'].includes(change) ? 2 : 1);
 });
 
 it('charges the order total by card although Tips is on', async () => {
@@ -414,7 +415,7 @@ it('recovers an exact mixed payment from the prior drawer without advancing the 
   getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '11', locationId: '1' } });
   await attempt();
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Payment complete'));
-  expect(getOrderDetail).toHaveBeenCalledTimes(3);
+  expect(getOrderDetail).toHaveBeenCalledTimes(4);
   expect(settleGiftPayment).toHaveBeenLastCalledWith({ ...request, replayOnly: true }, options);
   expect(localStorage.getItem('pos-drawer-movement:101:11')).toBeNull();
   expect(localStorage.getItem('pos-gift-payment:101:700')).toBeNull();
