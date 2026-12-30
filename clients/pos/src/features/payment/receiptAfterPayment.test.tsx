@@ -1,6 +1,7 @@
 /** The real payment page, cart and router. The ticket and the printer answer when the test says so. */
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { I18nextProvider, setI18n } from 'react-i18next';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -36,6 +37,7 @@ import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
+import i18n from '../../test/i18n';
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import { finishSale, NO_ANSWER_MS, PRINT_TURN_MS } from './finishSale';
 import Payment from './index';
@@ -68,6 +70,8 @@ let print: ReturnType<typeof later<{ kind: string; error?: string }>>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // As in the app: the texts are known to its screens only.
+  Reflect.apply(setI18n, null, [undefined]);
   visited.length = 0;
   resetTradeDrawer();
   openTradeDrawer();
@@ -97,19 +101,22 @@ afterEach(async () => {
   await ticket.answer({ publicToken: 'abc' });
   await print.answer({ kind: 'ok' });
   cleanup();
+  setI18n(i18n);
   resetTradeDrawer();
   setActiveLocationScope(null);
 });
 
 function openPayment() {
   render(
-    <MemoryRouter initialEntries={['/payment']}>
-      <Where />
-      <Routes>
-        <Route path="/payment" element={<Payment />} />
-        <Route path="*" element={null} />
-      </Routes>
-    </MemoryRouter>
+    <I18nextProvider i18n={i18n}>
+      <MemoryRouter initialEntries={['/payment']}>
+        <Where />
+        <Routes>
+          <Route path="/payment" element={<Payment />} />
+          <Route path="*" element={null} />
+        </Routes>
+      </MemoryRouter>
+    </I18nextProvider>
   );
 }
 
@@ -241,7 +248,7 @@ describe('after a payment went through', () => {
       const scope = useRegisterSessionStore.getState().activeSession?.scope;
       if (!scope) throw new Error('Missing drawer');
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      void finishSale({ scope, print: { ...printed(0), orderNumber: '43', kickDrawer } });
+      void finishSale({ scope, print: { ...printed(0), orderNumber: '43', kickDrawer } }, i18n.t);
     }
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
     afterEach(() => vi.useRealTimers());
@@ -277,7 +284,7 @@ describe('after a payment went through', () => {
       if (!scope) throw new Error('Missing drawer');
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const { printer } = useSettingsStore.getState();
-      void finishSale({ scope, print: { ...EMPTY_SALE, printer, kickDrawer: true } });
+      void finishSale({ scope, print: { ...EMPTY_SALE, printer, kickDrawer: true } }, i18n.t);
       await pass(NO_ANSWER_MS - 1);
       expect(toastMock.warning).not.toHaveBeenCalled();
       await pass(1);
