@@ -139,6 +139,7 @@ import { useCartStore } from '../../shared/stores/cartStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import Discount from '../discount';
 import HeldOrders from '../orders/HeldOrders';
@@ -181,6 +182,7 @@ beforeEach(() => {
   }));
   useCashDrawerStore.setState({ recordCashSale, recordSplitCash });
   useOfflineQueueStore.setState({ queue: [] });
+  useReceiptsStore.setState({ receipts: [] });
   discountOrder.mockImplementation(async (request: { discountValue: number }) => {
     server.discount(request.discountValue);
     return {};
@@ -480,21 +482,46 @@ it.each([
   expect(processPayment).not.toHaveBeenCalled();
 });
 
-it('says that a sale is stored when the drawer check fails after it was queued', async () => {
+it.each([
+  ['the register check fails', () => useCashDrawerStore.setState({ opened: false })],
+  ['another person signs in', () => openTradeDrawer(10, '9')],
+])('finishes a sale that is stored on the till when %s at that moment', async (_what, happens) => {
   newCart();
   open('/');
   await orderPage();
   await tender('cash');
-  createOrder.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  createOrder.mockRejectedValue(new TypeError('Failed to fetch'));
   const stop = useOfflineQueueStore.subscribe(({ queue }) => {
-    if (queue.length) useCashDrawerStore.setState({ opened: false });
+    if (queue.length) happens();
   });
   fireEvent.click(confirmButton());
-  await waitFor(() => expect(toast.warning.mock.calls.length + toast.error.mock.calls.length).toBe(1));
+  await waitFor(() => expect(useCartStore.getState().items).toEqual([]));
   stop();
-  expect(toast.error).not.toHaveBeenCalled();
-  expect(toast.warning).toHaveBeenCalledWith('Cash order saved offline. It will sync when connection returns.');
   expect(useOfflineQueueStore.getState().queue).toHaveLength(1);
+  expect(recordCashSale.mock.calls.map(([amount]) => amount)).toEqual([110]);
+  expect(useReceiptsStore.getState().receipts).toMatchObject([{ total: 110 }]);
+  expect(toast.error).not.toHaveBeenCalled();
+  // Whatever is on the screen now, there is nothing left to sell.
+  await waitFor(() => expect(screen.queryByRole('button', { name: CONFIRM })?.hasAttribute('disabled') ?? true).toBe(true));
+  expect(useOfflineQueueStore.getState().queue).toHaveLength(1);
+});
+
+it('keeps the cart and counts no cash when the storage of the till is full', async () => {
+  newCart();
+  open('/');
+  await orderPage();
+  await tender('cash');
+  createOrder.mockRejectedValue(new TypeError('Failed to fetch'));
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('Full', 'QuotaExceededError');
+  });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+  full.mockRestore();
+  expect(useOfflineQueueStore.getState().queue).toEqual([]);
+  expect(useCartStore.getState().items).toHaveLength(1);
+  expect(recordCashSale).not.toHaveBeenCalled();
+  expect(useReceiptsStore.getState().receipts).toEqual([]);
 });
 
 it('pays such an order from Orders after Complete Order', async () => {
