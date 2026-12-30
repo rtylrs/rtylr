@@ -87,6 +87,15 @@ function readItemId(search: unknown, searchStr: string): string | null {
   return normalizeSearchId(new URLSearchParams(searchStr).get('itemId'));
 }
 
+/** What the form showed before anybody typed, to tell which fields were changed. */
+const BLANK = { name: '', description: '', price: '', stock: '0', isAvailable: true };
+
+/** A number of 0 or more, or null: an empty field is not a 0. */
+function parseAmount(value: string): number | null {
+  const amount = Number(value);
+  return value.trim() !== '' && Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
 const CreateItem: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -107,6 +116,7 @@ const CreateItem: React.FC = () => {
   const updateMenuItem = useUpdateMenuItem();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hydratedItemIdRef = useRef<string | null>(null);
+  const loadedRef = useRef(BLANK);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -164,18 +174,26 @@ const CreateItem: React.FC = () => {
     if (found) {
       hydratedItemIdRef.current = itemId;
       const details = found.details;
-      setName(details?.name || found.name || '');
+      const loaded = { ...BLANK, name: details?.name || found.name || '' };
       if (details?.description && !details.description.startsWith('SKU ')) {
-        setDescription(details.description);
+        loaded.description = details.description;
       }
+      if (details?.price !== undefined) loaded.price = String(Number(details.price));
+      if (details?.stock !== undefined) loaded.stock = String(Number(details.stock));
+      if (details?.isActive !== undefined) loaded.isAvailable = Boolean(details.isActive);
+      else if (details?.isAvailable !== undefined) {
+        loaded.isAvailable = Boolean(details.isAvailable);
+      }
+      loadedRef.current = loaded;
+      setName(loaded.name);
+      setDescription(loaded.description);
+      setPrice(loaded.price);
+      setStock(loaded.stock);
+      setIsAvailable(loaded.isAvailable);
       if (details?.sku) setSku(details.sku);
-      if (details?.price !== undefined) setPrice(String(Number(details.price)));
-      if (details?.stock !== undefined) setStock(String(Number(details.stock)));
       if (details?.image && !imageDirty) setImageUrl(details.image);
       setCategoryId(details?.categoryId ?? '');
       setSavedCategoryName(details?.categoryId ? (details.category ?? '') : '');
-      if (details?.isActive !== undefined) setIsAvailable(Boolean(details.isActive));
-      else if (details?.isAvailable !== undefined) setIsAvailable(Boolean(details.isAvailable));
     }
   }, [itemId, items, imageDirty]);
 
@@ -228,14 +246,20 @@ const CreateItem: React.FC = () => {
       return;
     }
 
-    const numericPrice = Number(price);
-    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+    const loaded = loadedRef.current;
+    const priceChanged = price !== loaded.price;
+    const numericPrice = parseAmount(price);
+    if (numericPrice === null && (!itemId || priceChanged)) {
       toast.error(t('menu.priceInvalid', 'Please enter a valid non-negative price'));
       return;
     }
 
-    const numericStock = Number(stock);
-    const safeStock = Number.isFinite(numericStock) && numericStock >= 0 ? numericStock : 0;
+    const stockChanged = stock !== loaded.stock;
+    const numericStock = parseAmount(stock);
+    if (itemId && stockChanged && numericStock === null) {
+      toast.error(t('menu.stockInvalid', 'Enter a valid stock count of 0 or more'));
+      return;
+    }
 
     const prep = parsePrepMinutes(prepValue);
     if (prep === 'invalid') {
@@ -251,11 +275,11 @@ const CreateItem: React.FC = () => {
       if (itemId) {
         await updateMenuItem.mutateAsync({
           id: itemId,
-          name: trimmedName,
-          salePrice: numericPrice,
-          isActive: isAvailable,
-          stock: safeStock,
-          description: description.trim(),
+          ...(name !== loaded.name ? { name: trimmedName } : {}),
+          ...(priceChanged && numericPrice !== null ? { salePrice: numericPrice } : {}),
+          ...(isAvailable !== loaded.isAvailable ? { isActive: isAvailable } : {}),
+          ...(stockChanged && numericStock !== null ? { stock: numericStock } : {}),
+          ...(description !== loaded.description ? { description: description.trim() } : {}),
           ...(imageDirty ? { imageUrl } : {}),
           ...(categoryDirty ? { categoryId: categoryId || '0' } : {}),
         });
@@ -265,7 +289,7 @@ const CreateItem: React.FC = () => {
         const created = await createMenuItem.mutateAsync({
           name: trimmedName,
           sku: sku.trim() || generateSku(trimmedName),
-          salePrice: numericPrice,
+          salePrice: Number(price),
           ...(description.trim() ? { description: description.trim() } : {}),
           ...(imageUrl ? { imageUrl } : {}),
           ...(categoryId ? { categoryId } : {}),
