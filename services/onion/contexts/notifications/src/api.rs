@@ -1,4 +1,6 @@
 mod inbox;
+#[cfg(test)]
+mod profile_tests;
 mod unsubscribe;
 pub use inbox::inbox_router;
 pub use unsubscribe::public_router;
