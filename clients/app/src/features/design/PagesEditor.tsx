@@ -172,6 +172,7 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Label
+            guide="menu.pages.about"
             htmlFor="page-about-toggle"
             className="text-[11px] uppercase tracking-wider cursor-pointer"
           >
@@ -190,7 +191,9 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
               {t('design.pagesEditor.aboutHint')}
             </p>
             <div className="space-y-1">
-              <Label htmlFor="about-story" className="text-xs">{t('design.pagesEditor.story')}</Label>
+              <Label htmlFor="about-story" className="text-xs">
+                {t('design.pagesEditor.story')}
+              </Label>
               <textarea
                 id="about-story"
                 dir="auto"
@@ -207,7 +210,9 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="about-hours" className="text-xs">{t('design.pagesEditor.hours')}</Label>
+              <Label htmlFor="about-hours" className="text-xs">
+                {t('design.pagesEditor.hours')}
+              </Label>
               <Input
                 id="about-hours"
                 dir="auto"
@@ -218,7 +223,9 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="about-address" className="text-xs">{t('design.pagesEditor.address')}</Label>
+              <Label htmlFor="about-address" className="text-xs">
+                {t('design.pagesEditor.address')}
+              </Label>
               <Input
                 id="about-address"
                 dir="auto"
@@ -253,7 +260,11 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
                       {t(`design.pagesEditor.${field}`)} · {t('design.pagesEditor.arabic')}
                     </Label>
                     {field === 'story' ? (
-                      <textarea {...props} rows={3} className="w-full rounded-lg border bg-[var(--dash-input-bg)] p-2.5 text-xs" />
+                      <textarea
+                        {...props}
+                        rows={3}
+                        className="w-full rounded-lg border bg-[var(--dash-input-bg)] p-2.5 text-xs"
+                      />
                     ) : (
                       <Input {...props} className="h-9 text-xs" />
                     )}
@@ -324,6 +335,7 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Label
+            guide="menu.pages.gallery"
             htmlFor="page-gallery-toggle"
             className="text-[11px] uppercase tracking-wider cursor-pointer"
           >
@@ -437,6 +449,7 @@ const PagesEditor: React.FC<PagesEditorProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Label
+            guide="menu.pages.offers"
             htmlFor="page-offers-toggle"
             className="text-[11px] uppercase tracking-wider cursor-pointer"
           >

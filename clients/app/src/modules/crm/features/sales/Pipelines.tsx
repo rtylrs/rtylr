@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -235,6 +237,8 @@ const PipelineEditor: React.FC<{ pipeline?: Pipeline; seed?: Pipeline; onDone?: 
         </Button>
       </div>
       <ConfirmModal
+        guide="crm.pipelines.delete"
+        guideEnabled={canCrmPermission('crm:customers:delete')}
         open={deleting}
         onClose={() => setDeleting(false)}
         onConfirm={() => pipeline?.id && remove.mutate(pipeline.id)}
@@ -279,8 +283,16 @@ const Pipelines: React.FC = () => {
       />
       <header className="sales-header">
         <div>
-          <h1>{t('crmSales.pipelines.title')}</h1>
-          <p>{t('crmSales.pipelines.subtitle')}</p>
+          <GuideBeside guide="crm.pipelines" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crmSales.pipelines.title')}</h1>
+          </GuideBeside>
+          <GuideBeside
+            guide="crm.pipelines.stages"
+            enabled={canCrmPermission('crm:customers:edit')}
+            className="gap-4 pe-5 min-h-11"
+          >
+            <p>{t('crmSales.pipelines.subtitle')}</p>
+          </GuideBeside>
         </div>
         {!adding && (
           <Button variant="outline" onClick={() => setAdding(true)}>

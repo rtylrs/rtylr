@@ -2,10 +2,12 @@ import type { HistoryLine } from './line';
 import {
   codedReasonKey,
   isTillAccount,
+  lineSummary,
   namesChosenPerson,
   personName,
   reasonCodes,
   reasonList,
+  reviewedKey,
   valueKey,
   type LineSummary,
   type NamedSetting,
@@ -25,9 +27,19 @@ export interface HistoryWords {
   when(iso: string): string;
 }
 
-/** What happened, in words. An action this app does not know yet never shows its code. */
-export function actionText(action: string, words: HistoryWords): string {
-  return words.text(`actions.${action.replace(/\./g, '_')}`, {
+const REVIEWED = 'register.entry.reviewed';
+
+/**
+ * What happened, in words. A review says what was reviewed. An action this app
+ * does not know yet never shows its code.
+ */
+export function actionText(
+  line: Pick<HistoryLine, 'action' | 'before' | 'after'>,
+  words: HistoryWords
+): string {
+  const reviewed = line.action === REVIEWED ? reviewedKey(lineSummary(line)) : null;
+  if (reviewed) return words.text(reviewed);
+  return words.text(`actions.${line.action.replace(/\./g, '_')}`, {
     defaultValue: words.text('otherEvent'),
   });
 }
@@ -144,12 +156,12 @@ const RECORDED = 'register.entry.recorded';
 
 /** What the line says happened: the entry type for a new entry, otherwise its action. */
 export function eventText(line: HistoryLine, summary: LineSummary, words: HistoryWords): string {
-  if (line.action !== RECORDED) return actionText(line.action, words);
+  if (line.action !== RECORDED) return actionText(line, words);
   // A supplier payment is an expense on the server; the line names who was paid.
   if (summary.type === 'expense' && summary.supplierName)
     return words.text('paidSupplier', { name: summary.supplierName });
   const typeKey = summary.type ? valueKey('type', summary.type) : null;
-  return typeKey ? words.text(typeKey) : actionText(line.action, words);
+  return typeKey ? words.text(typeKey) : actionText(line, words);
 }
 
 /** Whom or what the line is about, beside what happened. */

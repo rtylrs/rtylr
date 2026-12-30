@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { FileText, Download, Loader2 } from 'lucide-react';
@@ -31,42 +32,48 @@ const Reports: React.FC = (): React.JSX.Element => {
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.reports.metaTitle')} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.reports.title')}
-        </h1>
+        <GuideBeside guide="insights.reports" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.reports.title')}
+          </h1>
+        </GuideBeside>
         <div className="flex flex-wrap items-center gap-2">
           {canExportReports && (
+            <GuideBeside guide="insights.reports.export" className="gap-4 pe-5 min-h-11">
+              <button
+                type="button"
+                onClick={() => exportRevenue.mutate({})}
+                disabled={exportRevenue.isPending}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium min-h-[44px]"
+                style={{ background: 'var(--hub-active)', color: 'var(--hub-text)' }}
+                aria-label={t('insights.reports.exportRevenue')}
+              >
+                {exportRevenue.isPending ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Download size={14} />
+                )}
+                {t('insights.reports.exportRevenue')}
+              </button>
+            </GuideBeside>
+          )}
+          <GuideBeside guide="insights.reports.generate" className="gap-4 pe-5 min-h-11">
             <button
               type="button"
-              onClick={() => exportRevenue.mutate({})}
-              disabled={exportRevenue.isPending}
+              onClick={() => generateRevenue.mutate({})}
+              disabled={generateRevenue.isPending}
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium min-h-[44px]"
-              style={{ background: 'var(--hub-active)', color: 'var(--hub-text)' }}
-              aria-label={t('insights.reports.exportRevenue')}
+              style={{ background: 'var(--accent)', color: 'var(--hub-on-accent)' }}
+              aria-label={t('insights.reports.generateRevenue')}
             >
-              {exportRevenue.isPending ? (
+              {generateRevenue.isPending ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
-                <Download size={14} />
+                <FileText size={14} />
               )}
-              {t('insights.reports.exportRevenue')}
+              {t('insights.reports.generateRevenue')}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => generateRevenue.mutate({})}
-            disabled={generateRevenue.isPending}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium min-h-[44px]"
-            style={{ background: 'var(--accent)', color: 'var(--hub-on-accent)' }}
-            aria-label={t('insights.reports.generateRevenue')}
-          >
-            {generateRevenue.isPending ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <FileText size={14} />
-            )}
-            {t('insights.reports.generateRevenue')}
-          </button>
+          </GuideBeside>
         </div>
       </div>
 

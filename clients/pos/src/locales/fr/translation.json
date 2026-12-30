@@ -224,8 +224,9 @@
       "confirmRequired": "Confirmez le paiement avant d’encaisser.",
       "comboOffline": "Les commandes avec formule nécessitent une connexion internet.",
       "savedOffline": "Commande en espèces enregistrée hors ligne. Elle sera synchronisée au retour de la connexion.",
-      "receiptNotPrinted": "Reçu non imprimé : {{error}}",
-      "drawerFailed": "Le tiroir-caisse ne s’est pas ouvert : {{error}}",
+      "receiptNotPrinted": "Commande #{{number}} : reçu non imprimé. {{error}}",
+      "drawerFailed": "Commande #{{number}} : le tiroir-caisse ne s’est pas ouvert. {{error}}",
+      "printerNoAnswer": "L’imprimante ne répond pas. Le tiroir-caisse pour la commande #{{number}} peut s’ouvrir en retard.",
       "cardNoTerminal": "Aucun terminal de paiement ni prestataire de paiement n’est connecté à cette application. Elle ne lit pas la carte et ne peut vérifier aucune autorisation.",
       "cardAttested": "Attesté : j’ai encaissé {{amount}} sur le terminal de paiement de la caisse",
       "cardTapToAttest": "Touchez pour attester que vous avez encaissé vous-même ce paiement par carte",
@@ -367,6 +368,12 @@
       "outOfStock": "Rupture de stock",
       "unavailable": "Indisponible"
     }
+  },
+  "caret": {
+    "title": "Comment puis-je vous aider ?",
+    "placeholder": "Demandez comment faire quelque chose…",
+    "refundStarter": "Comment rembourser une commande ?",
+    "holdStarter": "Comment mettre une commande en attente ?"
   },
   "layout": {
     "toggleTheme": "Changer de thème",
@@ -750,6 +757,7 @@
     "orderPlaced": "Commande passée",
     "print": "Imprimer",
     "newOrder": "Nouvelle commande",
+    "stillPrinting": "Le reçu est en cours d’impression. Vous pourrez ensuite imprimer une copie.",
     "printed": "Reçu imprimé",
     "printFailed": "Échec de l’impression : {{error}}"
   },
@@ -1738,6 +1746,7 @@
       "description": "Description",
       "reason": "Motif",
       "review_status": "Validation",
+      "without_pin": "Connexion par code PIN",
       "category": "Catégorie",
       "server_exchange_rate": "Taux du serveur",
       "gap_percent": "Écart avec le taux du serveur",
@@ -1812,6 +1821,9 @@
         "split": "Paiement partagé",
         "on_account": "Sur compte"
       },
+      "without_pin": {
+        "true": "Aucune : personne n’est nommé sur l’opération"
+      },
       "review_status": {
         "none": "Non requise",
         "pending": "En attente de validation",
@@ -1884,7 +1896,9 @@
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
-      "register_entry_reviewed": "Dépense vérifiée par un responsable",
+      "register_entry_reviewed": "Opération vérifiée par un responsable",
+      "register_entry_safe_flagged": "Coffre sous zéro",
+      "register_entry_bill_flagged": "Facture signalée pour vérification",
       "cash_legacy_linked": "Ancienne opération en espèces associée",
       "device_legacy_linked": "Ancienne opération de la caisse associée",
       "register_currency_swapped": "Change de devises",
@@ -1938,6 +1952,22 @@
       "register_reviewers": "Personnes prévenues des signalements",
       "register_flag_limits": "Seuils de signalement",
       "other": "Un autre paramètre"
+    },
+    "reviewed": {
+      "expense": "Dépense vérifiée par un responsable",
+      "cash_in": "Entrée de caisse vérifiée par un responsable",
+      "cash_out": "Sortie de caisse vérifiée par un responsable",
+      "drop": "Prélèvement vérifié par un responsable",
+      "swap": "Change de devises vérifié par un responsable",
+      "customer_payment": "Paiement d’un client vérifié par un responsable",
+      "customer_deposit": "Acompte d’un client vérifié par un responsable",
+      "delivery_on_account": "Livraison sur compte vérifiée par un responsable"
+    },
+    "safeFlags": {
+      "safe_below_zero": "Le montant repris dépasse le contenu du coffre"
+    },
+    "billFlags": {
+      "bill_without_supplier": "La facture n’indique aucun fournisseur"
     },
     "goodsFlags": {
       "purchase_order_closed": "La commande était déjà reçue ou annulée",

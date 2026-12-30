@@ -222,8 +222,9 @@
       "confirmRequired": "Confirm the payment before charging.",
       "comboOffline": "Combo orders require an online connection.",
       "savedOffline": "Cash order saved offline. It will sync when connection returns.",
-      "receiptNotPrinted": "Receipt not printed: {{error}}",
-      "drawerFailed": "Cash drawer did not open: {{error}}",
+      "receiptNotPrinted": "Order #{{number}}: receipt not printed. {{error}}",
+      "drawerFailed": "Order #{{number}}: the cash drawer did not open. {{error}}",
+      "printerNoAnswer": "The printer does not answer. The cash drawer for order #{{number}} may open late.",
       "cardNoTerminal": "No card terminal or payment provider is connected to this app. It does not read the card and cannot verify an authorisation.",
       "cardAttested": "Attested: I took {{amount}} on the register's own device",
       "cardTapToAttest": "Tap to attest that you took this card payment yourself",
@@ -362,6 +363,12 @@
       "outOfStock": "Out of stock",
       "unavailable": "Unavailable"
     }
+  },
+  "caret": {
+    "title": "How can I help?",
+    "placeholder": "Ask how to do something…",
+    "refundStarter": "How do I refund an order?",
+    "holdStarter": "How do I hold an order?"
   },
   "layout": {
     "toggleTheme": "Toggle theme",
@@ -738,6 +745,7 @@
     "orderPlaced": "Order Placed",
     "print": "Print",
     "newOrder": "New Order",
+    "stillPrinting": "The receipt is still printing. You can print a copy afterwards.",
     "printed": "Receipt printed",
     "printFailed": "Print failed: {{error}}"
   },
@@ -1715,6 +1723,7 @@
       "description": "Description",
       "reason": "Reason",
       "review_status": "Review",
+      "without_pin": "PIN sign-in",
       "category": "Category",
       "server_exchange_rate": "Server rate",
       "gap_percent": "Gap from the server rate",
@@ -1789,6 +1798,9 @@
         "split": "Split",
         "on_account": "On account"
       },
+      "without_pin": {
+        "true": "None: nobody is named on the entry"
+      },
       "review_status": {
         "none": "Not needed",
         "pending": "Waiting for review",
@@ -1861,7 +1873,9 @@
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
-      "register_entry_reviewed": "Expense reviewed by a manager",
+      "register_entry_reviewed": "Entry reviewed by a manager",
+      "register_entry_safe_flagged": "Safe below zero",
+      "register_entry_bill_flagged": "Bill flagged for review",
       "cash_legacy_linked": "Older cash entry matched",
       "device_legacy_linked": "Older till entry matched",
       "register_currency_swapped": "Currency swapped",
@@ -1915,6 +1929,22 @@
       "register_reviewers": "Who reviews flags",
       "register_flag_limits": "Limits for flags",
       "other": "Another setting"
+    },
+    "reviewed": {
+      "expense": "Expense reviewed by a manager",
+      "cash_in": "Paid in reviewed by a manager",
+      "cash_out": "Paid out reviewed by a manager",
+      "drop": "Cash drop reviewed by a manager",
+      "swap": "Currency swap reviewed by a manager",
+      "customer_payment": "Customer payment reviewed by a manager",
+      "customer_deposit": "Customer deposit reviewed by a manager",
+      "delivery_on_account": "Delivery on account reviewed by a manager"
+    },
+    "safeFlags": {
+      "safe_below_zero": "More was taken back than the safe held"
+    },
+    "billFlags": {
+      "bill_without_supplier": "The bill names no supplier"
     },
     "goodsFlags": {
       "purchase_order_closed": "The order was already received or cancelled",

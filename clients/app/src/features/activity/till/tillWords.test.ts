@@ -8,6 +8,7 @@ import {
   HISTORY_GROUPS,
   NAMED_SETTINGS,
   RECORD_FIELDS,
+  REVIEWED_KEYS,
   type HistoryLine,
 } from '@voxire/utils/pos-history';
 import { initTestI18nFrom } from '../../../../test/i18nTestInstance';
@@ -86,6 +87,16 @@ describe.each(['en', 'ar', 'fr'])('the Portal words of a till line in %s', (lang
       ),
     ];
     expect(keys.filter((key) => !own.has(key))).toEqual([]);
+  });
+
+  it('name a reviewed entry of every type, and every flag, in both apps', () => {
+    const keys = [
+      ...Object.values(REVIEWED_KEYS),
+      'safeFlags.safe_below_zero',
+      'billFlags.bill_without_supplier',
+    ];
+    for (const own of [flat(portal(lang, 'posHistory')), flat(till(lang).history as Words)])
+      expect(keys.filter((key) => !own.has(key))).toEqual([]);
   });
 
   it('name reasons as the till does', async () => {
