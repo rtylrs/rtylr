@@ -20,7 +20,7 @@ fn snapshot(e: &CashMovement) -> sqlx::Result<Value> {
         json!({"type":e.r#type,"customer_id":e.customer_id,"amount":formatted(e.amount,e.minor_units)?,"currency":e.currency,
         "exchange_rate":e.exchange_rate,"server_exchange_rate":e.server_exchange_rate,"rate_flag":e.rate_flag,
         "base_amount":e.base_amount.map(|a|formatted(a,e.base_minor_units)).transpose()?,"base_currency":e.base_currency,
-        "payment_method":e.payment_method,"category_id":e.category_id,"supplier_id":e.supplier_id,"supplier_name":e.supplier_name,"from":e.from_place,"from_id":e.from_place_id,"to":e.to_place,"to_id":e.to_place_id,
+        "payment_method":e.payment_method,"category_id":e.category_id,"supplier_id":e.supplier_id,"supplier_name":e.supplier_name,"bill_id":e.bill_id,"from":e.from_place,"from_id":e.from_place_id,"to":e.to_place,"to_id":e.to_place_id,
         "reference_number":e.reference_number,"receipt_name":e.receipt_name,"attachment_url":e.attachment_url,"description":e.description,
         "reason":e.reason,"review_status":e.review_status,"client_entry_id":e.client_entry_id,"swap_key":e.swap_key,"occurred_at":e.occurred_at}),
     ))
@@ -137,7 +137,76 @@ pub async fn voided(
         .bind(e.id).bind(reason).bind(note.unwrap_or_default()).bind(state.to_string()).bind(after.to_string()).bind(format!("register.entry.voided:{}", e.id)).bind(corrects).execute(conn).await?;
     Ok(())
 }
-async fn flagged(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
+/// Writes that a manager adjusted the drawer, inside the adjustment's own
+/// transaction. The line is about the manager and keeps their name, so it still
+/// says who approved it after they leave.
+pub async fn adjusted(conn: &mut sqlx::MySqlConnection, e: &CashMovement) -> sqlx::Result<()> {
+    let name: Option<String> =
+        sqlx::query_scalar("SELECT name FROM pos_users WHERE business_id=? AND id=?")
+            .bind(e.business_id)
+            .bind(e.pos_user_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let mut state = snapshot(e)?;
+    if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
+        state["approved_by"] = json!(name);
+    }
+    write(
+        &mut *conn,
+        e,
+        "register.entry.recorded",
+        &reason(e),
+        "",
+        state,
+    )
+    .await?;
+    flagged(conn, e).await
+}
+/// Who decided on an entry, and how.
+pub struct Reviewed<'a> {
+    pub status: &'a str,
+    pub reason: &'a str,
+    pub manager: i64,
+    pub roster: Option<i64>,
+    pub name: &'a str,
+    /// The account the till is signed in with.
+    pub device: i64,
+}
+/// Writes a manager's decision on the entry, inside the decision's own
+/// transaction. The states differ in the decision alone: anything else would
+/// read as an edit of the entry.
+pub async fn reviewed(
+    conn: &mut sqlx::MySqlConnection,
+    entries: &[CashMovement],
+    decision: &Reviewed<'_>,
+) -> sqlx::Result<()> {
+    let (e, mut before, recorded) = match entries {
+        [out, incoming] => (out, swap_state(out, incoming)?, "register.currency.swapped"),
+        [e] => (e, snapshot(e)?, "register.entry.recorded"),
+        _ => return Err(sqlx::Error::Protocol("no register entry to review".into())),
+    };
+    before["review_status"] = json!(e.review_status);
+    let mut after = before.clone();
+    after["review_status"] = json!(decision.status);
+    if !decision.name.is_empty() {
+        after["reviewed_by"] = json!(decision.name);
+    }
+    let corrects: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=?")
+            .bind(e.business_id)
+            .bind(format!("{recorded}:{}", e.id))
+            .fetch_optional(&mut *conn)
+            .await?;
+    sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,before_state,after_state,history_key,corrects_id)
+        VALUES(?,?,?,?,?,?,?,'register.entry.reviewed','register_entry',?,'{}',?,?,?,?,?)")
+        .bind(e.business_id).bind(e.branch_id).bind(e.terminal_id).bind(e.session_id).bind(decision.manager).bind(decision.roster).bind(decision.device)
+        .bind(e.id).bind(decision.reason).bind(before.to_string()).bind(after.to_string()).bind(format!("register.entry.reviewed:{}:v1", e.id)).bind(corrects).execute(conn).await?;
+    Ok(())
+}
+async fn flagged<'c>(
+    conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,
+    e: &CashMovement,
+) -> sqlx::Result<()> {
     if let Some(flag) = &e.rate_flag {
         let gap = e
             .exchange_rate
@@ -147,7 +216,7 @@ async fn flagged(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
         let state = compact(
             json!({"currency":e.currency,"flag":flag,"exchange_rate":e.exchange_rate,"server_exchange_rate":e.server_exchange_rate,"gap_percent":gap}),
         );
-        write(pool, e, "register.entry.rate_flagged", flag, "", state).await?;
+        write(conn, e, "register.entry.rate_flagged", flag, "", state).await?;
     }
     Ok(())
 }
@@ -183,6 +252,25 @@ pub async fn goods(
     }
     Ok(())
 }
+
+/// Writes why a manager should look at the bill an entry opened, inside the
+/// entry's own transaction.
+pub async fn bill_flagged(
+    conn: &mut sqlx::MySqlConnection,
+    e: &CashMovement,
+    flags: &[&str],
+) -> sqlx::Result<()> {
+    write(
+        conn,
+        e,
+        "register.entry.bill_flagged",
+        &flags.join(","),
+        "",
+        compact(json!({"bill_id": e.bill_id, "supplier_id": e.supplier_id, "flags": flags})),
+    )
+    .await
+}
+
 async fn write<'c>(
     conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,
     e: &CashMovement,

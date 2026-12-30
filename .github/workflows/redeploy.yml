@@ -1,4 +1,6 @@
 name: Redeploy release
+# catch_up.py reads this title to leave a deliberate rollback in place.
+run-name: Redeploy ${{ inputs.app }} from ${{ inputs.release_tag }}${{ inputs.allow_rollback && ' (rollback)' || '' }}
 
 # Manual escape hatch: ships an existing rtylr-v* release again, for a rollback
 # or a failed deploy. A push to main deploys on its own through release.yml.

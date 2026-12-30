@@ -2,7 +2,9 @@ import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import type { GuideTopicId } from '@voxire/guide';
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { decimalSeparator, readExactAmount } from '../../../../finance/shared/lib/amountText';
 import { BILLINGS } from '../data/model';
+import FieldError from './FieldError';
 
 export const Field: React.FC<{
   guide?: GuideTopicId;
@@ -33,9 +35,7 @@ export const Field: React.FC<{
       </GuideBeside>
       {children(id)}
       {error ? (
-        <span role="alert" style={{ fontSize: 12, color: '#ef4444' }}>
-          {error}
-        </span>
+        <FieldError field={id} message={error} />
       ) : (
         hint && <span style={{ fontSize: 12, color: 'var(--hub-text-dim)' }}>{hint}</span>
       )}
@@ -93,15 +93,17 @@ export const BillingSelect: React.FC<{
   );
 };
 
+/** The CRM keeps two decimals in every currency. The API refuses a third. */
+const AMOUNT_DECIMALS = 2;
+
 /**
- * Reads a typed amount ("1,500.5") as the decimal string the API takes
- * ("1500.50"); "" stays empty and anything else is null.
+ * Reads an amount typed in this language ("1,500.5" or "1500,5") as the decimal
+ * string the API takes ("1500.50"); "" stays empty and what cannot be read for
+ * sure is null.
  */
-export function parseAmountInput(input: string): string | null {
-  const cleaned = input.replace(/[\s,]/g, '');
-  if (cleaned === '') return '';
-  if (!/^\d+(\.\d{0,2})?$/.test(cleaned)) return null;
-  return Number(cleaned).toFixed(2);
+export function parseAmountInput(input: string, language: string): string | null {
+  if (input.trim() === '') return '';
+  return readExactAmount(input, AMOUNT_DECIMALS, decimalSeparator(language)) ?? null;
 }
 
 export function looksLikeEmail(value: string): boolean {

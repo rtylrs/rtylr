@@ -79,7 +79,7 @@ export async function openRegisterSession({
     const recovered = await readCurrentSession();
     verify();
     if (!recovered || recovered.locationId !== owner.locationId) throw new CloseIdentityError();
-    adoptDrawer({ ...owner, sessionId: recovered.id });
+    adoptDrawer({ ...owner, sessionId: recovered.id }, undefined, false, recovered.openedAt);
     return { status: 'already_open' };
   } finally {
     stop();

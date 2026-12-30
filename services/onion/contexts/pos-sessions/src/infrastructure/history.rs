@@ -123,7 +123,7 @@ async fn deliver(
                 IF(c.history_due_at IS NULL,s.location_id,c.history_branch_id),
                 IF(c.history_due_at IS NULL,s.staff_id,c.history_actor_id),
                 CAST(IF(c.history_due_at IS NULL,COALESCE(s.closed_at,c.created_at),c.created_at) AS DATETIME),
-                s.status, c.history_due_at IS NULL
+                s.status, c.history_due_at IS NULL, c.history_terminal_id
          FROM pos_session_close_counts c
          LEFT JOIN pos_sessions s ON s.business_id=c.business_id AND s.id=c.session_id
          WHERE c.business_id=? AND c.session_id=? AND c.id=? AND
@@ -167,7 +167,8 @@ async fn deliver(
     let actor: i64 = row.try_get(5).map_err(|e| e.to_string())?;
     let occurred: NaiveDateTime = row.try_get(6).map_err(|e| e.to_string())?;
     let count = close_count_from_row(&row).map_err(|e| e.to_string())?;
-    let event = SessionHistoryEvent::close_count(business, branch, session, actor, &count);
+    let mut event = SessionHistoryEvent::close_count(business, branch, session, actor, &count);
+    event.terminal_id = row.try_get(9).map_err(|e| e.to_string())?;
     let legacy: bool = row.try_get(8).map_err(|e| e.to_string())?;
     insert_history_event(&mut tx, &event, occurred, true).await?;
     let recorded = verify_event(&mut tx, &event, occurred, legacy).await?;

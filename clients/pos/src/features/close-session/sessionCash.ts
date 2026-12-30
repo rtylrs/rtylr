@@ -3,6 +3,7 @@ import type { SessionCash } from "@voxire/voxie/pos/session/v1/types";
 import type { MovementTotal } from "../../shared/types/pos";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
+import { isServerFault } from "../../shared/utils/errorClassify";
 import { createOneKitClient } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
 import { closeIdentity, drawerOwner, subscribeCloseIdentity, trustedSessionId } from "./closeIdentity";
@@ -87,7 +88,8 @@ async function readCash(resolve: () => Promise<number>, origin: string): Promise
     }
     return figures;
   } catch (error) {
-    if (current() && !lostDrawerConnection(error)) recordAccess(false);
+    // A server fault refuses nobody, so it leaves the access last proven as it was.
+    if (current() && !lostDrawerConnection(error) && !isServerFault(error)) recordAccess(false);
     throw error;
   } finally {
     stop();

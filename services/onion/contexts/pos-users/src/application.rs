@@ -11,7 +11,7 @@ use onion_platform::{
     auth::AuthUser, authorization::APP_POS, backplane::Backplane, posoperator::SignIn,
 };
 use onion_pos_access::application::MemberLocationsService;
-use onion_pos_orders::application::resume::Gate;
+use onion_pos_orders::application::resume::{person_may, Gate, REFUND, VOID};
 use std::sync::Arc;
 use voxie_contracts::contracts::pos::user::v1::types::{
     CreatePOSUserRequest, UpdatePOSUserRequest, VerifyPOSUserPINResponse,
@@ -27,6 +27,23 @@ async fn hash(pin: String) -> Result<String, Failure> {
         .await
         .map_err(|_| Failure::Storage)?
         .map_err(|_| Failure::Storage)
+}
+/// Refunds, voids and the manager screens follow the person's Team role. The
+/// roster row keeps what it was given with their first PIN, and nothing updates
+/// it, so a later change in Team would never reach the till.
+fn by_team_role(
+    verified: &mut VerifyPOSUserPINResponse,
+    employee: Option<&AuthUser>,
+    location: i64,
+) {
+    let may = |permission| employee.is_some_and(|e| person_may(e, permission, location));
+    verified.can_void = may(VOID);
+    verified.can_refund = may(REFUND);
+    if may("pos:employees:manage") {
+        verified.role = "manager".into();
+    } else if verified.role == "manager" {
+        verified.role = "cashier".into();
+    }
 }
 impl Roster {
     async fn require_manager(&self, actor: &AuthUser, key: Operator) -> Result<(), Failure> {
@@ -162,15 +179,18 @@ impl Roster {
             compare(pin, None).await?;
             return Err(Failure::Credentials);
         }
-        let (verified, here) = self.repository.verify(key, pin).await?;
-        if here {
-            return Ok(verified);
-        }
+        let (mut verified, here) = self.repository.verify(key, pin).await?;
         let employee = gate.employee(key.business, key.user).await;
-        if !employee.is_some_and(|e| e.runs_every_pos_location()) {
-            return Err(Failure::NotAssignedHere);
+        if !here {
+            if !employee
+                .as_ref()
+                .is_some_and(|e| e.runs_every_pos_location())
+            {
+                return Err(Failure::NotAssignedHere);
+            }
+            self.repository.clear_attempts(key).await;
         }
-        self.repository.clear_attempts(key).await;
+        by_team_role(&mut verified, employee.as_ref(), key.location);
         Ok(verified)
     }
     pub async fn management(&self, user: &AuthUser) -> Option<i64> {
