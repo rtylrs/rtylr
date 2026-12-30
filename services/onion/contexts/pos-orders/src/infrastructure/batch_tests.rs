@@ -13,18 +13,21 @@ async fn pool() -> MySqlPool {
         .unwrap()
 }
 
-async fn menu(conn: &mut MySqlConnection) -> sqlx::Result<()> {
-    sqlx::raw_sql(
-        "INSERT INTO erp_products(id,owner_id,business_id,name,sku,sale_price,tax_rate,is_active,is_supply) VALUES
-         (82001001,8201,8201,'Tea','T-1',4.50,11,TRUE,FALSE),(82001002,8201,8201,'Cake',NULL,7.25,0,TRUE,FALSE),
-         (82001003,8201,8201,'Retired',NULL,1,0,FALSE,FALSE),(82001004,8201,8201,'Beans',NULL,1,0,TRUE,TRUE),
-         (82001005,8202,8202,'Foreign',NULL,1,0,TRUE,FALSE);
+/// A small menu whose ids are `own` higher. Tests that run at the same time each give their own
+/// number: rows under the same id wait for each other, and MySQL may end that as a deadlock.
+async fn menu(conn: &mut MySqlConnection, own: i64) -> sqlx::Result<()> {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "SET @own={own};
+         INSERT INTO erp_products(id,owner_id,business_id,name,sku,sale_price,tax_rate,is_active,is_supply) VALUES
+         (82001001+@own,8201,8201,'Tea','T-1',4.50,11,TRUE,FALSE),(82001002+@own,8201,8201,'Cake',NULL,7.25,0,TRUE,FALSE),
+         (82001003+@own,8201,8201,'Retired',NULL,1,0,FALSE,FALSE),(82001004+@own,8201,8201,'Beans',NULL,1,0,TRUE,TRUE),
+         (82001005+@own,8202,8202,'Foreign',NULL,1,0,TRUE,FALSE);
          INSERT INTO pos_combos(id,owner_id,business_id,name,price,is_active) VALUES
-         (82002001,8201,8201,'Breakfast',12,TRUE),(82002002,8201,8201,'Old',1,FALSE),(82002003,8202,8202,'Foreign',1,TRUE);
+         (82002001+@own,8201,8201,'Breakfast',12,TRUE),(82002002+@own,8201,8201,'Old',1,FALSE),(82002003+@own,8202,8202,'Foreign',1,TRUE);
          INSERT INTO pos_modifiers(id,owner_id,business_id,name,price_delta) VALUES
-         (82003001,8201,8201,'Oat milk',0.75),(82003002,8201,8201,'No sugar',-0.25),(82003003,8202,8202,'Foreign',5),
-         (82003004,8201,8201,'Free cake',-9);",
-    )
+         (82003001+@own,8201,8201,'Oat milk',0.75),(82003002+@own,8201,8201,'No sugar',-0.25),(82003003+@own,8202,8202,'Foreign',5),
+         (82003004+@own,8201,8201,'Free cake',-9);",
+    )))
     .execute(conn)
     .await
     .map(|_| ())
@@ -48,7 +51,7 @@ fn line(menu_item_id: i64, combo_id: i64, modifiers: &[i64]) -> Line {
 async fn sale_lines_are_priced_and_stored_in_order() -> sqlx::Result<()> {
     let pool = pool().await;
     let mut tx = pool.begin().await?;
-    menu(&mut tx).await?;
+    menu(&mut tx, 0).await?;
     let mut edit = Edit {
         items: vec![
             line(82_001_002, 0, &[]),
@@ -165,17 +168,17 @@ async fn sale_lines_are_priced_and_stored_in_order() -> sqlx::Result<()> {
 async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
     let pool = pool().await;
     let mut tx = pool.begin().await?;
-    menu(&mut tx).await?;
+    menu(&mut tx, 10).await?;
     let mut edit = Edit {
         items: vec![
-            line(82_001_005, 0, &[82_003_003]),
-            line(82_001_003, 0, &[82_003_001, 82_003_001]),
-            line(82_001_001, 0, &[82_003_001]),
-            line(82_001_004, 0, &[82_003_009, 82_003_003]),
-            line(82_001_005, 0, &[]),
-            line(0, 82_002_003, &[]),
-            line(0, 82_002_002, &[]),
-            line(82_001_002, 0, &[82_003_004]),
+            line(82_001_015, 0, &[82_003_013]),
+            line(82_001_013, 0, &[82_003_011, 82_003_011]),
+            line(82_001_011, 0, &[82_003_011]),
+            line(82_001_014, 0, &[82_003_019, 82_003_013]),
+            line(82_001_015, 0, &[]),
+            line(0, 82_002_013, &[]),
+            line(0, 82_002_012, &[]),
+            line(82_001_012, 0, &[82_003_014]),
         ],
         ..Default::default()
     };
@@ -186,15 +189,15 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
     };
     assert_eq!(
         bad.failing_menu_item_ids,
-        [82_001_005, 82_001_003, 82_001_004, 82_001_002]
+        [82_001_015, 82_001_013, 82_001_014, 82_001_012]
     );
-    assert_eq!(bad.failing_combo_ids, [82_002_003, 82_002_002]);
+    assert_eq!(bad.failing_combo_ids, [82_002_013, 82_002_012]);
     assert_eq!(
         bad.failing_modifier_ids,
-        [82_003_003, 82_003_001, 82_003_009]
+        [82_003_013, 82_003_011, 82_003_019]
     );
 
-    edit.items = vec![line(82_001_005, 0, &[]), line(82_001_001, 0, &[])];
+    edit.items = vec![line(82_001_015, 0, &[]), line(82_001_011, 0, &[])];
     edit.items[1].discount_pct = 5.0;
     assert!(matches!(
         resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit).await,
@@ -208,7 +211,7 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
 async fn line_discounts_follow_the_pin_users_own_settings() -> sqlx::Result<()> {
     let pool = pool().await;
     let mut tx = pool.begin().await?;
-    menu(&mut tx).await?;
+    menu(&mut tx, 20).await?;
     // The account (9) may discount up to 50% at 1; the PIN user (11) only up to
     // 10% at 1 (place 82006001), and not at all at 2 (place 82006002).
     sqlx::raw_sql(
@@ -266,23 +269,23 @@ async fn line_discounts_follow_the_pin_users_own_settings() -> sqlx::Result<()> 
 async fn a_zero_limit_allows_no_line_discount_and_amounts_are_capped() -> sqlx::Result<()> {
     let pool = pool().await;
     let mut tx = pool.begin().await?;
-    menu(&mut tx).await?;
-    // Two cakes at 7.25: a line of 14.50. The account (9) may take 50% off, the
-    // PIN user (11) 10% at place 82006001, and the account 10 none: its limit is 0.
+    menu(&mut tx, 30).await?;
+    // Two cakes at 7.25: a line of 14.50. The account (19) may take 50% off, the
+    // PIN user (21) 10% at place 82006011, and the account 20 none: its limit is 0.
     sqlx::raw_sql(
         "INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,can_apply_discount,max_discount_pct,is_active) VALUES
-         (82006000,8201,8201,9,1,'Owner',TRUE,50,TRUE),(82006001,8201,8201,11,1,'Sam',TRUE,10,TRUE),
-         (82006003,8201,8201,10,1,'Zero',TRUE,0,TRUE);",
+         (82006010,8201,8201,19,1,'Owner',TRUE,50,TRUE),(82006011,8201,8201,21,1,'Sam',TRUE,10,TRUE),
+         (82006013,8201,8201,20,1,'Zero',TRUE,0,TRUE);",
     )
     .execute(&mut *tx)
     .await?;
     let sam = resume::Discounter::Pin(resume::Pin {
-        roster: 82_006_001,
-        employee: 11,
+        roster: 82_006_011,
+        employee: 21,
         location: 1,
     });
-    let account = resume::Discounter::Account(9);
-    let zero = resume::Discounter::Account(10);
+    let account = resume::Discounter::Account(19);
+    let zero = resume::Discounter::Account(20);
     let refused = |result: Result<(), Failure>, expected: &str| match result {
         Err(Failure::Setting(message)) => assert_eq!(message, expected),
         Err(Failure::Limit) => assert_eq!("limit", expected),
@@ -292,11 +295,11 @@ async fn a_zero_limit_allows_no_line_discount_and_amounts_are_capped() -> sqlx::
     // A limit of 0 refuses percent and amount alike.
     refused(cut(&mut tx, zero, 5., 0.).await, resume::ZERO_LIMIT);
     refused(cut(&mut tx, zero, 0., 0.5).await, resume::ZERO_LIMIT);
-    sqlx::query("UPDATE pos_users SET max_discount_pct=0 WHERE id=82006001")
+    sqlx::query("UPDATE pos_users SET max_discount_pct=0 WHERE id=82006011")
         .execute(&mut *tx)
         .await?;
     refused(cut(&mut tx, sam, 0., 0.5).await, resume::ZERO_LIMIT);
-    sqlx::query("UPDATE pos_users SET max_discount_pct=10 WHERE id=82006001")
+    sqlx::query("UPDATE pos_users SET max_discount_pct=10 WHERE id=82006011")
         .execute(&mut *tx)
         .await?;
     // An amount counts against the limit at the line's real price, with its percent.
@@ -325,12 +328,18 @@ async fn cut(
     pct: f64,
     amount: f64,
 ) -> Result<(), Failure> {
+    let cake =
+        sqlx::query_scalar("SELECT id FROM erp_products WHERE business_id=? AND name='Cake'")
+            .bind(BUSINESS)
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
     let mut edit = Edit {
         location_id: 1,
         items: vec![Line {
             discount_pct: pct,
             discount_amount: amount,
-            ..line(82_001_002, 0, &[])
+            ..line(cake, 0, &[])
         }],
         ..Default::default()
     };

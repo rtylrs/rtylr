@@ -60,10 +60,11 @@ transaction id. Card and QR sales are recorded on the operator's explicit
 attestation and land in the day summary as paid. Closing that gap needs a real
 integration, not a checkbox.
 
-**Tips cannot be collected on the single-sale screen.** `pos_orders.tip_amount`
+**Tips cannot be collected at the till.** `pos_orders.tip_amount`
 exists and is read, but nothing writes it, and the payment contract has no tip
 field, so `day_summary.total_tips` is structurally always `0.00`. The tip
-control is therefore absent from the single-sale checkout. Adding one back
+control is therefore absent from the single-sale and the split payment
+screens, and from Settings; saved tip presets stay stored. Adding one back
 without the contract and column changes below books tip money as `change_due`,
 which overstates cash against the drawer and makes the tip unrefundable.
 

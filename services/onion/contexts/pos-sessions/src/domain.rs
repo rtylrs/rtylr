@@ -110,6 +110,8 @@ pub struct CloseSessionInput {
     pub staff_id: i64,
     pub closing_float: f64,
     pub counts: Vec<CurrencyCount>,
+    /// The register the drawer is closed on. Kept only when it is one of the location's own.
+    pub terminal_id: Option<i64>,
 }
 
 #[derive(Debug)]

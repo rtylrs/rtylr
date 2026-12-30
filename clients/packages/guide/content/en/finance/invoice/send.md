@@ -15,6 +15,10 @@ sources:
   - clients/app/src/modules/finance/shared/components/SendInvoiceModal.tsx
   - clients/app/src/modules/finance/shared/components/RecordPaymentModal.tsx
   - clients/app/src/modules/finance/shared/hooks/queries/useInvoices.ts
+  - clients/app/src/modules/finance/shared/lib/sendChecks.ts
+  - clients/app/src/modules/finance/shared/lib/incompleteLines.ts
 ---
 
-Check the email saved on the invoice. If it is missing, the invoice can still show Sent without an email being queued. Sending again can queue another email. Even after a partial payment, the message shows the full invoice total and due date. It omits the remaining balance.
+Check the email address. If it is missing, you can confirm to mark the invoice as sent without emailing it. For a draft, review any lines flagged for a missing description or a unit price that is missing or no higher than zero.
+
+Sending again can queue another email. Even after a partial payment, the email shows the full invoice total and due date. It omits the remaining balance.
