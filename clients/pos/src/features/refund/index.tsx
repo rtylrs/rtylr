@@ -24,7 +24,7 @@ import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { formatCurrency } from '../../shared/utils/format';
-import { cashChoice, readCashPart, type CashPart } from './refundCash';
+import { cashChoice, cashLimit, readCashPart, type CashPart } from './refundCash';
 import { processRefund } from './refundWorkflow';
 import { isRetryableTransportError } from '../../shared/utils/errorClassify';
 import { errorText } from '../../shared/utils/translatableError';
@@ -126,19 +126,20 @@ const RefundScreen: React.FC = () => {
 
   const cash = cashChoice(order?.id === orderId ? order : null);
   const refundTotal = fullRefund ? (order?.total || receipt?.total || 0) : Number(amount) || 0;
+  const limit = cashLimit(cash, refundMethod === 'cash', refundTotal);
   // A full refund starts from the cash left on the order; a partial one starts
   // empty, because only the cashier knows which part goes back.
   const cashInput =
     typedCash && typedCash.orderId === orderId && typedCash.full === fullRefund
       ? typedCash.value
-      : fullRefund && cash.kind === 'part'
-        ? String(cash.left)
+      : fullRefund && limit !== null
+        ? String(limit)
         : '';
   const cashPart: CashPart | null =
     cash.kind === 'other'
       ? 'none'
-      : cash.kind === 'part'
-        ? readCashPart(cashInput, refundTotal, cash.left)
+      : limit !== null
+        ? readCashPart(cashInput, refundTotal, limit)
         : refundMethod === undefined
           ? null
           : refundMethod === 'cash'
@@ -322,31 +323,6 @@ const RefundScreen: React.FC = () => {
             <p className="text-[11px] text-pos-muted">{t('refund.noCashLeft')}</p>
           </div>
         )}
-        {cash.kind === 'part' && (
-          <div className="space-y-1">
-            <label htmlFor="refund-cash-part" className="text-xs text-pos-muted">
-              {t('refund.cashPart')}
-            </label>
-            <input
-              id="refund-cash-part"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              value={cashInput}
-              onChange={(e) => setTypedCash({ orderId, full: fullRefund, value: e.target.value })}
-              disabled={frozen}
-              aria-describedby="refund-cash-part-hint"
-              aria-invalid={cashInput !== '' && cashPart === null}
-              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25 disabled:opacity-50"
-            />
-            <p id="refund-cash-part-hint" className="text-[11px] text-pos-muted">
-              {t('refund.cashPartHint', { left: formatCurrency(cash.left) })}
-            </p>
-            {cashInput !== '' && cashPart === null && (
-              <p className="text-xs text-destructive">{t('refund.errors.cashPart')}</p>
-            )}
-          </div>
-        )}
         {cash.kind === 'pick' && (<div className="space-y-1">
           <label className="text-xs text-pos-muted">{t('refund.method')}</label>
           <div className="grid grid-cols-2 gap-2">
@@ -380,6 +356,31 @@ const RefundScreen: React.FC = () => {
             </p>
           )}
         </div>)}
+        {limit !== null && (
+          <div className="space-y-1">
+            <label htmlFor="refund-cash-part" className="text-xs text-pos-muted">
+              {t('refund.cashPart')}
+            </label>
+            <input
+              id="refund-cash-part"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              value={cashInput}
+              onChange={(e) => setTypedCash({ orderId, full: fullRefund, value: e.target.value })}
+              disabled={frozen}
+              aria-describedby="refund-cash-part-hint"
+              aria-invalid={cashInput !== '' && cashPart === null}
+              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25 disabled:opacity-50"
+            />
+            <p id="refund-cash-part-hint" className="text-[11px] text-pos-muted">
+              {t('refund.cashPartHint', { left: formatCurrency(limit) })}
+            </p>
+            {cashInput !== '' && cashPart === null && (
+              <p className="text-xs text-destructive">{t('refund.errors.cashPart')}</p>
+            )}
+          </div>
+        )}
         {giftRefundRefused && (
           <p role="alert" className="text-sm font-medium text-destructive">
             {t('refund.giftCardUnavailable')}
