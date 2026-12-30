@@ -130,6 +130,14 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
     () => cashMovementQueue.filter((item) => item.status === 'pending').length,
     [cashMovementQueue]
   );
+  const caretChatOnly = React.useMemo(
+    () => ({
+      title: t('caret.title'),
+      composerPlaceholder: t('caret.placeholder'),
+      starters: [t('caret.refundStarter'), t('caret.holdStarter')],
+    }),
+    [t]
+  );
   const caretApiBaseUrl = resolveApiBaseUrl() ?? '';
   const caretPageContext = React.useMemo(
     () =>
@@ -242,6 +250,7 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
           <CaretPanel
             variant="inline"
             appId="pos"
+            chatOnly={caretChatOnly}
             userId={caretUserId}
             apiBaseUrl={caretApiBaseUrl}
             systemContext="User is in the POS app (terminal, orders, tables, receipts, inventory, customers, and staff workflows)."
