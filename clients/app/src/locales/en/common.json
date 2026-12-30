@@ -68,6 +68,14 @@
     "invalidCode": "Enter a valid six-digit code.",
     "verified": "MFA verified for this session."
   },
+  "signedInDevices": {
+    "title": "Signed in devices",
+    "description": "Sign-ins with your password or Google that are still open. Each ends after 30 days at the latest.",
+    "thisDevice": "This device",
+    "signedIn": "Signed in {{date}}",
+    "enterCode": "Enter your code to see this.",
+    "none": "No sign-ins to show."
+  },
   "securityPolicy": {
     "organizationTitle": "Organization MFA policy",
     "organizationDescription": "When enabled, every member of this business must enroll in MFA before accessing Rtylr.",
@@ -372,7 +380,7 @@
   "management": {
     "auditDescription": "Review security events and changes to your workspace.",
     "exportCsvPage": "Export CSV · page {{page}}",
-    "securityDescription": "Manage authentication, sessions, and trusted devices.",
+    "securityDescription": "Manage authentication and signed in devices.",
     "apiKeysDescription": "Manage programmatic access to your workspace data.",
     "webhooksDescription": "Send workspace events to your own endpoints.",
     "newKey": "New key",
