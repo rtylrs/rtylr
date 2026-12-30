@@ -464,6 +464,37 @@ mod tests {
     }
 
     #[test]
+    fn the_history_permission_alone_opens_history_and_nothing_else() {
+        let member = |permissions: &[&str]| {
+            let mut user = menu_member(permissions);
+            user.effective_access.as_mut().unwrap().apps[0].app_id = APP_POS.into();
+            user
+        };
+        let passes = |user: &AuthUser, method: Method, path: &str| {
+            let (app, permission) = feature_permission_for_request(&method, path).unwrap();
+            let mut keys = alternate_feature_permissions(&method, path);
+            keys.push(permission);
+            has_any_feature_permission(user, app, &keys)
+        };
+        let history = "/pos/audit/v1/audit";
+        let reader = member(&["pos:history:view"]);
+        assert!(passes(&reader, Method::GET, history));
+        assert!(passes(&member(&["pos:orders:view"]), Method::GET, history));
+        for refused in [member(&[]), member(&["pos:register:use"])] {
+            assert!(!passes(&refused, Method::GET, history));
+        }
+        for (method, path) in [
+            (Method::GET, "/pos/orders/v1/orders"),
+            (Method::GET, "/pos/terminal/v1/terminals"),
+            (Method::GET, "/pos/register-review/v1/entries"),
+            (Method::GET, "/pos/customer/v1/customers"),
+            (Method::POST, "/pos/register-slip/v1/prints"),
+        ] {
+            assert!(!passes(&reader, method, path), "{path}");
+        }
+    }
+
+    #[test]
     fn menu_members_reach_the_shared_categories_and_no_other_erp_route() {
         let editor = menu_member(&["menu:menus:view", "menu:menus:edit"]);
         let categories = menu_member(&["menu:menus:view", "menu:categories:edit"]);
@@ -535,6 +566,9 @@ mod access_request;
 
 #[cfg(test)]
 mod business_access;
+
+#[cfg(test)]
+mod hr_record_access;
 
 #[cfg(test)]
 mod hr_self_service;

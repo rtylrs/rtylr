@@ -85,6 +85,8 @@ interface CashDrawerActions {
   /** Marks an entry, or both sides of a swap, with its undo's key; without a key the mark goes. */
   markUndone: (target: UndoTarget, undoKey?: string) => void;
   recordCashSale: (amount: number, orderId: string) => void;
+  /** Records the cash part of a split payment, once per order however often it is confirmed. */
+  recordSplitCash: (amount: number, orderId: string) => void;
   /**
    * Records a sale taken in more than one currency: a sale movement per
    * currency handed over and a change movement per currency given back. The
@@ -215,6 +217,13 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       },
       recordCashSale: (amount, orderId) => {
         get().addMovement({ type: 'sale', amount, reason: orderId });
+      },
+      recordSplitCash: (amount, orderId) => {
+        // Parts add up in binary, and no currency has more than three decimals.
+        const cash = Math.round(amount * 1000) / 1000;
+        if (!(cash > 0)) return;
+        if (get().movements.some((m) => m.type === 'sale' && m.reason === orderId)) return;
+        get().addMovement({ type: 'sale', amount: cash, reason: orderId });
       },
       recordSaleCash: (orderId, tendered, change) => {
         const own = tendered.find((side) => !side.currency);

@@ -27,7 +27,7 @@ impl onion_pos_orders::application::resume::EmployeeAccess for Access {
     }
 }
 
-fn history(pool: MySqlPool) -> Arc<History> {
+pub(crate) fn history(pool: MySqlPool) -> Arc<History> {
     Arc::new(History {
         tenant: Arc::new(Access),
         orders: Orders {
