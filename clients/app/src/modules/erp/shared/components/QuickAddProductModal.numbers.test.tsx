@@ -191,6 +191,15 @@ describe.each(['en', 'ar', 'fr'])('product numbers in %s', (language) => {
     expect(sent(1).stockQuantity).toBe(0);
   });
 
+  it('sends a changed stock again when the save failed', () => {
+    openSaved({ ...milk, stockQuantity: 10 });
+    type('stock', '12');
+    save();
+    act(() => mocks.updateMutate.mock.calls[0]?.[1].onError());
+    save();
+    expect(sent(1).stockQuantity).toBe(12);
+  });
+
   it('sends a changed stock once, not again with the next edit', () => {
     openSaved({ ...milk, stockQuantity: 10 });
     type('stock', '12');
