@@ -314,8 +314,8 @@ describe('New Purchase Order lines', () => {
     expect(mocks.createOrder).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Use 0 for blank costs' }));
-    expect(row(0).getByLabelText('Cost')).toHaveValue(0);
-    expect(row(1).getByLabelText('Cost')).toHaveValue(1.25);
+    expect(row(0).getByLabelText('Cost')).toHaveValue('0');
+    expect(row(1).getByLabelText('Cost')).toHaveValue('1.25');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Create draft' })).toHaveFocus();
     submit();
