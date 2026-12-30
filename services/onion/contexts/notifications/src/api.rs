@@ -102,7 +102,13 @@ async fn profile(
     Extension(user): Extension<AuthUser>,
 ) -> Response {
     match service.language(user.user_id).await {
-        Ok(language) => json_response(StatusCode::OK, &GetNotificationProfileResponse { language }),
+        Ok((language, chosen)) => json_response(
+            StatusCode::OK,
+            &GetNotificationProfileResponse {
+                language,
+                chosen: Some(chosen),
+            },
+        ),
         Err(_) => onekit_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to load your language",
@@ -125,7 +131,11 @@ async fn save_profile(
     if req.language.is_empty() {
         return validation_error_response(vec!["language is required".into()]);
     }
-    match service.set_language(user.user_id, &req.language).await {
+    let chosen = req.chosen.unwrap_or(false);
+    match service
+        .set_language(user.user_id, &req.language, chosen)
+        .await
+    {
         Ok(()) => json_response(
             StatusCode::OK,
             &UpdateNotificationProfileResponse {
@@ -176,6 +186,12 @@ fn decode_profile(bytes: &[u8]) -> Result<UpdateNotificationProfileRequest, Stri
                 Value::Null => (),
                 Value::String(language) => req.language = language,
                 other => return Err(format!("language: expected string, got {}", kind(&other))),
+            }
+        } else if name.eq_ignore_ascii_case("chosen") {
+            match value {
+                Value::Null => (),
+                Value::Bool(chosen) => req.chosen = Some(chosen),
+                other => return Err(format!("chosen: expected boolean, got {}", kind(&other))),
             }
         }
     }

@@ -761,18 +761,29 @@ impl ProfileStore for SqlxProfiles {
         .await?;
         Ok(())
     }
-    async fn language(&self, user: i64) -> Result<Option<String>, ProfileError> {
-        sqlx::query_scalar(
-            "SELECT CAST(language AS CHAR) FROM hub_notification_profiles WHERE user_id = ?",
+    async fn language(&self, user: i64) -> Result<Option<(String, bool)>, ProfileError> {
+        sqlx::query_as(
+            "SELECT CAST(language AS CHAR), chosen_at IS NOT NULL FROM hub_notification_profiles WHERE user_id = ?",
         )
         .bind(user)
         .fetch_optional(&self.0)
         .await
         .map_err(|_| ProfileError::Storage)
     }
-    async fn save(&self, user: i64, language: &str) -> Result<(), ProfileError> {
-        sqlx::query("INSERT INTO hub_notification_profiles (user_id, language) VALUES (?, ?) ON DUPLICATE KEY UPDATE language = VALUES(language)")
-            .bind(user).bind(language).execute(&self.0).await.map_err(|_|ProfileError::Storage)?;
+    async fn save(&self, user: i64, language: &str, chosen: bool) -> Result<(), ProfileError> {
+        let sql = if chosen {
+            "INSERT INTO hub_notification_profiles (user_id, language, chosen_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+             ON DUPLICATE KEY UPDATE language = VALUES(language), chosen_at = VALUES(chosen_at)"
+        } else {
+            "INSERT INTO hub_notification_profiles (user_id, language) VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE language = IF(chosen_at IS NULL, VALUES(language), language)"
+        };
+        sqlx::query(sql)
+            .bind(user)
+            .bind(language)
+            .execute(&self.0)
+            .await
+            .map_err(|_| ProfileError::Storage)?;
         Ok(())
     }
 }
