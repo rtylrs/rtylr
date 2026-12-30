@@ -129,6 +129,29 @@ pub async fn name_of(
         .await
 }
 
+/// One page of the business's active suppliers, id and name only, sorted by
+/// name, and whether another page follows.
+pub async fn active_names(
+    conn: &mut MySqlConnection,
+    business: i64,
+    page_size: i64,
+    offset: i64,
+) -> sqlx::Result<(Vec<(i64, String)>, bool)> {
+    let mut suppliers: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id,name FROM erp_suppliers \
+         WHERE business_id=? AND is_active=TRUE ORDER BY name,id LIMIT ? OFFSET ?",
+    )
+    .bind(business)
+    .bind(page_size + 1)
+    .bind(offset)
+    .fetch_all(conn)
+    .await?;
+    let size = usize::try_from(page_size).unwrap_or_default();
+    let has_more = suppliers.len() > size;
+    suppliers.truncate(size);
+    Ok((suppliers, has_more))
+}
+
 /// The payment terms of the business's supplier `id`, or `None` when the
 /// business has no such supplier or it has none.
 pub async fn payment_terms(
