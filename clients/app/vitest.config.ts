@@ -23,6 +23,8 @@ export default defineConfig({
     alias: {
       react: path.resolve(__dirname, 'node_modules/react'),
       'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
+      // Vitest looks up `@vitest-environment jsdom-at-run` under this name.
+      'vitest-environment-jsdom-at-run': path.resolve(__dirname, 'test/jsdomAtRun.ts'),
     },
   },
   test: {

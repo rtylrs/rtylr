@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Router};
 use chrono::NaiveDate;
 use onion_platform::auth::AuthUser;
+use onion_platform::authorization::APP_POS;
 use onion_platform::http::{
     first_query_value, json_response, onekit_error_response, validation_error_response,
 };
@@ -20,6 +21,7 @@ use crate::domain::ReceiptError;
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
+const VIEW: &str = "pos:orders:view";
 
 pub fn router(service: Arc<ReceiptsService>) -> Router {
     Router::new()
@@ -89,7 +91,7 @@ async fn resolve_business(
     service: &ReceiptsService,
     auth_user: &AuthUser,
 ) -> Result<i64, Response> {
-    if auth_user.user_id <= 0 {
+    if auth_user.user_id <= 0 || !auth_user.has_app_permission(APP_POS, VIEW) {
         return Err(onekit_error_response(
             StatusCode::FORBIDDEN,
             PERMISSION_DENIED,

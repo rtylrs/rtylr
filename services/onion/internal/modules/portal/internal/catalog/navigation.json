@@ -28,6 +28,7 @@
       { "id": "groups", "label": "Groups" },
       { "id": "roles", "label": "Roles" },
       { "id": "auditLog", "label": "Audit Log" },
+      { "id": "tillHistory", "label": "Till history" },
       { "id": "extensions", "label": "Extensions" }
     ]
   }

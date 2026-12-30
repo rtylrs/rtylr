@@ -23,4 +23,4 @@ sources:
   - clients/app/src/modules/finance/shared/hooks/queries/useWorkProjects.ts
 ---
 
-Choose the client and check both dates. The due date can be the issue date or a later day. Add the items you are billing for, then review the discount, taxes and total before you save the invoice.
+Choose the client. The due date can be the issue date or later. Each line needs a description, a quantity above zero after rounding to three decimal places and a unit price above zero. Check the discount, taxes and total before saving.

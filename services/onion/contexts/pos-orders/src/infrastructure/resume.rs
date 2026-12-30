@@ -184,22 +184,19 @@ impl Pin {
     }
 }
 
-/// The PIN user's own POS settings where they act.
-pub(super) struct Settings {
-    pub void: bool,
-    pub refund: bool,
-    pub discount: bool,
-    pub limit: f64,
+/// The PIN user's own discount settings where they act.
+struct Settings {
+    discount: bool,
+    limit: f64,
 }
 
-pub(super) async fn settings(
+async fn settings(
     conn: &mut MySqlConnection,
     business: i64,
     pin: Pin,
 ) -> Result<Settings, Failure> {
-    let (void, refund, discount, limit) = sqlx::query_as::<_, (i64, i64, i64, String)>(
-        "SELECT CAST(COALESCE(can_void,FALSE) AS SIGNED),CAST(COALESCE(can_refund,FALSE) AS SIGNED),
-            CAST(COALESCE(can_apply_discount,FALSE) AS SIGNED),CAST(COALESCE(max_discount_pct,0) AS CHAR)
+    let (discount, limit) = sqlx::query_as::<_, (i64, String)>(
+        "SELECT CAST(COALESCE(can_apply_discount,FALSE) AS SIGNED),CAST(COALESCE(max_discount_pct,0) AS CHAR)
          FROM pos_users WHERE business_id=? AND id=? AND user_id=? AND location_id=? AND is_active=TRUE",
     )
     .bind(business)
@@ -210,8 +207,6 @@ pub(super) async fn settings(
     .await?
     .ok_or(Failure::Actor(Refusal::Roster))?;
     Ok(Settings {
-        void: void != 0,
-        refund: refund != 0,
         discount: discount != 0,
         limit: limit.parse::<f64>().unwrap_or_default().min(100.0),
     })

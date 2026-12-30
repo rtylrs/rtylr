@@ -10,7 +10,7 @@ sources:
   - clients/app/src/modules/hr/routes.tsx
   - clients/app/src/modules/hr/features/documents/Documents.tsx
   - clients/app/src/modules/hr/shared/components/DocumentUpload.tsx
-  - clients/app/src/modules/hr/features/staff/useStaff.ts
+  - clients/app/src/modules/hr/shared/hooks/queries/useEmployees.ts
   - clients/packages/api/src/upload.ts
   - services/onion/contexts/hr-documents/src/api.rs
   - services/onion/contexts/hr-documents/src/application.rs
@@ -18,4 +18,4 @@ sources:
   - services/onion/contexts/hr-staff/src/infrastructure.rs
 ---
 
-The file uploads before this screen checks the employee selection. The form uses the staff number as the employee number. If they differ, the document could be linked to the wrong employee or fail to save. Saving requires employee management permission. The picker only shows names. Confirm both numbers with HR and check the document type before choosing a file.
+The file uploads before this screen checks the employee selection. The document is saved under the employee record you choose. Saving requires employee management permission. The picker only shows names, so check the employee and the document type before choosing a file.

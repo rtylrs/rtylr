@@ -223,6 +223,19 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
         Some((21, 9))
     );
     // Of all these, one was a wrong PIN for someone on that location's staff list.
+    // The till's rights come from Team, not from the roster row: all of them were
+    // added as cashiers without rights, and Rami's row now claims every one.
+    sqlx::raw_sql("UPDATE pos_users SET role='manager',can_void=1,can_refund=1 WHERE user_id=20")
+        .execute(&pool)
+        .await?;
+    for (user, location, role, allowed) in [(2, 6, "manager", true), (20, 4, "cashier", false)] {
+        let person = sign_in(1, location, user, "123456").await.ok().unwrap();
+        assert_eq!(
+            (person.role.as_str(), person.can_void, person.can_refund),
+            (role, allowed, allowed),
+            "user {user}"
+        );
+    }
     let lines: Vec<(String, i64, i64, i64)> =
         sqlx::query_as("SELECT action,business_id,branch_id,employee_id FROM pos_audit_log")
             .fetch_all(&pool)

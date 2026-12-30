@@ -33,7 +33,13 @@ fn app(pool: &MySqlPool, changes: Arc<Changes>) -> Router {
     ))
 }
 
-async fn pay(app: Router, user: AuthUser, id: i64, key: &str, lines: Value) -> StatusCode {
+pub(super) async fn pay(
+    app: Router,
+    user: AuthUser,
+    id: i64,
+    key: &str,
+    lines: Value,
+) -> StatusCode {
     send_gift(app, user, id, key, json!({"tenders":lines}))
         .await
         .status()
@@ -50,13 +56,13 @@ async fn send_gift(app: Router, user: AuthUser, id: i64, key: &str, body: Value)
         .await
         .unwrap()
 }
-fn gift(code: &str, cents: i64) -> Value {
+pub(super) fn gift(code: &str, cents: i64) -> Value {
     json!({"method":"gift_card","amount_cents":cents.to_string(),"code":code})
 }
-fn cash(cents: i64) -> Value {
+pub(super) fn cash(cents: i64) -> Value {
     json!({"method":"cash","amount_cents":cents.to_string()})
 }
-async fn card(pool: &MySqlPool, b: i64, amount: i64) -> sqlx::Result<String> {
+pub(super) async fn card(pool: &MySqlPool, b: i64, amount: i64) -> sqlx::Result<String> {
     let code = uuid::Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO pos_gift_cards(owner_id,business_id,code,current_balance) VALUES(?,?,?,?)",
@@ -334,7 +340,7 @@ async fn a_gift_attempt_cannot_pay_another_order_or_redeem_again() -> sqlx::Resu
     cleanup(&pool, b).await
 }
 
-async fn waiting_on(pool: &MySqlPool, table: &str, blocker: i64) -> sqlx::Result<()> {
+pub(super) async fn waiting_on(pool: &MySqlPool, table: &str, blocker: i64) -> sqlx::Result<()> {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let waiting: i64 = sqlx::query_scalar(

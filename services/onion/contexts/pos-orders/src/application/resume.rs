@@ -2,7 +2,10 @@ use super::{AuthUser, OrderObserver, Orders, Repository, APP_POS};
 use crate::domain::resume::{Edit, Failure, Refusal};
 use hmac::{Hmac, Mac};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
-use onion_platform::posoperator::{SignIn, SignIns};
+use onion_platform::{
+    auth::PosLocationScope,
+    posoperator::{SignIn, SignIns},
+};
 use std::sync::Arc;
 
 #[async_trait::async_trait]
@@ -318,7 +321,7 @@ impl Gate {
     }
     /// The user and roster entry of a PIN token this gate signed for the business, device and
     /// location, checked as of when they used it. It does not ask whether they are still on the
-    /// roster.
+    /// roster, nor whether they signed out since: see `not_signed_out`.
     pub fn verified_staff(
         &self,
         token: &str,
@@ -329,6 +332,14 @@ impl Gate {
     ) -> Result<(i64, i64), Refusal> {
         self.verify_at(token, business, device, location, occurred)
             .map(|claims| (claims.uid, claims.puid))
+    }
+    /// Whether the server can tell that this sign-in was not signed out. False also when it cannot
+    /// read that.
+    pub async fn not_signed_out(&self, token: &str, business: i64, device: i64) -> bool {
+        let Ok(sign_in) = self.sign_in(token, business, device) else {
+            return false;
+        };
+        matches!(self.signed_out(sign_in, business, device).await, Ok(false))
     }
     /// The user of a PIN token this gate signed for the business, whichever account and location it
     /// was used from and even when it has ended. It proves that the sign-in was made, not that its
@@ -507,6 +518,17 @@ impl<T> Change<'_, T> {
         ))
     }
 }
+/// Whether this person's Team role allows the action at the location. The till
+/// asks it of whoever signed in with a PIN, not of the account it runs on.
+pub fn person_may(person: &AuthUser, permission: &str, location: i64) -> bool {
+    match person.pos_location_scope(permission) {
+        Some(PosLocationScope::BusinessWide) => true,
+        Some(PosLocationScope::Restricted(ids)) => ids.contains(&location),
+        None => false,
+    }
+}
+pub const VOID: &str = "pos:orders:void";
+pub const REFUND: &str = "pos:orders:refund";
 pub fn device_at(user: &AuthUser, location: i64) -> bool {
     if !user.has_app_access(APP_POS) {
         return false;

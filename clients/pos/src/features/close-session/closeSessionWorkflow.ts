@@ -163,10 +163,11 @@ export async function readCurrentSession() {
   const response = await sessionClient.getCurrentSession({});
   if (response?.hasOpenSession === false && response.session === undefined) return null;
   if (response?.hasOpenSession !== true || !response.session) throw new InvalidCurrentSessionError();
-  const { id, locationId } = response.session;
+  const { id, locationId, openedAt } = response.session;
   return {
     id: drawerId(id),
     locationId: locationId === undefined ? null : drawerId(locationId),
+    openedAt: openedAt || undefined,
   };
 }
 
