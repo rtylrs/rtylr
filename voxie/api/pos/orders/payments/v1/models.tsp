@@ -15,8 +15,9 @@ model ProcessPaymentRequest {
   @Onkt.required
   payment_method: string;
 
+  /** amount_paid is what the customer handed over, at least the order total. 0 is allowed only when the order costs nothing, for example a free product or a full discount: the sale is then recorded as paid with nothing taken. on_account always needs an amount above 0. */
   @Onkt.required
-  @minValueExclusive(0)
+  @minValue(0)
   amount_paid?: float64;
 
   // The cash part of the payment, the money that stays in the drawer. A
