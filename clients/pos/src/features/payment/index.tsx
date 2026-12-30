@@ -475,7 +475,7 @@ const Payment: React.FC = () => {
             businessName: businessName ?? "Receipt",
             kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,
           },
-        });
+        }, t);
       }
       if (!current()) {
         if (result.status === "online" && trade.left()) {

@@ -13,6 +13,7 @@ vi.mock('../../layouts/POSLayout', () => ({
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { useSettingsStore, type PrinterSettings } from '../../shared/stores/settingsStore';
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
+import i18n from '../../test/i18n';
 import Receipt from '../receipts/Receipt';
 import { finishSale, PRINT_TURN_MS, useReceiptPrinting } from './finishSale';
 
@@ -36,7 +37,7 @@ function finish(printer: Partial<PrinterSettings>) {
       businessName: 'Test Cafe',
       kickDrawer: true,
     },
-  });
+  }, i18n.t);
 }
 
 beforeEach(() => {
