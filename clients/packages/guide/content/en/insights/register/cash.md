@@ -8,7 +8,8 @@ sources:
   - clients/app/src/modules/insights/shared/utils/dateRange.ts
   - clients/app/src/modules/insights/features/register/CashOutSection.tsx
   - clients/app/src/modules/insights/features/register/DrawerDifferencesSection.tsx
-  - clients/app/src/modules/insights/features/register/RegisterHistory.tsx
+  - clients/app/src/features/activity/till/TillHistory.tsx
+  - clients/app/src/features/activity/till/search.ts
   - clients/app/src/modules/insights/features/register/WasteCostSection.tsx
   - clients/app/src/modules/insights/features/register/registerDateRange.ts
   - services/onion/contexts/insights/src/api.rs

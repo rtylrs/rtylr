@@ -85,6 +85,10 @@ pub fn alternate_feature_permissions(method: &Method, path: &str) -> Vec<&'stati
     if path.starts_with("/erp/warehouse") && is_get {
         return vec!["erp:inventory:view", "erp:inventory:transfer"];
     }
+    // The till's gate, or the History permission alone. The handler decides whose lines they see.
+    if is_get && path == "/pos/audit/v1/audit" {
+        return vec!["pos:history:view"];
+    }
     let method_name = method.as_str().to_ascii_uppercase();
     if path == "/recruit/careers" && (method_name == "POST" || method_name == "PUT") {
         return vec!["recruit:jobs:create"];
@@ -445,7 +449,10 @@ fn hr_feature_permission(method: &str, path: &str) -> Option<&'static str> {
             "hr:employees:manage"
         });
     }
-    if path.contains("/hr/one_on_one/") || path.contains("/hr/one-on-ones") {
+    if path.contains("/hr/one-on-one/")
+        || path.contains("/hr/one_on_one/")
+        || path.contains("/hr/one-on-ones")
+    {
         return Some("hr:employees:manage");
     }
     if path.contains("/hr/training/") {
@@ -526,6 +533,18 @@ fn pos_feature_permission(method: &str, is_get: bool, path: &str) -> Option<&'st
     }
     if is_get && path == "/pos/menu-item/v1/catalog" {
         return Some("pos:orders:create");
+    }
+    for list in ["/pos/table/v1/tables", "/pos/floor/v1/floors"] {
+        if path == list || path.starts_with(&format!("{list}/")) {
+            return Some(if is_get {
+                "pos:orders:view"
+            } else {
+                "pos:terminals:manage"
+            });
+        }
+    }
+    if path.starts_with("/pos/receipt/v1/") || path.starts_with("/pos/kds/v1/") {
+        return Some("pos:orders:view");
     }
     if method == "POST"
         && (path == "/pos/cash/v1/entries"
@@ -756,6 +775,32 @@ mod tests {
     }
 
     #[test]
+    fn receipts_tables_floors_and_the_kitchen_have_their_pos_right() {
+        let view = "pos:orders:view";
+        let manage = "pos:terminals:manage";
+        for (method, path, permission) in [
+            (Method::GET, "/pos/receipt/v1/receipts", view),
+            (Method::POST, "/pos/receipt/v1/receipts/7/email", view),
+            (Method::GET, "/pos/table/v1/tables", view),
+            (Method::POST, "/pos/table/v1/tables", manage),
+            (Method::PUT, "/pos/table/v1/tables/7", manage),
+            (Method::DELETE, "/pos/table/v1/tables/7", manage),
+            (Method::GET, "/pos/floor/v1/floors", view),
+            (Method::POST, "/pos/floor/v1/floors", manage),
+            (Method::PUT, "/pos/floor/v1/floors/7", manage),
+            (Method::DELETE, "/pos/floor/v1/floors/7", manage),
+            (Method::GET, "/pos/kds/v1/orders", view),
+            (Method::PUT, "/pos/kds/v1/7/items/8", view),
+        ] {
+            assert_eq!(
+                feature_permission_for_request(&method, path),
+                Some((APP_POS, permission)),
+                "{method} {path}"
+            );
+        }
+    }
+
+    #[test]
     fn asking_for_an_app_is_the_only_team_change_open_to_every_member() {
         let requests = "/hub/team/access/v1/requests";
         assert_eq!(
@@ -790,6 +835,23 @@ mod tests {
                 Some((APP_HUB, permission)),
                 "{method} {path}"
             );
+        }
+    }
+
+    #[test]
+    fn one_on_ones_routes_use_hr_manage() {
+        for method in [Method::GET, Method::POST] {
+            for path in [
+                "/hr/one-on-one/v1/one-on-ones",
+                "/hr/one-on-ones",
+                "/hr/one_on_one/v1/one-on-ones",
+            ] {
+                assert_eq!(
+                    feature_permission_for_request(&method, path),
+                    Some((APP_HR, "hr:employees:manage")),
+                    "{method} {path}"
+                );
+            }
         }
     }
 

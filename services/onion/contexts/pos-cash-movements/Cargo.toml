@@ -19,6 +19,7 @@ onion-cdn = { path = "../cdn" }
 onion-erp-purchases = { path = "../erp-purchases" }
 onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 onion-erp-suppliers = { path = "../erp-suppliers" }
+onion-finance-bills = { path = "../finance-bills" }
 onion-finance-expenses = { path = "../finance-expenses" }
 serde.workspace = true
 serde_json.workspace = true
@@ -29,4 +30,5 @@ voxie-contracts = { path = "../../crates/voxie" }
 
 [dev-dependencies]
 onion-activity = { path = "../activity" }
+onion-finance-accounts = { path = "../finance-accounts" }
 tower = { version = "0.5", features = ["util"] }

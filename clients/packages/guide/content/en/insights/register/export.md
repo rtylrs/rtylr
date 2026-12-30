@@ -1,6 +1,6 @@
 ---
 title: Exporting register history
-summary: The CSV can include entries beyond those visible on screen.
+summary: Check the filters before exporting or printing up to 5,000 of the newest matching entries.
 sources:
   - clients/app/src/modules/insights/routes.tsx
   - clients/app/src/modules/insights/features/register/Register.tsx
@@ -8,7 +8,10 @@ sources:
   - clients/app/src/modules/insights/shared/utils/dateRange.ts
   - clients/app/src/modules/insights/features/register/CashOutSection.tsx
   - clients/app/src/modules/insights/features/register/DrawerDifferencesSection.tsx
-  - clients/app/src/modules/insights/features/register/RegisterHistory.tsx
+  - clients/app/src/features/activity/till/TillHistory.tsx
+  - clients/app/src/features/activity/till/search.ts
+  - clients/app/src/features/activity/till/historyPages.ts
+  - clients/app/src/features/activity/till/exportReport.ts
   - clients/app/src/modules/insights/features/register/WasteCostSection.tsx
   - clients/app/src/modules/insights/features/register/registerDateRange.ts
   - services/onion/contexts/insights/src/api.rs
@@ -24,4 +27,4 @@ sources:
   - services/onion/contexts/pos-audit/src/infrastructure.rs
 ---
 
-The export requests every page for the current dates and location. It can include employee identifiers, notes, reasons and references to corrected entries. Check the filters before downloading and share the file only with people who need those details.
+The CSV and printout can contain more entries than you see on screen. They can include names, notes, reasons and corrections. If the report says older entries were omitted, narrow the date range. Share it only with people who need these details.

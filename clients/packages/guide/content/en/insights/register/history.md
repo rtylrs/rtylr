@@ -1,6 +1,6 @@
 ---
 title: Register history
-summary: Choose a location you have permission to review.
+summary: Open Till History for the report dates and selected location.
 sources:
   - clients/app/src/modules/insights/routes.tsx
   - clients/app/src/modules/insights/features/register/Register.tsx
@@ -8,7 +8,8 @@ sources:
   - clients/app/src/modules/insights/shared/utils/dateRange.ts
   - clients/app/src/modules/insights/features/register/CashOutSection.tsx
   - clients/app/src/modules/insights/features/register/DrawerDifferencesSection.tsx
-  - clients/app/src/modules/insights/features/register/RegisterHistory.tsx
+  - clients/app/src/features/activity/till/TillHistory.tsx
+  - clients/app/src/features/activity/till/search.ts
   - clients/app/src/modules/insights/features/register/WasteCostSection.tsx
   - clients/app/src/modules/insights/features/register/registerDateRange.ts
   - services/onion/contexts/insights/src/api.rs
@@ -24,4 +25,4 @@ sources:
   - services/onion/contexts/pos-audit/src/infrastructure.rs
 ---
 
-Open history to see recorded changes for the selected dates. If your access covers only certain locations, select one you can view. A change to till settings for the whole business can still appear when you filter to one location.
+The link opens Till History with the report dates and any location you selected. You can only view locations you have access to. Check the filters there before you export or print.

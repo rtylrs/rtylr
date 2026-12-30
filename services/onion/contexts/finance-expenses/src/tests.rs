@@ -75,8 +75,8 @@ async fn expense_approval_and_till_protection() -> sqlx::Result<()> {
     };
     sqlx::raw_sql("CREATE TABLE businesses(id BIGINT PRIMARY KEY,currency VARCHAR(3));
         INSERT INTO businesses VALUES(1,'USD');
-        CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,type TEXT,amount DECIMAL(19,3),currency VARCHAR(3),review_version INT,base_amount DECIMAL(19,3),base_currency VARCHAR(3),exchange_rate DECIMAL(24,10),category_id BIGINT,review_status TEXT,reviewed_by BIGINT,reviewed_at TIMESTAMP NULL);
-        CREATE TABLE pos_audit_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,employee_id BIGINT,recorded_by_user_id BIGINT,action TEXT,entity_type TEXT,entity_id BIGINT,details JSON,reason TEXT NOT NULL,before_state JSON,after_state JSON,history_key VARCHAR(191),corrects_id BIGINT,UNIQUE(business_id,history_key));
+        CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,terminal_id BIGINT,type TEXT,amount DECIMAL(19,3),currency VARCHAR(3),review_version INT,base_amount DECIMAL(19,3),base_currency VARCHAR(3),exchange_rate DECIMAL(24,10),category_id BIGINT,review_status TEXT,reviewed_by BIGINT,reviewed_at TIMESTAMP NULL);
+        CREATE TABLE pos_audit_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,branch_id BIGINT,terminal_id BIGINT,employee_id BIGINT,recorded_by_user_id BIGINT,action TEXT,entity_type TEXT,entity_id BIGINT,details JSON,reason TEXT NOT NULL,before_state JSON,after_state JSON,history_key VARCHAR(191),corrects_id BIGINT,UNIQUE(business_id,history_key));
         UPDATE finance_expenses SET review_status='pending',original_currency='KWD',original_amount=amount WHERE source_id=4").execute(&pool).await?;
     let confirm = ReviewRegisterExpenseBody {
         review_version: Some(0),
@@ -157,6 +157,8 @@ async fn rate_bounds_prevent_oversized_expense_approvals() -> sqlx::Result<()> {
          ALTER TABLE test_expenses RENAME TO finance_expenses;
          CREATE TEMPORARY TABLE test_outbox LIKE finance_outbox;
          ALTER TABLE test_outbox RENAME TO finance_outbox;
+         CREATE TEMPORARY TABLE test_events LIKE finance_expense_review_events;
+         ALTER TABLE test_events RENAME TO finance_expense_review_events;
          INSERT INTO businesses (id, owner_id, name, currency) VALUES (1,7,'Shop','USD'), (2,8,'Cafe','KWD');
          INSERT INTO finance_expenses
              (id, business_id, owner_id, description, expense_date, source_type, source_id, review_status,

@@ -187,7 +187,7 @@
     "sourceHint": "Where the lead came from, such as a list or an event.",
     "needsName": "Enter a company or a person's name.",
     "badEmail": "That doesn't look like an email address.",
-    "badAmount": "Enter an amount like 1500 or 1500.50."
+    "badAmount": "Enter a number with at most two decimals, like 8.50 or 1500."
   },
   "leadDetail": {
     "contact": "Contact",
@@ -433,6 +433,7 @@
     "saved": "Contract saved",
     "loadFailed": "Contracts didn't load",
     "needsPlan": "Say what was sold.",
+    "badSeats": "Enter a whole number of seats, like 5.",
     "endBeforeStart": "The end date is before the start date.",
     "dealHint": "Contracts usually come from a won deal.",
     "noDeal": "No deal",

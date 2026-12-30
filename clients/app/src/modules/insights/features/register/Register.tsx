@@ -1,14 +1,16 @@
 import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useCallback, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
-import { Calendar, Globe, MapPin } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { Calendar, Globe, MapPin, ScrollText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { tillHistoryLink } from '../../../../features/activity/till/search';
+import { useUserStore } from '../../../../shared/stores/userStore';
 import { useRegisterLocations } from '../../shared/hooks/queries/useInsightsRegister';
 import { presetRangeInTimeZone, type RegisterDatePreset } from './registerDateRange';
 import CashOutSection from './CashOutSection';
 import DrawerDifferencesSection from './DrawerDifferencesSection';
 import WasteCostSection from './WasteCostSection';
-import RegisterHistory from './RegisterHistory';
 
 export interface ResolvedRegisterContext {
   from: string;
@@ -44,6 +46,12 @@ const Register: React.FC = (): React.JSX.Element => {
   const dateRangeValid =
     customRange === null ||
     Boolean(customRange.from && customRange.to && customRange.from <= customRange.to);
+
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const historySearch =
+    dateRangeValid && displayedFrom && displayedTo
+      ? tillHistoryLink(access, { from: displayedFrom, to: displayedTo, locationId })
+      : null;
 
   const handleServerContextResolved = useCallback((resolved: ResolvedRegisterContext) => {
     setServerContext((prev) => {
@@ -227,14 +235,22 @@ const Register: React.FC = (): React.JSX.Element => {
         )}
       </div>
 
-      {dateRangeValid && displayedFrom && displayedTo && serverContext.timezone && (
-        <RegisterHistory
-          from={displayedFrom}
-          to={displayedTo}
-          timezone={serverContext.timezone}
-          locationId={locationId}
-          locations={locations}
-        />
+      {historySearch && (
+        <GuideBeside guide="insights.register.history" className="gap-4 pe-5 min-h-11">
+          <Link
+            to="/audit/till"
+            search={historySearch}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-medium"
+            style={{
+              background: 'var(--hub-card)',
+              color: 'var(--hub-text)',
+              border: '1px solid var(--hub-border)',
+            }}
+          >
+            <ScrollText size={16} aria-hidden="true" />
+            {t('insights.register.openHistory')}
+          </Link>
+        </GuideBeside>
       )}
 
       <CashOutSection

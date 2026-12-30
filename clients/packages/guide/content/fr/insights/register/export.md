@@ -1,6 +1,6 @@
 ---
 title: Exporter l’historique de caisse
-summary: Le fichier CSV peut contenir davantage de lignes que l’écran.
+summary: Vérifiez les filtres avant d’exporter ou d’imprimer jusqu’à 5 000 des dernières lignes correspondantes.
 ---
 
-L’export parcourt toutes les pages pour les dates et l’emplacement sélectionnés. Il peut inclure les identifiants des salariés, les notes, les motifs et les références des écritures corrigées. Vérifiez les filtres et réservez le fichier aux personnes qui ont besoin de ces renseignements.
+Le CSV et le document imprimé peuvent contenir plus de lignes qu’à l’écran, avec des noms, des notes, des motifs et des corrections. Si le rapport signale que des lignes plus anciennes ont été omises, réduisez la période. Réservez ces informations aux personnes qui en ont besoin.

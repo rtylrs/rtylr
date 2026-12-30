@@ -58,6 +58,7 @@ it('binds the device account, original drawer and PIN location and keeps explici
     expected_staff_id: '1',
     locationless: false,
     expected_location_id: '4',
+    terminal_id: '2',
     mode: 'verified_current',
     closing_float: 0,
     counts: [{ currency: 'KWD', counted: 0 }],
@@ -103,6 +104,7 @@ it('can only recover the original close while a successor is active', async () =
     mode: 'closed_only',
     expected_staff_id: '1',
     expected_location_id: '4',
+    terminal_id: '2',
   });
   expect(useRegisterSessionStore.getState().activeSession?.id).toBe(43);
 });
