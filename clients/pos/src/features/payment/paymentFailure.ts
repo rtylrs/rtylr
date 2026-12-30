@@ -109,17 +109,18 @@ function textKey(error: unknown, { charged, orderId }: FailedSale): string | und
 /** Tells the cashier what became of a sale that stopped, and why when that is known. */
 export function showPaymentError(error: unknown, t: Translate, sale: FailedSale = {}): void {
   const key = textKey(error, sale);
-  const text = key ? t(key) : errorText(error, t, 'payment.paymentFailed');
-  const taken = sale.methods?.some((method) => method === 'card' || method === 'qr');
-  const warning = taken && key && NOT_RECORDED.has(key) ? `${t('payment.failed.notTwice')} ` : '';
-  if (!warning && !(error instanceof PaymentFailure)) {
-    toast.error(text);
+  if (!key?.startsWith('payment.failed.')) {
+    toast.error(key ? t(key) : errorText(error, t, 'payment.paymentFailed'));
     return;
   }
+  const taken = sale.methods?.some((method) => method === 'card' || method === 'qr');
+  const twice = key === 'payment.failed.paymentRefused' || (taken && NOT_RECORDED.has(key));
   const reasonKey = error instanceof PaymentFailure && !sale.charged ? error.reasonKey : undefined;
-  toast.error(warning + text, {
+  toast.error(twice ? `${t('payment.failed.notTwice')} ${t(key)}` : t(key), {
     // The text for a seller who may not sell here says so already.
     description: reasonKey && key !== 'payment.failed.saleNotAllowed' ? t(reasonKey) : undefined,
     duration: SHOWN_MS,
+    // On a phone the other messages lie over the button that confirms the payment.
+    position: 'top-center',
   });
 }
