@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import i18n from 'i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18nFrom } from '../../../../../test/i18nTestInstance';
@@ -78,6 +78,8 @@ describe.each(['en', 'ar', 'fr'])('product numbers in %s', (language) => {
     ]);
   });
 
+  const sent = (call: number) => mocks.updateMutate.mock.calls[call]?.[0].body;
+
   it('saves what was typed with a decimal comma', () => {
     openNew();
     type('costPrice', '5,25');
@@ -155,7 +157,7 @@ describe.each(['en', 'ar', 'fr'])('product numbers in %s', (language) => {
       expect(field(name)).toHaveAccessibleDescription(i18n.t('common.typedNumber.empty'));
   });
 
-  it('saves an untouched product as it was, with its negative stock', () => {
+  it('saves an untouched product as it was, without its negative stock', () => {
     openSaved(milk);
     save();
     expect(mocks.updateMutate.mock.calls[0]?.[0].body).toMatchObject({
@@ -163,9 +165,50 @@ describe.each(['en', 'ar', 'fr'])('product numbers in %s', (language) => {
       salePrice: 3.5,
       compareAtPrice: 4,
       taxRate: 11,
-      stockQuantity: -2.5,
       weight: 1.03,
     });
+    expect(sent(0).stockQuantity).toBeUndefined();
+  });
+
+  it('does not send the stock with another change, so a sale made meanwhile stays', () => {
+    openSaved({ ...milk, stockQuantity: 10 });
+    type('salePrice', '4');
+    // Two were sold while the form was open, and the product was read again.
+    mocks.fullProduct = { ...milk, stockQuantity: 8 };
+    type('salePrice', '4.5');
+    save();
+    expect(sent(0)).toMatchObject({ salePrice: 4.5 });
+    expect(sent(0).stockQuantity).toBeUndefined();
+  });
+
+  it('sends a stock that was changed, also down to 0', () => {
+    openSaved({ ...milk, stockQuantity: 10 });
+    type('stock', '7.5');
+    save();
+    expect(sent(0).stockQuantity).toBe(7.5);
+    type('stock', '0');
+    save();
+    expect(sent(1).stockQuantity).toBe(0);
+  });
+
+  it('sends a changed stock again when the save failed', () => {
+    openSaved({ ...milk, stockQuantity: 10 });
+    type('stock', '12');
+    save();
+    act(() => mocks.updateMutate.mock.calls[0]?.[1].onError());
+    save();
+    expect(sent(1).stockQuantity).toBe(12);
+  });
+
+  it('sends a changed stock once, not again with the next edit', () => {
+    openSaved({ ...milk, stockQuantity: 10 });
+    type('stock', '12');
+    save();
+    act(() => mocks.updateMutate.mock.calls[0]?.[1].onSuccess());
+    type('salePrice', '4.5');
+    save();
+    expect(sent(1)).toMatchObject({ salePrice: 4.5 });
+    expect(sent(1).stockQuantity).toBeUndefined();
   });
 
   const row = { id: '1', name: 'Whole milk', sku: 'MLK-1', costPrice: 1.25, salePrice: 3.5 };

@@ -78,6 +78,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
   const [costPrice, setCostPrice] = useState('');
   const [salePrice, setSalePrice] = useState('');
   const [stock, setStock] = useState('');
+  // The stock text the form was filled with. Sales change the stock while a form is open, so an
+  // edit sends it only when this text was changed.
+  const [loadedStock, setLoadedStock] = useState('');
   const [lowStock, setLowStock] = useState('');
   const [reorderPoint, setReorderPoint] = useState('');
   const [trackInventory, setTrackInventory] = useState(true);
@@ -159,7 +162,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     setUnit(p.unit || 'pcs');
     setCostPrice(p.costPrice ? String(p.costPrice) : '');
     setSalePrice(p.salePrice ? String(p.salePrice) : '');
-    setStock(p.stockQuantity ? String(p.stockQuantity) : '');
+    const stockText = p.stockQuantity ? String(p.stockQuantity) : '';
+    setStock(stockText);
+    setLoadedStock(stockText);
     setLowStock(p.lowStockThreshold ? String(p.lowStockThreshold) : '');
     setReorderPoint(p.reorderQuantity ? String(p.reorderQuantity) : '');
     setTrackInventory(p.trackInventory ?? false);
@@ -220,7 +225,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
       setUnit(editing.unit ?? 'pcs');
       setCostPrice(String(editing.costPrice ?? ''));
       setSalePrice(String(editing.salePrice ?? ''));
-      setStock(editing.stockQuantity != null ? String(editing.stockQuantity) : '');
+      const stockText = editing.stockQuantity != null ? String(editing.stockQuantity) : '';
+      setStock(stockText);
+      setLoadedStock(stockText);
       setLowStock(editing.lowStockThreshold != null ? String(editing.lowStockThreshold) : '');
       setReorderPoint(editing.reorderQuantity != null ? String(editing.reorderQuantity) : '');
       setIsSupply(editing.isSupply ?? false);
@@ -244,7 +251,10 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     salePrice: readNumber(salePrice, { decimals: 2, saved: saved?.salePrice }),
     compareAtPrice: readNumber(compareAtPrice, { decimals: 2, saved: saved?.compareAtPrice }),
     taxRate: readNumber(taxRate, { decimals: 2, saved: saved?.taxRate }),
-    stockQuantity: readNumber(stock, { decimals: 3, saved: saved?.stockQuantity }),
+    stockQuantity:
+      isEdit && stock.trim() === loadedStock
+        ? { value: undefined }
+        : readNumber(stock, { decimals: 3, saved: isEdit ? Number(loadedStock) : undefined }),
     lowStockThreshold: readNumber(lowStock, { decimals: 3, saved: saved?.lowStockThreshold }),
     reorderQuantity: readNumber(reorderPoint, { decimals: 3, saved: saved?.reorderQuantity }),
     weight: readNumber(weight, { decimals: 3, saved: saved?.weight }),
@@ -429,7 +439,9 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
     const round = formRoundRef.current;
     const onSuccess = (): void => {
       toast.success(t('erp.products.toast.created', { name }));
-      if (round === formRoundRef.current) resetAndClose();
+      if (round !== formRoundRef.current) return;
+      setLoadedStock(stock.trim());
+      resetAndClose();
     };
     const onError = (): void => {
       toast.error(t('erp.products.toast.createFailed'));

@@ -8,6 +8,28 @@ use serde_json::json;
 
 mod search;
 
+/// The Portal leaves out what was not changed, so such a body must be read and not refused.
+#[test]
+fn product_edits_read_a_body_with_only_a_name_and_a_sku() {
+    let sent = r#"{"name":"A","sku":"B"}"#;
+    let body: UpdateProductBody = serde_json::from_str(sent).unwrap();
+    assert!(body.validate().is_ok());
+    let edit = Edit {
+        body,
+        present: serde_json::from_str(sent).unwrap(),
+    };
+    let saved = edit.merge(Product {
+        name: "Old".into(),
+        sale_price: 4.75,
+        stock_quantity: 2.5,
+        ..Default::default()
+    });
+    assert_eq!(
+        (saved.name.as_str(), saved.sale_price, saved.stock_quantity),
+        ("A", 4.75, 2.5)
+    );
+}
+
 #[tokio::test]
 #[ignore = "isolated ERP schema"]
 async fn product_edits_preserve_omitted_fields_and_sync_explicit_stock() -> sqlx::Result<()> {
@@ -28,6 +50,14 @@ async fn product_edits_preserve_omitted_fields_and_sync_explicit_stock() -> sqlx
         is_supply: Some(true),
         stock_quantity: 2.5,
         cost_price: 2.,
+        sale_price: 4.75,
+        compare_at_price: 6.5,
+        tax_rate: 11.25,
+        weight: 0.125,
+        length: 10.5,
+        width: 20.25,
+        height: 30.75,
+        lead_time_days: 4,
         low_stock_threshold: 3.,
         category_id: Some(99),
         ..Default::default()
@@ -60,6 +90,14 @@ async fn product_edits_preserve_omitted_fields_and_sync_explicit_stock() -> sqlx
     assert!(p.is_supply && p.track_inventory);
     assert_eq!(p.stock_quantity, 2.5);
     assert_eq!(
+        (p.cost_price, p.sale_price, p.compare_at_price, p.tax_rate),
+        (2., 4.75, 6.5, 11.25)
+    );
+    assert_eq!(
+        (p.weight, p.length, p.width, p.height, p.lead_time_days),
+        (0.125, 10.5, 20.25, 30.75, 4)
+    );
+    assert_eq!(
         s.list(1, "SP1", 0, 1, 50).await?.products[0].image_url,
         "image.png"
     );
@@ -68,11 +106,14 @@ async fn product_edits_preserve_omitted_fields_and_sync_explicit_stock() -> sqlx
         &u,
         id,
         Some(edit(
-            json!({"name":"Spice","sku":"SP1","image_url":"","stock_quantity":0}),
+            json!({"name":"Spice","sku":"SP1","image_url":"","stock_quantity":0,"sale_price":0}),
         )),
     )
     .await
     .unwrap();
+    // A 0 that was sent is a new value, and it leaves the other amounts alone.
+    let p = s.get(1, Some(id), None).await?;
+    assert_eq!((p.cost_price, p.sale_price, p.tax_rate), (2., 0., 11.25));
     let results = s.list(1, "", 0, 1, 50).await?;
     assert_eq!(results.products[0].stock_quantity, 0.);
     assert!(results.products[0].image_url.is_empty());
