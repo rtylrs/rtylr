@@ -11,6 +11,7 @@ import { resolveCloseSessionId, resolveOpenSessionId } from '../close-session/cl
 import { DrawerTradeError, withDrawerTrade } from '../close-session/drawerTrade';
 import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import { withinLimit } from '../offline-queue/sendLimit';
+import { isPaidOrder } from './paidCart';
 
 const client = createOneKitClient(OrderServiceClient, 'pos');
 type Send<T> = (options: RequestOptions) => Promise<T>;
@@ -20,8 +21,12 @@ interface OrderTrade {
   businessId: string;
   settle: <T>(send: () => Promise<T>, mode?: 'offline') => Promise<T>;
   locationId: number | null;
+  /** The server took a payment. settle calls it, only a payment sent without settle has to. */
+  paymentTaken: () => void;
   check: () => void;
   detail: (id: number, known?: Order) => Promise<Order>;
+  /** As detail, but a paid order may also be from an earlier drawer. */
+  saved: (id: number, known?: Order) => Promise<Order>;
   write: <T>(send: Send<T>) => Promise<T>;
   rememberOrder: (id: number) => void;
 }
@@ -53,6 +58,13 @@ function cartSnapshot(businessId: string, locationId: number | null, cart: Retur
   throw new DrawerTradeError();
 }
 
+/** What was paid for. A screen the cashier goes to may still change the rest, such as the table. */
+function saleOf(cart: ReturnType<typeof useCartStore.getState>): string {
+  return JSON.stringify([
+    cart.serverOrderId, cart.localOrderId, cart.items, cart.orderDiscount, cart.tipAmount,
+  ]);
+}
+
 /** A persisted ticket or refund is independent of the till's live cart. */
 export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 'cart', ticketId?: string) {
   const origin = useCloseIdentity();
@@ -69,8 +81,12 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const current = () => mounted.current && route.current === ticketId && origin === closeIdentity() &&
+  const shown = () => mounted.current && route.current === ticketId;
+  const sameDrawer = () => origin === closeIdentity() &&
     active === useRegisterSessionStore.getState().activeSession;
+  const current = () => shown() && sameDrawer();
+  /** The same person and drawer, but this screen is no longer open. */
+  const left = () => !shown() && sameDrawer();
 
   const run = async <T>(operation: (trade: OrderTrade) => Promise<T>, allowOffline = false) => {
     if (!active?.scope || !current()) throw new DrawerTradeError();
@@ -78,9 +94,21 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
     let cart = renderedCart ?? useCartStore.getState();
     const readCart = () => renderedCart ? cartSnapshot(businessId, locationId, cart) : null;
     let snapshot = readCart();
+    let posted = false;
+    // The one place that knows the server took a payment, also when the cashier
+    // has left the screen. From here on the sale is finished without the screen:
+    // a paid cart must not stay open. A refund still needs its screen.
+    const paymentTaken = () => {
+      posted = mode === 'checkout' || mode === 'ticket';
+    };
     const checkOwner = () => {
-      if (!current() || linked() !== !!renderedCart || (renderedCart && trustedSessionId() !== sessionId)) {
+      if (!(posted ? sameDrawer() : current()) || linked() !== !!renderedCart || (renderedCart && trustedSessionId() !== sessionId)) {
         throw new DrawerTradeError();
+      }
+      const now = useCartStore.getState();
+      if (posted && renderedCart && now !== cart && saleOf(now) === saleOf(cart)) {
+        cart = now;
+        snapshot = readCart();
       }
       if ((mode === 'cart' || renderedCart) && (cart !== useCartStore.getState() ||
           (cart.branchId && cart.branchId !== locationId) || readCart() !== snapshot)) throw new DrawerTradeError();
@@ -116,7 +144,20 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
           throw error;
         }
       };
+      const readOrder = async (id: number, known?: Order): Promise<Order> => {
+        check();
+        if (!Number.isSafeInteger(id) || id < 1) throw new DrawerTradeError();
+        const order = known ?? (await request(options =>
+          client.getOrderDetail({ orderId: String(id) }, options))).order;
+        if (!order || order.id !== String(id) ||
+            (order.ownerId !== undefined && order.ownerId !== scope.businessId) ||
+            !matches(order.locationId, locationId)) {
+          throw new DrawerTradeError();
+        }
+        return order;
+      };
       return operation({
+        paymentTaken,
         sessionId, locationId, businessId, check,
         async settle(send, kind) {
           check();
@@ -126,19 +167,19 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
           check();
           // A local timeout cannot cancel a money POST or release the drawer for closing.
           const result = await send();
+          // An offline sale is only waiting on this till, the server has not seen it.
+          if (kind !== 'offline') paymentTaken();
           check();
           return result;
         },
         async detail(id, known) {
-          check();
-          if (!Number.isSafeInteger(id) || id < 1) throw new DrawerTradeError();
-          const order = known ?? (await request(options =>
-            client.getOrderDetail({ orderId: String(id) }, options))).order;
-          if (!order || order.id !== String(id) ||
-              (order.ownerId !== undefined && order.ownerId !== scope.businessId) ||
-              !matches(order.sessionId, sessionId) || !matches(order.locationId, locationId)) {
-            throw new DrawerTradeError();
-          }
+          const order = await readOrder(id, known);
+          if (!matches(order.sessionId, sessionId)) throw new DrawerTradeError();
+          return order;
+        },
+        async saved(id, known) {
+          const order = await readOrder(id, known);
+          if (!isPaidOrder(order) && !matches(order.sessionId, sessionId)) throw new DrawerTradeError();
           return order;
         },
         async write(send) {
@@ -170,5 +211,5 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
       }
     };
   };
-  return { current, run, unchangedCart };
+  return { current, left, run, unchangedCart };
 }

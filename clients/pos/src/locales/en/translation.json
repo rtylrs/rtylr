@@ -146,6 +146,16 @@
     "varianceInCurrency": "Variance in {{currency}}: {{amount}}"
   },
   "payment": {
+    "alreadyPaid": {
+      "paid": "Order #{{number}} is paid.",
+      "change": "Change: {{amount}}.",
+      "drawer": "Open the cash drawer by hand.",
+      "receipt": "Its receipt is under Receipts.",
+      "closed": "Order #{{number}} was already paid. Nothing was charged again. Its receipt is under Receipts.",
+      "changedTitle": "Order #{{number}} is already paid",
+      "changedText": "The current order was changed after that, so nothing was charged. Start a new order and ring up only what was added. If nothing was added, there is nothing more to charge.",
+      "startNew": "Start a new order"
+    },
     "title": "Payment",
     "orderRef": "Order #{{id}}",
     "splitPayment": "Split Payment",
