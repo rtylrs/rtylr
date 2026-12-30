@@ -70,6 +70,8 @@ const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
 
 const RENNILI_PRINT_WAIT_MS = 2500;
 const PAID_MESSAGE_MS = 20_000;
+/** The server saves changes to an order only before the kitchen starts on it. */
+const CHANGEABLE = ["held", "pending", "confirmed"];
 
 const settleWithin = <T,>(promise: Promise<T>, ms: number): Promise<T | null> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -574,16 +576,27 @@ const Payment: React.FC = () => {
     chargeInFlight.current = true;
     setProcessing(true);
     try {
-      await trade.run(async ({ detail, write }) => {
-        const saved = await detail(serverOrderId);
-        if (saved.paymentStatus === "paid" || hasPendingGift(serverOrderId)) return;
+      const paid = await trade.run(async ({ detail, saved: readSaved, write, check }) => {
+        const saved = await readSaved(serverOrderId);
+        if (hasPendingGift(serverOrderId)) return null;
+        if (isPaidOrder(saved)) return closePaidCart(saved, check);
+        if (!CHANGEABLE.includes(saved.status ?? "")) {
+          confirmOrderTotal(saved);
+          return null;
+        }
         await write(options => persistResumedOrder(buildResumeOrderPayload({
           orderId: serverOrderId, items, locationId: Number(saved.locationId ?? 0),
           tableId: tablesEnabled ? tableId : null,
           orderType, customerId, customerName, notes, kitchenNotes,
         }), options));
         confirmOrderTotal(await detail(serverOrderId));
+        return null;
       });
+      if (paid) {
+        setPaidCart(paid);
+        if (paid.closed) toast.success(t("payment.alreadyPaid.closed", { number: paid.number }));
+        return;
+      }
       if (trade.current()) navigate(`/payment/${serverOrderId}`);
     } catch (error) {
       if (trade.current()) toast.error(errorText(error, t, "payment.multi.loadFailed"));
