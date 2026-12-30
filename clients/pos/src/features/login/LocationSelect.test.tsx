@@ -1,6 +1,7 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { switchLanguage } from '../../test/i18n';
 import LocationSelect from './LocationSelect';
 
 const accessClient = vi.hoisted(() => ({
@@ -247,7 +248,7 @@ describe('LocationSelect', () => {
     fireEvent.click(await screen.findByText('Main'));
 
     expect(
-      await screen.findByText('Unable to load terminals. You can retry or register a new terminal.'),
+      await screen.findByText('Unable to load terminals. Check your connection and try again.'),
     ).toBeTruthy();
   });
 
@@ -379,5 +380,121 @@ describe('LocationSelect', () => {
     await waitFor(() =>
       expect(mockToast.error).toHaveBeenCalledWith('Your role cannot register terminals at this location.'),
     );
+  });
+
+  const failed = () => Promise.reject(new Error('Network Error'));
+  /** A request that waits until the test answers it. */
+  function held<T>() {
+    let answer!: (value: T) => void;
+    const promise = new Promise<T>((resolve) => {
+      answer = resolve;
+    });
+    return { promise, answer };
+  }
+  const main = { locationId: 1, name: 'Main' };
+  const uptown = { locationId: 2, name: 'Uptown' };
+  const till = (id: number, branchId: number, name: string) => ({
+    id: String(id),
+    branchId: String(branchId),
+    name,
+    type: 'pos',
+    isActive: true,
+  });
+
+  it('loads the terminals again once from the retry button and shows that it is loading', async () => {
+    accessClient.getMyLocations.mockResolvedValue({ locations: [main, uptown] });
+    terminalClient.listTerminals.mockImplementationOnce(failed);
+    render(<LocationSelect onComplete={vi.fn()} />);
+    fireEvent.click(await screen.findByText('Main'));
+
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    const again = held<unknown>();
+    terminalClient.listTerminals.mockReturnValueOnce(again.promise);
+    retry.focus();
+    fireEvent.click(retry);
+
+    const loading = await screen.findByRole('button', { name: 'Loading…' });
+    expect(loading.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(loading);
+    expect(screen.getByRole('button', { name: 'Back to locations' })).toBeTruthy();
+    fireEvent.click(loading);
+    expect(terminalClient.listTerminals).toHaveBeenCalledTimes(2);
+
+    again.answer({ terminals: [till(9, 1, 'Front till')] });
+    expect(await screen.findByText('Front till')).toBeTruthy();
+    expect(screen.queryByText(/Unable to load terminals/)).toBeNull();
+  });
+
+  it('can retry again after a retry that failed', async () => {
+    accessClient.getMyLocations.mockResolvedValue({ locations: [main, uptown] });
+    terminalClient.listTerminals.mockImplementation(failed);
+    render(<LocationSelect onComplete={vi.fn()} />);
+    fireEvent.click(await screen.findByText('Main'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(terminalClient.listTerminals).toHaveBeenCalledTimes(3));
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('offers a person with one location the way back when the terminals fail to load', async () => {
+    mockUser.effectiveAccess = { isOwner: false, isAdmin: false };
+    accessClient.getMyLocations.mockResolvedValue({ locations: [main] });
+    terminalClient.listTerminals.mockImplementationOnce(failed);
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to locations' }));
+
+    expect(screen.getByText('Select your location')).toBeTruthy();
+    expect(screen.getByText('Main')).toBeTruthy();
+  });
+
+  it('drops the answer of a retry when the person went to another location', async () => {
+    accessClient.getMyLocations.mockResolvedValue({ locations: [main, uptown] });
+    terminalClient.listTerminals.mockImplementationOnce(failed);
+    render(<LocationSelect onComplete={vi.fn()} />);
+    fireEvent.click(await screen.findByText('Main'));
+    const late = held<unknown>();
+    terminalClient.listTerminals.mockReturnValueOnce(late.promise);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to locations' }));
+    terminalClient.listTerminals.mockResolvedValueOnce({ terminals: [till(8, 2, 'Uptown till')] });
+    fireEvent.click(screen.getByText('Uptown'));
+    expect(await screen.findByText('Uptown till')).toBeTruthy();
+    await act(async () => late.answer({ terminals: [till(9, 1, 'Front till')] }));
+
+    expect(screen.getByText('Uptown till')).toBeTruthy();
+    expect(screen.queryByText('Front till')).toBeNull();
+  });
+
+  it('loads the locations again from the retry button', async () => {
+    accessClient.getMyLocations.mockImplementationOnce(failed);
+    render(<LocationSelect onComplete={vi.fn()} />);
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    accessClient.getMyLocations.mockResolvedValueOnce({ locations: [main, uptown] });
+    fireEvent.click(retry);
+
+    expect(await screen.findByText('Uptown')).toBeTruthy();
+    expect(screen.queryByText(/Unable to load locations/)).toBeNull();
+    expect(accessClient.getMyLocations).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['ar', 'إعادة المحاولة', 'تعذّر تحميل الأجهزة. تحقّق من اتصالك وحاول مجددًا.'],
+    ['fr', 'Réessayer', 'Impossible de charger les terminaux. Vérifiez votre connexion et réessayez.'],
+  ] as const)('offers the retry button in the language of the till (%s)', async (language, label, text) => {
+    await switchLanguage(language);
+    try {
+      accessClient.getMyLocations.mockResolvedValue({ locations: [main] });
+      terminalClient.listTerminals.mockImplementationOnce(failed);
+      render(<LocationSelect onComplete={vi.fn()} />);
+
+      expect(await screen.findByRole('button', { name: label })).toBeTruthy();
+      expect(screen.getByText(text)).toBeTruthy();
+    } finally {
+      await switchLanguage('en');
+    }
   });
 });
