@@ -386,6 +386,7 @@ mod customer_spend;
 mod gift;
 mod lira;
 mod marker;
+mod online_cash;
 mod pin_settings;
 mod refund_cash;
 mod refund_entry;

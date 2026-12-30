@@ -6,6 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
+use onion_platform::authorization::APP_POS;
 use onion_platform::http::{
     json_response, onekit_error_response, parse_query_i64, validation_error_response,
 };
@@ -19,6 +20,8 @@ use crate::domain::{FloorInput, FloorUpdateInput};
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
+const VIEW: &str = "pos:orders:view";
+const MANAGE: &str = "pos:terminals:manage";
 
 pub fn router(service: Arc<FloorsService>) -> Router {
     Router::new()
@@ -72,7 +75,17 @@ fn parse_path_id(raw: &str) -> Result<i64, Response> {
     })
 }
 
-async fn resolve_business(service: &FloorsService, auth_user: &AuthUser) -> Result<i64, Response> {
+async fn resolve_business(
+    service: &FloorsService,
+    auth_user: &AuthUser,
+    permission: &str,
+) -> Result<i64, Response> {
+    if !auth_user.has_app_permission(APP_POS, permission) {
+        return Err(onekit_error_response(
+            StatusCode::FORBIDDEN,
+            PERMISSION_DENIED,
+        ));
+    }
     service
         .resolve_business_id(auth_user.business_id, auth_user.user_id)
         .await
@@ -88,7 +101,7 @@ async fn list_floors(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, VIEW).await {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -154,7 +167,7 @@ async fn create_floor(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, MANAGE).await {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -233,7 +246,7 @@ async fn update_floor(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, MANAGE).await {
         Ok(id) => id,
         Err(response) => return response,
     };
@@ -276,7 +289,7 @@ async fn delete_floor(
     if req.id <= 0 {
         return validation_error_response(vec!["id must be greater than 0".to_string()]);
     }
-    let business_id = match resolve_business(&service, &auth_user).await {
+    let business_id = match resolve_business(&service, &auth_user, MANAGE).await {
         Ok(id) => id,
         Err(response) => return response,
     };
