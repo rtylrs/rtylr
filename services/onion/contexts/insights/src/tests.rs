@@ -602,3 +602,4 @@ async fn margins_add_up_each_products_own_sales() -> sqlx::Result<()> {
     Ok(())
 }
 mod hours;
+mod register;
