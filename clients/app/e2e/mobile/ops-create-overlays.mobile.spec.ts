@@ -93,7 +93,7 @@ const FORMS = [
     path: '/variants',
     opener: /New Variant$/,
     title: { en: 'New Variant', ar: 'متغير جديد' },
-    submit: UNTRANSLATED,
+    submit: { en: TEXT.en.create, ar: TEXT.ar.create },
   },
   {
     path: '/warehouses',

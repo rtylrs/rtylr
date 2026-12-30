@@ -55,7 +55,6 @@
     "saving": "Enregistrement…",
     "saved": "Profil mis à jour",
     "invalidEmail": "Saisissez une adresse e-mail valide",
-    "nonNegativeNumber": "Saisissez 0 ou un nombre positif",
     "employmentTypes": {
       "full_time": "Temps plein",
       "part_time": "Temps partiel",

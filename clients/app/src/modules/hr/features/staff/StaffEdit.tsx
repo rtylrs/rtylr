@@ -7,6 +7,9 @@ import { ArrowLeft, Briefcase } from 'lucide-react';
 import { toast } from 'sonner';
 import { EmptyState } from '@voxire/ui';
 import type { Staff as ApiStaff } from '@voxire/voxie/hr/staff/v1/types';
+import NumberField from '../../../../shared/components/NumberField';
+import { showRefused } from '../../../../shared/components/FieldError';
+import { useTypedNumber } from '../../../../shared/hooks/useTypedNumber';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { canHrPermission } from '../../shared/lib/hrPermissions';
 import {
@@ -120,6 +123,7 @@ const StaffEdit: React.FC = () => {
   const { data: departments = [] } = useDepartmentOptions();
   const { data: reportingLines = [] } = useStaffReportingLines();
   const updateStaff = useUpdateStaff();
+  const readNumber = useTypedNumber();
 
   const [form, setForm] = useState<StaffFormState | null>(null);
   const [errors, setErrors] = useState<Partial<Record<keyof StaffFormState, string>>>({});
@@ -205,23 +209,18 @@ const StaffEdit: React.FC = () => {
     if (!form.role.trim()) nextErrors.role = t('hrCommon.required');
 
     const parseRate = (raw: string, fieldKey: 'salary' | 'hourlyRate' | 'overtimeRate'): number => {
-      if (!raw.trim()) return 0;
-      const n = Number(raw);
-      if (!Number.isFinite(n) || n < 0) {
-        nextErrors[fieldKey] = t('hrStaff.edit.nonNegativeNumber');
-        return 0;
-      }
-      return n;
+      const read = readNumber(raw, { decimals: 2, saved: staff[fieldKey] });
+      if ('value' in read) return read.value ?? 0;
+      nextErrors[fieldKey] = read.problem;
+      return 0;
     };
 
     const salary = canEditSensitive ? parseRate(form.salary, 'salary') : 0;
     const hourlyRate = canEditSensitive ? parseRate(form.hourlyRate, 'hourlyRate') : 0;
     const overtimeRate = canEditSensitive ? parseRate(form.overtimeRate, 'overtimeRate') : 0;
 
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      return;
-    }
+    showRefused(() => setErrors(nextErrors));
+    if (Object.keys(nextErrors).length > 0) return;
 
     updateStaff.mutate(
       {
@@ -524,60 +523,39 @@ const StaffEdit: React.FC = () => {
                   <label htmlFor="staff-salary" style={labelStyle}>
                     {t('hrStaff.edit.salary')}
                   </label>
-                  <input
+                  <NumberField
                     id="staff-salary"
-                    type="number"
-                    min="0"
-                    step="any"
                     value={form.salary}
-                    onChange={(e) => setField('salary', e.target.value)}
+                    onChange={(text) => setField('salary', text)}
+                    error={errors.salary}
                     style={inputStyle}
                   />
-                  {errors.salary && (
-                    <p style={{ margin: '4px 0 0', fontSize: 12, color: '#ef4444' }}>
-                      {errors.salary}
-                    </p>
-                  )}
                 </div>
 
                 <div>
                   <label htmlFor="staff-hourly-rate" style={labelStyle}>
                     {t('hrStaff.edit.hourlyRate')}
                   </label>
-                  <input
+                  <NumberField
                     id="staff-hourly-rate"
-                    type="number"
-                    min="0"
-                    step="any"
                     value={form.hourlyRate}
-                    onChange={(e) => setField('hourlyRate', e.target.value)}
+                    onChange={(text) => setField('hourlyRate', text)}
+                    error={errors.hourlyRate}
                     style={inputStyle}
                   />
-                  {errors.hourlyRate && (
-                    <p style={{ margin: '4px 0 0', fontSize: 12, color: '#ef4444' }}>
-                      {errors.hourlyRate}
-                    </p>
-                  )}
                 </div>
 
                 <div>
                   <label htmlFor="staff-overtime-rate" style={labelStyle}>
                     {t('hrStaff.edit.overtimeRate')}
                   </label>
-                  <input
+                  <NumberField
                     id="staff-overtime-rate"
-                    type="number"
-                    min="0"
-                    step="any"
                     value={form.overtimeRate}
-                    onChange={(e) => setField('overtimeRate', e.target.value)}
+                    onChange={(text) => setField('overtimeRate', text)}
+                    error={errors.overtimeRate}
                     style={inputStyle}
                   />
-                  {errors.overtimeRate && (
-                    <p style={{ margin: '4px 0 0', fontSize: 12, color: '#ef4444' }}>
-                      {errors.overtimeRate}
-                    </p>
-                  )}
                 </div>
 
                 <div>

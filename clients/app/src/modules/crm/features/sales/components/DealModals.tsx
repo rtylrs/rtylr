@@ -13,7 +13,7 @@ import {
   useWinDeal,
 } from '../data/queries';
 import { RepPicker } from './common';
-import { showRefused } from './FieldError';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 import { ReasonPicker } from './ReasonPicker';
 

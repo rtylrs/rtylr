@@ -92,9 +92,7 @@
       "addAttribute": "Add attribute"
     },
     "validation": {
-      "requiredFields": "Please fill required fields",
-      "negativeCost": "Cost price cannot be negative",
-      "negativePrice": "Sale price cannot be negative"
+      "requiredFields": "Please fill required fields"
     },
     "sections": {
       "basics": "Basics",
@@ -186,6 +184,7 @@
     "unitsCount_one": "{{count}} unit",
     "unitsCount_other": "{{count}} units",
     "loadFailed": "Unable to load products.",
+    "editLoadFailed": "This product didn't load, so it can't be edited yet.",
     "retry": "Try again",
     "openingWarehouse": {
       "label": "Opening stock goes into",
@@ -332,7 +331,6 @@
     "addVariant": "Add Variant",
     "productIdRequired": "Product ID is required",
     "nameRequired": "Variant name is required",
-    "priceNegative": "Price cannot be negative",
     "created": "Variant created",
     "createFailed": "Failed to create variant",
     "subtitle": "Individual SKUs for sizes, colors, flavors and more",

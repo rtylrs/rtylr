@@ -55,7 +55,6 @@
     "saving": "Saving…",
     "saved": "Staff profile updated",
     "invalidEmail": "Enter a valid email address",
-    "nonNegativeNumber": "Enter 0 or a positive number",
     "employmentTypes": {
       "full_time": "Full-time",
       "part_time": "Part-time",
