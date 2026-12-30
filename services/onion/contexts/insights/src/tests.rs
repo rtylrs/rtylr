@@ -304,7 +304,7 @@ async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx
         INSERT INTO users VALUES(7,1,'Assignee');
         CREATE TABLE authorization_business_members(business_id BIGINT,user_id BIGINT);
         CREATE TABLE finance_invoices(business_id BIGINT,project_id BIGINT,status VARCHAR(12),total DECIMAL(12,2),amount_paid DECIMAL(12,2),amount_due DECIMAL(12,2),due_date DATE);
-        INSERT INTO finance_invoices VALUES (1,2,'partial',10,1.25,8.75,'2023-01-01'),(1,2,'draft',12,0,12,NULL),(2,2,'paid',30,30,0,NULL)").execute(&s.0).await?;
+        INSERT INTO finance_invoices VALUES (1,2,'partial',10,1.25,8.75,'2023-01-01'),(1,2,'overdue',5,0,5,'2999-01-01'),(1,2,'draft',12,0,12,NULL),(2,2,'paid',30,30,0,NULL)").execute(&s.0).await?;
     let now = "2024-02-15T10:00:00".parse().unwrap();
     assert_eq!(s.projects(1, 9).await?.projects.len(), 1);
     assert_eq!(s.projects(1, 8).await?.projects.len(), 2);
@@ -346,9 +346,10 @@ async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx
         .invoices
         .unwrap();
     assert_eq!(
-        (invoices.invoice_count, invoices.paid, invoices.overdue),
-        (1, 125, 875)
+        (invoices.invoice_count, invoices.paid, invoices.outstanding),
+        (2, 125, 1375)
     );
+    assert_eq!((invoices.overdue, invoices.overdue_count), (875, 1));
     Ok(())
 }
 
