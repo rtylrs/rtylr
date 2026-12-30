@@ -15,6 +15,7 @@ import {
   type ImportField,
   type ImportProgress,
   mappingNamesLead,
+  markUnread,
   rowToLead,
   runLeadImport,
   type UnreadValue,
@@ -175,6 +176,7 @@ const LeadImport: React.FC = () => {
   const [billing, setBilling] = useState('one_time');
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [failures, setFailures] = useState<ImportFailure[]>([]);
+  const [stopped, setStopped] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [readError, setReadError] = useState('');
   const abort = useRef<AbortController | null>(null);
@@ -255,6 +257,7 @@ const LeadImport: React.FC = () => {
           billing,
           decimal,
           kept,
+          unconfirmed: t('crmSales.import.unconfirmed'),
         },
         {
           start: async (fileName, totalRows) =>
@@ -267,9 +270,9 @@ const LeadImport: React.FC = () => {
       );
       setProgress(result.progress);
       setFailures(result.failures);
-      setStep('done');
-    } catch (error) {
-      toast.error(salesErrorMessage(error, 'crmSales.errors.import'));
+      setStopped(result.stopped);
+      if (result.error !== undefined)
+        toast.error(salesErrorMessage(result.error, 'crmSales.errors.import'));
       setStep('done');
     } finally {
       void qc.invalidateQueries({ queryKey: ['crm-sales'] });
@@ -279,8 +282,11 @@ const LeadImport: React.FC = () => {
   const downloadFailures = (): void => {
     if (!file) return;
     const header = [...file.headers, t('crmSales.import.errorColumn')];
+    const unclear = new Map(unread.map(({ line, typed }) => [line, markUnread(typed)]));
     const rows = failures.map(({ line, error }) => {
-      const row = file.rows[line - 2] ?? [];
+      const row = [...(file.rows[line - 2] ?? [])];
+      const marked = unclear.get(line);
+      if (marked !== undefined && mapping.value !== undefined) row[mapping.value] = marked;
       // A row can be shorter than the header: the reason still belongs in the last column.
       return [...file.headers.map((_, index) => row[index] ?? ''), error];
     });
@@ -513,7 +519,9 @@ const LeadImport: React.FC = () => {
       {(step === 'running' || step === 'done') && progress && (
         <section className="sales-panel" aria-live="polite">
           <h2>
-            {step === 'running' ? t('crmSales.import.running') : t('crmSales.import.finished')}
+            {t(
+              `crmSales.import.${step === 'running' ? 'running' : stopped ? 'stopped' : 'finished'}`
+            )}
           </h2>
           <div
             className="sales-progress"

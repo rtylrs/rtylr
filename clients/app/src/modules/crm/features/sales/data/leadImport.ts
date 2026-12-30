@@ -7,6 +7,7 @@ import type {
   LeadImport,
 } from '@voxire/voxie/crm/sales/v1/types';
 import { decimalSeparator, readExactAmount } from '../../../../../shared/lib/amountText';
+import { latinDigits } from '../../../../../shared/lib/decimalInput';
 
 /** Columns a spreadsheet can map onto. Full name is split into first and last. */
 export const IMPORT_FIELDS = [
@@ -204,7 +205,7 @@ const CURRENCY_WORDS = [
 // A sign ($, US$), a code (USD), a word from the list or an abbreviation with dots (L.L., د.إ).
 const CURRENCY = String.raw`[A-Z]{0,3}\p{Sc}|[A-Z]{3}|${CURRENCY_WORDS.join('|')}|\p{L}\.\s?\p{L}\.?`;
 const WITH_CURRENCY = new RegExp(
-  String.raw`^(?:(?<before>${CURRENCY})\s*)?(?<amount>[\p{Nd}.,٫٬\s]+?)(?:\s*(?<after>${CURRENCY}))?$`,
+  String.raw`^(?:(?<before>${CURRENCY})\s*)?(?<amount>[\p{Nd}.,،٫٬\s]+?)(?:\s*(?<after>${CURRENCY}))?$`,
   'u'
 );
 const currencyNames = new Intl.DisplayNames('en', { type: 'currency', fallback: 'none' });
@@ -219,10 +220,25 @@ function amountWithoutCurrency(cell: string): string {
   return amount !== undefined && isCurrency(before) && isCurrency(after) ? amount.trim() : cell;
 }
 
-/** The amount with two decimals, or undefined when the cell does not say it clearly. */
+/** The highest value a lead can hold. */
+const MAX_VALUE = 9_999_999_999.99;
+
+/**
+ * The amount with two decimals, or undefined when the cell does not say it clearly or it is too
+ * high to store.
+ */
 function readValue(cell: string, decimal: string): string | undefined {
-  return readExactAmount(amountWithoutCurrency(cell), 2, decimal);
+  const value = readExactAmount(amountWithoutCurrency(cell), 2, decimal);
+  return value === undefined || Number(value) > MAX_VALUE ? undefined : value;
 }
+
+/**
+ * An amount that was not clear, as it goes into the file of rows to correct. That file no longer
+ * holds the rows that showed how its amounts are written, so without the mark "1,500" could come
+ * back as 1500 although nobody corrected it.
+ */
+export const markUnread = (typed: string): string => `${typed} ?`;
+const MARK = /(?<=\S)\s*\?$/;
 
 /**
  * The decimal mark of the value column. A file does not have to be in the language of the screen:
@@ -232,7 +248,10 @@ export function valueDecimal(rows: string[][], mapping: ColumnMapping, language:
   const { value } = mapping;
   const writesComma =
     value !== undefined &&
-    rows.some((row) => /\d,\d{1,2}$/.test(amountWithoutCurrency(row[value] ?? '')));
+    rows.some((row) => {
+      const amount = latinDigits(amountWithoutCurrency(row[value] ?? '')).replace(/،/g, ',');
+      return /\d,\d{1,2}$/.test(amount);
+    });
   return writesComma ? ',' : decimalSeparator(language);
 }
 
@@ -252,7 +271,9 @@ export function unreadValues(
   if (value === undefined) return [];
   return rows.flatMap((row, index) => {
     const typed = (row[value] ?? '').trim();
-    return typed && readValue(typed, decimal) === undefined ? [{ line: index + 2, typed }] : [];
+    return typed && readValue(typed, decimal) === undefined
+      ? [{ line: index + 2, typed: typed.replace(MARK, '') }]
+      : [];
   });
 }
 
@@ -305,6 +326,8 @@ export interface ImportOptions {
   decimal: string;
   /** Rows that stay out of the import, each with its reason. They count as failed. */
   kept?: ImportFailure[];
+  /** The reason given for a row when the import broke off before the server confirmed it. */
+  unconfirmed: string;
 }
 
 export interface ImportProgress {
@@ -349,10 +372,20 @@ async function withRetries<T>(run: () => Promise<T>, signal?: AbortSignal): Prom
   throw lastError;
 }
 
+export interface ImportResult {
+  progress: ImportProgress;
+  /** The rows that are not imported, or not known to be, in the order of the file. */
+  failures: ImportFailure[];
+  /** Whether it broke off, by the signal or by an error, before every row was confirmed. */
+  stopped: boolean;
+  error?: unknown;
+}
+
 /**
  * Imports a file's data rows in chunks, reporting progress after each one and
  * collecting the rows the server rejected. Stops between chunks when the
- * signal aborts; the rows already sent stay imported.
+ * signal aborts, and at a request that keeps failing; the rows already sent
+ * stay imported, and the others are returned as failures.
  */
 export async function runLeadImport(
   rows: string[][],
@@ -361,7 +394,7 @@ export async function runLeadImport(
   transport: ImportTransport,
   onProgress: (progress: ImportProgress) => void,
   signal?: AbortSignal
-): Promise<{ progress: ImportProgress; failures: ImportFailure[] }> {
+): Promise<ImportResult> {
   const { kept = [] } = options;
   const keptLines = new Set(kept.map(({ line }) => line));
   const ready = rows
@@ -376,36 +409,49 @@ export async function runLeadImport(
     failed: kept.length,
   };
   const failures: ImportFailure[] = [...kept];
-  const started = await withRetries(() => transport.start(options.fileName, ready.length), signal);
-  const id = started.id ?? '';
-  progress.importId = id;
-  onProgress({ ...progress });
-
-  for (let offset = 0; offset < ready.length; offset += CHUNK_SIZE) {
-    if (signal?.aborted) break;
-    const chunk: ImportLeadRow[] = ready
-      .slice(offset, offset + CHUNK_SIZE)
-      .map(({ row, line }) => ({
-        row: line,
-        lead: rowToLead(row, mapping, options.billing, options.decimal),
-      }));
-    const response = await withRetries(
-      () =>
-        transport.send(id, {
-          rows: chunk,
-          duplicates: options.duplicates,
-          assignedTo: options.assignedTo,
-          source: options.source,
-        }),
+  let confirmed = 0;
+  let error: unknown;
+  try {
+    const started = await withRetries(
+      () => transport.start(options.fileName, ready.length),
       signal
     );
-    for (const result of response.results ?? []) countResult(progress, failures, result);
-    progress.sent += chunk.length;
+    const id = started.id ?? '';
+    progress.importId = id;
     onProgress({ ...progress });
+
+    while (confirmed < ready.length && !signal?.aborted) {
+      const chunk: ImportLeadRow[] = ready
+        .slice(confirmed, confirmed + CHUNK_SIZE)
+        .map(({ row, line }) => ({
+          row: line,
+          lead: rowToLead(row, mapping, options.billing, options.decimal),
+        }));
+      const response = await withRetries(
+        () =>
+          transport.send(id, {
+            rows: chunk,
+            duplicates: options.duplicates,
+            assignedTo: options.assignedTo,
+            source: options.source,
+          }),
+        signal
+      );
+      for (const result of response.results ?? []) countResult(progress, failures, result);
+      confirmed += chunk.length;
+      progress.sent += chunk.length;
+      onProgress({ ...progress });
+    }
+    await withRetries(() => transport.finish(id));
+  } catch (caught) {
+    // Giving up between two tries because of the signal is no error.
+    if (!signal?.aborted) error = caught;
   }
-  await withRetries(() => transport.finish(id));
+  const unconfirmed = ready.slice(confirmed);
+  failures.push(...unconfirmed.map(({ line }) => ({ line, error: options.unconfirmed })));
   failures.sort((a, b) => a.line - b.line);
-  return { progress, failures };
+  progress.failed = failures.length;
+  return { progress, failures, stopped: unconfirmed.length > 0, error };
 }
 
 function countResult(
