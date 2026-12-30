@@ -1,5 +1,5 @@
 use crate::domain::resume::{Failure, RegisterSale};
-use crate::domain::PublicSale;
+use crate::domain::{settlement::stored_method, PublicSale};
 use sqlx::{MySql, MySqlConnection, MySqlPool, QueryBuilder};
 
 pub(super) async fn register(
@@ -55,7 +55,7 @@ pub(super) async fn register(
         VALUES (?,?,NULLIF(?,0),NULLIF(?,0),NULLIF(?,0),?,?,'pending',NULLIF(?,0),NULLIF(?,''),?,?,?,?,?,NULLIF(?,''),NULLIF(?,''))")
         .bind(business).bind(business).bind(sale.session_id).bind(edit.table_id).bind(edit.location_id).bind(&number).bind(&edit.r#type)
         .bind(edit.customer_id).bind(&edit.customer_name).bind(staff).bind(format!("{subtotal:.2}")).bind(format!("{tax:.2}")).bind(format!("{total:.2}"))
-        .bind(optional(&sale.payment_method).unwrap_or("cash")).bind(&edit.notes).bind(&edit.kitchen_notes).execute(&mut *tx).await?;
+        .bind(stored_method(optional(&sale.payment_method).unwrap_or("cash"))?).bind(&edit.notes).bind(&edit.kitchen_notes).execute(&mut *tx).await?;
     let id = i64::try_from(result.last_insert_id()).map_err(|_| Failure::Internal)?;
     super::resume::insert_lines(&mut tx, id, &edit).await?;
     if edit.table_id>0&&sqlx::query("UPDATE pos_tables SET status='occupied',current_session_order_id=? WHERE business_id=? AND id=?")
