@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - '.github/scripts/*release_guard.py'
+      - '.github/scripts/*catch_up.py'
+      - '.github/scripts/plan-deploys.sh'
+      - '.github/deploy-targets.json'
+      - '.github/workflows/catch-up.yml'
       - '.github/workflows/*deploy*.yml'
       - '.github/workflows/release*.yml'
 permissions:
@@ -14,8 +18,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s .github/scripts -p test_release_guard.py -v
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
       - name: Validate workflow wiring
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.9 -shellcheck= \
-            .github/workflows/{deploy,deploy-ecs-release,deploy-pages-release,redeploy,release-guard}.yml
+            .github/workflows/{catch-up,deploy,deploy-ecs-release,deploy-pages-release,redeploy,release-guard}.yml

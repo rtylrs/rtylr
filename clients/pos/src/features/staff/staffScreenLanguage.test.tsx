@@ -1,7 +1,7 @@
 /**
- * The staff screen in Arabic: role names are labels (the role id sent to the
- * API is unchanged), and the PIN length error a workflow throws is shown in
- * the cashier's language with the accepted range filled in.
+ * The staff screen in Arabic: it offers only what the till saves, says that the
+ * rest comes from Team, and shows the PIN length error a workflow throws in the
+ * cashier's language with the accepted range filled in.
  */
 import React from "react";
 import {
@@ -74,17 +74,19 @@ describe("staff screen in Arabic", () => {
 
   afterEach(() => cleanup());
 
-  it("labels the role and the editor in Arabic and keeps the role id as the value", async () => {
+  it("offers no role or permission switch and names Team as the place for them", async () => {
     await switchLanguage("ar");
     render(<StaffScreen />);
 
     expect(screen.getByRole("heading", { name: "الموظفون" })).toBeTruthy();
-    expect(await screen.findByText("أمين صندوق")).toBeTruthy();
-
-    fireEvent.click(screen.getByText("Amira"));
-    const option = await screen.findByRole("option", { name: "أمين صندوق" });
-    expect((option as HTMLOptionElement).value).toBe("cashier");
-    expect(screen.getByText("إبطال الطلبات")).toBeTruthy();
+    fireEvent.click(await screen.findByText("Amira"));
+    expect(
+      screen.getByText(
+        "ما يمكن لهذا الموظف فعله، مثل الاسترداد والإبطال، يحدده دوره في صفحة الفريق.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByText("إبطال الطلبات")).toBeNull();
     expect(
       screen.getByPlaceholderText("اتركه فارغًا للإبقاء على الرمز الحالي"),
     ).toBeTruthy();
@@ -107,22 +109,5 @@ describe("staff screen in Arabic", () => {
       ),
     );
     expect(updatePOSUser).not.toHaveBeenCalled();
-  });
-
-  it("explains a limit of 0 and warns when discounts are on without a limit", async () => {
-    await switchLanguage("ar");
-    render(<StaffScreen />);
-    fireEvent.click(await screen.findByText("Amira"));
-
-    expect(screen.getByText("القيمة 0 تعني عدم السماح بأي خصم.")).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
-    fireEvent.click(screen.getByText("تطبيق الخصومات"));
-    expect(screen.queryByRole("alert")).toBeNull();
-    fireEvent.change(screen.getByLabelText("الحد الأقصى للخصم (٪)"), {
-      target: { value: "" },
-    });
-    expect(screen.getByRole("alert").textContent).toBe(
-      "الخصومات مفعّلة لكن الحدّ 0، لذا لا يمكن لهذا الموظف تطبيق أي خصم. حدّد حدًّا أكبر من 0.",
-    );
   });
 });

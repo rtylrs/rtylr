@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { type Contract, type Deal, todayISO } from '../data/model';
 import { useCreateContract, useDealList, useUpdateContract } from '../data/queries';
+import { decimalSeparator, readExactAmount } from '../../../../finance/shared/lib/amountText';
+import { showRefused } from './FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 
 interface Terms {
@@ -35,6 +37,15 @@ function termsOf(contract?: Contract, deal?: Deal): Terms {
   };
 }
 
+const MAX_SEATS = 2147483647;
+
+/** The typed number of seats; an empty field is one seat, anything unclear is null. */
+function readSeats(typed: string, language: string): number | null {
+  if (typed.trim() === '') return 1;
+  const seats = Number(readExactAmount(typed, 0, decimalSeparator(language)) ?? 0);
+  return seats >= 1 && seats <= MAX_SEATS ? seats : null;
+}
+
 /** Drafts a contract (for `deal`, or a won deal picked here) or edits one. */
 const ContractModal: React.FC<{
   open: boolean;
@@ -42,7 +53,7 @@ const ContractModal: React.FC<{
   contract?: Contract;
   deal?: Deal;
 }> = ({ open, onClose, contract, deal }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const create = useCreateContract();
   const update = useUpdateContract();
   const wonDeals = useDealList({ statuses: ['won'], rep: 'all', search: '', sort: 'newest' }, 100);
@@ -66,17 +77,19 @@ const ContractModal: React.FC<{
     event.preventDefault();
     const next: Record<string, string> = {};
     if (!terms.plan.trim()) next.plan = t('crmSales.contracts.needsPlan');
-    const value = parseAmountInput(terms.value);
+    const value = parseAmountInput(terms.value, i18n.language);
     if (value === null || value === '') next.value = t('crmSales.leadForm.badAmount');
+    const seats = readSeats(terms.seats, i18n.language);
+    if (seats === null) next.seats = t('crmSales.contracts.badSeats');
     if (terms.endDate && terms.startDate && terms.endDate < terms.startDate)
       next.endDate = t('crmSales.contracts.endBeforeStart');
-    setErrors(next);
-    if (Object.keys(next).length > 0 || !value) return;
+    showRefused(() => setErrors(next));
+    if (Object.keys(next).length > 0 || !value || seats === null) return;
     const body = {
       plan: terms.plan.trim(),
       value,
       billing: terms.billing,
-      seats: Math.max(1, Number(terms.seats) || 1),
+      seats,
       startDate: terms.startDate || undefined,
       endDate: terms.endDate || undefined,
       signedAt: terms.signedAt || undefined,
@@ -158,7 +171,7 @@ const ContractModal: React.FC<{
           <Field label={t('crmSales.fields.billing')}>
             {(id) => <BillingSelect id={id} value={terms.billing} onChange={set('billing')} />}
           </Field>
-          <Field label={t('crmSales.fields.seats')}>
+          <Field label={t('crmSales.fields.seats')} error={errors.seats}>
             {(id) => (
               <TextInput id={id} inputMode="numeric" value={terms.seats} onChange={set('seats')} />
             )}

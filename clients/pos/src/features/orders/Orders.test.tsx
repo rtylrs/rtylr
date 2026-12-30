@@ -81,6 +81,7 @@ function order(id: string, status: string, createdAt: string, extra: Partial<Ord
   return {
     id,
     sessionId: '4',
+    staffId: '7',
     orderNumber: `ORD-20261202-${id.padStart(4, '0')}`,
     status,
     total: 5,
@@ -463,6 +464,25 @@ describe('POS OrdersScreen', () => {
     });
     expect(screen.getByRole('tab', { name: 'Active 1' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Past' })).toBeTruthy();
+  });
+
+  it('keeps a menu order online once its cash is in a drawer', async () => {
+    const paid = { paymentStatus: 'paid', sessionId: '4' };
+    stubOrders([
+      order('2', 'paid', '2026-11-26T22:11:06Z', { ...paid, staffId: '0' }),
+      order('3', 'paid', '2026-11-26T22:12:00Z', paid),
+    ]);
+    renderOrders('/orders?view=past');
+
+    const label = (id: string) =>
+      within(screen.getByText(id).closest('li') as HTMLElement).queryByText('Online Menu');
+    expect(await screen.findByText('#2')).toBeTruthy();
+    expect(label('#2')).toBeTruthy();
+    expect(label('#3')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Online Menu' }));
+    await waitFor(() => expect(screen.queryByText('#3')).toBeNull());
+    expect(screen.getByText('#2')).toBeTruthy();
   });
 
   it('scopes by open register session when This Shift is selected', async () => {

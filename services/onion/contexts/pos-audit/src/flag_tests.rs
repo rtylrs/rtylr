@@ -1,6 +1,6 @@
 use crate::{
     application::flags::FlagCheck,
-    domain::Filter,
+    domain::{Filter, Visibility},
     infrastructure::{flags::FlagStore, people::Reviewers, Logs},
 };
 use onion_identity::{application::IdentityService, infrastructure::IdentityRepository};
@@ -434,7 +434,7 @@ async fn a_cashier_does_not_see_flags_among_their_own_lines() {
     shop.void(cashier, 4).await;
     shop.run().await;
     let logs = Logs(pool.clone());
-    let read = |visibility: &'static str| {
+    let read = |visibility: Visibility| {
         let now = chrono::Utc::now();
         let filter = Filter::parse(ListAuditRequest {
             from: (now - chrono::Duration::days(1)).to_rfc3339(),
@@ -444,9 +444,10 @@ async fn a_cashier_does_not_see_flags_among_their_own_lines() {
             ..Default::default()
         })
         .unwrap();
-        let page = logs.page(shop.id, filter, visibility);
+        let logs = &logs;
+        let business = shop.id;
         async move {
-            let page = page.await.unwrap().logs;
+            let page = logs.page(business, filter, &visibility).await.unwrap().logs;
             (
                 page.iter()
                     .filter(|l| l.action == "history.flagged")
@@ -455,8 +456,12 @@ async fn a_cashier_does_not_see_flags_among_their_own_lines() {
             )
         }
     };
-    assert_eq!(read("location").await, (1, 4));
-    assert_eq!(read("own").await, (0, 4));
+    assert_eq!(read(Visibility::Locations(vec![shop.here])).await, (1, 4));
+    let own = Visibility::Own {
+        location: shop.here,
+        employee: cashier,
+    };
+    assert_eq!(read(own).await, (0, 4));
 }
 
 #[tokio::test]

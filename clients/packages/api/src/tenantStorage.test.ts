@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment jsdom-at-run
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   capturePinnedBusinessId,

@@ -25,6 +25,9 @@ import {
   persistResumedOrder,
 } from "../../../orders/orderCompatWorkflow";
 import { useOrderTrade } from "../../../orders/useOrderTrade";
+import { closePaidCart, isPaidOrder, type PaidCart } from "../../../orders/paidCart";
+import { PaidCartNotice } from "../../../orders/PaidCartNotice";
+import { pendingGiftForMutation } from "../../../payment/giftSettlement";
 import { errorText } from "../../../../shared/utils/translatableError";
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
@@ -158,6 +161,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
   const [confirmClear, setConfirmClear] = useState(false);
   const [notingItemId, setNotingItemId] = useState<string | null>(null);
   const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [paidCart, setPaidCart] = useState<PaidCart | null>(null);
 
   const handleUpdateQuantity = useCallback(
     (id: string, quantity: number) => {
@@ -226,9 +230,11 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
     };
     setSubmittingOrder(true);
     try {
-      await trade.run(async ({ sessionId, locationId, detail, write }) => {
+      const paid = await trade.run(async ({ sessionId, locationId, check, detail, saved: readSaved, write }) => {
         if (serverOrderId) {
-          const saved = await detail(serverOrderId);
+          const read = await readSaved(serverOrderId);
+          if (isPaidOrder(read) && !pendingGiftForMutation(serverOrderId)) return closePaidCart(read, check);
+          const saved = await detail(serverOrderId, read);
           const payload = buildResumeOrderPayload({
             ...order, orderId: serverOrderId, locationId: Number(saved.locationId ?? 0),
           });
@@ -243,7 +249,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
 
         const current = useCartStore.getState();
         if (!trade.current() || current.localOrderId !== submitted.localOrderId ||
-            current.serverOrderId !== submitted.serverOrderId) return;
+            current.serverOrderId !== submitted.serverOrderId) return null;
         if (current !== submitted) {
           toast.success(t("pos.order.savedKeptChanges"));
         } else {
@@ -251,7 +257,11 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
           toast.success(t("pos.order.savedToOrders"));
         }
         navigate("/orders");
+        return null;
       });
+      if (!paid) return;
+      setPaidCart(paid);
+      if (paid.closed) toast.success(t("payment.alreadyPaid.closed", { number: paid.number }));
     } catch (error) {
       if (trade.current()) toast.error(errorText(error, t, "pos.order.completeFailed"));
     } finally {
@@ -359,6 +369,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
 
       {items.length > 0 && (
         <div className="border-t border-pos-border p-4 space-y-3 shrink-0">
+          <PaidCartNotice paid={paidCart} />
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between text-pos-muted">
               <span>{t("pos.order.subtotal")}</span>

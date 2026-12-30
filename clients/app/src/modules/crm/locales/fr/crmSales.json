@@ -194,7 +194,7 @@
     "sourceHint": "D'où vient le prospect, par exemple une liste ou un salon.",
     "needsName": "Saisissez une entreprise ou le nom d'une personne.",
     "badEmail": "Cette adresse e-mail ne semble pas valide.",
-    "badAmount": "Saisissez un montant comme 1500 ou 1500.50."
+    "badAmount": "Saisissez un nombre avec deux décimales au maximum, par exemple 8,50 ou 1500."
   },
   "leadDetail": {
     "contact": "Coordonnées",
@@ -445,6 +445,7 @@
     "saved": "Contrat enregistré",
     "loadFailed": "Les contrats n'ont pas pu être chargés",
     "needsPlan": "Indiquez ce qui a été vendu.",
+    "badSeats": "Saisissez un nombre entier de postes, par exemple 5.",
     "endBeforeStart": "La date de fin est antérieure à la date de début.",
     "dealHint": "Les contrats proviennent généralement d'une affaire gagnée.",
     "noDeal": "Aucune affaire",

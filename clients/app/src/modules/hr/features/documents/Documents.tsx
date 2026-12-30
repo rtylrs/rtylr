@@ -12,7 +12,8 @@ import {
   useDeleteDocument,
   useExpiringDocuments,
 } from '../../shared/hooks/useHrExtras';
-import { useStaff } from '../staff/useStaff';
+import { useAllEmployees } from '../../shared/hooks/queries/useEmployees';
+import { canHrPermission } from '../../shared/lib/hrPermissions';
 import {
   Card,
   SectionHeader,
@@ -32,23 +33,30 @@ const Documents: React.FC = () => {
   const isMobile = useIsMobile(900);
   const { data, isLoading, refetch } = useDocuments();
   const { data: expiring = [] } = useExpiringDocuments(30);
-  const { data: staff = [] } = useStaff();
+  const canManage = canHrPermission('hr:employees:manage');
+  const { data: employees = [] } = useAllEmployees({ enabled: canManage });
   const add = useAddDocument();
   const del = useDeleteDocument();
 
-  const [staffId, setStaffId] = useState(0);
+  const [employeeId, setEmployeeId] = useState(0);
   const [type, setType] = useState<(typeof TYPES)[number]>('Other');
   const [deleteId, setDeleteId] = useState<number | null>(null);
 
   const onFile = (f: { name: string; sizeKb: number; url: string }): void => {
-    if (!staffId) {
+    const who = employees.find((employee) => Number(employee.id) === employeeId);
+    if (!who) {
       toast.error(t('hrDocuments.selectEmployeeFirst'));
       return;
     }
-    const who = staff.find((s) => s.id === staffId);
-    if (!who) return;
     add.mutate(
-      { staffId: who.id, staffName: who.name, name: f.name, type, sizeKb: f.sizeKb, url: f.url },
+      {
+        staffId: employeeId,
+        staffName: who.displayName ?? '',
+        name: f.name,
+        type,
+        sizeKb: f.sizeKb,
+        url: f.url,
+      },
       { onSuccess: () => toast.success(t('hrDocuments.uploaded')) }
     );
   };
@@ -94,36 +102,48 @@ const Documents: React.FC = () => {
           </Card>
         )}
 
-        <div
-          style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 16 }}
-        >
-          <div>
-            <Label guide="hr.documents.upload">{t('hrDocuments.filterEmployee')}</Label>
-            <Select value={staffId} onChange={(e) => setStaffId(Number(e.target.value))}>
-              <option value={0}>{t('hrDocuments.filterSelect')}</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label>{t('hrDocuments.filterType')}</Label>
-            <Select
-              value={type}
-              onChange={(e) => setType(e.target.value as (typeof TYPES)[number])}
+        {canManage && (
+          <>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                gap: 16,
+              }}
             >
-              {TYPES.map((docType) => (
-                <option key={docType} value={docType}>
-                  {docType}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+              <div>
+                <Label guide="hr.documents.upload">{t('hrDocuments.filterEmployee')}</Label>
+                <Select
+                  aria-label={t('hrDocuments.filterEmployee')}
+                  value={employeeId}
+                  onChange={(e) => setEmployeeId(Number(e.target.value))}
+                >
+                  <option value={0}>{t('hrDocuments.filterSelect')}</option>
+                  {employees.map((employee) => (
+                    <option key={employee.id} value={employee.id}>
+                      {employee.displayName}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label>{t('hrDocuments.filterType')}</Label>
+                <Select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as (typeof TYPES)[number])}
+                >
+                  {TYPES.map((docType) => (
+                    <option key={docType} value={docType}>
+                      {docType}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
 
-        <DocumentUpload onFile={onFile} />
+            <DocumentUpload onFile={onFile} />
+          </>
+        )}
 
         {isLoading ? (
           <Skeleton height={200} />
@@ -161,7 +181,7 @@ const Documents: React.FC = () => {
                       >
                         <GuideBeside
                           guide="hr.documents.delete"
-                          enabled={index === 0}
+                          enabled={canManage && index === 0}
                           className="gap-4 pe-5 min-h-11"
                         >
                           {header}
@@ -189,19 +209,21 @@ const Documents: React.FC = () => {
                         {d.uploadedAt}
                       </td>
                       <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteId(d.id)}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--hr-error)',
-                          }}
-                          aria-label={t('hrCommon.delete')}
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteId(d.id)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              cursor: 'pointer',
+                              color: 'var(--hr-error)',
+                            }}
+                            aria-label={t('hrCommon.delete')}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

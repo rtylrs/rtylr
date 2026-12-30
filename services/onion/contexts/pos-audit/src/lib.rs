@@ -14,3 +14,9 @@ mod flag_tests;
 
 #[cfg(test)]
 mod people_tests;
+
+#[cfg(test)]
+mod read_tests;
+
+#[cfg(test)]
+mod search_tests;

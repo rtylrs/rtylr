@@ -19,4 +19,4 @@ sources:
   - services/onion/contexts/hr-leave/src/api.rs
 ---
 
-This profile looks for the first matching email among the first 100 employee records. If you have access but cannot see the balances, the matching employee may be outside that list. Check the email and the employee’s leave record before assuming there are no days left.
+This profile looks for the first employee record with the same email. If you have access but cannot see the balances, the two emails may differ. Check the email and the employee’s leave record before assuming there are no days left.

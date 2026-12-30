@@ -152,7 +152,8 @@ export function getPortalCommands(
       });
     }
   };
-  addPages([...rawNavItems, { key: 'notifications', path: '/notifications', icon: Bell }], 'home');
+  const homePages = withoutFlaggedOff(rawNavItems, navFlags);
+  addPages([...homePages, { key: 'notifications', path: '/notifications', icon: Bell }], 'home');
   addPages([...menuNavItems], 'menu');
   addPages([...financeNavItems], 'finance', 'financeNav');
   addPages([...hrNavItems], 'hr', 'hrNav');
