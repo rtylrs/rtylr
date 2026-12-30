@@ -15,6 +15,7 @@ const server = vi.hoisted(() => ({
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 const earnPoints = vi.hoisted(() => vi.fn());
 const print = vi.hoisted(() => vi.fn());
+const openDrawer = vi.hoisted(() => vi.fn());
 
 vi.mock('@voxire/api', async (original) => ({
   ...(await original<typeof import('@voxire/api')>()),
@@ -32,7 +33,11 @@ vi.mock('../menu-items/useMenuItems', () => ({
   useMenuItems: () => ({ items: [], categories: [] }),
 }));
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn(() => Promise.resolve()) } }));
-vi.mock('./paymentHardware', () => ({ printReceiptAndOpenDrawer: print, openDrawer: vi.fn(), drawerHasOwnCommand: () => false }));
+vi.mock('./paymentHardware', async (original) => ({
+  ...(await original<typeof import('./paymentHardware')>()),
+  printReceiptAndOpenDrawer: print,
+  openDrawer,
+}));
 vi.mock('../loyalty/loyaltyWorkflow', () => ({ earnPointsAfterPayment: earnPoints }));
 vi.mock('../rennili/counterTicket', () => ({
   isCounterTicketOrder: () => false,
@@ -202,6 +207,7 @@ beforeEach(() => {
   server.persistResumedOrder.mockResolvedValue(undefined);
   earnPoints.mockResolvedValue(null);
   print.mockResolvedValue({ kind: 'ok' });
+  openDrawer.mockResolvedValue({ kind: 'ok' });
 });
 
 afterEach(() => {
@@ -376,13 +382,27 @@ describe('leaving the payment screen while the server is answering', () => {
     }
   );
 
-  it('tells the change and that the drawer has to be opened by hand', async () => {
+  it('tells the change, and to open the drawer by hand where the till cannot', async () => {
     const answer = await chargeThenLeave('/payment', 10);
     await goBackToSale();
     answer.ok();
     await waitFor(() => expect(toastMock.success).toHaveBeenCalled());
     expect(paidDetails()).toMatch(/^Change: \$6\.00\. Open the cash drawer by hand\. /);
     expect(paidDetails()).toContain('Receipts');
+  });
+
+  it('prints and opens the drawer by itself where the till can', async () => {
+    useSettingsStore.setState((state) => ({
+      features: { ...state.features, cashDrawer: true },
+      printer: { ...state.printer, name: 'Front', transport: 'windows', cashDrawerKick: true },
+    }));
+    const answer = await chargeThenLeave('/payment', 10);
+    await goBackToSale();
+    answer.ok();
+    await waitFor(() => expect(print).toHaveBeenCalledOnce());
+    expect(openDrawer).toHaveBeenCalledOnce();
+    expect(paidDetails()).toBe('Change: $6.00. Its receipt is under Receipts.');
+    expect(where()).toBe('/');
   });
 
   const DOLLAR: TillCurrency = { code: 'USD', minorUnits: 2, rate: '1' };
