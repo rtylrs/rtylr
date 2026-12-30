@@ -18,4 +18,4 @@ sources:
   - services/onion/contexts/hr-staff/src/infrastructure.rs
 ---
 
-The file uploads before this screen checks the employee selection. The document is saved under the employee record you choose. Saving requires employee management permission. The picker only shows names, so check the employee and the document type before choosing a file.
+Choose the employee first. Until then no file can be picked or dropped here, and nothing is sent. The document is saved under the employee record you choose. Saving requires employee management permission. The picker only shows names, so check the employee and the document type before choosing a file.
