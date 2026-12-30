@@ -248,6 +248,8 @@
       "note": "Note: {{note}}",
       "noItems": "No items were returned for this order.",
       "addPayment": "Add Payment",
+      "part": "Part {{n}} of {{total}}: {{amount}}",
+      "partsChanged": "The order total is now {{total}}, so the parts no longer add up. Enter each amount here.",
       "remove": "Remove",
       "finalize": "Finalize {{amount}}",
       "lineCount_one": "{{count}} line",
@@ -255,7 +257,6 @@
     },
     "split": {
       "currentOrder": "Current order",
-      "onlySeat": "Only seat-based splits can be confirmed right now.",
       "failed": "Failed to split order",
       "mode": {
         "seat": "By seat",
@@ -268,8 +269,12 @@
       "splitN": "Split {{n}}",
       "sum": "Sum: {{sum}} / {{total}}",
       "mustMatch": "(must match the total)",
-      "itemsHint": "Tap items in the Terminal to assign to a split; switch to \"By seat\" for full assignment.",
-      "switchToSeat": "Switch to By seat to confirm the split",
+      "itemsHint": "Each line goes to one split. To share a line, split by amount.",
+      "needsTwo": "Put items in at least two splits to confirm.",
+      "emptyPart": "Every part needs an amount.",
+      "twoDecimals": "An amount can have two decimals at most.",
+      "saved": "Order saved. Take each part, then finalize.",
+      "discounted": "This order has a discount, which a split by seat or items would lose. Split it by amount.",
       "splitting": "Splitting…",
       "confirm": "Confirm Split",
       "done_one": "Split into {{count}} ticket. Opening ticket 1 of {{count}}.",
@@ -503,10 +508,6 @@
       },
       "guests": "{{guests}}/{{seats}} guests",
       "server": "Server: {{name}}"
-    },
-    "tip": {
-      "title": "Tip",
-      "custom": "Custom"
     },
     "categoryTabs": {
       "all": "All"
@@ -1174,9 +1175,6 @@
     "tax": {
       "title": "Tax",
       "rate": "Tax rate (%)"
-    },
-    "tips": {
-      "title": "Tip Presets"
     },
     "receipt": {
       "title": "Receipt",

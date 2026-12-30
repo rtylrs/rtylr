@@ -1,7 +1,8 @@
 use super::{parse_date_strict, Ranking};
 use crate::register::*;
-use chrono::{DateTime, Days, NaiveDateTime, NaiveTime, Utc};
+use chrono::{DateTime, Days, NaiveDateTime, Utc};
 use chrono_tz::Tz;
+use onion_platform::dates::day_bounds;
 use onion_pos_sessions::domain::{minor_units, CurrencyAmount as Money};
 pub mod waste;
 use std::collections::BTreeMap;
@@ -161,15 +162,10 @@ impl Window {
         if first > last {
             return None;
         }
-        let midnight = |d: chrono::NaiveDate| {
-            d.and_time(NaiveTime::MIN)
-                .and_local_timezone(tz)
-                .earliest()
-                .map(|t| t.naive_utc())
-        };
+        let (start, end) = day_bounds(first, last, tz);
         Some(Self {
-            start: midnight(first)?,
-            end: midnight(last.succ_opt()?)?,
+            start,
+            end,
             from: first.to_string(),
             to: last.to_string(),
             timezone: tz.name().into(),
