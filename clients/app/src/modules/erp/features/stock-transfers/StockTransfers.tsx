@@ -57,7 +57,6 @@ const inputStyle: React.CSSProperties = {
 };
 
 const lineInputStyle: React.CSSProperties = { ...inputStyle, width: 'auto' };
-const quantityInputStyle: React.CSSProperties = { ...inputStyle, width: '5rem' };
 
 const PROBLEM_BORDER = '1px solid var(--erp-danger)';
 
@@ -499,18 +498,19 @@ const StockTransfers: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                  <NumberField
-                    value={item.quantity}
-                    onChange={(quantity) =>
-                      setNewItems((prev) =>
-                        prev.map((it, i) => (i === idx ? { ...it, quantity } : it))
-                      )
-                    }
-                    aria-label={`Quantity for transfer item ${idx + 1}`}
-                    placeholder="Qty"
-                    className="min-w-0 flex-1 sm:flex-none"
-                    {...field('quantity', quantityInputStyle)}
-                  />
+                  <div className="min-w-0 flex-1 sm:w-20 sm:flex-none">
+                    <NumberField
+                      value={item.quantity}
+                      onChange={(quantity) =>
+                        setNewItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, quantity } : it))
+                        )
+                      }
+                      aria-label={`Quantity for transfer item ${idx + 1}`}
+                      placeholder="Qty"
+                      {...field('quantity', lineInputStyle)}
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
