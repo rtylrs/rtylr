@@ -64,12 +64,18 @@ const CareersAdmin: React.FC<Props> = ({ openNew = false, onNewClosed }): React.
                 {t('recruitAdmin.careers.heading')}
               </h1>
             </GuideBeside>
-            <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
-              {t('recruitAdmin.careers.roleCount', { count: careers.length })} ·{' '}
-              {t('recruitAdmin.careers.publishedCount', {
-                count: careers.filter((c) => c.isPublished).length,
-              })}
-            </p>
+            <GuideBeside
+              guide="recruit.careers.archive"
+              enabled={canManage && !isLoading && careers.length > 0}
+              className="gap-4 pe-5 min-h-11"
+            >
+              <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
+                {t('recruitAdmin.careers.roleCount', { count: careers.length })} ·{' '}
+                {t('recruitAdmin.careers.publishedCount', {
+                  count: careers.filter((c) => c.isPublished).length,
+                })}
+              </p>
+            </GuideBeside>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {slug && (
@@ -132,15 +138,7 @@ const CareersAdmin: React.FC<Props> = ({ openNew = false, onNewClosed }): React.
                   <Th>{t('recruitAdmin.careers.colDepartment')}</Th>
                   <Th>{t('recruitAdmin.careers.colLocation')}</Th>
                   <Th>{t('recruitAdmin.careers.colStatus')}</Th>
-                  <Th align="right">
-                    <GuideBeside
-                      guide="recruit.careers.archive"
-                      enabled={canManage}
-                      className="gap-4 pe-5 min-h-11"
-                    >
-                      {t('recruitAdmin.careers.colActions')}
-                    </GuideBeside>
-                  </Th>
+                  <Th align="right">{t('recruitAdmin.careers.colActions')}</Th>
                 </tr>
               </thead>
               <tbody>
