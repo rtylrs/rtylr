@@ -3,12 +3,8 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
-import {
-  fetchHistoryPage,
-  type HistoryGroup,
-  type HistoryLine,
-  type HistoryScope,
-} from './historyApi';
+import type { HistoryGroup, HistoryLine, HistoryScope } from '@voxire/utils/pos-history';
+import { fetchHistoryPage } from './historyApi';
 
 export interface HistoryFilters {
   day: string;

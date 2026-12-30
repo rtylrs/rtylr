@@ -1846,7 +1846,8 @@
         "cash": "نقدًا",
         "card": "بطاقة",
         "online": "عبر الإنترنت",
-        "split": "دفع مقسّم"
+        "split": "دفع مقسّم",
+        "on_account": "على الحساب"
       },
       "review_status": {
         "none": "غير مطلوبة",
@@ -1946,6 +1947,8 @@
       "device_terminal_removed": "أُزيلت نقطة بيع",
       "device_settings_changed": "تعديل الإعدادات",
       "device_synced_late": "وصلت إلى الخادم متأخرة",
+      "sale_cash_rate_flagged": "أُحيل سعر صرف عملية بيع إلى المراجعة",
+      "gift_card_settled": "دفع ببطاقة هدية",
       "order_changed": "تعديل طلب",
       "order_driver_assigned": "تعيين سائق",
       "order_driver_changed": "تغيير السائق",
