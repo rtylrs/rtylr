@@ -167,7 +167,7 @@ pub(super) async fn settle(
     let raw_total = row
         .try_get::<Option<String>, _>("total")?
         .unwrap_or_default();
-    let total = raw_total.parse().unwrap_or_default();
+    let total = raw_total.parse::<f64>().ok();
     let payment = row
         .try_get::<Option<String>, _>("payment_status")?
         .unwrap_or_default();
@@ -201,10 +201,17 @@ pub(super) async fn settle(
             ));
         }
     }
+    let status: &str = row.try_get("status")?;
+    // A total that cannot be read is an error, never 0.
+    // An order that is paid already is told so by `tender`.
+    if total.is_none() && payment != "paid" && status != "paid" {
+        eprintln!("could not read the total of POS order {id} for business {business}");
+        return Err(Failure::Invalid("Order total could not be read"));
+    }
     let amounts = tender(
-        row.try_get("status")?,
+        status,
         &payment,
-        total,
+        total.unwrap_or_default(),
         &p.payment_method,
         p.amount_paid.unwrap_or_default(),
         p.cash_amount,
