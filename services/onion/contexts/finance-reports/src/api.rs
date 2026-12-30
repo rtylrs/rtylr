@@ -64,7 +64,7 @@ async fn dashboard(
     let b = business(&s, &u, "finance:reports:view").await?;
     let result = s
         .store
-        .dashboard(b, chrono::Utc::now().date_naive())
+        .dashboard(b, onion_platform::invoices::today(b))
         .await
         .map_err(|_| failed("Failed to get finance dashboard"))?;
     Ok(json_response(StatusCode::OK, &result))

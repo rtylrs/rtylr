@@ -1,6 +1,7 @@
 use super::Store;
 use crate::domain::Range;
 use chrono::{Months, NaiveDate};
+use onion_platform::invoices::LATE;
 use voxie_contracts::contracts::finance::dashboard::v1::types::*;
 
 impl Store {
@@ -46,12 +47,12 @@ impl Store {
             sqlx::query_as::<_,(f64,i64)>("SELECT CAST(COALESCE(SUM(CASE WHEN source_type IS NOT NULL AND currency=original_currency THEN 0 ELSE amount END),0) AS DOUBLE),COUNT(*) FROM finance_expenses WHERE business_id=? AND status='pending' AND expense_date BETWEEN '1000-01-01' AND '9999-12-31'").bind(b).fetch_one(&self.0).await
         };
         let receivable = async {
-            sqlx::query_as::<_,(f64,f64,i64)>("SELECT CAST(COALESCE(SUM(IF(status IN ('sent','viewed','partial','overdue'),amount_due,0)),0) AS DOUBLE),
-            CAST(COALESCE(SUM(IF(status IN ('sent','viewed','partial','overdue') AND due_date<? AND amount_due>0,amount_due,0)),0) AS DOUBLE),
-            COUNT(IF(due_date<? AND amount_due>0,1,NULL)) FROM finance_invoices WHERE business_id=? AND status IN ('sent','viewed','partial','overdue')").bind(today).bind(today).bind(b).fetch_one(&self.0).await
+            sqlx::query_as::<_,(f64,f64,i64)>(sqlx::AssertSqlSafe(format!("SELECT CAST(COALESCE(SUM(amount_due),0) AS DOUBLE),
+            CAST(COALESCE(SUM(IF({LATE},amount_due,0)),0) AS DOUBLE),
+            COUNT(IF({LATE},1,NULL)) FROM finance_invoices WHERE business_id=? AND status IN ('sent','viewed','partial','overdue')"))).bind(today).bind(today).bind(b).fetch_one(&self.0).await
         };
         let overdue = async {
-            sqlx::query_as::<_,(i64,String,String,f64,NaiveDate)>("SELECT id,invoice_number,client_name,CAST(COALESCE(amount_due,0) AS DOUBLE),due_date FROM finance_invoices WHERE business_id=? AND status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND due_date<? ORDER BY due_date,id LIMIT 5").bind(b).bind(today).fetch_all(&self.0).await
+            sqlx::query_as::<_,(i64,String,String,f64,NaiveDate)>(sqlx::AssertSqlSafe(format!("SELECT id,invoice_number,client_name,CAST(amount_due AS DOUBLE),due_date FROM finance_invoices WHERE business_id=? AND {LATE} ORDER BY due_date,id LIMIT 5"))).bind(b).bind(today).fetch_all(&self.0).await
         };
         let activity = async {
             sqlx::query_as::<_,(String,i64,String,f64,NaiveDate,String)>("(SELECT 'expense' kind,id,description,CAST(amount AS DOUBLE),expense_date activity_date,status FROM finance_expenses WHERE business_id=? AND status<>'rejected' ORDER BY expense_date DESC,id DESC LIMIT 8)

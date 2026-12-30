@@ -57,7 +57,11 @@ impl Store {
             flow.project_time(b, id, windows(now)),
             async {
                 Ok(if finance {
-                    Some(reports.project_invoices(b, id).await?)
+                    Some(
+                        reports
+                            .project_invoices(b, id, onion_platform::invoices::today(b))
+                            .await?,
+                    )
                 } else {
                     None
                 })

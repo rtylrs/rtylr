@@ -88,6 +88,7 @@ async fn lifetime_totals_read_two_and_three_decimals() -> sqlx::Result<()> {
     let options: sqlx::mysql::MySqlConnectOptions = url.parse()?;
     let pool = sqlx::MySqlPool::connect_with(options.database("threedecimalreports")).await?;
     let store = Store(pool.clone());
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 2, 1).unwrap();
     for scale in [2, 3] {
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "ALTER TABLE finance_invoices MODIFY total decimal(19,{scale}), MODIFY amount_paid decimal(19,{scale}), MODIFY amount_due decimal(19,{scale})"
@@ -104,7 +105,7 @@ async fn lifetime_totals_read_two_and_three_decimals() -> sqlx::Result<()> {
             (100.1, 40.5, 59.6),
             "scale {scale}"
         );
-        assert_eq!(store.project_invoices(1, 7).await?.1, 10_010);
+        assert_eq!(store.project_invoices(1, 7, today).await?.1, 10_010);
     }
     sqlx::query("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,issue_date,due_date,status,total) VALUES(1,1,'3','A','2026-01-01','2026-01-01','paid',1.235)")
         .execute(&pool).await?;
