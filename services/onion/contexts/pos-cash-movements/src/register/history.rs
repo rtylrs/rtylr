@@ -137,6 +137,31 @@ pub async fn voided(
         .bind(e.id).bind(reason).bind(note.unwrap_or_default()).bind(state.to_string()).bind(after.to_string()).bind(format!("register.entry.voided:{}", e.id)).bind(corrects).execute(conn).await?;
     Ok(())
 }
+/// Writes that a manager adjusted the drawer, inside the adjustment's own
+/// transaction. The line is about the manager and keeps their name, so it still
+/// says who approved it after they leave.
+pub async fn adjusted(conn: &mut sqlx::MySqlConnection, e: &CashMovement) -> sqlx::Result<()> {
+    let name: Option<String> =
+        sqlx::query_scalar("SELECT name FROM pos_users WHERE business_id=? AND id=?")
+            .bind(e.business_id)
+            .bind(e.pos_user_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let mut state = snapshot(e)?;
+    if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
+        state["approved_by"] = json!(name);
+    }
+    write(
+        &mut *conn,
+        e,
+        "register.entry.recorded",
+        &reason(e),
+        "",
+        state,
+    )
+    .await?;
+    flagged(conn, e).await
+}
 /// Who decided on an entry, and how.
 pub struct Reviewed<'a> {
     pub status: &'a str,
@@ -214,7 +239,10 @@ pub async fn safe_flagged(
     )
     .await
 }
-async fn flagged(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
+async fn flagged<'c>(
+    conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,
+    e: &CashMovement,
+) -> sqlx::Result<()> {
     if let Some(flag) = &e.rate_flag {
         let gap = e
             .exchange_rate
@@ -224,7 +252,7 @@ async fn flagged(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
         let state = compact(
             json!({"currency":e.currency,"flag":flag,"exchange_rate":e.exchange_rate,"server_exchange_rate":e.server_exchange_rate,"gap_percent":gap}),
         );
-        write(pool, e, "register.entry.rate_flagged", flag, "", state).await?;
+        write(conn, e, "register.entry.rate_flagged", flag, "", state).await?;
     }
     Ok(())
 }

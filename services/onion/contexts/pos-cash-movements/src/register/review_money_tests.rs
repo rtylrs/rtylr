@@ -103,7 +103,7 @@ impl Drawer<'_> {
             business_id: B,
             staff_id: DEVICE,
             closing_float: 0.0,
-            counts: vec![],
+            ..Default::default()
         };
         let counts = self
             .sessions

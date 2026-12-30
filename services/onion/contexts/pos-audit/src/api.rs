@@ -1,6 +1,7 @@
 use crate::{
     application::{scope, History},
     domain::Filter,
+    infrastructure::took_too_long,
 };
 use axum::{
     extract::{RawQuery, Request, State},
@@ -23,7 +24,22 @@ pub fn router(history: History) -> Router {
         .route("/pos/register-slip/v1/prints", post(crate::slip::record))
         .with_state(Arc::new(history))
 }
-async fn list(
+/// Why a page could not be read. A search that ran out of time is the reader's to narrow. It is
+/// no 504: the proxy in front of the API replaces that answer with a page of its own.
+pub(crate) fn unread(error: &sqlx::Error) -> Response {
+    if took_too_long(error) {
+        return json_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &serde_json::json!({
+                "code": "history_search_too_long",
+                "message": "This search took too long. Try again or narrow it down.",
+            }),
+        );
+    }
+    ApiError::internal("Failed to list History").into_response()
+}
+
+pub(crate) async fn list(
     State(s): State<Arc<History>>,
     Extension(user): Extension<AuthUser>,
     RawQuery(query): RawQuery,
@@ -42,6 +58,10 @@ async fn list(
         entity_type: text("entity_type"),
         limit: parse_query_i32(raw, "limit")?,
         cursor: text("cursor"),
+        min_amount: text("min_amount"),
+        max_amount: text("max_amount"),
+        currency: text("currency"),
+        person: text("person"),
     };
     let mut checks = ContractChecks::default();
     checks.required("from", &req.from);
@@ -67,6 +87,10 @@ async fn list(
     let actor =
         onion_pos_orders::api::till_actor(&s.orders, &s.gate, &user, b, location, request).await?;
     let visibility = scope(&actor, &mut filter).ok_or_else(denied)?;
-    let page = s.logs.page(b, filter, visibility).await.map_err(failed)?;
+    let page = s
+        .logs
+        .page(b, filter, &visibility)
+        .await
+        .map_err(|error| unread(&error))?;
     Ok(json_response(StatusCode::OK, &page))
 }
