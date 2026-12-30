@@ -13,8 +13,8 @@ export function roundCents(amount: number): number {
 }
 
 /**
- * A total in cents as the server stores it: 4.995 is 5.00 there, where
- * roundCents gives 4.99. Less than the stored total is refused.
+ * A total in cents: 4.995 is 5.00, as on the server, where roundCents gives
+ * 4.99. Only an exact half can differ: 4.125 is 4.13 here and 4.12 there.
  */
 export function roundTotal(total: number): number {
   return Number(total.toFixed(2));
