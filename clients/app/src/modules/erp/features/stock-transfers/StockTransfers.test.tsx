@@ -179,7 +179,9 @@ describe('StockTransfers', () => {
     fireEvent.change(selects[0], { target: { value: '1' } });
     fireEvent.change(selects[1], { target: { value: '2' } });
     fireEvent.change(selects[2], { target: { value: '11' } });
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Quantity for transfer item 1' }), {
+      target: { value: '3' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Create Draft' }));
 
     await waitFor(() =>
@@ -196,7 +198,7 @@ describe('StockTransfers', () => {
     const product = (number: number) =>
       screen.getByRole('combobox', { name: `Product for transfer item ${number}` });
     const quantity = (number: number) =>
-      screen.getByRole('spinbutton', { name: `Quantity for transfer item ${number}` });
+      screen.getByRole('textbox', { name: `Quantity for transfer item ${number}` });
     const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Create Draft' }));
 
     beforeEach(() => {
@@ -292,7 +294,9 @@ describe('StockTransfers', () => {
       expect(within(line(2)).queryByRole('option', { name: 'Widget (W-11)' })).toBeNull();
 
       fireEvent.change(line(2), { target: { value: '12' } });
-      const [first, second] = screen.getAllByRole('spinbutton');
+      const [first, second] = screen.getAllByRole('textbox', {
+        name: /^Quantity for transfer item/,
+      });
       fireEvent.change(first, { target: { value: '3' } });
       fireEvent.change(second, { target: { value: '4' } });
       search('');
