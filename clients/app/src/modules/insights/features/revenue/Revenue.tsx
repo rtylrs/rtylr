@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { TrendingUp, ArrowUpRight, ArrowDownRight, PieChart } from 'lucide-react';
@@ -177,9 +178,11 @@ const Revenue: React.FC = (): React.JSX.Element => {
       <HelmetContainer title={t('insights.revenue.metaTitle')} />
       <div ref={chartScope} className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-            {t('insights.revenue.title')}
-          </h1>
+          <GuideBeside guide="insights.revenue" className="gap-4 pe-5 min-h-11">
+            <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+              {t('insights.revenue.title')}
+            </h1>
+          </GuideBeside>
           <p className="text-sm mt-0.5" style={{ color: 'var(--hub-text-muted)' }}>
             {t('insights.revenue.subtitle')}
           </p>
@@ -204,9 +207,11 @@ const Revenue: React.FC = (): React.JSX.Element => {
             className="rounded-xl p-5"
             style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
           >
-            <p className="text-xs font-medium" style={{ color: 'var(--hub-text-muted)' }}>
-              {t('insights.revenue.currentPeriod')}
-            </p>
+            <GuideBeside guide="insights.revenue.comparison" className="gap-4 pe-5 min-h-11">
+              <p className="text-xs font-medium" style={{ color: 'var(--hub-text-muted)' }}>
+                {t('insights.revenue.currentPeriod')}
+              </p>
+            </GuideBeside>
             <p className="text-2xl font-bold mt-1" style={{ color: 'var(--hub-text)' }}>
               {current === 0 ? NO_DATA : formatMoney(current, currency)}
             </p>
@@ -297,9 +302,11 @@ const Revenue: React.FC = (): React.JSX.Element => {
         className="rounded-xl p-5"
         style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
       >
-        <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.revenue.byApp')}
-        </h2>
+        <GuideBeside guide="insights.revenue.sources" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.revenue.byApp')}
+          </h2>
+        </GuideBeside>
         {byAppLoading ? (
           <SkeletonBlock className="h-44 w-full" />
         ) : byAppFailed ? (

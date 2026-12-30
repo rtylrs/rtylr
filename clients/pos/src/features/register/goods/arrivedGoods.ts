@@ -1,4 +1,5 @@
 import type { EntryGoods } from '../../cash-drop/cashDrawerWorkflow';
+import { readsTwoWays, typedDecimal } from '../../../shared/utils/amount';
 
 /** One product that arrived, as the cashier is entering it. */
 export interface ArrivedLine {
@@ -35,34 +36,21 @@ const MAX_QUANTITY = 1_000_000;
 /** The largest unit cost the server takes. */
 const MAX_UNIT_COST = 1_000_000_000;
 
-const ARABIC_DIGITS = /[\u0660-\u0669\u06f0-\u06f9]/g;
-const DECIMAL = /^\d+(?:\.\d{1,3})?$/;
-
-/**
- * A typed decimal in the form the server reads ("12.5"), or null when it is
- * not one. Arabic digits and a comma or Arabic decimal mark are read too, as a
- * cashier may type them.
- */
-export function plainDecimal(typed: string): string | null {
-  const text = typed
-    .trim()
-    .replace(ARABIC_DIGITS, (digit) => String(digit.charCodeAt(0) & 0xf))
-    .replace(/[,\u066b]/g, '.');
-  return DECIMAL.test(text) ? text : null;
-}
-
 /** Why the lines cannot be sent yet, as a translation key, or null when they can. */
-export function goodsProblem(goods: ArrivedGoods): string | null {
+export function goodsProblem(goods: ArrivedGoods, locale: string): string | null {
   if (goods.lines.length > MAX_LINES) return 'register.goods.errors.tooManyLines';
   const totals = new Map<string, number>();
   for (const line of goods.lines) {
-    const quantity = plainDecimal(line.quantity);
+    if (readsTwoWays(line.quantity, locale)) return 'register.goods.errors.quantityTwoWays';
+    const quantity = typedDecimal(line.quantity, locale);
     if (quantity === null || Number(quantity) <= 0) return 'register.goods.errors.quantity';
     const total = (totals.get(line.productId) ?? 0) + Number(quantity);
     if (total > MAX_QUANTITY) return 'register.goods.errors.tooMuch';
     totals.set(line.productId, total);
     if (line.unitCost.trim() !== '') {
-      const cost = plainDecimal(line.unitCost);
+      // A wrong guess would be a thousand times out in the value of the stock.
+      if (readsTwoWays(line.unitCost, locale)) return 'register.goods.errors.unitCostTwoWays';
+      const cost = typedDecimal(line.unitCost, locale);
       if (cost === null || Number(cost) > MAX_UNIT_COST) return 'register.goods.errors.unitCost';
     }
   }
@@ -70,15 +58,15 @@ export function goodsProblem(goods: ArrivedGoods): string | null {
 }
 
 /** The goods to send with the entry, or null when nothing arrived. Call after goodsProblem. */
-export function entryGoods(goods: ArrivedGoods): EntryGoods | null {
+export function entryGoods(goods: ArrivedGoods, locale: string): EntryGoods | null {
   if (goods.lines.length === 0) return null;
   return {
     purchaseOrderId: goods.order?.id ?? null,
     items: goods.lines.map((line) => {
-      const cost = line.unitCost.trim() === '' ? null : plainDecimal(line.unitCost);
+      const cost = line.unitCost.trim() === '' ? null : typedDecimal(line.unitCost, locale);
       return {
         product_id: line.productId,
-        quantity: plainDecimal(line.quantity) ?? line.quantity,
+        quantity: typedDecimal(line.quantity, locale) ?? line.quantity,
         ...(cost !== null ? { unit_cost: cost } : {}),
         ...(goods.order && line.orderLineId ? { purchase_order_item_id: line.orderLineId } : {}),
       };

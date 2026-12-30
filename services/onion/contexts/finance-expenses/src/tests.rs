@@ -157,6 +157,8 @@ async fn rate_bounds_prevent_oversized_expense_approvals() -> sqlx::Result<()> {
          ALTER TABLE test_expenses RENAME TO finance_expenses;
          CREATE TEMPORARY TABLE test_outbox LIKE finance_outbox;
          ALTER TABLE test_outbox RENAME TO finance_outbox;
+         CREATE TEMPORARY TABLE test_events LIKE finance_expense_review_events;
+         ALTER TABLE test_events RENAME TO finance_expense_review_events;
          INSERT INTO businesses (id, owner_id, name, currency) VALUES (1,7,'Shop','USD'), (2,8,'Cafe','KWD');
          INSERT INTO finance_expenses
              (id, business_id, owner_id, description, expense_date, source_type, source_id, review_status,

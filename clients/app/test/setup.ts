@@ -18,9 +18,10 @@
  * jsdom keeps all four. So a test that needs to see a tint, or a foreground
  * derived from one, opens with:
  *
- *   // @vitest-environment jsdom
+ *   // @vitest-environment jsdom-at-run
  *
- * `Calendar.test.tsx`, `ProjectCalendar.test.tsx` and `TaskCard.test.tsx` do.
+ * That is jsdom, loaded once the test file runs (see jsdomAtRun.ts).
+ * `Calendar.test.tsx`, `ProjectCalendar.test.tsx` and `TaskCard.test.tsx` use it.
  *
  * Why this is worth a comment rather than a footnote: the missing declaration
  * does not make a test fail, it makes an assertion vacuous. Calendar's tint test
@@ -30,6 +31,7 @@
  * looked like a regression.
  */
 
+import './startJsdom';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';

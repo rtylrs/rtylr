@@ -26,7 +26,8 @@ import PrintButton from '../../shared/components/PrintButton';
 import type { OrderStatus, Receipt } from '../../shared/types/pos';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { parseOrderNotes } from '../../shared/utils/orderNotes';
-import { isOrderFinalized, isVoidable, orderStatusLabel } from '../../shared/utils/orderStatus';
+import { readSentRefund } from '../refund/sentRefund';
+import { isOrderFinalized, isRefundable, isVoidable, orderStatusLabel } from '../../shared/utils/orderStatus';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReceiptServiceClient } from '@voxire/voxie/pos/receipt/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
@@ -43,6 +44,7 @@ import OrderViewSwitch, { orderViewTabId } from './OrderViewSwitch';
 import { refusalText } from '../../shared/utils/translatableError';
 import {
   ACTIVE_ORDER_STATUSES,
+  isOnlineMenuOrder,
   orderViewOf,
   orderViewStatuses,
   orderViewStatusQuery,
@@ -54,15 +56,6 @@ import {
 /** Orders cannot be charged again once settled ('completed' is a legacy server value). */
 function isSettled(status: string | undefined): boolean {
   return isOrderFinalized((status ?? '') as OrderStatus) || status === 'completed';
-}
-
-/** What the server can still refund: paid, not reversed, and not on a customer's account. */
-function isRefundable(order: Order): boolean {
-  return (
-    order.paymentStatus === 'paid' &&
-    !['voided', 'cancelled', 'refunded'].includes(String(order.status ?? '')) &&
-    order.paymentMethod !== 'on_account'
-  );
 }
 
 const SCOPES = ['all', 'online', 'shift'] as const;
@@ -84,11 +77,6 @@ const NEXT_KITCHEN_STATUS: Record<string, string> = {
   preparing: 'ready',
   ready: 'served',
 };
-
-function isOnlineMenuOrder(order: Order): boolean {
-  const sid = String(order.sessionId ?? '').trim();
-  return sid === '' || sid === '0';
-}
 
 function fullOrderNumber(order: Order): string {
   return order.orderNumber || String(order.id ?? '');
@@ -114,6 +102,9 @@ function orderItemsPreview(
 
   return remaining > 0 ? t('orders.itemsMore', { preview, count: remaining }) : preview;
 }
+
+/** A refund that still waits for its answer stays in reach, also when it refunded the whole order. */
+const opensRefund = (order: Order): boolean => isRefundable(order) || readSentRefund(String(order.id)) !== null;
 
 const OrdersScreen: React.FC = () => <OrdersForOperator key={useCloseIdentity()} />;
 
@@ -175,8 +166,8 @@ const OrdersForOperator: React.FC = () => {
     setNoSession(false);
     try {
       // Only scope by open register session on "This Shift"; "All Orders" and
-      // "Online Menu" omit sessionId so public digital menu orders (session_id IS NULL)
-      // appear directly in POS alongside register orders.
+      // "Online Menu" omit sessionId so public digital menu orders, which have no
+      // register session until their cash is taken, appear alongside register orders.
       const sessionId = scope === 'shift' ? String(await resolveViewedSessionId()) : undefined;
       if (!current()) return;
       const online = scope === 'online';
@@ -636,7 +627,7 @@ const OrdersForOperator: React.FC = () => {
                               {reopening === String(o.id) ? '...' : t('orders.reopen')}
                             </button>
                           )}
-                          {!reopenMode && canRefund && isRefundable(o) && (
+                          {!reopenMode && canRefund && opensRefund(o) && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -782,7 +773,7 @@ const OrdersForOperator: React.FC = () => {
             )}
             <div className="flex flex-wrap gap-2">
               <PrintButton targetId="order-receipt-target" className="h-10 px-4 text-xs" />
-              {canRefund && receiptOrder && isRefundable(receiptOrder) && (
+              {canRefund && receiptOrder && opensRefund(receiptOrder) && (
                 <button
                   type="button"
                   onClick={() => navigate(`/refund/${receiptOrder.id}`)}

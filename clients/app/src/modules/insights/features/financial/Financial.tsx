@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Clock, Receipt, ArrowLeftRight } from 'lucide-react';
@@ -41,9 +42,11 @@ const Financial: React.FC = (): React.JSX.Element => {
     <div className="space-y-6 max-w-7xl">
       <HelmetContainer title={t('insights.financial.metaTitle')} />
       <div>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.financial.title')}
-        </h1>
+        <GuideBeside guide="insights.financial" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.financial.title')}
+          </h1>
+        </GuideBeside>
       </div>
 
       <IncompleteRevenue missing={[cfRes?.missingSources]} />
@@ -96,9 +99,11 @@ const Financial: React.FC = (): React.JSX.Element => {
         >
           <div className="flex items-center gap-2 mb-4">
             <Clock size={14} style={{ color: 'var(--accent)' }} />
-            <h2 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
-              {t('insights.financial.aging')}
-            </h2>
+            <GuideBeside guide="insights.financial.aging" className="gap-4 pe-5 min-h-11">
+              <h2 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
+                {t('insights.financial.aging')}
+              </h2>
+            </GuideBeside>
           </div>
           {agingLoading ? (
             <div className="space-y-2">
@@ -147,9 +152,11 @@ const Financial: React.FC = (): React.JSX.Element => {
         className="rounded-xl p-5"
         style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
       >
-        <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
-          {t('insights.financial.cashFlow')}
-        </h2>
+        <GuideBeside guide="insights.financial.cash" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-sm font-semibold mb-4" style={{ color: 'var(--hub-text)' }}>
+            {t('insights.financial.cashFlow')}
+          </h2>
+        </GuideBeside>
         {cfLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 6 }).map((_, i) => (

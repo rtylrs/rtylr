@@ -5,7 +5,9 @@ import type { RegisterPurchaseOrder } from '@voxire/voxie/pos/purchase_order/v1/
 import { matchProducts, useRegisterProductStore } from '../../../shared/stores/registerProductStore';
 import type { EntrySupplier } from '../../cash-drop/cashDrawerWorkflow';
 import PurchaseOrderPick from './PurchaseOrderPick';
-import { MAX_LINES, plainDecimal, type ArrivedGoods, type ArrivedLine } from './arrivedGoods';
+import ReadAs from '../../../shared/components/ReadAs';
+import { plainDecimal, readsTwoWays, typedDecimal } from '../../../shared/utils/amount';
+import { MAX_LINES, type ArrivedGoods, type ArrivedLine } from './arrivedGoods';
 
 interface WhatArrivedProps {
   value: ArrivedGoods;
@@ -13,6 +15,8 @@ interface WhatArrivedProps {
   /** The supplier paid; an order can be picked only for one from the list. */
   supplier: EntrySupplier | null;
   locationId: number | null;
+  /** The payment's currency, which the unit costs are in. */
+  currency: string;
   disabled?: boolean;
 }
 
@@ -51,8 +55,13 @@ export function orderLines(order: RegisterPurchaseOrder): ArrivedLine[] {
  * keeps, so lines can be added offline; an open purchase order of the
  * supplier fills the lines with what it still expects, and needs a connection.
  */
-const WhatArrived: React.FC<WhatArrivedProps> = ({ value, onChange, supplier, locationId, disabled }) => {
-  const { t } = useTranslation();
+const WhatArrived: React.FC<WhatArrivedProps> = ({ value, onChange, supplier, locationId, currency, disabled }) => {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const asRead = (typed: string): number | null => {
+    const plain = typedDecimal(typed, locale);
+    return plain === null || readsTwoWays(typed, locale) ? null : Number(plain);
+  };
   const products = useRegisterProductStore((s) => s.products);
   const [query, setQuery] = useState('');
   const [picking, setPicking] = useState(false);
@@ -160,33 +169,40 @@ const WhatArrived: React.FC<WhatArrivedProps> = ({ value, onChange, supplier, lo
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <label className="space-y-1">
-                  <span className="block text-xs text-pos-muted">{t('register.goods.quantity')}</span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    dir="ltr"
-                    autoComplete="off"
-                    value={line.quantity}
-                    disabled={disabled}
-                    onChange={(e) => setLine(line.key, { quantity: e.target.value })}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="block text-xs text-pos-muted">{t('register.goods.unitCost')}</span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    dir="ltr"
-                    autoComplete="off"
-                    value={line.unitCost}
-                    disabled={disabled}
-                    aria-describedby={costHintId}
-                    onChange={(e) => setLine(line.key, { unitCost: e.target.value })}
-                    className={inputClass}
-                  />
-                </label>
+                <div className="min-w-0 space-y-1">
+                  <label className="block space-y-1">
+                    <span className="block text-xs text-pos-muted">{t('register.goods.quantity')}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      dir="ltr"
+                      autoComplete="off"
+                      value={line.quantity}
+                      disabled={disabled}
+                      aria-describedby={`${line.key}-quantity`}
+                      onChange={(e) => setLine(line.key, { quantity: e.target.value })}
+                      className={inputClass}
+                    />
+                  </label>
+                  <ReadAs id={`${line.key}-quantity`} typed={line.quantity} value={asRead(line.quantity)} unit={line.unit} />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <label className="block space-y-1">
+                    <span className="block text-xs text-pos-muted">{t('register.goods.unitCost')}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      dir="ltr"
+                      autoComplete="off"
+                      value={line.unitCost}
+                      disabled={disabled}
+                      aria-describedby={`${line.key}-unitCost ${costHintId}`}
+                      onChange={(e) => setLine(line.key, { unitCost: e.target.value })}
+                      className={inputClass}
+                    />
+                  </label>
+                  <ReadAs id={`${line.key}-unitCost`} typed={line.unitCost} value={asRead(line.unitCost)} unit={currency} />
+                </div>
               </div>
             </li>
           ))}

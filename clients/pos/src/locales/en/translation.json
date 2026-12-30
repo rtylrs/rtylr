@@ -146,6 +146,16 @@
     "varianceInCurrency": "Variance in {{currency}}: {{amount}}"
   },
   "payment": {
+    "alreadyPaid": {
+      "paid": "Order #{{number}} is paid.",
+      "change": "Change: {{amount}}.",
+      "drawer": "Open the cash drawer by hand.",
+      "receipt": "Its receipt is under Receipts.",
+      "closed": "Order #{{number}} was already paid. Nothing was charged again. Its receipt is under Receipts.",
+      "changedTitle": "Order #{{number}} is already paid",
+      "changedText": "The current order was changed after that, so nothing was charged. Start a new order and ring up only what was added. If nothing was added, there is nothing more to charge.",
+      "startNew": "Start a new order"
+    },
     "title": "Payment",
     "orderRef": "Order #{{id}}",
     "splitPayment": "Split Payment",
@@ -212,8 +222,9 @@
       "confirmRequired": "Confirm the payment before charging.",
       "comboOffline": "Combo orders require an online connection.",
       "savedOffline": "Cash order saved offline. It will sync when connection returns.",
-      "receiptNotPrinted": "Receipt not printed: {{error}}",
-      "drawerFailed": "Cash drawer did not open: {{error}}",
+      "receiptNotPrinted": "Order #{{number}}: receipt not printed. {{error}}",
+      "drawerFailed": "Order #{{number}}: the cash drawer did not open. {{error}}",
+      "printerNoAnswer": "The printer does not answer. The cash drawer for order #{{number}} may open late.",
       "cardNoTerminal": "No card terminal or payment provider is connected to this app. It does not read the card and cannot verify an authorisation.",
       "cardAttested": "Attested: I took {{amount}} on the register's own device",
       "cardTapToAttest": "Tap to attest that you took this card payment yourself",
@@ -248,6 +259,8 @@
       "note": "Note: {{note}}",
       "noItems": "No items were returned for this order.",
       "addPayment": "Add Payment",
+      "part": "Part {{n}} of {{total}}: {{amount}}",
+      "partsChanged": "The order total is now {{total}}, so the parts no longer add up. Enter each amount here.",
       "remove": "Remove",
       "finalize": "Finalize {{amount}}",
       "lineCount_one": "{{count}} line",
@@ -255,7 +268,6 @@
     },
     "split": {
       "currentOrder": "Current order",
-      "onlySeat": "Only seat-based splits can be confirmed right now.",
       "failed": "Failed to split order",
       "mode": {
         "seat": "By seat",
@@ -268,8 +280,12 @@
       "splitN": "Split {{n}}",
       "sum": "Sum: {{sum}} / {{total}}",
       "mustMatch": "(must match the total)",
-      "itemsHint": "Tap items in the Terminal to assign to a split; switch to \"By seat\" for full assignment.",
-      "switchToSeat": "Switch to By seat to confirm the split",
+      "itemsHint": "Each line goes to one split. To share a line, split by amount.",
+      "needsTwo": "Put items in at least two splits to confirm.",
+      "emptyPart": "Every part needs an amount.",
+      "twoDecimals": "An amount can have two decimals at most.",
+      "saved": "Order saved. Take each part, then finalize.",
+      "discounted": "This order has a discount, which a split by seat or items would lose. Split it by amount.",
       "splitting": "Splitting…",
       "confirm": "Confirm Split",
       "done_one": "Split into {{count}} ticket. Opening ticket 1 of {{count}}.",
@@ -289,6 +305,8 @@
       "dueIn": "Total in this currency: {{amount}}",
       "addCurrency": "Add another currency",
       "changeIn": "Change in",
+      "notTaken": "This business no longer takes {{currency}}. Clear that amount or pick another currency.",
+      "unreadable": "The {{currency}} amount cannot be read. Type it without commas or spaces, such as 100000 or 8.50.",
       "tooManyDecimals": "This currency does not take that many decimals.",
       "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
       "stillDue": "Still due: {{amount}}"
@@ -345,6 +363,12 @@
       "outOfStock": "Out of stock",
       "unavailable": "Unavailable"
     }
+  },
+  "caret": {
+    "title": "How can I help?",
+    "placeholder": "Ask how to do something…",
+    "refundStarter": "How do I refund an order?",
+    "holdStarter": "How do I hold an order?"
   },
   "layout": {
     "toggleTheme": "Toggle theme",
@@ -501,10 +525,6 @@
       },
       "guests": "{{guests}}/{{seats}} guests",
       "server": "Server: {{name}}"
-    },
-    "tip": {
-      "title": "Tip",
-      "custom": "Custom"
     },
     "categoryTabs": {
       "all": "All"
@@ -672,10 +692,25 @@
     "method": "Refund method",
     "cardOther": "Card / Other",
     "nonCashHint": "Non-cash refunds do not adjust the cash drawer.",
+    "noCashLeft": "This order has no cash left to give back.",
+    "cashPart": "Cash part",
+    "nothingLeft": "The total of this order was already refunded.",
+    "alreadyRefunded": "Already refunded on this order: {{amount}}",
+    "cashPartHint": "Up to {{left}} of this order can go back in cash. The rest goes back by card or another way. Enter 0 for no cash.",
+    "loadingOrder": "Loading the order…",
+    "orderUnread": "Could not load this order, so it cannot be refunded yet. Check your connection and try again.",
+    "sent": "Refund that was sent",
+    "readAgain": "Try again",
+    "orderDenied": "You cannot view this order, so you cannot refund it. Ask a manager for the right to view orders.",
+    "orderMissing": "This order was not found, so it cannot be refunded.",
+    "notPaid": "This order is not paid in full yet, so it cannot be refunded.",
+    "onAccount": "This order is on the customer’s account, so it cannot be refunded here.",
+    "reversed": "This order was voided or cancelled, so it cannot be refunded.",
     "issueFull": "Issue Full Refund",
     "issueAmount": "Issue {{amount}}",
     "confirmTitle": "Confirm refund",
     "confirmMessage": "This action cannot be undone.",
+    "confirmParts": "In cash: {{cash}}. By card or other: {{other}}.",
     "refunding": "Refunding…",
     "confirm": "Refund",
     "processed": "Refund processed",
@@ -687,7 +722,14 @@
       "selectOrder": "Select a valid order before refunding.",
       "totalUnknown": "The order total is unknown, so a full refund is not possible.",
       "amountRequired": "Enter a refund amount greater than zero.",
-      "registerRequired": "Open a register at this location to refund cash. No money was returned."
+      "cashPart": "Enter a cash part from zero up to the refund and the cash left on the order.",
+      "cashLeft": "There is less cash left on this order than this refund needs. No money was returned. Check the cash part and try again.",
+      "notStored": "This till could not store the refund, so it was not sent. No money was returned. Free some space on this device and try again.",
+      "registerRequired": "Open a register at this location to refund cash. No money was returned.",
+      "tooMuch": "This refund is more than what is left on this order. No money was returned. Check the amount and try again.",
+      "twoWays": "An amount such as 1,500 can be read in two ways. Write 1500 for fifteen hundred, or 1.5 for one and a half.",
+      "decimals": "Enter an amount with at most two decimals, such as 1500 or 12.50.",
+      "separators": "Write the amount without spaces or separators, such as 1500000."
     }
   },
   "receipts": {
@@ -703,6 +745,7 @@
     "orderPlaced": "Order Placed",
     "print": "Print",
     "newOrder": "New Order",
+    "stillPrinting": "The receipt is still printing. You can print a copy afterwards.",
     "printed": "Receipt printed",
     "printFailed": "Print failed: {{error}}"
   },
@@ -1173,9 +1216,6 @@
       "title": "Tax",
       "rate": "Tax rate (%)"
     },
-    "tips": {
-      "title": "Tip Presets"
-    },
     "receipt": {
       "title": "Receipt",
       "footer": "Footer message"
@@ -1525,6 +1565,8 @@
       "errors": {
         "quantity": "Enter how much of each product arrived, or remove the line.",
         "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "quantityTwoWays": "A quantity such as 1,125 can be read in two ways. Write 1125 for more than a thousand, or 1.125 for a little more than one.",
+        "unitCostTwoWays": "A unit cost such as 1,500 can be read in two ways. Write 1500 for fifteen hundred, or 1.500 for one and a half.",
         "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
         "tooManyLines": "An entry takes at most 100 lines."
       }
@@ -1669,6 +1711,8 @@
       "void_count": "Orders voided",
       "type": "Type",
       "amount": "Amount",
+      "cash_amount": "In cash",
+      "session_id": "From register session",
       "base_amount": "In base currency",
       "payment_method": "Paid by",
       "exchange_rate": "Exchange rate",
@@ -1679,6 +1723,7 @@
       "description": "Description",
       "reason": "Reason",
       "review_status": "Review",
+      "without_pin": "PIN sign-in",
       "category": "Category",
       "server_exchange_rate": "Server rate",
       "gap_percent": "Gap from the server rate",
@@ -1753,6 +1798,9 @@
         "split": "Split",
         "on_account": "On account"
       },
+      "without_pin": {
+        "true": "None: nobody is named on the entry"
+      },
       "review_status": {
         "none": "Not needed",
         "pending": "Waiting for review",
@@ -1825,7 +1873,9 @@
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
-      "register_entry_reviewed": "Expense reviewed by a manager",
+      "register_entry_reviewed": "Entry reviewed by a manager",
+      "register_entry_safe_flagged": "Safe below zero",
+      "register_entry_bill_flagged": "Bill flagged for review",
       "cash_legacy_linked": "Older cash entry matched",
       "device_legacy_linked": "Older till entry matched",
       "register_currency_swapped": "Currency swapped",
@@ -1879,6 +1929,22 @@
       "register_reviewers": "Who reviews flags",
       "register_flag_limits": "Limits for flags",
       "other": "Another setting"
+    },
+    "reviewed": {
+      "expense": "Expense reviewed by a manager",
+      "cash_in": "Paid in reviewed by a manager",
+      "cash_out": "Paid out reviewed by a manager",
+      "drop": "Cash drop reviewed by a manager",
+      "swap": "Currency swap reviewed by a manager",
+      "customer_payment": "Customer payment reviewed by a manager",
+      "customer_deposit": "Customer deposit reviewed by a manager",
+      "delivery_on_account": "Delivery on account reviewed by a manager"
+    },
+    "safeFlags": {
+      "safe_below_zero": "More was taken back than the safe held"
+    },
+    "billFlags": {
+      "bill_without_supplier": "The bill names no supplier"
     },
     "goodsFlags": {
       "purchase_order_closed": "The order was already received or cancelled",

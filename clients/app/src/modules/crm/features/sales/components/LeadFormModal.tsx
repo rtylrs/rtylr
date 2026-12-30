@@ -1,8 +1,10 @@
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../../../shared/components/ui';
 import { useCreateLead, useUpdateLead } from '../data/queries';
 import type { Lead, LeadFields } from '../data/model';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import {
   BillingSelect,
   Field,
@@ -43,7 +45,7 @@ const LeadFormModal: React.FC<{
   lead?: Lead;
   onCreated?: (lead: Lead) => void;
 }> = ({ open, onClose, lead, onCreated }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [form, setForm] = useState<LeadFields>(() => leadFieldsOf(lead));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useCreateLead();
@@ -67,9 +69,9 @@ const LeadFormModal: React.FC<{
     if (!named) next.name = t('crmSales.leadForm.needsName');
     if (form.email?.trim() && !looksLikeEmail(form.email))
       next.email = t('crmSales.leadForm.badEmail');
-    const value = parseAmountInput(form.value ?? '');
+    const value = parseAmountInput(form.value ?? '', i18n.language);
     if (value === null) next.value = t('crmSales.leadForm.badAmount');
-    setErrors(next);
+    showRefused(() => setErrors(next));
     if (Object.keys(next).length > 0) return;
 
     const payload: LeadFields = { ...form, value: value || undefined };
@@ -95,6 +97,8 @@ const LeadFormModal: React.FC<{
 
   return (
     <Modal
+      guide="crm.leads.create"
+      guideEnabled={canCrmPermission(lead ? 'crm:customers:edit' : 'crm:customers:create')}
       open={open}
       onClose={onClose}
       size="lg"

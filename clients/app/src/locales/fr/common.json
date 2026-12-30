@@ -504,5 +504,12 @@
     "title": "L'entreprise active a changé",
     "description": "Votre compte a basculé vers une autre entreprise dans un autre onglet ou une autre session. Rechargez cette page avant de continuer afin que vos modifications soient enregistrées dans la bonne entreprise.",
     "reload": "Recharger la page"
+  },
+  "typedNumber": {
+    "empty": "Saisissez un nombre, ou 0 s’il n’y en a pas.",
+    "twoWays": "1,500 peut se lire de deux façons. Saisissez 1500 ou 1,5.",
+    "whole": "Saisissez un nombre entier, par exemple 5.",
+    "twoDecimals": "Saisissez un nombre avec deux décimales au maximum, par exemple 8,50 ou 1500.",
+    "threeDecimals": "Saisissez un nombre avec trois décimales au maximum, par exemple 8,5 ou 1500."
   }
 }

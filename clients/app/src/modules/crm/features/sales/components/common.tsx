@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
+import type { GuideTopicId } from '@voxire/guide';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
@@ -114,16 +116,19 @@ export const DueDate: React.FC<{ date?: string; emptyLabel?: string }> = ({ date
 export const NO_DATA = '–';
 
 export const StatTile: React.FC<{
+  guide?: GuideTopicId;
   label: string;
   value: React.ReactNode;
   hint?: React.ReactNode;
   warning?: boolean;
   onClick?: () => void;
-}> = ({ label, value, hint, warning, onClick }) => {
+}> = ({ guide, label, value, hint, warning, onClick }) => {
   const className = `sales-stat${warning ? ' is-warning' : ''}`;
   const body = (
     <>
-      <span className="sales-stat-label">{label}</span>
+      <GuideBeside guide={onClick ? undefined : guide} className="gap-3 min-h-11">
+        <span className="sales-stat-label">{label}</span>
+      </GuideBeside>
       <span className="sales-stat-line">
         <span className="sales-stat-value">{value}</span>
         {hint !== undefined && <span className="sales-stat-hint">{hint}</span>}

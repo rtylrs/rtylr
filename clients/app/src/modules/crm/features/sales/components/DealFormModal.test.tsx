@@ -2,13 +2,11 @@ import path from 'node:path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { initTestI18nFrom } from '../../../../../../test/i18nTestInstance';
+import { createEffectiveAccess } from '../../../../../../test/effectiveAccess';
+import { useUserStore } from '../../../../../shared/stores/userStore';
 import { DealFormModal } from './DealModals';
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), reps: vi.fn() }));
-vi.mock('../../../../../shared/stores/userStore', () => ({
-  useUserStore: (select: (state: { user: { id: number } }) => unknown) =>
-    select({ user: { id: 7 } }),
-}));
 vi.mock('../data/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../data/queries')>()),
   usePipelines: () => ({ data: [] }),
@@ -23,6 +21,14 @@ const reps = [
 ];
 beforeAll(() => initTestI18nFrom(path.resolve(__dirname, '../../../locales')));
 beforeEach(() => {
+  useUserStore.setState({
+    user: {
+      id: 7,
+      effectiveAccess: createEffectiveAccess('crm', {
+        permissions: ['crm:customers:view', 'crm:customers:create', 'crm:customers:edit'],
+      }),
+    },
+  });
   mocks.create.mockClear();
   mocks.reps.mockReturnValue({ data: reps });
 });

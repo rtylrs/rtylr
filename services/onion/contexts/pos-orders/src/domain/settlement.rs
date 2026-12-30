@@ -7,6 +7,27 @@ pub struct Tender {
     pub drawer: f64,
 }
 
+/// The name an order stores for the payment method a till sends. A till says "qr"
+/// for QR Pay, which is online, and "other" for the largest part of a payment in
+/// several parts, which is stored as split, as with a gift card.
+pub fn stored_method(sent: &str) -> Result<&'static str, Failure> {
+    // The column takes capitals and spaces at the end too.
+    match sent.trim_end_matches(' ').to_ascii_lowercase().as_str() {
+        "cash" => Ok("cash"),
+        "card" => Ok("card"),
+        "online" | "qr" => Ok("online"),
+        "split" | "other" => Ok("split"),
+        "on_account" => Ok("on_account"),
+        _ => Err(Failure::Invalid("Unsupported payment method")),
+    }
+}
+
+/// An amount in cents, rounded the way an order's total is stored: a till may add
+/// up prices and tax to 1.665 where the order says 1.67.
+fn cents(amount: f64) -> f64 {
+    format!("{amount:.2}").parse().unwrap_or(amount)
+}
+
 pub fn tender(
     status: &str,
     payment: &str,
@@ -37,13 +58,16 @@ pub fn tender(
             drawer: 0.0,
         });
     }
+    if cash.is_some_and(|n| n < 0.0) {
+        return Err(Failure::Internal);
+    }
+    let (paid, cash) = (cents(paid), cash.map(cents));
     if paid < total {
         return Err(Failure::Invalid("Amount paid is less than order total"));
     }
     let drawer = match cash {
         None if method == "cash" => total,
         None => 0.0,
-        Some(n) if n < 0.0 => return Err(Failure::Internal),
         Some(n) if n > total + 0.005 => {
             return Err(Failure::Invalid("Cash part is more than the order total"))
         }
@@ -91,6 +115,8 @@ pub(super) fn within(scope: &PosLocationScope, location: i64) -> Result<(), Fail
 }
 pub struct Refund {
     pub amount: f64,
+    /// The part handed back in cash; `None` when the till does not say.
+    pub cash: Option<f64>,
     /// The till's Idempotency-Key: a retry with it returns the refund already recorded.
     pub key: Option<String>,
 }
@@ -119,9 +145,31 @@ pub fn refundable(status: &str, payment: &str, method: &str) -> Result<(), Failu
     }
     Ok(())
 }
+pub const CASH_LEFT: &str = "The cash part is more than the cash left to refund on this order";
 impl Refund {
     pub fn cents(&self) -> i64 {
         (self.amount * 100.0).round() as i64
+    }
+    pub fn cash_cents(&self) -> Option<i64> {
+        self.cash.map(|cash| (cash * 100.0).round() as i64)
+    }
+    /// Cash leaves a drawer, so one must be open.
+    pub fn needs_drawer(&self, method: &str) -> bool {
+        self.cash_cents().map_or(method == "cash", |cash| cash > 0)
+    }
+    /// Cash goes back only for cash the order took. A card order took none, so
+    /// none of it is refunded in cash, while a cash order can go back another way.
+    pub fn check_cash(&self, paid: i64, refunded: i64) -> Result<(), Failure> {
+        let Some(cash) = self.cash_cents() else {
+            return Ok(());
+        };
+        if cash < 0 || cash > self.cents() {
+            return Err(Failure::Invalid("Cash part is more than the refund"));
+        }
+        if cash > paid.saturating_sub(refunded).max(0) {
+            return Err(Failure::Conflict(CASH_LEFT));
+        }
+        Ok(())
     }
     pub fn check(
         &self,
@@ -272,9 +320,98 @@ mod tests {
         assert!(tender("pending", "unpaid", 15.0, "cash", 14.99, None).is_err());
     }
     #[test]
+    fn every_name_a_till_sends_has_a_stored_one() {
+        for (sent, stored) in [
+            ("cash", "cash"),
+            ("card", "card"),
+            ("online", "online"),
+            ("split", "split"),
+            ("on_account", "on_account"),
+            ("qr", "online"),
+            ("other", "split"),
+            ("Cash ", "cash"),
+            ("QR", "online"),
+        ] {
+            assert_eq!(stored_method(sent).ok(), Some(stored), "{sent}");
+        }
+        for sent in ["", " ", " cash", "gift_card", "cheque", "1"] {
+            assert!(
+                matches!(
+                    stored_method(sent),
+                    Err(Failure::Invalid("Unsupported payment method"))
+                ),
+                "{sent}"
+            );
+        }
+    }
+    #[test]
+    fn a_payment_is_compared_and_recorded_in_cents() {
+        let sale = |total, method, paid, cash| {
+            tender("pending", "unpaid", total, method, paid, cash)
+                .ok()
+                .map(|t| [t.paid, t.change, t.drawer].map(|n| format!("{n:.2}")))
+        };
+        for (total, method, paid, cash, stored) in [
+            (1.67, "cash", 1.665, None, ["1.67", "0.00", "1.67"]),
+            (1.67, "card", 1.665, None, ["1.67", "0.00", "0.00"]),
+            (
+                8.13,
+                "cash",
+                8.129_999_999_999_999,
+                None,
+                ["8.13", "0.00", "8.13"],
+            ),
+            // The two nearest numbers to 1.005 lie on either side of the half.
+            (1.0, "cash", 1.005, None, ["1.00", "0.00", "1.00"]),
+            (
+                1.01,
+                "cash",
+                1.005_000_000_000_000_1,
+                None,
+                ["1.01", "0.00", "1.01"],
+            ),
+            // An exact half goes to the even cent, as in the stored total.
+            (4.12, "cash", 4.125, None, ["4.12", "0.00", "4.12"]),
+            (4.12, "cash", 4.135, None, ["4.13", "0.01", "4.12"]),
+            // The cash part of a payment in several parts.
+            (
+                1.05,
+                "cash",
+                1.049_999_999_999_999_8,
+                Some(0.689_999_999_999_999_9),
+                ["1.05", "0.00", "0.69"],
+            ),
+            (
+                16650.0,
+                "cash",
+                20000.0,
+                None,
+                ["20000.00", "3350.00", "16650.00"],
+            ),
+        ] {
+            assert_eq!(
+                sale(total, method, paid, cash),
+                Some(stored.map(String::from)),
+                "{paid} for {total}"
+            );
+        }
+        for (total, method, paid, cash) in [
+            (1.67, "cash", 1.664, None),
+            (15.0, "card", 14.99, None),
+            (15.0, "card", 14.994, None),
+            (4.13, "cash", 4.125, None),
+            (1.01, "cash", 1.005, None),
+            (1.67, "cash", 1.67, Some(1.676)),
+            (1.67, "cash", 1.67, Some(-0.001)),
+        ] {
+            assert_eq!(sale(total, method, paid, cash), None, "{paid} for {total}");
+        }
+    }
+    #[test]
     fn refunds_compare_the_stored_cent_amount_against_net_tender() {
         let refund = Refund {
             amount: 0.27,
+            cash: None,
             key: None,
         };
         assert_eq!(refund.check(30, 100, 70, 3).ok(), Some((27, true)));
@@ -282,10 +419,47 @@ mod tests {
         assert!(refund.check(30, 100, 70, 4).is_err());
         assert!(Refund {
             amount: 0.004,
+            cash: None,
             key: None,
         }
         .check(30, 30, 0, 0)
         .is_err());
+    }
+    #[test]
+    fn the_cash_part_stays_within_the_refund_and_the_cash_left() {
+        let refund = |cash| Refund {
+            amount: 100.0,
+            cash,
+            key: None,
+        };
+        assert!(refund(None).check_cash(0, 0).is_ok());
+        assert!(refund(Some(0.0)).check_cash(0, 0).is_ok());
+        assert!(refund(Some(40.0)).check_cash(4000, 0).is_ok());
+        for (cash, paid, refunded) in [(40.01, 4000, 0), (40.0, 4000, 1), (0.01, 4000, 9000)] {
+            assert!(matches!(
+                refund(Some(cash)).check_cash(paid, refunded),
+                Err(Failure::Conflict(CASH_LEFT))
+            ));
+        }
+        for cash in [-1.0, 100.01, f64::MAX] {
+            assert!(matches!(
+                refund(Some(cash)).check_cash(i64::MAX, 0),
+                Err(Failure::Invalid(_))
+            ));
+        }
+    }
+    #[test]
+    fn only_a_refund_that_pays_cash_needs_a_drawer() {
+        let needs = |cash, method| {
+            Refund {
+                amount: 10.0,
+                cash,
+                key: None,
+            }
+            .needs_drawer(method)
+        };
+        assert!(needs(None, "cash") && !needs(None, "card"));
+        assert!(needs(Some(4.0), "card") && !needs(Some(0.0), "cash"));
     }
     #[test]
     fn closed_orders_cannot_be_paid_out_twice() {

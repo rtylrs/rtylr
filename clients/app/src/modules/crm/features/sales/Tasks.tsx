@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -13,7 +14,7 @@ import {
   StatTile,
   useRepNames,
 } from './components/common';
-import { TaskRow } from './components/Activity';
+import { TaskRow, TaskActionsGuide } from './components/Activity';
 
 type Tab = 'due' | 'upcoming' | 'open' | 'completed';
 const TABS: Tab[] = ['due', 'upcoming', 'open', 'completed'];
@@ -48,8 +49,12 @@ const Tasks: React.FC = () => {
       <HelmetContainer title={`${t('crmSales.tasks.title')} · rtylr`} />
       <header className="sales-header">
         <div>
-          <h1>{t('crmSales.tasks.title')}</h1>
-          <p>{t('crmSales.tasks.subtitle')}</p>
+          <GuideBeside guide="crm.tasks" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crmSales.tasks.title')}</h1>
+          </GuideBeside>
+          <TaskActionsGuide enabled={!tasks.isError && rows.length > 0}>
+            <p>{t('crmSales.tasks.subtitle')}</p>
+          </TaskActionsGuide>
         </div>
         <RepFilterSelect
           value={effectiveRep}

@@ -4,6 +4,7 @@ import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testi
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import type { ListOrdersRequest, Order } from '@voxire/voxie/pos/orders/v1/types';
 import { switchLanguage } from '../../test/i18n';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 
 const listOrdersMock = vi.hoisted(() => vi.fn());
 const getOrderDetailMock = vi.hoisted(() => vi.fn());
@@ -56,6 +57,7 @@ vi.mock('../../shared/hooks/useCapabilities', () => ({
 }));
 
 import OrdersScreen from './index';
+import { forgetSentRefund, keepSentRefund } from '../refund/sentRefund';
 
 const PAST_QUERY = 'served,paid,cancelled,voided,refunded';
 
@@ -81,6 +83,7 @@ function order(id: string, status: string, createdAt: string, extra: Partial<Ord
   return {
     id,
     sessionId: '4',
+    staffId: '7',
     orderNumber: `ORD-20261202-${id.padStart(4, '0')}`,
     status,
     total: 5,
@@ -465,6 +468,25 @@ describe('POS OrdersScreen', () => {
     expect(screen.getByRole('tab', { name: 'Past' })).toBeTruthy();
   });
 
+  it('keeps a menu order online once its cash is in a drawer', async () => {
+    const paid = { paymentStatus: 'paid', sessionId: '4' };
+    stubOrders([
+      order('2', 'paid', '2026-11-26T22:11:06Z', { ...paid, staffId: '0' }),
+      order('3', 'paid', '2026-11-26T22:12:00Z', paid),
+    ]);
+    renderOrders('/orders?view=past');
+
+    const label = (id: string) =>
+      within(screen.getByText(id).closest('li') as HTMLElement).queryByText('Online Menu');
+    expect(await screen.findByText('#2')).toBeTruthy();
+    expect(label('#2')).toBeTruthy();
+    expect(label('#3')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Online Menu' }));
+    await waitFor(() => expect(screen.queryByText('#3')).toBeNull());
+    expect(screen.getByText('#2')).toBeTruthy();
+  });
+
   it('scopes by open register session when This Shift is selected', async () => {
     resolveViewedSessionIdMock.mockResolvedValue(4);
     stubOrders([]);
@@ -573,6 +595,26 @@ describe('POS OrdersScreen', () => {
       expect(within(cardOf('#5')).queryByRole('button', { name: 'Refund' })).toBeNull();
       fireEvent.click(within(cardOf('#7')).getByRole('button', { name: 'Refund' }));
       expect(await screen.findByText('Refund screen for 7')).toBeTruthy();
+    });
+
+    it('keeps Refund on a refunded order while its refund waits for an answer', async () => {
+      caps.canRefund = true;
+      setTestBusinessToken(101);
+      keepSentRefund('6', '101', { key: 'waiting', amount: 5, cash: 5, reason: 'Wrong item' });
+      stubOrders(PAID);
+      try {
+        renderPast();
+        await screen.findAllByRole('listitem');
+        expect(within(cardOf('#5')).queryByRole('button', { name: 'Refund' })).toBeNull();
+        fireEvent.click(within(cardOf('#6')).getByRole('button', { name: 'Receipt' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Receipt for order #6' });
+        expect(within(dialog).getByRole('button', { name: 'Refund' })).toBeTruthy();
+        fireEvent.click(within(cardOf('#6')).getByRole('button', { name: 'Refund' }));
+        expect(await screen.findByText('Refund screen for 6')).toBeTruthy();
+      } finally {
+        forgetSentRefund('6', '101', 'waiting');
+        clearTestBusinessToken();
+      }
     });
 
     it('offers Refund in the receipt of a paid order', async () => {

@@ -1,3 +1,4 @@
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '../../../../../shared/stores/userStore';
@@ -12,6 +13,7 @@ import {
   useWinDeal,
 } from '../data/queries';
 import { RepPicker } from './common';
+import { showRefused } from '../../../../../shared/components/FieldError';
 import { BillingSelect, Field, FieldGrid, parseAmountInput, TextInput } from './fields';
 import { ReasonPicker } from './ReasonPicker';
 
@@ -24,7 +26,7 @@ export const DealFormModal: React.FC<{
   stageId?: string;
   onCreated?: (deal: Deal) => void;
 }> = ({ open, onClose, deal, pipelineId, stageId, onCreated }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { data: pipelines = [] } = usePipelines();
   const creatorId = useUserStore((state) => state.user?.id);
   const { data: reps, isLoading: loadingReps } = useReps();
@@ -95,7 +97,7 @@ export const DealFormModal: React.FC<{
     if (!form.title.trim() && !form.companyName.trim() && !form.contactName.trim()) {
       next.title = t('crmSales.dealForm.needsTitle');
     }
-    const value = parseAmountInput(form.value);
+    const value = parseAmountInput(form.value, i18n.language);
     if (value === null) next.value = t('crmSales.leadForm.badAmount');
     if (
       products.some(
@@ -104,7 +106,7 @@ export const DealFormModal: React.FC<{
       )
     )
       next.products = t('crmSales.dealForm.badProducts');
-    setError(next);
+    showRefused(() => setError(next));
     if (Object.keys(next).length > 0) return;
     const fields = {
       ...(products.length || deal?.products
@@ -147,6 +149,8 @@ export const DealFormModal: React.FC<{
       open={open}
       onClose={onClose}
       size="lg"
+      guide="crm.deals.create"
+      guideEnabled={!deal && canCrmPermission('crm:customers:create')}
       title={deal ? t('crmSales.dealForm.editTitle') : t('crmSales.dealForm.createTitle')}
       footer={
         <>
@@ -271,6 +275,8 @@ export const DealFormModal: React.FC<{
                 ? t('crmSales.dealForm.monthlyValue')
                 : t('crmSales.fields.value')
             }
+            guide="crm.deals.value"
+            guideEnabled={canCrmPermission(deal ? 'crm:customers:edit' : 'crm:customers:create')}
             error={error.value}
           >
             {(id) => (
@@ -326,7 +332,7 @@ export const WinDealModal: React.FC<{
   open: boolean;
   onClose: () => void;
 }> = ({ deal, open, onClose }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const win = useWinDeal();
   const [draft, setDraft] = useState(true);
   const [terms, setTerms] = useState({
@@ -359,11 +365,12 @@ export const WinDealModal: React.FC<{
     setTerms((current) => ({ ...current, [key]: value }));
 
   const submit = (): void => {
-    const value = parseAmountInput(terms.value);
+    const value = parseAmountInput(terms.value, i18n.language);
     if (draft && value === null) {
-      setError(t('crmSales.leadForm.badAmount'));
+      showRefused(() => setError(t('crmSales.leadForm.badAmount')));
       return;
     }
+    setError('');
     win.mutate(
       {
         id: deal.id ?? '',
@@ -387,6 +394,8 @@ export const WinDealModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.deal.win"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.win.title')}
       footer={
         <>
@@ -483,6 +492,8 @@ export const LoseDealModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
+      guide="crm.deal.lose"
+      guideEnabled={canCrmPermission('crm:customers:edit')}
       title={t('crmSales.lose.title')}
       footer={
         <>

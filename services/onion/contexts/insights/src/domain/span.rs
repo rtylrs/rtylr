@@ -1,6 +1,7 @@
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 use onion_finance_reports::domain::Range;
+use onion_platform::dates::{day_bounds, local_instant};
 
 /// Local days of a business, with the UTC instants they start and stop at.
 /// Sales carry an instant, invoices and expenses carry a local date.
@@ -11,23 +12,14 @@ pub struct Span {
     pub from: NaiveDateTime,
     pub until: NaiveDateTime,
 }
-fn utc(local: NaiveDateTime, tz: Tz) -> NaiveDateTime {
-    // A clock change can skip a local time: take the first one that exists after it.
-    (0..=8)
-        .find_map(|n| {
-            (local + chrono::Duration::minutes(15 * n))
-                .and_local_timezone(tz)
-                .earliest()
-        })
-        .map_or(local, |t| t.naive_utc())
-}
 impl Span {
     pub fn days(first: NaiveDate, last: NaiveDate, tz: Tz) -> Self {
+        let (from, until) = day_bounds(first, last, tz);
         Self {
             first,
             last,
-            from: utc(first.and_time(NaiveTime::MIN), tz),
-            until: utc((last + Days::new(1)).and_time(NaiveTime::MIN), tz),
+            from,
+            until,
         }
     }
     pub fn range(r: &Range, tz: Tz) -> Self {
@@ -48,7 +40,7 @@ impl Span {
                 ..current
             },
             Self {
-                until: utc(reached, tz).min(current.from),
+                until: local_instant(reached, tz).min(current.from),
                 ..previous
             },
         ]

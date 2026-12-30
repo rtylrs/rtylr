@@ -498,3 +498,15 @@ it.each([false, true])(
     expect(Boolean(screen.queryByRole('button', { name: 'Help: Board' }))).toBe(showUnreleased);
   }
 );
+
+it('opens preview help without sending readers to an unpublished page', async () => {
+  const user = userEvent.setup();
+  const load = async () => ({
+    'flow.board': { title: 'Board', summary: 'Board view', body: 'Your board.' },
+  });
+  await renderMarkers({ load, showUnreleased: true }, <GuideMarkerBase topic="flow.board" />);
+  await user.click(screen.getByRole('button', { name: 'Help: Board' }));
+  const popup = screen.getByRole('dialog', { name: 'Board' });
+  expect(within(popup).getByText('Your board.')).toBeVisible();
+  expect(within(popup).queryByRole('link', { name: /^Read more/ })).not.toBeInTheDocument();
+});

@@ -90,6 +90,15 @@ model Order {
 
   /** driver_name is the driver's name on the order's location staff list. */
   driver_name?: string;
+
+  /** cash_paid is how much of a paid order was paid in cash. Only on a single order, not on lists. */
+  cash_paid?: float64;
+
+  /** cash_refunded is how much cash was already handed back for a paid order. Only on a single order, not on lists. */
+  cash_refunded?: float64;
+
+  /** refunded is how much of a paid order was already refunded, in cash or another way. Only on a single order, not on lists. */
+  refunded?: float64;
 }
 
 // ── Create Order ──────────────────────────────────────────────────

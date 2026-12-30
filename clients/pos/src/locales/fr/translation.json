@@ -148,6 +148,16 @@
     "varianceInCurrency": "Écart en {{currency}} : {{amount}}"
   },
   "payment": {
+    "alreadyPaid": {
+      "paid": "La commande #{{number}} est payée.",
+      "change": "Monnaie à rendre : {{amount}}.",
+      "drawer": "Ouvrez le tiroir-caisse à la main.",
+      "receipt": "Son reçu se trouve dans Reçus.",
+      "closed": "La commande #{{number}} était déjà payée. Rien n’a été encaissé de nouveau. Son reçu se trouve dans Reçus.",
+      "changedTitle": "La commande #{{number}} est déjà payée",
+      "changedText": "La commande en cours a été modifiée après le paiement, donc rien n’a été encaissé. Commencez une nouvelle commande et n’y saisissez que ce qui a été ajouté. Si rien n’a été ajouté, il n’y a plus rien à encaisser.",
+      "startNew": "Commencer une nouvelle commande"
+    },
     "title": "Paiement",
     "orderRef": "Commande #{{id}}",
     "splitPayment": "Paiement partagé",
@@ -214,8 +224,9 @@
       "confirmRequired": "Confirmez le paiement avant d’encaisser.",
       "comboOffline": "Les commandes avec formule nécessitent une connexion internet.",
       "savedOffline": "Commande en espèces enregistrée hors ligne. Elle sera synchronisée au retour de la connexion.",
-      "receiptNotPrinted": "Reçu non imprimé : {{error}}",
-      "drawerFailed": "Le tiroir-caisse ne s’est pas ouvert : {{error}}",
+      "receiptNotPrinted": "Commande #{{number}} : reçu non imprimé. {{error}}",
+      "drawerFailed": "Commande #{{number}} : le tiroir-caisse ne s’est pas ouvert. {{error}}",
+      "printerNoAnswer": "L’imprimante ne répond pas. Le tiroir-caisse pour la commande #{{number}} peut s’ouvrir en retard.",
       "cardNoTerminal": "Aucun terminal de paiement ni prestataire de paiement n’est connecté à cette application. Elle ne lit pas la carte et ne peut vérifier aucune autorisation.",
       "cardAttested": "Attesté : j’ai encaissé {{amount}} sur le terminal de paiement de la caisse",
       "cardTapToAttest": "Touchez pour attester que vous avez encaissé vous-même ce paiement par carte",
@@ -251,6 +262,8 @@
       "note": "Note : {{note}}",
       "noItems": "Aucun article trouvé pour cette commande.",
       "addPayment": "Ajouter un paiement",
+      "part": "Part {{n}} sur {{total}} : {{amount}}",
+      "partsChanged": "Le total de la commande est maintenant de {{total}} : les parts ne correspondent plus. Saisissez chaque montant ici.",
       "remove": "Retirer",
       "finalize": "Valider {{amount}}",
       "lineCount_one": "{{count}} ligne",
@@ -259,7 +272,6 @@
     },
     "split": {
       "currentOrder": "Commande en cours",
-      "onlySeat": "Seuls les partages par place peuvent être confirmés pour le moment.",
       "failed": "Échec du partage de la commande",
       "mode": {
         "seat": "Par place",
@@ -272,8 +284,12 @@
       "splitN": "Part {{n}}",
       "sum": "Somme : {{sum}} / {{total}}",
       "mustMatch": "(doit correspondre au total)",
-      "itemsHint": "Touchez les articles sur l’écran Caisse pour les affecter à une part ; passez à « Par place » pour une affectation complète.",
-      "switchToSeat": "Passez à « Par place » pour confirmer le partage",
+      "itemsHint": "Chaque ligne va dans une seule part. Pour partager une ligne, partagez par montant.",
+      "needsTwo": "Répartissez les articles sur au moins deux parts pour confirmer.",
+      "emptyPart": "Chaque part doit avoir un montant.",
+      "twoDecimals": "Un montant peut avoir deux décimales au maximum.",
+      "saved": "Commande enregistrée. Encaissez chaque part, puis finalisez.",
+      "discounted": "Cette commande a une remise, qu’un partage par place ou par article ferait perdre. Partagez-la par montant.",
       "splitting": "Partage en cours…",
       "confirm": "Confirmer le partage",
       "done_one": "Commande partagée en {{count}} ticket. Ouverture du ticket 1 sur {{count}}.",
@@ -294,6 +310,8 @@
       "dueIn": "Total dans cette devise : {{amount}}",
       "addCurrency": "Ajouter une autre devise",
       "changeIn": "Monnaie rendue en",
+      "notTaken": "Cette entreprise n’accepte plus {{currency}}. Effacez ce montant ou choisissez une autre devise.",
+      "unreadable": "Le montant en {{currency}} est illisible. Saisissez-le sans virgule ni espace, par exemple 100000 ou 8.50.",
       "tooManyDecimals": "Cette devise n’accepte pas autant de décimales.",
       "noRate": "Cette devise n’a pas encore de taux de change. Demandez à un responsable de le définir.",
       "stillDue": "Reste à payer : {{amount}}"
@@ -350,6 +368,12 @@
       "outOfStock": "Rupture de stock",
       "unavailable": "Indisponible"
     }
+  },
+  "caret": {
+    "title": "Comment puis-je vous aider ?",
+    "placeholder": "Demandez comment faire quelque chose…",
+    "refundStarter": "Comment rembourser une commande ?",
+    "holdStarter": "Comment mettre une commande en attente ?"
   },
   "layout": {
     "toggleTheme": "Changer de thème",
@@ -511,10 +535,6 @@
       },
       "guests": "{{guests}}/{{seats}} couverts",
       "server": "Serveur : {{name}}"
-    },
-    "tip": {
-      "title": "Pourboire",
-      "custom": "Autre montant"
     },
     "categoryTabs": {
       "all": "Tous"
@@ -683,11 +703,26 @@
     },
     "method": "Mode de remboursement",
     "cardOther": "Carte / Autre",
-    "nonCashHint": "Les remboursements hors espèces ne modifient pas le tiroir-caisse.",
+    "nonCashHint": "Les remboursements hors espèces ne modifient pas la caisse.",
+    "noCashLeft": "Il ne reste pas d’espèces à rendre sur cette commande.",
+    "cashPart": "Part en espèces",
+    "nothingLeft": "Le total de cette commande a déjà été remboursé.",
+    "alreadyRefunded": "Déjà remboursé sur cette commande : {{amount}}",
+    "cashPartHint": "Jusqu’à {{left}} de cette commande peuvent être rendus en espèces. Le reste est remboursé par carte ou autrement. Saisissez 0 s’il n’y a pas d’espèces.",
+    "loadingOrder": "Chargement de la commande…",
+    "orderUnread": "Impossible de charger cette commande : elle ne peut pas encore être remboursée. Vérifiez votre connexion et réessayez.",
+    "sent": "Remboursement envoyé",
+    "readAgain": "Réessayer",
+    "orderDenied": "Vous n’avez pas le droit de consulter cette commande : vous ne pouvez pas la rembourser. Demandez ce droit à un responsable.",
+    "orderMissing": "Cette commande est introuvable : elle ne peut pas être remboursée.",
+    "notPaid": "Cette commande n’est pas encore entièrement payée : elle ne peut pas être remboursée.",
+    "onAccount": "Cette commande est sur le compte du client : elle ne peut pas être remboursée ici.",
+    "reversed": "Cette commande a été invalidée ou annulée : elle ne peut pas être remboursée.",
     "issueFull": "Effectuer le remboursement total",
     "issueAmount": "Rembourser {{amount}}",
     "confirmTitle": "Confirmer le remboursement",
     "confirmMessage": "Cette action est irréversible.",
+    "confirmParts": "En espèces : {{cash}}. Par carte ou autre : {{other}}.",
     "refunding": "Remboursement…",
     "confirm": "Rembourser",
     "processed": "Remboursement effectué",
@@ -699,7 +734,14 @@
       "selectOrder": "Sélectionnez une commande valide avant de rembourser.",
       "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",
       "amountRequired": "Saisissez un montant de remboursement supérieur à zéro.",
-      "registerRequired": "Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé."
+      "cashPart": "Saisissez une part en espèces entre zéro et le remboursement, sans dépasser les espèces restantes de la commande.",
+      "cashLeft": "Il reste moins d’espèces sur cette commande que n’en demande ce remboursement. Aucun montant n’a été remboursé. Vérifiez la part en espèces et réessayez.",
+      "notStored": "Cette caisse n’a pas pu enregistrer le remboursement, il n’a donc pas été envoyé. Aucun montant n’a été remboursé. Libérez de l’espace sur cet appareil et réessayez.",
+      "registerRequired": "Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé.",
+      "tooMuch": "Ce remboursement dépasse ce qu’il reste sur cette commande. Aucun montant n’a été remboursé. Vérifiez le montant et réessayez.",
+      "twoWays": "Un montant comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.5 pour un et demi.",
+      "decimals": "Saisissez un montant avec deux décimales au plus, par exemple 1500 ou 12.50.",
+      "separators": "Saisissez le montant sans espaces ni séparateurs, par exemple 1500000."
     }
   },
   "receipts": {
@@ -715,6 +757,7 @@
     "orderPlaced": "Commande passée",
     "print": "Imprimer",
     "newOrder": "Nouvelle commande",
+    "stillPrinting": "Le reçu est en cours d’impression. Vous pourrez ensuite imprimer une copie.",
     "printed": "Reçu imprimé",
     "printFailed": "Échec de l’impression : {{error}}"
   },
@@ -1191,9 +1234,6 @@
       "title": "Taxes",
       "rate": "Taux de taxe (%)"
     },
-    "tips": {
-      "title": "Pourboires prédéfinis"
-    },
     "receipt": {
       "title": "Reçu",
       "footer": "Message de pied de page"
@@ -1548,6 +1588,8 @@
       "errors": {
         "quantity": "Indiquez la quantité arrivée de chaque produit, ou retirez la ligne.",
         "tooMuch": "Une opération compte au plus 1 000 000 d’un même produit.",
+        "quantityTwoWays": "Une quantité comme 1,125 peut se lire de deux façons. Saisissez 1125 pour mille cent vingt-cinq, ou 1.125 pour un peu plus d’un.",
+        "unitCostTwoWays": "Un coût unitaire comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.500 pour un et demi.",
         "unitCost": "Indiquez un coût unitaire d’au plus 1 000 000 000 avec trois décimales au plus, ou laissez-le vide.",
         "tooManyLines": "Une opération compte au plus 100 lignes."
       }
@@ -1692,6 +1734,8 @@
       "void_count": "Commandes annulées",
       "type": "Type",
       "amount": "Montant",
+      "cash_amount": "En espèces",
+      "session_id": "Depuis la session de caisse",
       "base_amount": "En devise de référence",
       "payment_method": "Payé par",
       "exchange_rate": "Taux de change",
@@ -1702,6 +1746,7 @@
       "description": "Description",
       "reason": "Motif",
       "review_status": "Validation",
+      "without_pin": "Connexion par code PIN",
       "category": "Catégorie",
       "server_exchange_rate": "Taux du serveur",
       "gap_percent": "Écart avec le taux du serveur",
@@ -1776,6 +1821,9 @@
         "split": "Paiement partagé",
         "on_account": "Sur compte"
       },
+      "without_pin": {
+        "true": "Aucune : personne n’est nommé sur l’opération"
+      },
       "review_status": {
         "none": "Non requise",
         "pending": "En attente de validation",
@@ -1848,7 +1896,9 @@
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
-      "register_entry_reviewed": "Dépense vérifiée par un responsable",
+      "register_entry_reviewed": "Opération vérifiée par un responsable",
+      "register_entry_safe_flagged": "Coffre sous zéro",
+      "register_entry_bill_flagged": "Facture signalée pour vérification",
       "cash_legacy_linked": "Ancienne opération en espèces associée",
       "device_legacy_linked": "Ancienne opération de la caisse associée",
       "register_currency_swapped": "Change de devises",
@@ -1902,6 +1952,22 @@
       "register_reviewers": "Personnes prévenues des signalements",
       "register_flag_limits": "Seuils de signalement",
       "other": "Un autre paramètre"
+    },
+    "reviewed": {
+      "expense": "Dépense vérifiée par un responsable",
+      "cash_in": "Entrée de caisse vérifiée par un responsable",
+      "cash_out": "Sortie de caisse vérifiée par un responsable",
+      "drop": "Prélèvement vérifié par un responsable",
+      "swap": "Change de devises vérifié par un responsable",
+      "customer_payment": "Paiement d’un client vérifié par un responsable",
+      "customer_deposit": "Acompte d’un client vérifié par un responsable",
+      "delivery_on_account": "Livraison sur compte vérifiée par un responsable"
+    },
+    "safeFlags": {
+      "safe_below_zero": "Le montant repris dépasse le contenu du coffre"
+    },
+    "billFlags": {
+      "bill_without_supplier": "La facture n’indique aucun fournisseur"
     },
     "goodsFlags": {
       "purchase_order_closed": "La commande était déjà reçue ou annulée",

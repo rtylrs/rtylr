@@ -5,6 +5,11 @@
 
 import { normalizeDigits } from './digits';
 
+/** Whether amounts are written with a decimal comma in this locale, as in French. */
+export function hasDecimalComma(locale: string): boolean {
+  return localeSeparators(locale).decimal === ',';
+}
+
 interface LocaleSeparators {
   decimal: string;
   group: string;
@@ -111,4 +116,31 @@ export function parseLocalizedAmount(text: string, locale: string): number {
   }
   const value = Number(`${stripGrouping(whole, separators)}.${stripGrouping(fraction, separators)}`);
   return Number.isFinite(value) ? sign * value : 0;
+}
+
+const DECIMAL = /^\d+(?:\.\d{1,3})?$/;
+const COMMA_THOUSANDS = /^[1-9]\d{0,2}(?:[,\u066c]\d{3})+(?:\.\d+)?$/;
+const ARABIC_THOUSANDS = /^[1-9]\d{0,2}(?:\u066c\d{3})+(?:\.\d+)?$/;
+
+/** A decimal as the server writes it ("12.500"), or null when it is not one. */
+export function plainDecimal(text: string): string | null {
+  return DECIMAL.test(text) ? text : null;
+}
+
+/**
+ * A typed decimal in the form the server reads ("12.5"), or null when it is
+ * not one. Arabic digits and decimal marks are read too. A comma before three
+ * digits marks thousands ("1,500" lira), unless the language writes decimals
+ * with a comma; any other comma is the decimal mark ("8,50"). A point is
+ * always the decimal mark, since a quantity may have three decimals.
+ */
+export function typedDecimal(typed: string, locale: string): string | null {
+  const text = normalizeDigits(typed.trim()).replace('\u066b', '.');
+  const thousands = hasDecimalComma(locale) ? ARABIC_THOUSANDS : COMMA_THOUSANDS;
+  return plainDecimal(thousands.test(text) ? text.replace(/[,\u066c]/g, '') : text.replace(',', '.'));
+}
+
+/** Whether 1,500 could be one and a half, as the language writes it, or 1500, as the till shows it. */
+export function readsTwoWays(typed: string, locale: string): boolean {
+  return hasDecimalComma(locale) && /^[1-9]\d{0,2},\d{3}$/.test(normalizeDigits(typed.trim()));
 }

@@ -21,4 +21,4 @@ sources:
   - services/onion/contexts/erp-products/src/infrastructure.rs
 ---
 
-For a new product with opening stock, check the warehouse before saving. When editing an existing product, enter the intended total, not the amount to add. Clearing stock sends zero. An edit applies the difference at the default stock location. Check the current total before saving.
+For a new product with opening stock, check the warehouse before saving. When editing an existing product, enter the intended total, not the amount to add. To set the stock to zero, enter 0: a cleared field is not accepted when the product had stock. An edit applies the difference at the default stock location. Check the current total before saving.
