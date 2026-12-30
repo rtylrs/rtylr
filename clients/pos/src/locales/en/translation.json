@@ -346,6 +346,12 @@
       "unavailable": "Unavailable"
     }
   },
+  "caret": {
+    "title": "How can I help?",
+    "placeholder": "Ask how to do something…",
+    "refundStarter": "How do I refund an order?",
+    "holdStarter": "How do I hold an order?"
+  },
   "layout": {
     "toggleTheme": "Toggle theme",
     "endSession": "End session",
