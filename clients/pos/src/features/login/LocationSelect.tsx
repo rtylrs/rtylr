@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { MapPin, Monitor, Plus, Loader2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MapPin, Monitor, Plus, Loader2, RotateCw } from 'lucide-react';
 import { createOneKitClient } from '@voxire/api';
 import { AccessServiceClient } from '@voxire/voxie/pos/access/v1/client';
 import { LocationServiceClient } from '@voxire/voxie/pos/location/v1/client';
@@ -29,6 +29,26 @@ interface Props {
 }
 
 type Step = 'location' | 'create' | 'terminal';
+
+/** Loads a failed list again. It stays focusable while it loads, so a keyboard keeps its place. */
+const RetryButton: React.FC<{ busy: boolean; onRetry: () => void }> = ({ busy, onRetry }) => {
+  const { t } = useTranslation();
+  const Icon = busy ? Loader2 : RotateCw;
+  return (
+    <button
+      type="button"
+      aria-disabled={busy}
+      aria-busy={busy}
+      onClick={() => {
+        if (!busy) onRetry();
+      }}
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-pos-border bg-pos-card px-4 text-sm font-medium text-pos-text outline-none transition-colors hover:border-blue-500/50 focus-visible:ring-2 focus-visible:ring-blue-500 aria-disabled:opacity-60"
+    >
+      <Icon aria-hidden="true" className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+      {t(busy ? 'login.location.retrying' : 'login.location.retry')}
+    </button>
+  );
+};
 
 const LocationSelect: React.FC<Props> = ({ onComplete }) => {
   const { t } = useTranslation();
@@ -62,54 +82,80 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
   const [newLocationPhone, setNewLocationPhone] = useState('');
   const [locationError, setLocationError] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const terminalRequest = useRef(0);
 
   // The server lists every location to owners, admins and POS staff managers,
   // and only the assigned ones to everyone else. Never widen it with the
   // business location list: the till may only open where the member works.
-  useEffect(() => {
-    (async () => {
-      let assigned: LocationOption[];
-      try {
-        const data = await accessClient.getMyLocations({});
-        assigned = mapBranchLocations(data.locations ?? []);
-      } catch {
-        setLocations([]);
-        setLocationError(true);
-        setLoading(false);
-        return;
-      }
-
-      setLocations(assigned);
-      setLocationError(false);
-
-      if (assigned.length === 1) {
-        await handleLocationSelect(assigned[0]);
-      } else if (assigned.length === 0 && canCreateLocation) {
-        // Owner/admin first-run onboarding. Staff/store managers with no
-        // assignments stay on the location step and see the "ask your owner" note.
-        setStep('create');
-      }
+  const loadLocations = async () => {
+    let assigned: LocationOption[];
+    try {
+      const data = await accessClient.getMyLocations({});
+      assigned = mapBranchLocations(data.locations ?? []);
+    } catch {
+      setLocations([]);
+      setLocationError(true);
       setLoading(false);
-    })();
+      return;
+    }
+
+    setLocations(assigned);
+    setLocationError(false);
+
+    if (assigned.length === 1) {
+      await handleLocationSelect(assigned[0]);
+    } else if (assigned.length === 0 && canCreateLocation) {
+      // Owner/admin first-run onboarding. Staff/store managers with no
+      // assignments stay on the location step and see the "ask your owner" note.
+      setStep('create');
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    void loadLocations();
   }, []);
+
+  /** False when a newer request or the way back overtook it. */
+  const loadTerminals = async (loc: LocationOption): Promise<boolean> => {
+    const request = ++terminalRequest.current;
+    try {
+      const data = await terminalClient.listTerminals({});
+      if (request !== terminalRequest.current) return false;
+      const filtered = filterTerminalsForLocation(data.terminals ?? [], loc.locationId);
+      setTerminals(filtered);
+      setTerminalError(false);
+      if (filtered.length === 0) {
+        setNewTerminalName((prev) => prev || t('login.location.defaultTerminalName'));
+      }
+    } catch {
+      if (request !== terminalRequest.current) return false;
+      setTerminals([]);
+      setTerminalError(true);
+    }
+    return true;
+  };
 
   const handleLocationSelect = async (loc: LocationOption) => {
     setSelectedLocation(loc);
     setStep('terminal');
     setLoading(true);
     setTerminalError(false);
-    try {
-      const data = await terminalClient.listTerminals({});
-      const filtered = filterTerminalsForLocation(data.terminals ?? [], loc.locationId);
-      setTerminals(filtered);
-      if (filtered.length === 0) {
-        setNewTerminalName((prev) => prev || t('login.location.defaultTerminalName'));
-      }
-    } catch {
-      setTerminals([]);
-      setTerminalError(true);
-    }
+    await loadTerminals(loc);
     setLoading(false);
+  };
+
+  // The error stays on the screen while a retry runs, so nothing jumps.
+  const retryLocations = async () => {
+    setRetrying(true);
+    await loadLocations();
+    setRetrying(false);
+  };
+
+  const retryTerminals = async (loc: LocationOption) => {
+    setRetrying(true);
+    if (await loadTerminals(loc)) setRetrying(false);
   };
 
   const handleCreateLocation = async () => {
@@ -199,7 +245,10 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
             {locationError && (
               <div className="text-center py-12">
                 <MapPin className="w-10 h-10 mx-auto text-pos-muted mb-3" />
-                <p className="text-sm text-destructive">{t('login.location.loadLocationsError')}</p>
+                <p role="alert" className="mb-4 text-sm text-destructive">
+                  {t('login.location.loadLocationsError')}
+                </p>
+                <RetryButton busy={retrying} onRetry={() => void retryLocations()} />
               </div>
             )}
             {!locationError && locations.length === 0 && !canCreateLocation && (
@@ -302,9 +351,11 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
         {step === 'terminal' && (
           <div className="space-y-4">
             {/* Back button */}
-            {locations.length > 1 && (
+            {(locations.length > 1 || terminalError) && (
               <button
                 onClick={() => {
+                  terminalRequest.current += 1;
+                  setRetrying(false);
                   setStep('location');
                   setSelectedLocation(null);
                 }}
@@ -315,9 +366,15 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
             )}
 
             <div className="grid gap-3">
-              {terminalError && (
-                <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  {t('login.location.loadTerminalsError')}
+              {terminalError && selectedLocation && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2">
+                  <p role="alert" className="min-w-0 flex-1 basis-48 text-xs text-destructive">
+                    {t('login.location.loadTerminalsError')}
+                  </p>
+                  <RetryButton
+                    busy={retrying}
+                    onRetry={() => void retryTerminals(selectedLocation)}
+                  />
                 </div>
               )}
               {terminals.map((terminal) => (
