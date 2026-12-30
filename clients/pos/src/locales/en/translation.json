@@ -717,6 +717,7 @@
     "orderPlaced": "Order Placed",
     "print": "Print",
     "newOrder": "New Order",
+    "stillPrinting": "The receipt is still printing. You can print a copy afterwards.",
     "printed": "Receipt printed",
     "printFailed": "Print failed: {{error}}"
   },
