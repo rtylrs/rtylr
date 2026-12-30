@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment jsdom-at-run
 //
 // jsdom rather than the suite default. happy-dom silently discards any
 // color-mix() assigned through the style property, which is the path React uses,
