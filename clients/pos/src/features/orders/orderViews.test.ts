@@ -41,6 +41,12 @@ describe('isOnlineMenuOrder', () => {
     expect(isOnlineMenuOrder({ sessionId: '4', staffId })).toBe(true);
   });
 
+  it('reads ids that arrive as numbers', () => {
+    const numbers: Order = JSON.parse('{"sessionId":4,"staffId":7}');
+    expect(isOnlineMenuOrder(numbers)).toBe(false);
+    expect(isOnlineMenuOrder({ ...numbers, ...JSON.parse('{"staffId":0}') })).toBe(true);
+  });
+
   it('does not count an order a staff member made at a register', () => {
     expect(isOnlineMenuOrder({ sessionId: '4', staffId: '7' })).toBe(false);
   });
