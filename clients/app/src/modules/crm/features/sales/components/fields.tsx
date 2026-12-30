@@ -26,7 +26,11 @@ export const Field: React.FC<{
         minWidth: 0,
       }}
     >
-      <GuideBeside guide={guide} enabled={guideEnabled} className="min-h-11 mb-2 gap-4">
+      <GuideBeside
+        guide={guide}
+        enabled={guideEnabled}
+        className="sales-field-help min-h-11 mb-2 gap-4"
+      >
         <label
           htmlFor={id}
           style={{ fontSize: 12, fontWeight: 600, color: 'var(--hub-text-muted)' }}
@@ -46,6 +50,7 @@ export const Field: React.FC<{
 
 export const FieldGrid: React.FC<React.PropsWithChildren> = ({ children }) => (
   <div
+    className="sales-field-grid"
     style={{
       display: 'grid',
       gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
