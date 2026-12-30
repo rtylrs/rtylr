@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18nFrom } from '../../../../../../test/i18nTestInstance';
 import { createEffectiveAccess } from '../../../../../../test/effectiveAccess';
@@ -231,6 +232,48 @@ describe('Currencies settings', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(client.setExchangeRate).not.toHaveBeenCalled();
   });
+
+  it.each([
+    {
+      language: 'en',
+      override: 'Override rate for LBP',
+      save: 'Save',
+      refusal: "You don't have permission to change exchange rates.",
+    },
+    {
+      language: 'ar',
+      override: 'تحديد سعر يدوي للعملة LBP',
+      save: 'حفظ',
+      refusal: 'ليست لديك صلاحية تغيير أسعار الصرف.',
+    },
+    {
+      language: 'fr',
+      override: 'Définir un taux manuel pour LBP',
+      save: 'Enregistrer',
+      refusal: 'Vous n’avez pas l’autorisation de modifier les taux de change.',
+    },
+  ])(
+    'says in the reader language that a change was refused: $language',
+    async ({ language, override, save, refusal }) => {
+      await initTestI18nFrom(locales, language);
+      const shown = vi.spyOn(toast, 'error');
+      client.setExchangeRate.mockRejectedValue(
+        Object.assign(new Error('Request failed'), {
+          status: 403,
+          body: JSON.stringify({ message: "You don't have permission to access this resource" }),
+        })
+      );
+      signInPosManager('business');
+      const ui = userEvent.setup();
+      renderPage();
+
+      await ui.click(await screen.findByRole('button', { name: override }));
+      await ui.click(screen.getByRole('button', { name: save }));
+
+      await waitFor(() => expect(shown).toHaveBeenCalledWith(refusal));
+      expect(screen.getByRole('textbox', { name: /LBP/ })).toBeInTheDocument();
+    }
+  );
 
   it('asks once more before removing a currency', async () => {
     signIn({ isOwner: true });
