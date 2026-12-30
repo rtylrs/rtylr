@@ -161,10 +161,7 @@ test('payment help keeps keyboard focus without closing the payment dialog', asy
   const payment = page.getByRole('dialog').filter({ has: trigger });
   await trigger.focus();
   await page.keyboard.press('Enter');
-  const help = page
-    .getByRole('dialog')
-    .filter({ has: page.getByRole('link') })
-    .last();
+  const help = page.getByRole('dialog', { name: 'Recording a payment', exact: true });
   await expect(help).toBeVisible();
   await page.keyboard.press('Tab');
   await expect.poll(() => help.evaluate((el) => el.contains(document.activeElement))).toBe(true);
