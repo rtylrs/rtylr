@@ -17,6 +17,7 @@ export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   guide?: import('@voxire/guide').GuideTopicId;
+  guideEnabled?: boolean;
   title: React.ReactNode;
   description?: React.ReactNode;
   confirmLabel?: string;
@@ -37,6 +38,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   open,
   onOpenChange,
   guide,
+  guideEnabled,
   title,
   description,
   confirmLabel,
@@ -92,7 +94,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 <AlertTriangle size={16} style={{ color: 'var(--status-cancelled)' }} />
               </div>
             )}
-            <GuideBeside guide={guide}>
+            <GuideBeside guide={guide} enabled={guideEnabled} className="min-h-11 gap-4 pe-8">
               <DialogTitle>{title}</DialogTitle>
             </GuideBeside>
           </div>
