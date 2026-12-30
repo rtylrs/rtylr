@@ -66,11 +66,11 @@ export function detectDelimiter(input: string): string {
   return count > 0 ? best : ',';
 }
 
-/** Quotes a value for a CSV cell when it needs it. */
+/** Quotes a value for a CSV cell when it needs it, whichever delimiter the file uses. */
 export function csvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  return /[",;\t\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-export function toCsv(rows: string[][]): string {
-  return rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+export function toCsv(rows: string[][], delimiter = ','): string {
+  return rows.map((row) => row.map(csvCell).join(delimiter)).join('\r\n');
 }
