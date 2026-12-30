@@ -201,6 +201,7 @@
     "apiKeys": "Clés API",
     "webhooks": "Webhooks",
     "auditLog": "Journal d'audit",
+    "tillHistory": "Historique des caisses",
     "security": "Sécurité",
     "settings": "Paramètres",
     "manageAccount": "Gérer le compte",
