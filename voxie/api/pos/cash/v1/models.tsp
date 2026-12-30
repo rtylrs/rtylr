@@ -38,7 +38,7 @@ model CashMovement {
   /** swap_key links the two legs of a currency swap (types swap_out and swap_in); absent on every other entry. */
   swap_key?: string;
 
-  /** void_of_id is the entry this one undoes, on type void only. The entry it undoes keeps its row with review_status voided. */
+  /** void_of_id is the entry this one undoes, on type void only. The entry it undoes keeps its row, with review_status voided when the cashier undid it and rejected when a manager rejected it. */
   @encode(string)
   void_of_id?: int64;
 
