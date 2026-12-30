@@ -104,7 +104,7 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     .execute(&pool)
     .await?;
     let s = Store(pool);
-    use crate::domain::ProjectError;
+    use crate::domain::{ProjectError, StatusError};
     use crate::wire::{CreateInvoiceRequest, InvoiceItem};
     let mut input = CreateInvoiceRequest {
         client_name: "Example".into(),
@@ -164,15 +164,21 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
         Some(7)
     );
     s.project(1, 800002, 0).await.unwrap();
-    assert!(!s.status(1, 800002, "paid").await?);
-    assert!(s.status(1, 800002, "sent").await?);
+    assert!(matches!(
+        s.status(1, 800002, "paid").await,
+        Err(StatusError::Closed)
+    ));
+    s.status(1, 800002, "sent").await.unwrap();
     s.delete_draft(1, 800002).await?;
-    assert!(s.status(1, 800002, "void").await?);
+    s.status(1, 800002, "void").await.unwrap();
     assert!(matches!(
         s.project(1, 800002, 7).await,
         Err(ProjectError::Locked)
     ));
-    assert!(!s.status(1, 800002, "draft").await?);
+    assert!(matches!(
+        s.status(1, 800002, "draft").await,
+        Err(StatusError::Closed)
+    ));
     s.delete_draft(2, 800003).await?;
     assert!(matches!(
         s.detail(2, 800003).await,

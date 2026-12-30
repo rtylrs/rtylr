@@ -111,23 +111,24 @@ impl Store {
             notes: p.notes,
         })
     }
-    pub async fn status(&self, b: i64, id: i64, to: &str) -> sqlx::Result<bool> {
+    pub async fn status(
+        &self,
+        b: i64,
+        id: i64,
+        to: &str,
+    ) -> Result<(), crate::domain::StatusError> {
+        use crate::domain::{change_status, StatusError};
         let mut tx = self.0.begin().await?;
-        let from=sqlx::query_scalar::<_,String>("SELECT COALESCE(status,'') FROM finance_invoices WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_one(&mut *tx).await?;
-        if !crate::domain::transition(&from, to) {
-            return Ok(false);
-        }
-        // Transitions from partial are accepted, but the payment guard leaves the row unchanged.
-        if from != "partial" {
-            sqlx::query("UPDATE finance_invoices SET status=? WHERE business_id=? AND id=?")
-                .bind(to)
-                .bind(b)
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
-        }
+        let (from,has_payment)=sqlx::query_as::<_,(String,bool)>("SELECT COALESCE(status,''),COALESCE(status,'')='partial' OR COALESCE(amount_paid,0)>0 FROM finance_invoices WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_optional(&mut *tx).await?.ok_or(StatusError::Missing)?;
+        change_status(&from, has_payment, to)?;
+        sqlx::query("UPDATE finance_invoices SET status=? WHERE business_id=? AND id=?")
+            .bind(to)
+            .bind(b)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
-        Ok(true)
+        Ok(())
     }
     pub async fn project(
         &self,

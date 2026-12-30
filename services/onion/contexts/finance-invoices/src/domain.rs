@@ -61,9 +61,30 @@ pub fn transition(from: &str, to: &str) -> bool {
         "sent" | "viewed" | "overdue" => {
             matches!(to, "sent" | "viewed" | "overdue" | "cancelled" | "void")
         }
-        "partial" => matches!(to, "overdue" | "cancelled" | "void"),
         _ => false,
     }
+}
+/// Why an invoice keeps its status.
+#[derive(Debug)]
+pub enum StatusError {
+    Missing,
+    HasPayment,
+    Closed,
+    Storage,
+}
+impl From<sqlx::Error> for StatusError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+pub fn change_status(from: &str, has_payment: bool, to: &str) -> Result<(), StatusError> {
+    let voids = |status| matches!(status, "cancelled" | "void");
+    if voids(to) && !voids(from) && has_payment {
+        return Err(StatusError::HasPayment);
+    }
+    transition(from, to)
+        .then_some(())
+        .ok_or(StatusError::Closed)
 }
 #[derive(Debug)]
 pub enum ProjectError {

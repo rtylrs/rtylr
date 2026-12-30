@@ -61,6 +61,7 @@ async fn status(
     Path(raw): Path<String>,
     req: axum::extract::Request,
 ) -> Result<Response, Response> {
+    use crate::domain::StatusError;
     let body: Option<Box<UpdateInvoiceStatusBody>> =
         contract_optional_body(req).await?.map(Box::new);
     let mut c = ContractChecks::default();
@@ -77,17 +78,18 @@ async fn status(
     crate::domain::validate_status(&to).map_err(bad)?;
     let result = s.store.status(b, id, &to).await;
     s.invalidate(b).await;
-    match result {
-        Ok(false) => {
-            return Err(onekit_error_response(
-                StatusCode::CONFLICT,
-                "Invoice lifecycle does not allow this change",
-            ))
-        }
-        Err(sqlx::Error::RowNotFound) => return Err(missing()),
-        Err(_) => return Err(failed("Failed to update invoice status")),
-        Ok(true) => {}
-    }
+    result.map_err(|e| match e {
+        StatusError::Missing => missing(),
+        StatusError::HasPayment => onekit_error_response(
+            StatusCode::CONFLICT,
+            "This invoice has a payment and cannot be voided.",
+        ),
+        StatusError::Closed => onekit_error_response(
+            StatusCode::CONFLICT,
+            "Invoice lifecycle does not allow this change",
+        ),
+        StatusError::Storage => failed("Failed to update invoice status"),
+    })?;
     if matches!(to.as_str(), "void" | "cancelled") {
         s.resolve(b, id).await;
     }
