@@ -11,6 +11,7 @@ import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { OrderPaymentServiceClient } from "@voxire/voxie/pos/orders/payments/v1/client";
 import POSLayout from "../../layouts/POSLayout";
 import { useCartStore } from "../../shared/stores/cartStore";
+import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useSettingsStore } from "../../shared/stores/settingsStore";
 import { useBusinessName } from "../../shared/hooks/useBusinessName";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
@@ -36,15 +37,11 @@ import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
 import SaleCashPanel from "./SaleCashPanel";
 import { planSaleCash, saleCashDrawerCurrency, type TenderRow } from "./saleCashWorkflow";
 import { fetchSessionCash } from "../close-session/sessionCash";
-import { printReceiptAndOpenDrawer, openDrawer } from "./paymentHardware";
+import { finishSale } from "./finishSale";
 import { resetAfterCheckout } from "./checkoutState";
 import { shortOrderNumber } from "../../shared/utils/orderNumber";
-import {
-  isCounterTicketOrder,
-  openCounterTicket,
-} from "../rennili/counterTicket";
+import { isCounterTicketOrder } from "../rennili/counterTicket";
 import QrPayPanel from "./QrPayPanel";
-import { earnPointsAfterPayment } from "../loyalty/loyaltyWorkflow";
 import {
   buildOrderCompatPayload,
   buildResumeOrderPayload,
@@ -61,16 +58,6 @@ import {
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
-
-const RENNILI_PRINT_WAIT_MS = 2500;
-
-const settleWithin = <T,>(promise: Promise<T>, ms: number): Promise<T | null> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-};
 
 /** Drawer movements for sale lines: the drawer's own currency carries none. */
 const drawerSides = (
@@ -141,8 +128,7 @@ const Payment: React.FC = () => {
   // the same tick still reaches handleCharge. Without this synchronous claim a
   // double-tap starts two checkouts, and two checkouts are two sales.
   const chargeInFlight = useRef(false);
-  // The sale is paid and its cart is empty, but the receipt and the drawer are
-  // not done. This page stays until then: leaving it stops them.
+  // The sale is paid and its cart is empty: the next page is the receipt, not the sale.
   const finishing = useRef(false);
 
   const subtotal = subtotalFn();
@@ -401,9 +387,10 @@ const Payment: React.FC = () => {
           ? { ...receipt, id: String(checkout.orderId), orderId: posOrderNumber || String(checkout.orderId), counterTicketOrderId }
           : receipt);
         check();
+        const scope = useRegisterSessionStore.getState().activeSession?.scope;
         finishing.current = true;
         resetAfterCheckout({ newOrder, clearCart });
-        return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
+        return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, scope, current: trade.unchangedCart() };
       }, !serverOrderId && queuesOffline(method));
 
       if (!completed) {
@@ -414,97 +401,56 @@ const Payment: React.FC = () => {
         }
         return;
       }
-      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = completed;
-      if (!current()) return;
+      const { result, receipt, counterTicketOrderId, posOrderNumber, scope, current } = completed;
       const isCash = method === "cash";
-      const renniliUrl = counterTicketOrderId ? openCounterTicket(counterTicketOrderId) : Promise.resolve(null);
+      const fullOrderNumber = posOrderNumber ?? order.id;
+      if (scope) {
+        void finishSale({
+          scope,
+          ticketOrderId: counterTicketOrderId,
+          points: result.status === "online"
+            ? { customerId, orderId: result.orderId, totalAmount: grandTotal }
+            : undefined,
+          print: {
+            printer,
+            items,
+            subtotal,
+            taxAmount: tax,
+            discountAmount: discount,
+            tipAmount: appliedTip,
+            total: grandTotal,
+            paymentMethod: printedPaymentMethod(method),
+            // A sale paid in another currency prints its total; the receipt does
+            // not yet show each currency handed over.
+            amountPaid: !isCash
+              ? grandTotal
+              : multiCurrencyCash
+                ? saleCash
+                  ? grandTotal
+                  : grandTotal + saleCashPlan.changeAmount
+                : cashTender.received || grandTotal,
+            changeDue: !isCash
+              ? 0
+              : multiCurrencyCash
+                ? saleCash
+                  ? 0
+                  : saleCashPlan.changeAmount
+                : (cashTender.change ?? 0),
+            orderNumber: shortOrderNumber(fullOrderNumber),
+            fullOrderNumber,
+            orderNote: receipt.note,
+            deliveryAddress: receipt.deliveryAddress,
+            businessName: businessName ?? "Receipt",
+            kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,
+          },
+        });
+      }
+      if (!current()) return;
       if (result.status === "queued") {
         toast.warning(t("payment.checkout.savedOffline"));
       }
-
-      // Earn loyalty points for attached customer (fire-and-forget, non-blocking)
-      if (result.status === "online") {
-        void earnPointsAfterPayment({
-          customerId,
-          orderId: result.orderId,
-          totalAmount: grandTotal,
-        })
-          .then((earn) => {
-            if (current() && earn && earn.earned > 0) {
-              toast.success(
-                t("payment.checkout.loyaltyEarned", { count: earn.earned }),
-              );
-            }
-          })
-          .catch(() => {
-            // Points are non-critical; never surface an unhandled rejection
-            // after a successful checkout.
-          });
-      }
-
-      // Print receipt + open drawer via configured hardware
-      const fullOrderNumber = posOrderNumber ?? order.id;
-      const ticketUrl = await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS);
-      if (!current()) return;
-      const hwResult = await printReceiptAndOpenDrawer({
-        printer,
-        items,
-        subtotal,
-        taxAmount: tax,
-        discountAmount: discount,
-        tipAmount: appliedTip,
-        total: grandTotal,
-        paymentMethod: printedPaymentMethod(method),
-        // A sale paid in another currency prints its total; the receipt does
-        // not yet show each currency handed over.
-        amountPaid: !isCash
-          ? grandTotal
-          : multiCurrencyCash
-            ? saleCash
-              ? grandTotal
-              : grandTotal + saleCashPlan.changeAmount
-            : cashTender.received || grandTotal,
-        changeDue: !isCash
-          ? 0
-          : multiCurrencyCash
-            ? saleCash
-              ? 0
-              : saleCashPlan.changeAmount
-            : (cashTender.change ?? 0),
-        orderNumber: shortOrderNumber(fullOrderNumber),
-        fullOrderNumber,
-        orderNote: receipt.note,
-        deliveryAddress: receipt.deliveryAddress,
-        businessName: businessName ?? 'Receipt',
-        // Never hold the receipt for long: a slow ticket prints without the QR.
-        renniliUrl: ticketUrl ?? undefined,
-        kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,
-      });
-
-      if (!current()) return;
-      if (hwResult.kind === "print_failed") {
-        toast.warning(
-          t("payment.checkout.receiptNotPrinted", { error: hwResult.error }),
-        );
-        // Still open drawer if printing failed but drawer was requested
-        if (isCash && cashDrawerEnabled && printer.cashDrawerKick) {
-          const dr = await openDrawer(printer);
-          if (current() && dr.kind === "drawer_failed") {
-            toast.warning(
-              t("payment.checkout.drawerFailed", { error: dr.error }),
-            );
-          }
-        }
-      } else if (hwResult.kind === "drawer_failed") {
-        toast.warning(
-          t("payment.checkout.drawerFailed", { error: hwResult.error }),
-        );
-      }
-
-      if (current()) {
-        toReceipt = true;
-        navigate("/receipt");
-      }
+      toReceipt = true;
+      navigate("/receipt");
     } catch (error) {
       if (!trade.current()) return;
       if (confirmedGift !== null) {
@@ -528,8 +474,9 @@ const Payment: React.FC = () => {
         toast.error(errorText(error, t, "payment.paymentFailed"));
       }
     } finally {
+      // On the way to the receipt this page keeps saying so.
       finishing.current = toReceipt;
-      setProcessing(false);
+      if (!toReceipt) setProcessing(false);
       chargeInFlight.current = false;
     }
   };
