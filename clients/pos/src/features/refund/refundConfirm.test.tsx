@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { switchLanguage } from '../../test/i18n';
 import { closeSessionWithFallback } from '../close-session/closeSessionWorkflow';
 import RefundScreen from './index';
-import type { Receipt } from '../../shared/types/pos';
 
 const refundAck = { refundId: '17', message: 'Refund processed' };
 const refundClient = vi.hoisted(() => ({ processRefund: vi.fn() }));
@@ -61,12 +60,6 @@ vi.mock('../../shared/components/ManagerRequired', () => ({ default: () => <div 
 
 vi.mock('../../shared/hooks/useCapabilities', () => ({
   useCapabilities: () => ({ canRefund: true }),
-}));
-
-const localReceipt = vi.hoisted((): { value?: Receipt } => ({}));
-vi.mock('../../shared/stores/receiptsStore', () => ({
-  useReceiptsStore: (selector: (s: { byOrder: () => Receipt | undefined }) => unknown) =>
-    selector({ byOrder: () => localReceipt.value }),
 }));
 
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
@@ -319,34 +312,18 @@ describe('RefundScreen confirm dialog', () => {
     expect(recordCashRefund).toHaveBeenCalledOnce();
   });
 
-  it('keeps the first total and method for the retry when the order detail arrives late', async () => {
-    localReceipt.value = { id: 'r7', orderId: '7', total: 30, printedAt: '2026-12-24T10:00:00Z', items: [], payments: [] };
+  it('offers nothing while the order is being read', async () => {
     let deliver: (detail: unknown) => void = () => {};
     orderClient.getOrderDetail.mockReturnValueOnce(new Promise((resolve) => { deliver = resolve; }));
-    refundClient.processRefund
-      .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
-      .mockResolvedValueOnce(refundAck);
-    try {
-      render(<RefundScreen />);
-      // Until the order is read nothing is picked, so the cashier says it was cash.
-      expect(screen.getByRole('button', { name: 'Issue Full Refund' })).toHaveProperty('disabled', true);
-      fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
-      expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
-      await act(async () => {
-        deliver({ order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card' } });
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+    render(<RefundScreen />);
+    expect(screen.getByRole('status').textContent).toBe('Loading the order…');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
 
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
-      const [first, second] = refundClient.processRefund.mock.calls;
-      expect(first[0]).toMatchObject({ amount: 30 });
-      expect(second).toEqual(first);
-      expect(recordCashRefund).toHaveBeenCalledWith(30, '7');
-    } finally {
-      localReceipt.value = undefined;
-    }
+    await act(async () => {
+      deliver({ order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 } });
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(isDisabled(screen.getByRole('button', { name: 'Issue Full Refund' }))).toBe(false);
   });
 
   describe('an order paid by card and cash', () => {
@@ -470,19 +447,80 @@ describe('RefundScreen confirm dialog', () => {
     expect(recordCashRefund).not.toHaveBeenCalled();
   });
 
-  it('picks nothing for the cashier when the order cannot be read', async () => {
-    localReceipt.value = { id: 'r7', orderId: '7', total: 30, printedAt: '2026-12-24T10:00:00Z', items: [], payments: [] };
-    orderClient.getOrderDetail.mockRejectedValue(new TypeError('Failed to fetch'));
-    try {
+  describe('an order that cannot be read', () => {
+    afterEach(() => switchLanguage('en'));
+
+    it.each([
+      ['en', 'Could not load this order, so it cannot be refunded yet. Check your connection and try again.', 'Try again'],
+      ['ar', 'تعذّر تحميل هذا الطلب، لذلك لا يمكن استرداد قيمته الآن. تحقّق من الاتصال وحاول مرة أخرى.', 'حاول مرة أخرى'],
+      ['fr', 'Impossible de charger cette commande : elle ne peut pas encore être remboursée. Vérifiez votre connexion et réessayez.', 'Réessayer'],
+    ] as const)('offers in %s only to read it again, and then the refund it allows', async (lang, message, again) => {
+      await switchLanguage(lang);
+      orderClient.getOrderDetail
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
+        .mockResolvedValueOnce({
+          order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 },
+        });
       render(<RefundScreen />);
-      const issue = await screen.findByRole('button', { name: 'Issue Full Refund' });
-      expect(issue).toHaveProperty('disabled', true);
-      expect(screen.getByText(i18n.t('refund.pickMethod'))).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Card / Other' }));
-      expect(issue).toHaveProperty('disabled', false);
-    } finally {
-      localReceipt.value = undefined;
-    }
+      for (const reads of [1, 2]) {
+        expect((await screen.findByRole('alert')).textContent).toBe(message);
+        expect(orderClient.getOrderDetail).toHaveBeenCalledTimes(reads);
+        expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([again]);
+        expect(screen.queryByRole('combobox')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: again }));
+        expect(screen.queryByRole('alert')).toBeNull();
+      }
+
+      // Paid by card: once it is read, cash is not among the choices.
+      const issue = await screen.findByRole('button', { name: i18n.t('refund.issueFull') });
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: i18n.t('shared.paymentMethod.cash') })).toBeNull();
+      fireEvent.click(issue);
+      fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+      expect(refundClient.processRefund.mock.calls[0][0]).toMatchObject({ amount: 50, cashAmount: 0 });
+      expect(recordCashRefund).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no order', {}],
+      ['another order', { order: { id: '8', sessionId: '23', total: 90 } }],
+    ])('treats an answer with %s as not read', async (_name, answer) => {
+      orderClient.getOrderDetail.mockResolvedValue(answer);
+      render(<RefundScreen />);
+      expect((await screen.findByRole('alert')).textContent).toMatch(/Could not load this order/);
+      expect(screen.queryByRole('button', { name: 'Issue Full Refund' })).toBeNull();
+    });
+
+    it.each(['current', 'ORD-1A2B'])('asks for a valid order when there is none to read (%s)', (id) => {
+      params.orderId = id;
+      render(<RefundScreen />);
+      expect(screen.getByRole('alert').textContent).toBe(i18n.t('refund.errors.selectOrder'));
+      expect(screen.queryAllByRole('button')).toHaveLength(0);
+      expect(orderClient.getOrderDetail).not.toHaveBeenCalled();
+    });
+
+    it('still retries a refund that was sent before', async () => {
+      refundClient.processRefund
+        .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
+        .mockResolvedValueOnce(refundAck);
+      const { rerender } = render(<RefundScreen />);
+      fireEvent.click(await screen.findByText('Issue Full Refund'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+      await screen.findByText(i18n.t('refund.unconfirmed'));
+
+      params.orderId = '8';
+      orderClient.getOrderDetail.mockResolvedValueOnce({ order: { id: '8', sessionId: '23', total: 90 } });
+      rerender(<RefundScreen />);
+      await screen.findByRole('button', { name: 'Issue Full Refund' });
+      params.orderId = '7';
+      orderClient.getOrderDetail.mockRejectedValue(new TypeError('Failed to fetch'));
+      rerender(<RefundScreen />);
+      await screen.findByText(i18n.t('refund.orderUnread'));
+      expect(screen.queryByRole('button', { name: 'Issue Full Refund' })).toBeNull();
+      expect(isDisabled(screen.getByRole('button', { name: 'Try the same refund again' }))).toBe(false);
+    });
   });
 
   describe('typed amounts', () => {
@@ -635,34 +673,33 @@ describe('RefundScreen confirm dialog', () => {
     expect(sentKeys()).toHaveLength(3);
   });
 
-  it('keeps the amounts of an open confirm window when the order is read late', async () => {
-    localReceipt.value = { id: 'r7', orderId: '7', total: 30, printedAt: '2026-12-24T10:00:00Z', items: [], payments: [] };
+  it('keeps the amounts of an open confirm window when the order is read again', async () => {
+    const paidInCash = { id: '7', sessionId: '23', total: 50, paymentMethod: 'cash', cashPaid: 50, cashRefunded: 0, refunded: 0 };
     let deliver: (detail: unknown) => void = () => {};
-    orderClient.getOrderDetail.mockReturnValueOnce(new Promise((resolve) => { deliver = resolve; }));
-    try {
-      render(<RefundScreen />);
-      fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
-      const dialog = screen.getByRole('dialog');
-      expect(dialog.textContent).toMatch(/In cash: \$30\.00\. .*other: \$0\.00/);
-      await act(async () => {
-        deliver({ order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0, refunded: 0 } });
-      });
-      expect(await screen.findByText(i18n.t('refund.noCashLeft'))).toBeTruthy();
-      expect(dialog.textContent).toMatch(/In cash: \$30\.00\. .*other: \$0\.00/);
-      fireEvent.click(screen.getByRole('button', { name: 'Refund' }));
-      await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
-      expect(refundClient.processRefund.mock.calls[0][0]).toMatchObject({ amount: 30, cashAmount: 30 });
-    } finally {
-      localReceipt.value = undefined;
-    }
+    orderClient.getOrderDetail
+      .mockResolvedValueOnce({ order: paidInCash })
+      .mockReturnValueOnce(new Promise((resolve) => { deliver = resolve; }));
+    refundClient.processRefund
+      .mockRejectedValueOnce(new ApiError(400, JSON.stringify({ message: 'Refund exceeds order total' })))
+      .mockResolvedValueOnce(refundAck);
+    fireEvent.click(await openConfirmDialog());
+    await screen.findByText(i18n.t('refund.errors.tooMuch'));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toMatch(/In cash: \$50\.00\. .*other: \$0\.00/);
+
+    await act(async () => { deliver({ order: { ...paidInCash, cashRefunded: 50, refunded: 50 } }); });
+    expect(await screen.findByText(i18n.t('refund.noCashLeft'))).toBeTruthy();
+    expect(dialog.textContent).toMatch(/In cash: \$50\.00\. .*other: \$0\.00/);
+    fireEvent.click(screen.getByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(2));
+    expect(refundClient.processRefund.mock.calls[1][0]).toMatchObject({ amount: 50, cashAmount: 50 });
   });
 
   it('says when a full refund has no total to give back', async () => {
-    orderClient.getOrderDetail.mockRejectedValue(new TypeError('Failed to fetch'));
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23' } });
     render(<RefundScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Cash' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue Full Refund' }));
     expect(toastMock.error).toHaveBeenCalledWith(i18n.t('refund.errors.totalUnknown'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(refundClient.processRefund).not.toHaveBeenCalled();
