@@ -1,21 +1,34 @@
 import { toast } from 'sonner';
 import { reportPaymentRefusal } from '../../shared/services/observability/appErrors';
-import { isRetryableTransportError, isServerFault, statusOf } from '../../shared/utils/errorClassify';
+import { isKeyAlreadyUsed, isRetryableTransportError, isServerFault, statusOf } from '../../shared/utils/errorClassify';
 import { errorText, refusalKey, serverText, TranslatableError } from '../../shared/utils/translatableError';
 import { NoOpenRegisterSessionError } from '../close-session/closeSessionWorkflow';
 import { DrawerTradeError, UnansweredRequestError } from '../close-session/drawerTrade';
-import { GiftOrderUnconfirmed } from './giftSettlement';
+import { GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
 
 /** Reasons the server gives that a cashier can act on, by their exact English message. */
 const REASONS = new Map<string, string>([
   ['The register session is not open for this cashier', 'payment.failed.reason.register'],
-  ['Original register session unavailable', 'payment.failed.reason.register'],
   ['gift_payment_drawer_closed', 'payment.failed.reason.register'],
   ["You don't have permission to access this resource", 'payment.failed.reason.notAllowed'],
   ['Add a customer to put this order on account', 'payment.onAccount.needsCustomer'],
   ['Insufficient gift card balance', 'payment.checkout.giftCardRequired'],
 ]);
-const ALREADY_PAID = new Set(['Order is already paid', 'Order is not unpaid']);
+/** Refusals that leave open whether an earlier payment of this order was taken. */
+const UNCERTAIN = new Set([
+  'Order is not unpaid',
+  'Payment key already used',
+  'Existing payment requires reconciliation',
+  'Existing gift card payment requires reconciliation',
+]);
+/** Texts that speak of the server alone. The card or QR payment itself was taken before. */
+const NOT_RECORDED = new Set([
+  'payment.failed.saleRefused',
+  'payment.failed.saleNotAllowed',
+  'payment.failed.saleUnconfirmed',
+  'payment.failed.changesNotSaved',
+  'payment.failed.register',
+]);
 /** Long enough to read what to do next. */
 const SHOWN_MS = 12_000;
 
@@ -46,10 +59,9 @@ const isNamed = (error: unknown): error is TranslatableError =>
 export function saleNotSaved(error: unknown): TranslatableError {
   if (isNamed(error)) return error;
   if (!isRefusal(error)) return new PaymentFailure(error, 'payment.failed.saleUnconfirmed');
-  return new PaymentFailure(
-    error,
-    statusOf(error) === 403 ? 'payment.failed.saleNotAllowed' : 'payment.failed.saleRefused',
-  );
+  // A 403 with a reason of its own is about a discount or the PIN, not about selling here.
+  const notAllowed = statusOf(error) === 403 && !refusalKey(error);
+  return new PaymentFailure(error, notAllowed ? 'payment.failed.saleNotAllowed' : 'payment.failed.saleRefused');
 }
 
 /** A saved order did not take the changes made to it. Saving it again does no harm. */
@@ -60,33 +72,52 @@ export function changesNotSaved(error: unknown): TranslatableError {
 /** The order is saved, but its payment was not taken, or nobody knows whether it was. */
 export function chargeFailed(error: unknown): Error {
   if (isNamed(error) || error instanceof GiftOrderUnconfirmed) return error;
-  if (!isRefusal(error) || isRetryableTransportError(error)) return new PaymentFailure(error, 'payment.failed.unconfirmed');
+  if (!isRefusal(error) || isRetryableTransportError(error) || isKeyAlreadyUsed(error) || UNCERTAIN.has(serverText(error))) {
+    return new PaymentFailure(error, 'payment.failed.unconfirmed');
+  }
   // "Saved but not paid" would be wrong, and a second payment too.
-  if (ALREADY_PAID.has(serverText(error))) {
+  if (serverText(error) === 'Order is already paid') {
     return new TranslatableError(serverText(error), 'payment.failed.alreadyPaid');
   }
   return new PaymentFailure(error, 'payment.failed.paymentRefused');
 }
 
-/** What to show for a sale that stopped. `charged` is set once the server took the payment. */
-export function paymentErrorText(error: unknown, t: Translate, charged = false): string {
-  if (charged) return t('payment.failed.unconfirmed');
-  if (isNamed(error) && error instanceof DrawerTradeError) return t('payment.failed.register');
-  if (error instanceof NoOpenRegisterSessionError) return t('closeSession.noOpenSession');
-  // The steps above name their own failures. What is left of the requests is reading the order.
-  const reading = !(error instanceof Error) || error instanceof TypeError || statusOf(error) !== null;
-  if (reading && !isNamed(error) && !refusalKey(error)) return t('payment.multi.loadFailed');
-  return errorText(error, t, 'payment.paymentFailed');
+interface FailedSale {
+  /** The server took this payment before something else failed. */
+  charged?: boolean;
+  /** The order that was being paid, when there is one. */
+  orderId?: string | number | null;
+  /** How it was being paid. */
+  methods?: readonly string[];
 }
 
-export function showPaymentError(error: unknown, t: Translate, charged = false): void {
-  const text = paymentErrorText(error, t, charged);
-  if (!(error instanceof PaymentFailure) || charged) {
+function textKey(error: unknown, { charged, orderId }: FailedSale): string | undefined {
+  if (charged) return 'payment.failed.unconfirmed';
+  const register = isNamed(error) && error instanceof DrawerTradeError;
+  // An earlier try with a gift card got no answer, and may have been taken.
+  if ((register || error instanceof PaymentFailure) && hasPendingGift(orderId)) return 'payment.failed.unconfirmed';
+  if (register) return 'payment.failed.register';
+  if (error instanceof NoOpenRegisterSessionError) return 'closeSession.noOpenSession';
+  if (isNamed(error)) return error.key;
+  // The steps above name their own failures. What is left of the requests is reading the order.
+  const reading = !(error instanceof Error) || error instanceof TypeError || statusOf(error) !== null;
+  return reading && !refusalKey(error) ? 'payment.multi.loadFailed' : undefined;
+}
+
+/** Tells the cashier what became of a sale that stopped, and why when that is known. */
+export function showPaymentError(error: unknown, t: Translate, sale: FailedSale = {}): void {
+  const key = textKey(error, sale);
+  const text = key ? t(key) : errorText(error, t, 'payment.paymentFailed');
+  const taken = sale.methods?.some((method) => method === 'card' || method === 'qr');
+  const warning = taken && key && NOT_RECORDED.has(key) ? `${t('payment.failed.notTwice')} ` : '';
+  if (!warning && !(error instanceof PaymentFailure)) {
     toast.error(text);
     return;
   }
-  toast.error(text, {
-    description: error.reasonKey && t(error.reasonKey),
+  const reasonKey = error instanceof PaymentFailure && !sale.charged ? error.reasonKey : undefined;
+  toast.error(warning + text, {
+    // The text for a seller who may not sell here says so already.
+    description: reasonKey && key !== 'payment.failed.saleNotAllowed' ? t(reasonKey) : undefined,
     duration: SHOWN_MS,
   });
 }

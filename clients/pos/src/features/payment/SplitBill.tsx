@@ -241,7 +241,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
             : t('payment.unresolved.toast'),
         );
       } else if (error instanceof TranslatableError && !(error instanceof UnansweredRequestError)) {
-        showPaymentError(error, t);
+        showPaymentError(error, t, { orderId: serverOrderId });
       } else {
         toast.error(refusalText(error, t) ?? t('payment.split.failed'));
       }

@@ -389,8 +389,8 @@ const Payment: React.FC = () => {
               headers: { ...headers, "Idempotency-Key": idempotencyKey },
             });
           },
+          queueable: !requiresCompatOrder(items),
           enqueueOffline: offlinePayload => {
-            if (requiresCompatOrder(items)) throw new Error(t("payment.checkout.comboOffline"));
             enqueueOffline(offlinePayload, {
               businessId, sessionId, locationId, tender: buildOfflineTender(method, order, saleCash),
             });
@@ -562,7 +562,7 @@ const Payment: React.FC = () => {
             : t("payment.unresolved.toast"),
         );
       } else {
-        showPaymentError(error, t);
+        showPaymentError(error, t, { orderId: useCartStore.getState().serverOrderId, methods: [method] });
       }
     } finally {
       setProcessing(false);
@@ -599,7 +599,7 @@ const Payment: React.FC = () => {
       }
       if (trade.current()) navigate(`/payment/${serverOrderId}`);
     } catch (error) {
-      if (trade.current()) showPaymentError(error, t);
+      if (trade.current()) showPaymentError(error, t, { orderId: serverOrderId });
     } finally {
       setProcessing(false);
       chargeInFlight.current = false;

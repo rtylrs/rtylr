@@ -367,7 +367,7 @@ const MultiPaymentScreen: React.FC = () => {
         return;
       }
       if (error instanceof GiftOrderUnconfirmed) toast.error(t('payment.multi.reopenHint'));
-      else showPaymentError(error, t, charged);
+      else showPaymentError(error, t, { charged, orderId, methods: payments.map((entry) => entry.method) });
     } finally {
       setBusy(false);
       finalizing.current = false;
