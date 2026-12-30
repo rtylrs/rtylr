@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import CaretPanel from "./CaretPanel";
+import CaretPanel, { type CaretChatOnlyOptions } from "./CaretPanel";
 import { CaretHostProvider, type CaretHost } from "../host";
 import { useCaretStore } from "../stores/caretStore";
 import { useCaretSettingsStore } from "../stores/settingsStore";
@@ -30,14 +30,22 @@ type HistoryResolver = (value: {
 
 let resolveHistory: HistoryResolver | null = null;
 
-function renderPanel(host: CaretHost = {}): void {
+function renderPanel(
+  host: CaretHost = {},
+  chatOnly?: CaretChatOnlyOptions,
+): void {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>
       <CaretHostProvider value={host}>
-        <CaretPanel appId="dash" userId={1} apiBaseUrl="http://127.0.0.1:9" />
+        <CaretPanel
+          appId="dash"
+          chatOnly={chatOnly}
+          userId={1}
+          apiBaseUrl="http://127.0.0.1:9"
+        />
       </CaretHostProvider>
     </QueryClientProvider>,
   );
@@ -125,6 +133,58 @@ describe("CaretPanel new chats", () => {
       ).toBe(projectId);
     },
   );
+});
+
+describe("CaretPanel with only the open chat", () => {
+  const chatOnly = {
+    title: "كيف يمكنني مساعدتك؟",
+    composerPlaceholder: "اسأل هنا",
+    starters: ["كيف أعلّق طلبًا؟", "كيف أسترد مبلغ طلب؟"],
+  };
+
+  it("shows the given starters and only the chat controls", async () => {
+    // Another view was open.
+    useCaretUIStore.setState({ view: "history" });
+    renderPanel({}, chatOnly);
+
+    expect(screen.getByText(chatOnly.title)).not.toBeNull();
+    const rows = document.querySelectorAll(".caret-hero-row");
+    expect([...rows].map((row) => row.textContent)).toEqual(chatOnly.starters);
+    expect(screen.getByLabelText("Message Caret").getAttribute("placeholder")).toBe(
+      chatOnly.composerPlaceholder,
+    );
+    expect(screen.getByLabelText("New chat")).not.toBeNull();
+    for (const label of ["History", "Settings"])
+      expect(screen.queryByLabelText(label)).toBeNull();
+    expect(screen.queryByLabelText(/^Approval mode/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Message Caret"), {
+      target: { value: "/" },
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Maximize"));
+    expect(document.querySelector(".caret-history-sidebar")).toBeNull();
+
+    await act(async () => undefined);
+    for (const request of Object.values(memoryClient))
+      expect(request).not.toHaveBeenCalled();
+  });
+
+  it("sends a starter as the question", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('data: {"type":"done"}\n\n', {
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel({}, chatOnly);
+    fireEvent.click(screen.getByText(chatOnly.starters[1]));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).prompt).toBe(
+      chatOnly.starters[1],
+    );
+  });
 });
 
 describe("CaretPanel failed replies", () => {

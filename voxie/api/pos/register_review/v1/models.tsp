@@ -50,7 +50,7 @@ model RegisterReview {
   /** without_pin is true when the entry was recorded under the till's own account, so nobody is named. */
   without_pin: boolean;
 
-  /** can_reject is false for a type that can only be confirmed. */
+  /** can_reject is false for a type that can only be confirmed. It is also false for a cash in, drop or swap without a PIN, unless the caller is an owner or admin of the business. */
   can_reject: boolean;
 
   /** needs_rate is true for an expense that still has no value in the business currency. It can be rejected here, and only be confirmed in Finance, which asks for the rate. */
@@ -92,7 +92,7 @@ model DecideRegisterReviewRequest {
   @maxLength(255)
   reason?: string;
 
-  /** review_version is the version the manager looked at. Only an undecided entry can be decided on here: a decision is changed in Finance. */
+  /** review_version is the version the manager looked at. 0 for an undecided entry. The decision on an expense is changed in Finance. Any other entry that was confirmed can be rejected with the version that confirm answered. */
   @Onkt.required
   @minValue(0)
   review_version?: int32;

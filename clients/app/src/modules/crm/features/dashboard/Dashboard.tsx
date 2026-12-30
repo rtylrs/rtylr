@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useMemo, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useNavigate } from '@tanstack/react-router';
@@ -16,7 +17,7 @@ import {
   useMoney,
   useRepNames,
 } from '../sales/components/common';
-import { TaskRow } from '../sales/components/Activity';
+import { TaskRow, TaskActionsGuide } from '../sales/components/Activity';
 import {
   ACTIVITY_WINDOWS,
   type ActivityWindow,
@@ -43,17 +44,20 @@ const percentOf = (part: number, whole: number) =>
 
 const Card: React.FC<{
   title: string;
+  taskActions?: boolean;
   summary?: React.ReactNode;
   link?: { label: string; onClick: () => void };
   className?: string;
   flush?: boolean;
   refreshing?: boolean;
   children: React.ReactNode;
-}> = ({ title, summary, link, className, flush, refreshing, children }) => (
+}> = ({ title, taskActions, summary, link, className, flush, refreshing, children }) => (
   <section className={`crm-dash-card ${className ?? ''}`} aria-label={title}>
     <div className="crm-dash-card-head">
       <div>
-        <h2>{title}</h2>
+        <TaskActionsGuide enabled={Boolean(taskActions)}>
+          <h2>{title}</h2>
+        </TaskActionsGuide>
         {summary && <p>{summary}</p>}
       </div>
       {link && (
@@ -137,8 +141,12 @@ const Dashboard: React.FC = () => {
       <HelmetContainer title={`${t('crm.dashboard.pageTitle')} · rtylr`} />
       <header className="sales-header">
         <div>
-          <h1>{t('crm.dashboard.pageTitle')}</h1>
-          <p>{t('crm.dashboard.subtitle')}</p>
+          <GuideBeside guide="crm.dashboard" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crm.dashboard.pageTitle')}</h1>
+          </GuideBeside>
+          <GuideBeside guide="crm.dashboard.window" className="gap-4 pe-5 min-h-11">
+            <p>{t('crm.dashboard.subtitle')}</p>
+          </GuideBeside>
         </div>
         <div className="crm-dash-controls">
           <div
@@ -187,6 +195,7 @@ const Dashboard: React.FC = () => {
           }
         />
         <StatTile
+          guide="crm.dashboard.conversion"
           label={t('crm.dashboard.stats.winRate')}
           value={winRate === undefined ? NO_DATA : `${number(winRate)}%`}
           hint={
@@ -198,6 +207,7 @@ const Dashboard: React.FC = () => {
           }
         />
         <StatTile
+          guide="crm.dashboard.calls"
           label={t('crm.dashboard.stats.calls')}
           value={calls > 0 ? number(calls) : NO_DATA}
           hint={
@@ -400,6 +410,7 @@ const Dashboard: React.FC = () => {
 
         <Card
           className="crm-dash-half crm-dash-due"
+          taskActions={!dueTasks.isPending && tasks.length > 0}
           title={t('crm.dashboard.tasks.title')}
           summary={
             taskCounts.data

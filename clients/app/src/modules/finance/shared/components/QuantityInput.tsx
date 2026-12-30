@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { decimalSeparator, readQuantity } from '../lib/amountText';
+import { decimalSeparator, readQuantity } from '../../../../shared/lib/amountText';
 import { inputStyle, invalidStyle } from '../lib/tokens';
 
 interface QuantityInputProps {

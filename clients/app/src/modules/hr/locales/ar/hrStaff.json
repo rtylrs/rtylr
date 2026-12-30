@@ -55,7 +55,6 @@
     "saving": "جاري الحفظ…",
     "saved": "تم تحديث ملف الموظف",
     "invalidEmail": "أدخل بريداً إلكترونياً صالحاً",
-    "nonNegativeNumber": "أدخل 0 أو رقماً موجباً",
     "employmentTypes": {
       "full_time": "دوام كامل",
       "part_time": "دوام جزئي",

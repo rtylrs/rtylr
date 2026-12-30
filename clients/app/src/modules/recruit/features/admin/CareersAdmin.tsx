@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import { useRecruitPermission } from '../../shared/hooks/useRecruitPermission';
 import AdminQueryState from '../../shared/components/AdminQueryState';
 import React, { useState } from 'react';
@@ -58,15 +59,23 @@ const CareersAdmin: React.FC<Props> = ({ openNew = false, onNewClosed }): React.
       <div className="px-4 py-6 sm:px-10 sm:py-8">
         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {t('recruitAdmin.careers.heading')}
-            </h1>
-            <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
-              {t('recruitAdmin.careers.roleCount', { count: careers.length })} ·{' '}
-              {t('recruitAdmin.careers.publishedCount', {
-                count: careers.filter((c) => c.isPublished).length,
-              })}
-            </p>
+            <GuideBeside guide="recruit.careers" className="gap-4 pe-5 min-h-11">
+              <h1 className="text-2xl font-semibold tracking-tight">
+                {t('recruitAdmin.careers.heading')}
+              </h1>
+            </GuideBeside>
+            <GuideBeside
+              guide="recruit.careers.archive"
+              enabled={canManage && !isLoading && careers.length > 0}
+              className="gap-4 pe-5 min-h-11"
+            >
+              <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
+                {t('recruitAdmin.careers.roleCount', { count: careers.length })} ·{' '}
+                {t('recruitAdmin.careers.publishedCount', {
+                  count: careers.filter((c) => c.isPublished).length,
+                })}
+              </p>
+            </GuideBeside>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {slug && (

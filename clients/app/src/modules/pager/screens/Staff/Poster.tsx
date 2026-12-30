@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -20,9 +21,11 @@ const Poster = (): React.JSX.Element => {
       <div className="w-full min-w-0 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
-              {t('pager.poster.heading')}
-            </h1>
+            <GuideBeside guide="pager.poster" className="gap-4 pe-5 min-h-11">
+              <h1 className="text-lg font-semibold" style={{ color: 'var(--dash-text)' }}>
+                {t('pager.poster.heading')}
+              </h1>
+            </GuideBeside>
             <p className="mt-1 text-xs" style={{ color: 'var(--dash-text-dim)' }}>
               {t('pager.poster.intro')}
             </p>

@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -84,7 +85,9 @@ const CallSession: React.FC = () => {
       <HelmetContainer title={`${t('crmSales.call.title')} · rtylr`} />
       <header className="sales-header">
         <div>
-          <h1>{t('crmSales.call.title')}</h1>
+          <GuideBeside guide="crm.calls" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crmSales.call.title')}</h1>
+          </GuideBeside>
           <p>
             {t('crmSales.call.position', {
               position: format(index + 1),
@@ -102,10 +105,12 @@ const CallSession: React.FC = () => {
           >
             <ChevronLeft size={14} className="sales-dir-icon" />
           </Button>
-          <Button variant="outline" onClick={next} disabled={finished}>
-            {t('crmSales.call.skip')}
-            <ChevronRight size={14} className="sales-dir-icon" />
-          </Button>
+          <GuideBeside guide="crm.calls.skip" className="gap-4 pe-4 min-h-11">
+            <Button variant="outline" onClick={next} disabled={finished}>
+              {t('crmSales.call.skip')}
+              <ChevronRight size={14} className="sales-dir-icon" />
+            </Button>
+          </GuideBeside>
           <Button variant="ghost" onClick={() => navigate({ to: '/crm/sales/leads' })}>
             <X size={14} />
             {t('crmSales.call.exit')}

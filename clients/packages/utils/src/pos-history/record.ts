@@ -21,6 +21,8 @@ export const RECORD_FIELDS = [
   'counted',
   'difference',
   'amount',
+  'cash_amount',
+  'session_id',
   'base_amount',
   'payment_method',
   'exchange_rate',
@@ -35,6 +37,7 @@ export const RECORD_FIELDS = [
   'description',
   'reason',
   'review_status',
+  'without_pin',
   'order_number',
   'name',
   'quantity',
@@ -86,6 +89,7 @@ export const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   ],
   payment_method: ['cash', 'card', 'online', 'split', 'on_account'],
   review_status: ['none', 'pending', 'approved', 'rejected', 'settled', 'written_off', 'voided'],
+  without_pin: ['true'],
   rate_flag: ['gap', 'no_server_rate'],
   flag: ['gap', 'no_server_rate'],
   status: [
@@ -178,6 +182,7 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (field === 'swap_out') return swapLeg(state, 'out');
   if (field === 'swap_in') return swapLeg(state, 'in');
   if (field === 'settings') return changedSettings(state).join(' ') || null;
+  if (field === 'without_pin' && state.without_pin !== true) return null;
   const value = state[field];
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
@@ -189,7 +194,7 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (field === 'gap_percent') return `${shown}%`;
   if (COUNT_FIELDS.has(field) && typeof state.currency === 'string')
     return `${shown} ${state.currency}`;
-  if (field === 'amount' && typeof state.currency === 'string') return `${shown} ${state.currency}`;
+  if ((field === 'amount' || field === 'cash_amount') && typeof state.currency === 'string') return `${shown} ${state.currency}`;
   if (field === 'base_amount' && typeof state.base_currency === 'string')
     return `${shown} ${state.base_currency}`;
   return shown;
@@ -287,6 +292,8 @@ const ORDER_PREFIX = 'order.';
 const STOCK_PREFIX = 'stock.';
 /** Written by the server when other lines go above the business's limits. */
 const FLAGGED = 'history.flagged';
+/** The safe is below zero after a rejection. Its amount is what the safe holds now. */
+const SAFE_FLAGGED = 'register.entry.safe_flagged';
 
 /** The item an item-voided line is about, kept under its own key beside the order. */
 function voidedItem(state: Record<string, unknown>): Record<string, unknown> {
@@ -418,7 +425,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
           : null;
 
   const badges: LineBadge[] = [];
-  if (line.action === FLAGGED) badges.push('flagged');
+  if (line.action === FLAGGED || line.action === SAFE_FLAGGED) badges.push('flagged');
   if (word(state, 'rate_flag') !== null || word(state, 'flag') !== null) badges.push('rate');
   if (word(state, 'attachment_url') !== null || line.action === 'register.entry.receipt_attached')
     badges.push('receipt');
@@ -444,6 +451,26 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   };
 }
 
+/** The words, under the app's History strings, for a review of each type of entry. */
+export const REVIEWED_KEYS: Readonly<Record<string, string>> = {
+  expense: 'reviewed.expense',
+  cash_in: 'reviewed.cash_in',
+  cash_out: 'reviewed.cash_out',
+  drop: 'reviewed.drop',
+  swap_out: 'reviewed.swap',
+  swap_in: 'reviewed.swap',
+  customer_payment: 'reviewed.customer_payment',
+  customer_deposit: 'reviewed.customer_deposit',
+  delivery_on_account: 'reviewed.delivery_on_account',
+};
+
+/** The key that names a review by the entry's type, or null when the type has no words. */
+export function reviewedKey(summary: Pick<LineSummary, 'type' | 'swap'>): string | null {
+  // A swap is reviewed as one entry, and its line stores the two legs without a type.
+  const type = summary.swap ? 'swap_out' : summary.type;
+  return (type && REVIEWED_KEYS[type]) || null;
+}
+
 /** Whether the line is under the till's account because its PIN sign-in could not be checked. */
 export function isTillAccount(line: Pick<HistoryLine, 'after'>): boolean {
   return line.after?.actor_state === 'unproven';
@@ -465,12 +492,15 @@ export type ReasonListName =
   | 'waste'
   | 'staff_meal'
   | 'correction';
+const REVIEWED = 'register.entry.reviewed';
 const REASON_LISTS: Partial<Record<string, ReasonListName>> = {
   'order.voided': 'void',
   'order.refunded': 'refund',
   'order.discounted': 'discount',
   'register.entry.recorded': 'cash',
   'register.entry.receipt_attached': 'cash',
+  // A confirmed entry keeps the cashier's reason. A rejection has one of its own.
+  [REVIEWED]: 'cash',
   'stock.wasted': 'waste',
   'stock.staff_meal': 'staff_meal',
   'register.entry.voided': 'correction',
@@ -483,11 +513,28 @@ const USE_REASON_LISTS: Partial<Record<string, ReasonListName>> = {
   staff_meal: 'staff_meal',
 };
 
+/** Whether the line is a manager's rejection of an entry. */
+export function isRejection(
+  line: Pick<HistoryLine, 'action'> & Partial<Pick<HistoryLine, 'after'>>
+): boolean {
+  return line.action === REVIEWED && line.after?.review_status === 'rejected';
+}
+
+/**
+ * A rejection's reason without its note. The server keeps both as one text: the
+ * code of a listed reason, then the note. Any other text is whole, as written.
+ */
+export function splitRejection(text: string): { reason: string; note: string | null } {
+  const [, reason, note] = /^([a-z]+(?:_[a-z]+)*): ([\s\S]+)$/.exec(text) ?? [];
+  return reason && note ? { reason, note } : { reason: text, note: null };
+}
+
 /** The list a line's reason was picked from, or null when it was written or coded. */
 export function reasonList(
   line: Pick<HistoryLine, 'action'> & Partial<Pick<HistoryLine, 'after'>>
 ): ReasonListName | null {
   if (line.action === DISCARDED) return USE_REASON_LISTS[String(line.after?.use_kind)] ?? null;
+  if (isRejection(line)) return 'correction';
   return REASON_LISTS[line.action] ?? null;
 }
 
@@ -515,6 +562,12 @@ const GOODS_FLAGS = [
 ];
 
 const GOODS_FLAGGED = 'register.entry.goods_flagged';
+/** Why a manager should look at the bill an entry opened, or at the safe. */
+const FLAG_KEYS: Partial<Record<string, Record<string, string>>> = {
+  'register.entry.bill_flagged': { bill_without_supplier: 'billFlags.bill_without_supplier' },
+  [SAFE_FLAGGED]: { safe_below_zero: 'safeFlags.safe_below_zero' },
+};
+
 const RATE_FLAGGED = new Set(['register.entry.rate_flagged', 'sale.cash.rate_flagged']);
 
 /** The codes in a line's reason: flagged goods carry every flag, comma separated. */
@@ -524,15 +577,15 @@ export function reasonCodes(line: Pick<HistoryLine, 'action'>, reason: string): 
 
 /**
  * The key of a reason the server wrote as a code: a flagged rate's line gives
- * its flag, flagged goods one flag code each, and a flagged line the rule that
- * raised it.
+ * its flag, flagged goods one flag code each, a flagged bill or safe what is
+ * wrong with it, and a flagged line the rule that raised it.
  */
 export function codedReasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
   if (RATE_FLAGGED.has(line.action)) return valueKey('rate_flag', reason);
   if (line.action === GOODS_FLAGGED)
     return GOODS_FLAGS.includes(reason) ? `goodsFlags.${reason}` : null;
   if (line.action === FLAGGED) return valueKey('rule', reason);
-  return null;
+  return FLAG_KEYS[line.action]?.[reason] ?? null;
 }
 
 /**

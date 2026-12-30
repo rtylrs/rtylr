@@ -11,12 +11,12 @@ const copy = {
   en: {
     personal: 'Help: Set up an authenticator',
     policy: 'Help: Business verification policy',
-    docs: 'https://docs.rtylr.com/guide/hub/security/#organization',
+    title: 'Business verification policy',
   },
   ar: {
     personal: 'مساعدة: إعداد تطبيق المصادقة',
     policy: 'مساعدة: سياسة التحقق في النشاط',
-    docs: 'https://docs.rtylr.com/ar/guide/hub/security/#organization',
+    title: 'سياسة التحقق في النشاط',
   },
 };
 
@@ -58,11 +58,9 @@ for (const language of MOBILE_LANGUAGES) {
       const policy = page.getByRole('button', { name: text.policy });
       if (isOwner) {
         await policy.tap();
-        const sheet = page
-          .getByRole('dialog')
-          .filter({ has: page.locator(`a[href="${text.docs}"]`) })
-          .last();
+        const sheet = page.getByRole('dialog', { name: text.title, exact: true });
         await expect(sheet).toBeVisible();
+        await expect(sheet.locator('a[href*="docs.rtylr.com/"]')).toHaveCount(0);
         await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
         await expectFitsViewport(sheet);
         await expectNoHorizontalOverflow(page, sheet);

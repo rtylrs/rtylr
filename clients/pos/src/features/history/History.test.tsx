@@ -338,6 +338,27 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('Table 6')).toBeTruthy();
   });
 
+  it.each([
+    ['ar', 'wrong_amount: Typed 25', 'مبلغ خاطئ: Typed 25'],
+    ['fr', 'أُدخل بالخطأ', 'أُدخل بالخطأ'],
+  ] as const)('names the reason of a rejected entry in %s: %s', async (language, reason, shown) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'register.entry.reviewed',
+          reason,
+          before: { type: 'expense', review_status: 'pending' },
+          after: { type: 'expense', review_status: 'rejected' },
+        }),
+      ])
+    );
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(shown) }));
+    expect(screen.getByText(shown)).toBeTruthy();
+  });
+
   it('says who took a delivery order, in English and Arabic', async () => {
     const order = { order_number: 'A-12', status: 'ready', total: 30 };
     const change = (id: string, action: string, from?: string, to?: string) =>
@@ -708,6 +729,29 @@ describe('HistoryScreen', () => {
     expect(within(detail).getByText('Wrong category')).toBeTruthy();
     expect(within(detail).getByText('Food')).toBeTruthy();
     expect(within(detail).queryByText('approved')).toBeNull();
+  });
+
+  it.each([
+    ['en', 'Paid in reviewed by a manager', 'None: nobody is named on the entry'],
+    ['fr', 'Entrée de caisse vérifiée par un responsable', 'Aucune : personne'],
+    ['ar', 'راجع مدير الإيداع النقدي', 'لا يظهر اسم أحد على العملية'],
+  ] as const)('names a review by the type of the entry in %s', async (language, title, noPin) => {
+    await switchLanguage(language);
+    const state = { type: 'cash_in', amount: '12.00', currency: 'USD', without_pin: true };
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'register.entry.reviewed',
+          reason: null,
+          before: { ...state, review_status: 'pending' },
+          after: { ...state, review_status: 'approved', reviewed_by: 'Nadia' },
+        }),
+      ])
+    );
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(title) }));
+    const detail = screen.getByRole('region', { name: title });
+    expect(within(detail).getByText(new RegExp(noPin))).toBeTruthy();
   });
 
   it('keeps the loaded lines when Show more fails, and asks for the same page again', async () => {

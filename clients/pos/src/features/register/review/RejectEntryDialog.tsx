@@ -28,7 +28,7 @@ const RejectEntryDialog: React.FC<RejectEntryDialogProps> = ({
 }) => {
   const { t } = useTranslation();
   const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
-  const reason = rejectReason(choice, t);
+  const reason = rejectReason(choice);
   return (
     <ConfirmModal
       open
@@ -37,7 +37,7 @@ const RejectEntryDialog: React.FC<RejectEntryDialogProps> = ({
       message={t('register.review.rejectMessage', { what, amount })}
       confirmText={t('register.review.reject')}
       pending={pending}
-      confirmDisabled={!online || !canReject(choice, t)}
+      confirmDisabled={!online || !canReject(choice)}
       onConfirm={() => onReject(reason)}
       onCancel={onClose}
     >

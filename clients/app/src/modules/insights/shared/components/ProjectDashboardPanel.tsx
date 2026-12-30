@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -310,13 +311,15 @@ const ProjectDashboardPanel: React.FC<ProjectDashboardPanelProps> = ({
 
       {invoices && (
         <section aria-labelledby="project-dashboard-invoices-heading" className="space-y-3">
-          <h2
-            id="project-dashboard-invoices-heading"
-            className="text-sm font-semibold"
-            style={{ color: 'var(--hub-text)' }}
-          >
-            {t('insights.projectDashboard.invoicesTitle')}
-          </h2>
+          <GuideBeside guide="insights.projects.invoices" className="gap-4 pe-5 min-h-11">
+            <h2
+              id="project-dashboard-invoices-heading"
+              className="text-sm font-semibold"
+              style={{ color: 'var(--hub-text)' }}
+            >
+              {t('insights.projectDashboard.invoicesTitle')}
+            </h2>
+          </GuideBeside>
           {invoices.invoiceCount === 0 ? (
             <p className="text-sm" style={{ color: 'var(--hub-text-muted)' }}>
               {t('insights.projectDashboard.noInvoices')}

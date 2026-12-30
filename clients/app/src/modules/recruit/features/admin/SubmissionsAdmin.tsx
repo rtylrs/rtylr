@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import { useRecruitPermission } from '../../shared/hooks/useRecruitPermission';
 import AdminQueryState from '../../shared/components/AdminQueryState';
 import React, { useEffect, useState } from 'react';
@@ -37,6 +39,8 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
     PAGE_SIZE,
     page * PAGE_SIZE
   );
+  const showStatusHelp = useTopicAvailable('recruit.submissions.status');
+  const showResumeHelp = useTopicAvailable('recruit.submissions.resume');
   const canEdit = useRecruitPermission('recruit:candidates:edit');
   const canReadResume = useRecruitPermission('recruit:candidates:sensitive_view');
   const location = useLocation();
@@ -68,9 +72,11 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
     <>
       <HelmetContainer title={t('recruitAdmin.submissions.metaTitle')} />
       <div className="px-4 py-6 sm:px-10 sm:py-8">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {t('recruitAdmin.submissions.heading')}
-        </h1>
+        <GuideBeside guide="recruit.submissions" className="gap-4 pe-5 min-h-11">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t('recruitAdmin.submissions.heading')}
+          </h1>
+        </GuideBeside>
         <p className="mt-1 text-sm text-[var(--dash-text-muted)]">
           {t('recruitAdmin.submissions.applicationCount', { count: submissions.length })}
           {filter && ` ${t('recruitAdmin.submissions.inFilter', { stage: statusLabel(filter) })}`}
@@ -117,6 +123,26 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
             />
           ) : (
             <>
+              <div className="flex flex-wrap items-center gap-3 empty:hidden">
+                {showResumeHelp &&
+                  canReadResume &&
+                  submissions.some((submission) => submission.resumeUrl) && (
+                    <GuideBeside
+                      guide="recruit.submissions.resume"
+                      className="min-h-11 gap-4 px-4 text-sm"
+                    >
+                      <span>{t('recruitAdmin.submissions.resume')}</span>
+                    </GuideBeside>
+                  )}
+                {showStatusHelp && canEdit && (
+                  <GuideBeside
+                    guide="recruit.submissions.status"
+                    className="min-h-11 gap-4 px-4 text-sm"
+                  >
+                    <span>{t('recruitAdmin.submissions.colStatus')}</span>
+                  </GuideBeside>
+                )}
+              </div>
               <ul className="divide-y" style={{ borderColor: 'var(--recruit-admin-border)' }}>
                 {submissions.map((s) => (
                   <li
@@ -217,7 +243,9 @@ const SubmissionsAdmin: React.FC = (): React.JSX.Element => {
                       >
                         {expandedId === s.id && (
                           <>
-                            <time dateTime={s.createdAt}>{new Date(s.createdAt).toLocaleString()}</time>
+                            <time dateTime={s.createdAt}>
+                              {new Date(s.createdAt).toLocaleString()}
+                            </time>
                             <h3 className="font-semibold">{t('recruitCommon.coverLetter')}</h3>
                             <p className="whitespace-pre-wrap">{s.coverLetter || '—'}</p>
                             <CustomAnswers submission={s} />

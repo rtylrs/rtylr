@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
@@ -153,7 +154,13 @@ export const LogActivityPanel: React.FC<{
     <section className="sales-panel" aria-label={t('crmSales.activity.logTitle')}>
       {!taskId && (
         <div className="sales-panel-head">
-          <h2>{t('crmSales.activity.logTitle')}</h2>
+          <GuideBeside
+            guide="crm.tasks.log"
+            enabled={canCrmPermission('crm:customers:create')}
+            className="gap-4 pe-5 min-h-11"
+          >
+            <h2>{t('crmSales.activity.logTitle')}</h2>
+          </GuideBeside>
           {href && !compact && (
             <a className="sales-contact-line" href={href}>
               <Phone size={14} aria-hidden="true" />
@@ -225,57 +232,74 @@ export const LogActivityPanel: React.FC<{
           </label>
         )}
         {type === 'call' && !taskId && openCalls.length > 0 && (
-          <label
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12,
-              color: 'var(--hub-text-muted)',
-              maxWidth: '100%',
-            }}
+          <GuideBeside
+            guide="crm.tasks.finish"
+            enabled={canFinish && canCrmPermission('crm:customers:create')}
+            className="min-w-0 min-h-11 gap-4 pe-4"
           >
-            <Check size={14} aria-hidden="true" />
-            <span style={{ flexShrink: 0 }}>{t('crmSales.activity.finishes')}</span>
-            <select
-              className="sales-select"
-              style={{ minWidth: 0, maxWidth: 220 }}
-              value={finished ?? ''}
-              onChange={(event) => setFinishes(event.target.value)}
+            <label
+              style={{
+                display: 'inline-flex',
+                minWidth: 0,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12,
+                color: 'var(--hub-text-muted)',
+                maxWidth: '100%',
+              }}
             >
-              <option value="">{t('crmSales.activity.finishesNone')}</option>
-              {openCalls.map((task) => (
-                <option key={task.id} value={task.id}>
-                  {`${task.title} · ${formatDay(task.dueDate, i18n.language)}`}
-                </option>
-              ))}
-            </select>
-          </label>
+              <Check size={14} aria-hidden="true" />
+              <span style={{ flexShrink: 0 }}>{t('crmSales.activity.finishes')}</span>
+              <select
+                className="sales-select"
+                style={{ minWidth: 0, width: '100%', height: 44, fontSize: 16 }}
+                value={finished ?? ''}
+                onChange={(event) => setFinishes(event.target.value)}
+              >
+                <option value="">{t('crmSales.activity.finishesNone')}</option>
+                {openCalls.map((task) => (
+                  <option key={task.id} value={task.id}>
+                    {`${task.title} · ${formatDay(task.dueDate, i18n.language)}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </GuideBeside>
         )}
         {canFollowUp && (
-          <label
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12,
-              color: 'var(--hub-text-muted)',
-            }}
+          <GuideBeside
+            guide="crm.tasks.follow-up"
+            enabled={canCrmPermission('crm:customers:create')}
+            className="min-w-0 min-h-11 gap-4 pe-4"
           >
-            <CalendarClock size={14} aria-hidden="true" />
-            {t('crmSales.activity.followUp')}
-            <select
-              className="sales-select"
-              value={followUp}
-              onChange={(event) => setFollowUp(event.target.value as typeof followUp)}
+            <label
+              className="flex-wrap sm:flex-nowrap"
+              style={{
+                display: 'inline-flex',
+                minWidth: 0,
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12,
+                color: 'var(--hub-text-muted)',
+              }}
             >
-              {FOLLOW_UPS.map((item) => (
-                <option key={item.key} value={item.key}>
-                  {t(`crmSales.activity.followUpOptions.${item.key}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+              <CalendarClock size={14} aria-hidden="true" />
+              {t('crmSales.activity.followUp')}
+              <select
+                className="sales-select w-full sm:w-auto"
+                style={{ minWidth: 0, height: 44, fontSize: 16 }}
+                value={followUp}
+                onChange={(event) => setFollowUp(event.target.value as typeof followUp)}
+              >
+                {FOLLOW_UPS.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {t(`crmSales.activity.followUpOptions.${item.key}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </GuideBeside>
         )}
         {followUp === 'pick' && (
           <input
@@ -316,7 +340,17 @@ export const Timeline: React.FC<{ subject: Subject }> = ({ subject }) => {
 
   return (
     <section className="sales-panel" aria-label={t('crmSales.activity.timeline')}>
-      <h2>{t('crmSales.activity.timeline')}</h2>
+      <GuideBeside
+        guide="crm.tasks.activity-delete"
+        enabled={
+          !activities.isError &&
+          canCrmPermission('crm:customers:delete') &&
+          items.some((item) => item.id && item.type !== 'stage_change')
+        }
+        className="gap-4 pe-5 min-h-11"
+      >
+        <h2>{t('crmSales.activity.timeline')}</h2>
+      </GuideBeside>
       {activities.isError ? (
         <p role="alert" className="sales-muted">
           {t('crmSales.activity.loadFailed')}
@@ -638,7 +672,9 @@ export const SubjectTasks: React.FC<{ subject: Subject }> = ({ subject }) => {
 
   return (
     <section className="sales-panel" aria-label={t('crmSales.tasks.title')}>
-      <h2>{t('crmSales.tasks.title')}</h2>
+      <TaskActionsGuide enabled={items.length > 0}>
+        <h2>{t('crmSales.tasks.title')}</h2>
+      </TaskActionsGuide>
       {items.length === 0 ? (
         <p className="sales-muted" style={{ margin: 0, fontSize: 13 }}>
           {tasks.isPending ? t('crmSales.common.loading') : t('crmSales.tasks.noneOpen')}
@@ -678,11 +714,38 @@ export const SubjectTasks: React.FC<{ subject: Subject }> = ({ subject }) => {
           value={dueDate}
           onChange={(event) => setDueDate(event.target.value)}
         />
-        <Button type="submit" variant="outline" disabled={create.isPending || !dueDate}>
-          <Check size={13} />
-          {t('crmSales.tasks.add')}
-        </Button>
+        <GuideBeside
+          guide="crm.tasks.create"
+          enabled={canCrmPermission('crm:customers:create')}
+          className="min-h-11 gap-4 pe-4"
+        >
+          <Button type="submit" variant="outline" disabled={create.isPending || !dueDate}>
+            <Check size={13} />
+            {t('crmSales.tasks.add')}
+          </Button>
+        </GuideBeside>
       </form>
     </section>
   );
 };
+
+export function TaskActionsGuide({
+  enabled,
+  children,
+}: {
+  enabled: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <GuideBeside
+      guide="crm.tasks.actions"
+      enabled={
+        enabled &&
+        (canCrmPermission('crm:customers:edit') || canCrmPermission('crm:customers:delete'))
+      }
+      className="gap-4 pe-5 min-h-11"
+    >
+      {children}
+    </GuideBeside>
+  );
+}

@@ -11,6 +11,7 @@ const TEXT = {
   en: {
     transfer: 'New Stock Transfer',
     variant: 'New Variant',
+    create: 'Create',
     search: 'Search products',
     pick: 'Select a product',
     long: 'Single origin Ethiopian Yirgacheffe whole bean coffee, 1 kilo',
@@ -18,6 +19,7 @@ const TEXT = {
   ar: {
     transfer: 'تحويل مخزون جديد',
     variant: 'متغير جديد',
+    create: 'إنشاء',
     search: 'البحث عن المنتجات',
     pick: 'اختر منتجًا',
     long: 'قهوة إثيوبية يرغاتشيف أحادية المصدر حبوب كاملة محمصة تحميصًا فاتحًا',
@@ -103,7 +105,7 @@ for (const language of MOBILE_LANGUAGES) {
     await stubErpWorkspace(page, context, { language, products });
     await page.goto(`${ERP_URL}/variants`);
     await page.getByRole('button', { name: /New Variant$/ }).tap();
-    const form = formBox(page, text.variant, 'Create');
+    const form = formBox(page, text.variant, text.create);
     const picker = form.getByRole('combobox');
     await picker.selectOption(products[0].id ?? '');
     await form.getByLabel(text.search).fill('SECOND-2');

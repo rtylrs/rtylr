@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../shared/components/GuideBeside';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearch } from '@tanstack/react-router';
@@ -208,14 +209,16 @@ const TillHistoryLines: React.FC<{ reader: string; granted: 'all' | string[] }> 
         description={t('posHistory.description')}
         actions={
           <>
-            <Button
-              variant="outline"
-              disabled={noExport}
-              onClick={() => void startExport(saveFile)}
-            >
-              <Download aria-hidden="true" />
-              {t('posHistory.export.spreadsheet')}
-            </Button>
+            <GuideBeside guide="insights.register.export" className="gap-4 pe-5 min-h-11">
+              <Button
+                variant="outline"
+                disabled={noExport}
+                onClick={() => void startExport(saveFile)}
+              >
+                <Download aria-hidden="true" />
+                {t('posHistory.export.spreadsheet')}
+              </Button>
+            </GuideBeside>
             <Button
               variant="outline"
               disabled={noExport}
