@@ -7,6 +7,7 @@ import { ScrollText, Download, Search, ChevronLeft, ChevronRight } from 'lucide-
 import { EmptyState } from '../../shared/components/dash/EmptyState';
 import { Button, Input } from '../../shared/components/ui';
 import { ActivityEntryRow, SkeletonList } from '../../shared/components/dash';
+import { ActivityTabs } from './ActivityTabs';
 import { useAuditLog } from '../../shared/hooks/queries/useActivity';
 import { toast } from 'sonner';
 
@@ -86,6 +87,7 @@ const Audit: React.FC = () => {
             </GuideBeside>
           }
         />
+        <ActivityTabs current="/audit" />
 
         <div className="flex items-center gap-3 flex-wrap">
           <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-sm">

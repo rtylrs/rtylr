@@ -14,7 +14,8 @@ interface AuditService {
   /**
    * Returns History lines, newest first. A cashier sees their own lines at
    * their location from the last 24 hours, a manager everyone at the
-   * location, and the owner every location.
+   * location, and the owner every location. Without a location it answers for
+   * every one the caller may read, which the Portal uses.
    */
   @get
   @route("/audit")

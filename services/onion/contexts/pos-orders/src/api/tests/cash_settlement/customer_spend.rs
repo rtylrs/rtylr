@@ -42,6 +42,7 @@ async fn a_refund_comes_off_the_spend_of_a_counted_sale_once() -> sqlx::Result<(
                 note: String::new(),
                 refund: Some(Refund {
                     amount,
+                    cash: None,
                     key: Some(format!("{business}-{key}")),
                 }),
                 approval: "",
@@ -116,7 +117,11 @@ async fn refund(pool: &MySqlPool, business: i64, id: i64, amount: f64) {
         edit: Reversal {
             reason: "returned".into(),
             note: String::new(),
-            refund: Some(Refund { amount, key: None }),
+            refund: Some(Refund {
+                amount,
+                cash: None,
+                key: None,
+            }),
             approval: "",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
         },

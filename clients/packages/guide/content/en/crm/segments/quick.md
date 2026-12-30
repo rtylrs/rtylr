@@ -1,6 +1,6 @@
 ---
 title: Create a segment
-summary: The first rule starts with spending above 500.
+summary: Enter a name and description. The first rule starts with spending above 500.
 sources:
   - clients/app/src/modules/crm/routes.tsx
   - clients/app/src/modules/crm/shared/lib/clients.ts
@@ -22,4 +22,4 @@ sources:
   - services/onion/contexts/crm-campaigns/src/infrastructure.rs
 ---
 
-Change the starting rule to fit your audience. Each extra rule narrows the selection or leaves it unchanged. For example, combining spending above 500 with more than three visits excludes anyone with exactly three visits. Check the saved segment before using it.
+Enter a name and a description for the segment. Change the starting rule to fit your audience. Each extra rule narrows the selection or leaves it unchanged. For example, combining spending above 500 with more than three visits excludes anyone with exactly three visits. Check the saved segment before using it.
