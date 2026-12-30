@@ -1,9 +1,11 @@
 import { resolveTenantBusinessId } from '@voxire/api';
+import { useSyncExternalStore } from 'react';
 import { getI18n } from 'react-i18next';
 import { toast } from 'sonner';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useUserStore } from '../../shared/stores/userStore';
+import { canUseNativeHardware } from '../../shared/utils/platform';
 import { subscribeCloseIdentity, type CloseScope } from '../close-session/closeIdentity';
 import { hasUnresolvedClose } from '../close-session/closeSessionWorkflow';
 import { earnPointsAfterPayment } from '../loyalty/loyaltyWorkflow';
@@ -61,6 +63,34 @@ let printing: Promise<void> = Promise.resolve();
 /** Since when the printer owes an answer. */
 let askedAt: number | null = null;
 
+// Receipts that are still on their way to the printer.
+let onTheirWay = 0;
+const listeners = new Set<() => void>();
+function count(change: 1 | -1) {
+  onTheirWay += change;
+  listeners.forEach((listener) => listener());
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** Whether a paid sale is still printing by itself. A copy asked for now would run into it. */
+export function useReceiptPrinting(): boolean {
+  return useSyncExternalStore(subscribe, () => onTheirWay > 0);
+}
+
+/** Counts one receipt until it is done. The browser prints nothing by itself. */
+function onItsWay(): () => void {
+  if (!canUseNativeHardware()) return () => undefined;
+  let open = true;
+  count(1);
+  return () => {
+    if (open) count(-1);
+    open = false;
+  };
+}
+
 /**
  * Prints the receipt, opens the drawer and gives the points of a paid sale,
  * wherever the till is by then. Only a closed register or another person stops it.
@@ -104,31 +134,40 @@ export function finishSale({ scope, print, ticketOrderId, points }: PaidSale): P
   const drawerOpened = ownDrawer ? openOwnDrawer() : Promise.resolve();
 
   // Where it cannot, the cashier hears at once why the drawer stays shut.
-  const lateNotice =
-    kickDrawer && !ownDrawer
-      ? setTimeout(
-          () => {
-            if (mayGoOn()) toast.warning(getI18n().t('payment.checkout.printerNoAnswer', { number }));
-          },
-          Math.max(0, (askedAt ?? Date.now() + TICKET_WAIT_MS) + NO_ANSWER_MS - Date.now())
-        )
-      : undefined;
+  let told = false;
+  let notice: ReturnType<typeof setTimeout> | undefined;
+  const tellIfNoAnswer = (ms: number) => {
+    clearTimeout(notice);
+    if (!kickDrawer || ownDrawer || told) return;
+    notice = setTimeout(() => {
+      if (!mayGoOn()) return;
+      told = true;
+      toast.warning(getI18n().t('payment.checkout.printerNoAnswer', { number }));
+    }, Math.max(0, ms));
+  };
+  tellIfNoAnswer((askedAt ?? Date.now() + TICKET_WAIT_MS) + NO_ANSWER_MS - Date.now());
+  const done = onItsWay();
 
   const printed = settleWithin(printing, PRINT_TURN_MS).then(async () => {
-    clearTimeout(lateNotice);
+    clearTimeout(notice);
     const renniliUrl = (await ticket) ?? undefined;
     if (!mayGoOn()) return;
     const asked = Date.now();
     askedAt = asked;
+    tellIfNoAnswer(NO_ANSWER_MS);
+    // A printer that never answers must not keep the Print button closed either.
+    const givenUp = setTimeout(done, PRINT_TURN_MS);
     const result = await printReceiptAndOpenDrawer({ ...print, renniliUrl, kickDrawer: kickDrawer && !ownDrawer }).catch(
       (error: unknown): PrintOutcome => ({ kind: 'print_failed', error: error instanceof Error ? error.message : String(error) })
     );
+    clearTimeout(notice);
+    clearTimeout(givenUp);
     if (askedAt === asked) askedAt = null;
     if (result.kind !== 'print_failed' || !mayGoOn()) return;
     toast.warning(getI18n().t('payment.checkout.receiptNotPrinted', { number, error: result.error }));
     // The cash still has to go somewhere when only the paper failed.
     if (kickDrawer && !ownDrawer) await openOwnDrawer();
-  });
+  }).finally(done);
   // A sale that could not finish must not keep the next one from printing.
   printing = printed.catch(() => undefined);
 
