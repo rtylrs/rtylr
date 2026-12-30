@@ -53,6 +53,9 @@ async fn adjustments_validate_before_permission_checks_and_refuse_unscoped_users
             "cash_amount must be greater than or equal to 0","cash_tendered: currency must be between 0 and 10 characters; amount must be greater than 0"
         ]),
         ("/pos/orders/payments/v1/orders/1/payment",r#"{"payment_method":"cash","amount_paid":20}"#,vec![]),
+        ("/pos/orders/payments/v1/orders/1/payment",r#"{"payment_method":"cash","amount_paid":0}"#,vec![]),
+        ("/pos/orders/payments/v1/orders/1/payment",r#"{"payment_method":"cash","amount_paid":-0.01}"#,vec!["amount_paid must be greater than or equal to 0"]),
+        ("/pos/orders/payments/v1/orders/1/payment",r#"{"payment_method":"on_account","amount_paid":0}"#,vec!["amount_paid must be greater than 0"]),
         (
             "/pos/orders/discounts/v1/orders/0/discount",
             r#"{"discount_value":-1}"#,

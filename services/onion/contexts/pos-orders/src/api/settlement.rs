@@ -154,7 +154,12 @@ async fn payment(
     let mut checks = ContractChecks::default();
     p.order_id = checks.positive_path_id("order_id", &path)?;
     checks.required("payment_method", &p.payment_method);
-    checks.required_positive_amount("amount_paid", p.amount_paid);
+    // Whether 0 covers the order is for its stored total to say.
+    if p.payment_method == "on_account" {
+        checks.required_positive_amount("amount_paid", p.amount_paid)
+    } else {
+        checks.required_nonnegative("amount_paid", p.amount_paid)
+    }
     if p.cash_amount.is_some() {
         checks.required_nonnegative("cash_amount", p.cash_amount)
     }
