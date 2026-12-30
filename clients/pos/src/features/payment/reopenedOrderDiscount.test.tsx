@@ -316,14 +316,18 @@ it('charges lira less their discount', async () => {
   expect(server.state.order).toMatchObject({ total: 8_910_000, change: 0, drawer: 8_910_000 });
 });
 
+const NOT_PAID = 'The order is saved but not paid. Try again, or ask a manager. Do not ring it up again.';
+const refusal = (statusCode: number, message: string) =>
+  Object.assign(new Error(`unexpected status ${statusCode}`), { statusCode, body: JSON.stringify({ message }) });
+
 /** A new order is saved, and then its payment is refused. */
 async function failedCharge() {
   open('/');
   await orderPage();
-  processPayment.mockRejectedValueOnce(new Error('declined'));
+  processPayment.mockRejectedValueOnce(refusal(400, 'some reason'));
   await tender('cash');
   fireEvent.click(confirmButton());
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Payment failed. Please try again.'));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NOT_PAID, expect.anything()));
   expect(useCartStore.getState().serverOrderId).toBe(31);
 }
 const back = () => fireEvent.click(screen.getByRole('button', { name: /Back to POS/ }));
@@ -353,6 +357,80 @@ it.each(['on the payment screen', 'after going back to the cart'])(
     });
   },
 );
+
+it.each([
+  ['The register session is not open for this cashier',
+    'The register for this order is closed or at another location. Check that yours is open here.'],
+  ['Amount paid is less than order total', undefined],
+])('keeps one order when its payment is refused twice: %s', async (message, description) => {
+  newCart();
+  open('/');
+  await orderPage();
+  processPayment.mockRejectedValue(refusal(400, message));
+  await tender('cash');
+  for (const times of [1, 2]) {
+    await waitFor(() => expect(confirmButton()).toHaveProperty('disabled', false));
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(times));
+    expect(toast.error).toHaveBeenLastCalledWith(NOT_PAID, expect.objectContaining({ description }));
+  }
+  expect(createOrder.mock.calls.length + post.mock.calls.length).toBe(1);
+  expect(processPayment.mock.calls.map(([request]) => request.orderId)).toEqual(['31', '31']);
+  expect(server.state.order.paid).toBeUndefined();
+  expect(recordCashSale).not.toHaveBeenCalled();
+  expect(useOfflineQueueStore.getState().queue).toEqual([]);
+});
+
+it('says the same of an order paid from Orders, and is not sure once the payment was sent', async () => {
+  open('/payment/31');
+  expect(await screen.findAllByText('$110.00')).not.toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+  const finalize = async (times: number) => {
+    await waitFor(() => expect(screen.getByRole('button', { name: /Finalize/ })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(times));
+  };
+  const notSure = 'We could not confirm the payment. Check the order before taking money again.';
+  processPayment.mockRejectedValueOnce(refusal(400, 'some reason'));
+  await finalize(1);
+  expect(toast.error).toHaveBeenLastCalledWith(NOT_PAID, expect.anything());
+  processPayment.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await finalize(2);
+  expect(toast.error).toHaveBeenLastCalledWith(notSure, expect.anything());
+  // The server takes the money, and the drawer is another one when the answer comes.
+  processPayment.mockImplementationOnce(async () => {
+    useCashDrawerStore.setState({ opened: false });
+    return {};
+  });
+  await finalize(3);
+  expect(toast.error).toHaveBeenLastCalledWith(notSure);
+  expect(recordSplitCash).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a combo', { comboId: 8 }, 0],
+  ['an extra', { modifiers: [{ id: 9, name: 'Oat milk', priceDelta: 0.75 }] }, 0],
+  ['an amount off a line', {}, 1],
+])('says why an order with %s was not saved, not that it needs a connection', async (_kind, extra, amountOff) => {
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({ productId: 5, name: 'Latte', unitPrice: 4, taxRate: 0, ...extra });
+  if (amountOff) useCartStore.getState().setItemDiscount(useCartStore.getState().items[0].lineId, 0, amountOff);
+  open('/');
+  await orderPage();
+  await tender('cash');
+  post.mockResolvedValueOnce({
+    isOk: () => false, isErr: () => true, error: { status: 400, code: 'BAD_REQUEST', message: 'Discount exceeds your allowed limit' },
+  });
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+  expect(toast.error).toHaveBeenCalledWith('The sale was not saved. No payment was recorded.', expect.objectContaining({
+    description: 'This discount is above your allowed limit. Ask a manager.',
+  }));
+  expect(post).toHaveBeenCalledOnce();
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(useOfflineQueueStore.getState().queue).toEqual([]);
+  expect(useCartStore.getState().items).toHaveLength(1);
+});
 
 it('pays such an order from Orders after Complete Order', async () => {
   newCart();

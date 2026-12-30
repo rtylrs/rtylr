@@ -321,7 +321,7 @@ describe("processCheckout", () => {
         recordCashSale,
         onOrderCreated,
       }),
-    ).rejects.toThrow("Payment failed. Please try again.");
+    ).rejects.toMatchObject({ key: "payment.failed.unconfirmed" });
 
     expect(onOrderCreated).toHaveBeenCalledWith(77);
     expect(enqueueOffline).not.toHaveBeenCalled();
@@ -355,7 +355,7 @@ describe("processCheckout", () => {
         enqueueOffline: vi.fn(),
         recordCashSale: vi.fn(),
       }),
-    ).rejects.toThrow("Payment failed. Please try again.");
+    ).rejects.toMatchObject({ key: "payment.failed.saleRefused" });
   });
 
   it("queues cash orders on retryable server failures (5xx)", async () => {
@@ -409,7 +409,7 @@ describe("processCheckout", () => {
         enqueueOffline: vi.fn(),
         recordCashSale: vi.fn(),
       }),
-    ).rejects.toThrow("Payment failed. Please try again.");
+    ).rejects.toMatchObject({ key: "payment.failed.saleUnconfirmed" });
   });
 
   it("fails before charging when the server does not return an order id", async () => {
@@ -434,7 +434,7 @@ describe("processCheckout", () => {
         enqueueOffline: vi.fn(),
         recordCashSale,
       }),
-    ).rejects.toThrow("Payment failed. Please try again.");
+    ).rejects.toMatchObject({ key: "payment.failed.saleUnconfirmed" });
 
     expect(chargeOrder).not.toHaveBeenCalled();
     expect(recordCashSale).not.toHaveBeenCalled();
