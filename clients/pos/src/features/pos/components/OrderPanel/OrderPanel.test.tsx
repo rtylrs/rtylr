@@ -92,6 +92,39 @@ it.each([{ id: '55', session_id: '99' }, { id: '55', location_id: '2' }, { id: '
   }
 );
 
+const paidTicket = (total: number) => async () => Response.json({
+  order: {
+    id: '55', owner_id: '101', session_id: '10', location_id: '1', order_number: 'ORD-55',
+    status: 'paid', payment_status: 'paid', payment_method: 'cash', total, amount_paid: total,
+    items: [{ id: '1', menu_item_id: '3', name: 'Coffee', quantity: 1, unit_price: total, total }],
+  },
+});
+
+it.each([4, 358_000])('closes a cart that is already paid instead of saving it (%d)', async price => {
+  cart.getState().replaceItemsFromProducts([{ productId: 3, name: 'Coffee', unitPrice: price }]);
+  cart.getState().setServerOrderId(55);
+  ticket.mockImplementation(paidTicket(price));
+  complete();
+  await waitFor(() => expect(cart.getState().items).toHaveLength(0));
+  expect(cart.getState().serverOrderId).toBeNull();
+  expect(put).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+  expect(success).toHaveBeenCalledWith(expect.stringContaining('already paid'));
+});
+
+it('leaves a cart that was changed after it was paid to the cashier', async () => {
+  cart.getState().addItem({ productId: 9, name: 'Cake', unitPrice: 6 });
+  cart.getState().setServerOrderId(55);
+  ticket.mockImplementation(paidTicket(4));
+  complete();
+  expect((await screen.findByRole('alert')).textContent).toContain('ORD-55');
+  expect(put).not.toHaveBeenCalled();
+  expect(cart.getState().items).toHaveLength(2);
+  expect(cart.getState().serverOrderId).toBe(55);
+  fireEvent.click(screen.getByRole('button', { name: 'Start a new order' }));
+  expect(cart.getState().items).toHaveLength(0);
+});
+
 it('does not attach a drawer or location to a known sessionless ticket', async () => {
   cart.getState().setServerOrderId(55);
   ticket.mockImplementationOnce(async () => Response.json({ order: { id: '55' } }));

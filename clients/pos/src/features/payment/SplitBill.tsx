@@ -14,6 +14,9 @@ import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCur
 import { splitEvenly } from '../../shared/utils/orderCalc';
 import { DrawerTradeError } from '../close-session/drawerTrade';
 import { useOrderTrade } from '../orders/useOrderTrade';
+import { closePaidCart, isPaidOrder, type PaidCart } from '../orders/paidCart';
+import { PaidCartNotice } from '../orders/PaidCartNotice';
+import { pendingGiftForMutation } from './giftSettlement';
 import {
   buildOrderCompatPayload,
   buildResumeOrderPayload,
@@ -71,6 +74,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
   // CURRENT total so the fields never go stale after cart changes.
   const [amountInputs, setAmountInputs] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const [paidCart, setPaidCart] = useState<PaidCart | null>(null);
   const [unresolvedPriceIds, setUnresolvedPriceIds] =
     useState<UnresolvedPricedItemIds | null>(null);
 
@@ -146,10 +150,15 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
     setConfirming(true);
     setUnresolvedPriceIds(null);
     try {
-      await trade.run(async ({ sessionId, locationId, check, detail, write, rememberOrder }) => {
+      const paid = await trade.run(async ({ sessionId, locationId, check, detail, saved, write, rememberOrder }) => {
         if (orderId && orderId !== 'current' &&
             (!/^[1-9]\d*$/.test(orderId) || !Number.isSafeInteger(Number(orderId)) ||
               (serverOrderId && String(serverOrderId) !== orderId))) throw new DrawerTradeError();
+        const early = serverOrderId ? await saved(serverOrderId) : undefined;
+        if (serverOrderId && early && isPaidOrder(early) && !pendingGiftForMutation(serverOrderId)) {
+          return closePaidCart(early, check);
+        }
+        const known = (id: number) => (id === serverOrderId ? early : undefined);
         const input = {
           items, locationId, tableId: tablesEnabled ? tableId : null,
           orderType, customerId, customerName, notes, kitchenNotes,
@@ -163,9 +172,9 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
             ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: 'cash' }), options)
             : orderClient.createOrder(buildCreateOrderPayload({ ...input, sessionId, method: 'cash' }), options)),
           persistExistingOrder: async (existingId: number) => {
-            const saved = await detail(existingId);
+            const order = await detail(existingId, known(existingId));
             const payload = buildResumeOrderPayload({
-              ...input, orderId: existingId, locationId: Number(saved.locationId ?? 0),
+              ...input, orderId: existingId, locationId: Number(order.locationId ?? 0),
             });
             await write(options => persistResumedOrder(payload, options));
           },
@@ -178,8 +187,9 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
           resetAfterCheckout({ newOrder, clearCart });
           toast.success(t('payment.split.saved'));
           navigate(`/payment/${id}`, { state: { amountParts } });
-          return;
+          return null;
         }
+        // Read again after saving: the discount and the items may be new.
         const read = async (id: number) => {
           const order = await detail(id);
           if ((order.discountAmount ?? 0) > 0) throw new DiscountedSplitError();
@@ -205,7 +215,14 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
         navigate(`/payment/${result.splitOrderIds[0]}`, {
           state: { splitTickets: result.splitOrderIds, splitIndex: 0 },
         });
+        return null;
       });
+      if (!paid) return;
+      setPaidCart(paid);
+      if (paid.closed) {
+        toast.success(t('payment.alreadyPaid.closed', { number: paid.number }));
+        navigate('/', { replace: true });
+      }
     } catch (error) {
       if (!trade.current()) return;
       if (error instanceof UnresolvedPriceError) {
@@ -235,6 +252,7 @@ const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
       }
     >
       <div className="p-5 space-y-5 max-w-5xl">
+        <PaidCartNotice paid={paidCart} />
         {unresolvedCartItems.length > 0 && (
           <div
             role="alert"
