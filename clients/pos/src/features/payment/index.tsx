@@ -18,6 +18,7 @@ import { useOrderTrade } from "../orders/useOrderTrade";
 import { confirmOrderTotal } from "../orders/orderTotal";
 import { useOrderDiscountStore } from "../../shared/stores/orderDiscountStore";
 import { formatCurrency } from "../../shared/utils/format";
+import { roundTotal } from "../../shared/utils/orderCalc";
 import { closePaidCart, isPaidOrder, type PaidCart } from "../orders/paidCart";
 import { PaidCartNotice } from "../orders/PaidCartNotice";
 import { errorText } from "../../shared/utils/translatableError";
@@ -162,7 +163,7 @@ const Payment: React.FC = () => {
   // `total()` includes the cart's stored tip (e.g. a resumed held order);
   // subtracting it keeps the charge equal to the tip-free total the server
   // computes from the order lines.
-  const grandTotal = Math.max(0, totalFn() - storedTip + appliedTip);
+  const grandTotal = roundTotal(Math.max(0, totalFn() - storedTip + appliedTip));
   const cashTender = buildCashTender(cashAmount, grandTotal);
 
   // A business that takes more than one currency takes cash in any of them,
