@@ -76,5 +76,24 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The till gives its texts to React only, through I18nextProvider. Its tests
+    // also register them globally, so they cannot show that getI18n() is empty.
+    files: ['pos/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react-i18next',
+              importNames: ['getI18n'],
+              message: 'getI18n() is empty in the till. Pass t from the screen, or throw a TranslatableError.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier
 );
