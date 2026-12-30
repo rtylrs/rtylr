@@ -434,7 +434,9 @@ const Payment: React.FC = () => {
       const { result, receipt, counterTicketOrderId, posOrderNumber, scope, current } = completed;
       const isCash = method === "cash";
       const fullOrderNumber = posOrderNumber ?? order.id;
-      if (scope) {
+      if (!scope) {
+        console.error("A paid sale has no register to print for", { order: fullOrderNumber });
+      } else {
         void finishSale({
           scope,
           ticketOrderId: counterTicketOrderId,
