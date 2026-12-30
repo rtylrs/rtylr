@@ -3,7 +3,7 @@ import { reportPaymentRefusal } from '../../shared/services/observability/appErr
 import { isKeyAlreadyUsed, isRetryableTransportError, isServerFault, statusOf } from '../../shared/utils/errorClassify';
 import { errorText, refusalKey, serverText, TranslatableError } from '../../shared/utils/translatableError';
 import { NoOpenRegisterSessionError } from '../close-session/closeSessionWorkflow';
-import { DrawerTradeError, UnansweredRequestError } from '../close-session/drawerTrade';
+import { UnansweredRequestError } from '../close-session/drawerTrade';
 import { GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
 
 /** Reasons the server gives that a cashier can act on, by their exact English message. */
@@ -29,6 +29,8 @@ const NOT_RECORDED = new Set([
   'payment.failed.changesNotSaved',
   'payment.failed.register',
 ]);
+/** What the errors of a failed register check are called, before a sale and during it. */
+const REGISTER_CHECKS = new Set(['closeSession.verifyDrawer', 'closeSession.closeError']);
 /** Long enough to read what to do next. */
 const SHOWN_MS = 12_000;
 
@@ -93,7 +95,7 @@ interface FailedSale {
 
 function textKey(error: unknown, { charged, orderId }: FailedSale): string | undefined {
   if (charged) return 'payment.failed.unconfirmed';
-  const register = isNamed(error) && error instanceof DrawerTradeError;
+  const register = isNamed(error) && REGISTER_CHECKS.has(error.key);
   // An earlier try with a gift card got no answer, and may have been taken.
   if ((register || error instanceof PaymentFailure) && hasPendingGift(orderId)) return 'payment.failed.unconfirmed';
   if (register) return 'payment.failed.register';
