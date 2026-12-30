@@ -6,7 +6,7 @@ import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueue
  */
 import React from 'react';
 import { ApiError } from '@voxire/voxie/pos/orders/refunds/v1/client';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { switchLanguage } from '../../test/i18n';
 import { closeSessionWithFallback } from '../close-session/closeSessionWorkflow';
@@ -259,10 +259,7 @@ describe('RefundScreen confirm dialog', () => {
       fireEvent.click(await openConfirmDialog());
       expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
       expect(screen.queryByRole('dialog')).toBeNull();
-      const issue = screen.getByRole('button', { name: 'Issue Full Refund' });
-      expect(issue).toHaveProperty('disabled', true);
-      fireEvent.click(issue);
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Issue Full Refund' })).toBeNull();
       expect(refundClient.processRefund).toHaveBeenCalledOnce();
       expect(recordCashRefund).not.toHaveBeenCalled();
       expect(navigate).not.toHaveBeenCalled();
@@ -293,16 +290,8 @@ describe('RefundScreen confirm dialog', () => {
 
     fireEvent.click(await openConfirmDialog());
     expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
-    const controls = [
-      screen.getByRole('button', { name: 'Full Refund' }),
-      screen.getByRole('button', { name: 'Partial Refund' }),
-      screen.getByRole('combobox'),
-      screen.getByRole('button', { name: 'Cash' }),
-      screen.getByRole('button', { name: 'Card / Other' }),
-    ];
-    for (const control of controls) expect(control).toHaveProperty('disabled', true);
-    fireEvent.click(screen.getByRole('button', { name: 'Partial Refund' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Card / Other' }));
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Try the same refund again']);
+    expect(screen.queryByRole('combobox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
@@ -373,7 +362,8 @@ describe('RefundScreen confirm dialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Issue Full Refund' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
       expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
-      expect(await cashField()).toHaveProperty('disabled', true);
+      expect(screen.queryByLabelText('Cash part')).toBeNull();
+      expect(screen.getByText(/In cash: \$25\.00\. .*other: \$75\.00/)).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
 
       await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
@@ -830,6 +820,268 @@ describe('RefundScreen confirm dialog', () => {
   });
 });
 
+describe('a refund without an answer, after the screen is gone', () => {
+  const split = {
+    id: '7', sessionId: '23', paymentStatus: 'paid', total: 100, paymentMethod: 'card', cashPaid: 40, cashRefunded: 0, refunded: 0,
+  };
+  const lost = new ApiError(503, 'Retry later');
+  const stored = () => localStorage.getItem('pos-refund-sent:101:7');
+  const buttons = () => screen.getAllByRole('button').map((button) => button.textContent);
+
+  /** Asks for 30 back, 10 of it in cash. */
+  async function sendPart(container?: HTMLElement) {
+    render(<RefundScreen />, { container });
+    fireEvent.click(await screen.findByRole('button', { name: 'Partial Refund' }));
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('Cash part'), { target: { value: '10' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Wrong item' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Issue / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+  }
+  async function sendWithoutAnswer() {
+    refundClient.processRefund.mockRejectedValueOnce(lost);
+    await sendPart();
+    await screen.findByText(i18n.t('refund.unconfirmed'));
+    cleanup();
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    refundClient.processRefund.mockReset().mockResolvedValue(refundAck);
+    orderClient.getOrderDetail.mockReset().mockResolvedValue({ order: split });
+  });
+  afterEach(async () => {
+    params.orderId = '7';
+    await switchLanguage('en');
+  });
+
+  it('can only be sent again as it was, with the same key', async () => {
+    await sendWithoutAnswer();
+    render(<RefundScreen />);
+    await act(async () => {});
+    expect(buttons()).toEqual(['Try the same refund again']);
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+
+    const [first, second] = refundClient.processRefund.mock.calls;
+    expect(first[0]).toEqual({ orderId: '7', amount: 30, cashAmount: 10, reason: 'Wrong item' });
+    expect(second).toEqual(first);
+    expect(recordCashRefund).toHaveBeenCalledExactlyOnceWith(10, '7');
+    expect(stored()).toBeNull();
+  });
+
+  it('is answered once: the next refund of the order is a new one', async () => {
+    await sendWithoutAnswer();
+    render(<RefundScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    cleanup();
+    await sendPart();
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(3));
+    const [first, second, third] = sentKeys();
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+    await waitFor(() => expect(stored()).toBeNull());
+  });
+
+  it.each([
+    ['en', 'Refund that was sent', 'In cash: $10.00. By card or other: $20.00.'],
+    ['ar', 'الاسترداد الذي أُرسل', 'نقدًا: ⁨$10.00⁩. بالبطاقة أو بطريقة أخرى: ⁨$20.00⁩.'],
+    ['fr', 'Remboursement envoyé', 'En espèces : $10.00. Par carte ou autre : $20.00.'],
+  ] as const)('shows in %s what was sent', async (lang, title, parts) => {
+    await sendWithoutAnswer();
+    await switchLanguage(lang);
+    render(<RefundScreen />);
+    await act(async () => {});
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(document.body.textContent).toContain(parts);
+  });
+
+  it('can be sent again when the order cannot be read', async () => {
+    await sendWithoutAnswer();
+    orderClient.getOrderDetail.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<RefundScreen />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(new Set(sentKeys()).size).toBe(1);
+  });
+
+  it('is found when the screen was left before the answer', async () => {
+    let answer: (ack: typeof refundAck) => void = () => {};
+    refundClient.processRefund.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await sendPart();
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
+    cleanup();
+    await act(async () => { answer(refundAck); });
+    // The answer came to a screen that is gone, so its cash is not booked yet.
+    expect(recordCashRefund).not.toHaveBeenCalled();
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try the same refund again' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(new Set(sentKeys()).size).toBe(1);
+    expect(recordCashRefund).toHaveBeenCalledExactlyOnceWith(10, '7');
+  });
+
+  it('is found by the next person at the till', async () => {
+    await sendWithoutAnswer();
+    openTradeDrawer(10, '4');
+    render(<RefundScreen />);
+    await act(async () => {});
+    expect(buttons()).toEqual(['Try the same refund again']);
+  });
+
+  it('stays with its business and its order', async () => {
+    await sendWithoutAnswer();
+    params.orderId = '8';
+    orderClient.getOrderDetail.mockResolvedValue({ order: { ...split, id: '8' } });
+    render(<RefundScreen />);
+    expect(await screen.findByRole('button', { name: 'Issue Full Refund' })).toBeTruthy();
+    cleanup();
+    params.orderId = '7';
+    orderClient.getOrderDetail.mockResolvedValue({ order: split });
+    openTradeDrawer(10, '3', 1, 'signed.employee.token', 202);
+    render(<RefundScreen />);
+    expect(await screen.findByRole('button', { name: 'Issue Full Refund' })).toBeTruthy();
+  });
+
+  it('shows the refund another tab sent meanwhile', async () => {
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue Full Refund' }));
+    const sent = { key: 'other-tab', amount: 30, cash: 10, reason: 'Wrong item' };
+    localStorage.setItem('pos-refund-sent:101:7', JSON.stringify(sent));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    expect(await screen.findByRole('button', { name: 'Try the same refund again' })).toBeTruthy();
+    expect(refundClient.processRefund).not.toHaveBeenCalled();
+
+    // The other tab gets its answer and books the cash, then this one asks again.
+    localStorage.removeItem('pos-refund-sent:101:7');
+    orderClient.getOrderDetail.mockResolvedValue({ order: { ...split, cashRefunded: 10, refunded: 30 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+    expect(await screen.findByRole('button', { name: 'Issue Full Refund' })).toBeTruthy();
+    expect(screen.getByText('Already refunded on this order: $30.00')).toBeTruthy();
+    expect(refundClient.processRefund).not.toHaveBeenCalled();
+    expect(recordCashRefund).not.toHaveBeenCalled();
+    expect(stored()).toBeNull();
+  });
+
+  it('is settled in every tab once one of them has the answer', async () => {
+    const tabs = [document.createElement('div'), document.createElement('div')].map((container) => {
+      document.body.append(container);
+      return { container, on: within(container) };
+    });
+    const [a, b] = tabs;
+    const retry = { name: 'Try the same refund again' };
+    refundClient.processRefund.mockRejectedValueOnce(lost);
+    await sendPart(a.container);
+    await a.on.findByRole('button', retry);
+    render(<RefundScreen />, { container: b.container });
+
+    // The other tab hears that this refund was never recorded, and makes another one.
+    refundClient.processRefund.mockRejectedValueOnce(new ApiError(400, JSON.stringify({ message: 'Refund exceeds order total' })));
+    fireEvent.click(b.on.getByRole('button', retry));
+    expect(await b.on.findByText(i18n.t('refund.errors.tooMuch'))).toBeTruthy();
+    fireEvent.click(await b.on.findByRole('button', { name: 'Issue Full Refund' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(sentKeys()).toHaveLength(3);
+    expect(stored()).toBeNull();
+
+    orderClient.getOrderDetail.mockResolvedValue({ order: { ...split, cashRefunded: 10, refunded: 50 } });
+    fireEvent.click(a.on.getByRole('button', retry));
+    expect(await a.on.findByText('Already refunded on this order: $50.00')).toBeTruthy();
+    expect(a.on.queryByRole('button', retry)).toBeNull();
+    expect(sentKeys()).toHaveLength(3);
+    expect(stored()).toBeNull();
+
+    // What this tab sends next is a refund of its own.
+    navigate.mockClear();
+    fireEvent.click(a.on.getByRole('button', { name: /^Issue / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(new Set(sentKeys()).size).toBe(3);
+    for (const { container } of tabs) container.remove();
+  });
+
+  it.each([
+    ['en', 'Already refunded on this order: $30.00'],
+    ['ar', 'المبلغ المُستردّ سابقًا من هذا الطلب: ⁨$30.00⁩'],
+    ['fr', 'Déjà remboursé sur cette commande : $30.00'],
+  ] as const)('shows in %s what the order gave back so far, read after the lost answer', async (lang, text) => {
+    await switchLanguage(lang);
+    refundClient.processRefund.mockRejectedValueOnce(lost);
+    render(<RefundScreen />);
+    const issue = await screen.findByRole('button', { name: i18n.t('refund.issueFull') });
+    orderClient.getOrderDetail.mockResolvedValue({ order: { ...split, cashRefunded: 10, refunded: 30 } });
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+    expect(await screen.findByText(i18n.t('refund.unconfirmed'))).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it.each([
+    [400, 'Refund exceeds order total', 'refund.errors.tooMuch'],
+    [400, 'Cash part is more than the refund', 'refund.errors.cashPart'],
+    [409, 'The cash part is more than the cash left to refund on this order', 'refund.errors.cashLeft'],
+    [409, 'Open a register at this location to refund cash', 'refund.errors.registerRequired'],
+    [409, 'Order has not been paid', 'refund.notPaid'],
+    [409, "This order is on the customer's account, so it is not refunded from the drawer", 'refund.onAccount'],
+    [409, 'Gift card payments cannot be refunded', 'refund.giftCardUnavailable'],
+    [403, 'Your POS settings do not allow refunds', 'pinSettings.noRefunds'],
+  ])('is settled by the refusal %s %s', async (status, message, text) => {
+    await sendWithoutAnswer();
+    render(<RefundScreen />);
+    refundClient.processRefund.mockRejectedValueOnce(new ApiError(status, JSON.stringify({ message })));
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(i18n.t(text)));
+    expect(stored()).toBeNull();
+    expect(recordCashRefund).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Try the same refund again' })).toBeNull();
+  });
+
+  it.each([
+    ['a refusal that answers the first try too', 400, 'Refund exceeds order total', false],
+    ['a refusal that says nothing about the first try', 403, 'Permission denied', true],
+    ['a key the server holds for something else', 409, 'This refund key was already used for a different refund', true],
+    ['no answer again', 503, 'Retry later', true],
+  ])('after %s, is kept: %s %s %s', async (_name, status, message, kept) => {
+    await sendWithoutAnswer();
+    render(<RefundScreen />);
+    refundClient.processRefund.mockRejectedValueOnce(new ApiError(status, JSON.stringify({ message })));
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(stored() !== null).toBe(kept));
+    cleanup();
+    render(<RefundScreen />);
+    expect(await screen.findByRole('button', { name: kept ? 'Try the same refund again' : 'Issue Full Refund' })).toBeTruthy();
+  });
+
+  it('is not kept when the server refuses the first try', async () => {
+    refundClient.processRefund.mockRejectedValueOnce(new ApiError(403, JSON.stringify({ message: 'Permission denied' })));
+    await sendPart();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    expect(stored()).toBeNull();
+  });
+
+  it.each(['en', 'ar', 'fr'] as const)('says in %s that a refund this device cannot store was not sent', async (lang) => {
+    await switchLanguage(lang);
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.issueFull') }));
+    const store = localStorage.setItem.bind(localStorage);
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key.startsWith('pos-refund-sent')) throw new Error('QuotaExceededError');
+      store(key, value);
+    });
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+      await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(i18n.t('refund.errors.notStored')));
+    } finally {
+      write.mockRestore();
+    }
+    expect(refundClient.processRefund).not.toHaveBeenCalled();
+  });
+});
+
 describe('RefundScreen reason, with the Register on', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -856,10 +1108,8 @@ describe('RefundScreen reason, with the Register on', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
 
-    const amount = screen.getByPlaceholderText('0.00');
-    expect(amount).toHaveProperty('disabled', true);
-    expect(screen.getByRole('radio', { name: 'Cold coffee' }).closest('fieldset')).toHaveProperty('disabled', true);
-    expect(screen.getByLabelText('Note (optional)')).toHaveProperty('disabled', true);
+    expect(screen.queryByPlaceholderText('0.00')).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));

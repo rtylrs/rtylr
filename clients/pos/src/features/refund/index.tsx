@@ -27,10 +27,11 @@ import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { formatExactCurrency } from '../../shared/utils/format';
 import { cashChoice, cashFits, cashLimit, leftToRefund, readMoney, type CashPart, type TypedMoney } from './refundCash';
 import { processRefund } from './refundWorkflow';
+import { forgetSentRefund, keepSentRefund, readSentRefund, type SentRefund } from './sentRefund';
 import { isRetryableTransportError } from '../../shared/utils/errorClassify';
 import { refundRefusal } from '../../shared/utils/orderStatus';
 import { withinLimit } from '../offline-queue/sendLimit';
-import { errorText } from '../../shared/utils/translatableError';
+import { errorText, TranslatableError } from '../../shared/utils/translatableError';
 
 const orderRefundClient = createOneKitClient(OrderRefundServiceClient, 'pos');
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
@@ -58,12 +59,29 @@ function unreadReason(error: unknown): Unread {
   return error.statusCode === 404 ? 'missing' : 'connection';
 }
 
-/** Refusals the cashier can act on, by the server's words for them. */
-const REFUSALS: Record<string, 'register' | 'cashLeft' | 'tooMuch' | undefined> = {
+type Refusal = 'register' | 'cashLeft' | 'tooMuch' | 'cashPart' | 'notPaid' | 'onAccount' | 'noRefunds';
+
+/**
+ * Refusals the server gives only after it looked for the key and did not find
+ * it, by its words for them. They answer an earlier try too: no money moved.
+ */
+const REFUSALS: Record<string, Refusal | undefined> = {
   'Open a register at this location to refund cash': 'register',
   'The cash part is more than the cash left to refund on this order': 'cashLeft',
   'Refund exceeds order total': 'tooMuch',
+  'Cash part is more than the refund': 'cashPart',
+  'Order has not been paid': 'notPaid',
+  "This order is on the customer's account, so it is not refunded from the drawer": 'onAccount',
+  'Your POS settings do not allow refunds': 'noRefunds',
 };
+
+/** The refusal in these words, or undefined for an answer that does not settle the refund. */
+function refusalOf(error: unknown): Refusal | 'giftCard' | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  const words = getOneKitErrorMessage(error, '');
+  if (error.statusCode === 409 && words === 'Gift card payments cannot be refunded') return 'giftCard';
+  return REFUSALS[words];
+}
 
 /** What the cashier was asked to confirm: only this is sent, whatever the screen reads later. */
 interface Asked {
@@ -94,11 +112,15 @@ const RefundScreen: React.FC = () => {
   const [fullRefund, setFullRefund] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [asked, setAsked] = useState<Asked>();
-  const [unconfirmedRefund, setUnconfirmedRefund] = useState<Asked>();
-  const unconfirmed = !!orderId && unconfirmedRefund?.orderId === orderId;
+  // Sent and not answered. It outlives this screen: a reload or another visit finds it.
+  const [unanswered, setUnanswered] = useState<{ orderId: string; refund: SentRefund } | undefined>(() => {
+    const refund = orderId ? readSentRefund(orderId) : null;
+    return orderId && refund ? { orderId, refund } : undefined;
+  });
+  const waiting = unanswered && unanswered.orderId === orderId ? unanswered.refund : undefined;
   const [refusedOrderId, setRefusedOrderId] = useState<string>();
   const giftRefundRefused = !!orderId && refusedOrderId === orderId;
-  const [refusal, setRefusal] = useState<{ orderId?: string; kind: 'register' | 'cashLeft' | 'tooMuch' }>();
+  const [refusal, setRefusal] = useState<{ orderId?: string; kind: Refusal }>();
   const refused = refusal && refusal.orderId === orderId ? refusal.kind : undefined;
   // One key per order on this screen: the server records at most one refund
   // for it, so a retry after a lost answer can never pay out twice.
@@ -110,8 +132,6 @@ const RefundScreen: React.FC = () => {
     return refundKey.current.key;
   };
   const [busy, setBusy] = useState(false);
-  // The retry resends with the same key, so it must resend the same refund.
-  const frozen = busy || unconfirmed;
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
   const refundingRef = useRef(false);
@@ -182,6 +202,13 @@ const RefundScreen: React.FC = () => {
           ? 'all'
           : 'none';
 
+  /** Shows nothing of the order until it is read again. */
+  const readOrderAgain = () => {
+    setOrder((shown) => (shown?.id === orderId ? null : shown));
+    setUnreadOrder((shown) => (shown?.orderId === orderId ? undefined : shown));
+    setReadAttempt((n) => n + 1);
+  };
+
   // The server knows of a refund this screen does not: show what is left now.
   const reloadOrder = () => {
     orderClient
@@ -206,12 +233,23 @@ const RefundScreen: React.FC = () => {
     setConfirm(true);
   };
 
-  const submit = async (refund: Asked | undefined, retry = false) => {
+  const submitAsked = () => {
+    if (!asked || asked.orderId !== orderId || waiting) return;
+    void submit({
+      key: keyFor(orderId),
+      amount: asked.amount,
+      cash: cashOf(asked),
+      ...(reasonLists ? choicePayload(choice) : { reason }),
+    });
+  };
+
+  const submit = async (refund: SentRefund, retry = false) => {
     // A double refund pays the customer twice, so the second click must be a
     // no-op rather than a second request.
-    if (refundingRef.current || (unconfirmed && !retry) || giftRefundRefused || !refund || refund.orderId !== orderId) return;
-    const idempotencyKey = keyFor(orderId);
+    if (refundingRef.current || giftRefundRefused || !orderId) return;
+    const { key, cash: cashAmount, ...details } = refund;
     let dispatched = false;
+    const found: { earlier?: SentRefund; settled?: boolean } = {};
     refundingRef.current = true;
     sentFor.current = orderId;
     setBusy(true);
@@ -220,13 +258,28 @@ const RefundScreen: React.FC = () => {
         if (!confirmedFor.current() || (order && (order.id !== orderId ||
             (order.ownerId !== undefined && order.ownerId !== businessId)))) throw new DrawerTradeError();
         await processRefund({
-          ...refund,
-          ...(reasonLists ? choicePayload(choice) : { reason }),
+          ...details,
+          orderId,
+          cashPart: cashAmount,
           refundOrder: payload => settle(async () => {
+            // Only one tab sends at a time, so what another one sent is stored by now.
+            const kept = readSentRefund(orderId, businessId);
+            if (kept && kept.key !== key) {
+              found.earlier = kept;
+              throw new DrawerTradeError();
+            }
+            // Another tab had the answer to this refund, and the order may have moved on since.
+            if (retry && !kept) {
+              found.settled = true;
+              throw new DrawerTradeError();
+            }
+            if (!kept && !keepSentRefund(orderId, businessId, refund)) {
+              throw new TranslatableError('The refund could not be stored before sending.', 'refund.errors.notStored');
+            }
             dispatched = true;
             try {
               const response = await orderRefundClient.processRefund(payload, {
-                headers: { [BUSINESS_ID_HEADER]: businessId, 'Idempotency-Key': idempotencyKey },
+                headers: { [BUSINESS_ID_HEADER]: businessId, 'Idempotency-Key': key },
               });
               if (validateProcessRefundResponse(response).length || !response.refundId ||
                   !/^[1-9]\d{0,18}$/.test(response.refundId) ||
@@ -237,36 +290,48 @@ const RefundScreen: React.FC = () => {
               if (error instanceof RequestValidationError ||
                   (error instanceof ApiError && error.statusCode >= 400 && error.statusCode < 500 &&
                     !isRetryableTransportError(error))) dispatched = false;
+              // Any refusal answers the first try. A repeat is answered only by one that
+              // knows the key was never recorded. Forgotten before another tab may send.
+              if (!dispatched && (!retry || refusalOf(error))) forgetSentRefund(orderId, businessId, key);
               throw error;
             }
           }),
-          recordCashRefund: (value, id) => { check(); recordCashRefund(value, id); },
+          recordCashRefund: (value, id) => {
+            check();
+            recordCashRefund(value, id);
+          },
         });
+        forgetSentRefund(orderId, businessId, key);
         check();
       });
       if (!trade.current()) return;
       sentFor.current = undefined;
-      setUnconfirmedRefund(undefined);
+      setUnanswered(undefined);
       toast.success(t('refund.processed'));
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
       if (!dispatched) sentFor.current = undefined;
-      const known = error instanceof ApiError ? REFUSALS[getOneKitErrorMessage(error, '')] : undefined;
-      // A lost acknowledgement can still mean money moved: only the same key may retry.
-      if (dispatched) {
-        setUnconfirmedRefund(refund);
+      const refusedAs = refusalOf(error);
+      if (found.settled) {
+        setUnanswered(undefined);
+        refundKey.current = { key: '' };
+        readOrderAgain();
+      } else if (dispatched || found.earlier) {
+        // A lost acknowledgement can still mean money moved: only the same key may retry.
+        setUnanswered({ orderId, refund: found.earlier ?? refund });
         setConfirm(false);
-      } else if (trade.current() && error instanceof ApiError && error.statusCode === 409 &&
-          getOneKitErrorMessage(error, '') === 'Gift card payments cannot be refunded') {
+        // What was read before does not say whether this refund arrived.
+        readOrderAgain();
+      } else if (trade.current() && refusedAs === 'giftCard') {
         setConfirm(false);
+        setUnanswered(undefined);
         setRefusedOrderId(orderId);
-      } else if (trade.current() && known) {
+      } else if (trade.current() && refusedAs && refusedAs !== 'giftCard') {
         setConfirm(false);
-        // The server refused this very refund, so an earlier lost answer moved no money.
-        setUnconfirmedRefund(undefined);
-        setRefusal({ orderId, kind: known });
-        if (known !== 'register') reloadOrder();
+        setUnanswered(undefined);
+        setRefusal({ orderId, kind: refusedAs });
+        if (refusedAs !== 'register' && refusedAs !== 'noRefunds') reloadOrder();
       } else if (trade.current()) {
         toast.error(errorText(error, t, 'refund.failed'));
       }
@@ -288,6 +353,10 @@ const RefundScreen: React.FC = () => {
     register: t('refund.errors.registerRequired'),
     cashLeft: t('refund.errors.cashLeft'),
     tooMuch: t('refund.errors.tooMuch'),
+    cashPart: t('refund.errors.cashPart'),
+    notPaid: t('refund.notPaid'),
+    onAccount: t('refund.onAccount'),
+    noRefunds: t('pinSettings.noRefunds'),
   };
   const problemText = (typed: TypedMoney, otherwise: string): string => {
     if (!('problem' in typed) || typed.problem === 'amount') return otherwise;
@@ -300,6 +369,34 @@ const RefundScreen: React.FC = () => {
     return (
       <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
         <ManagerRequired action={t('refund.managerAction')} />
+      </ScreenLayout>
+    );
+  }
+
+  // Sending it again needs no order: the server knows this refund by its key.
+  if (waiting) {
+    return (
+      <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
+        <div className="p-5 max-w-xl space-y-5">
+          <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
+          <div className="space-y-1">
+            <p className="text-xs text-pos-muted">{t('refund.sent')}</p>
+            <p className="font-semibold text-pos-text">
+              {t('refund.confirmParts', { cash: money(waiting.cash), other: money(waiting.amount - waiting.cash) })}
+            </p>
+          </div>
+          {read?.refunded !== undefined && (
+            <p className="text-sm text-pos-text">{t('refund.alreadyRefunded', { amount: money(read.refunded) })}</p>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => { confirmedFor.current = trade.current; void submit(waiting, true); }}
+            className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold disabled:opacity-50"
+          >
+            {busy ? t('refund.refunding') : t('refund.retrySame')}
+          </button>
+        </div>
       </ScreenLayout>
     );
   }
@@ -329,7 +426,7 @@ const RefundScreen: React.FC = () => {
           {!read && unread && unread !== 'missing' && (
             <button
               type="button"
-              onClick={() => { setUnreadOrder(undefined); setReadAttempt((n) => n + 1); }}
+              onClick={readOrderAgain}
               className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold"
             >
               {t('refund.readAgain')}
@@ -346,7 +443,7 @@ const RefundScreen: React.FC = () => {
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => setFullRefund(true)}
-            disabled={frozen}
+            disabled={busy}
             className={`h-14 rounded-lg font-semibold disabled:opacity-50 ${
               fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
@@ -355,7 +452,7 @@ const RefundScreen: React.FC = () => {
           </button>
           <button
             onClick={() => setFullRefund(false)}
-            disabled={frozen}
+            disabled={busy}
             className={`h-14 rounded-lg font-semibold disabled:opacity-50 ${
               !fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
@@ -374,7 +471,7 @@ const RefundScreen: React.FC = () => {
               autoComplete="off"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              disabled={frozen}
+              disabled={busy}
               placeholder="0.00"
               aria-describedby="refund-amount-read"
               aria-invalid={amount !== '' && typedTotal <= 0}
@@ -389,14 +486,14 @@ const RefundScreen: React.FC = () => {
           </div>
         )}
         {reasonLists ? (
-          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={frozen} />
+          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={busy} />
         ) : (
           <div className="space-y-1">
             <label className="text-xs text-pos-muted">{t('refund.reason')}</label>
             <select
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              disabled={frozen}
+              disabled={busy}
               className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none disabled:opacity-50"
             >
               {REASONS.map((r) => (
@@ -420,7 +517,7 @@ const RefundScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setPicked({ orderId, method: 'cash' })}
-              disabled={frozen}
+              disabled={busy}
               className={`h-12 rounded-lg font-semibold disabled:opacity-50 ${
                 refundMethod === 'cash' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
@@ -430,7 +527,7 @@ const RefundScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setPicked({ orderId, method: 'other' })}
-              disabled={frozen}
+              disabled={busy}
               className={`h-12 rounded-lg font-semibold disabled:opacity-50 ${
                 refundMethod === 'other' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
@@ -457,7 +554,7 @@ const RefundScreen: React.FC = () => {
               autoComplete="off"
               value={cashInput}
               onChange={(e) => setTypedCash({ orderId, full: fullRefund, value: e.target.value })}
-              disabled={frozen}
+              disabled={busy}
               aria-describedby="refund-cash-part-read refund-cash-part-hint"
               aria-invalid={cashInput !== '' && cashPart === null}
               className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25 disabled:opacity-50"
@@ -486,23 +583,14 @@ const RefundScreen: React.FC = () => {
             {refusalTexts[refused]}
           </p>
         )}
-        {nothingLeft && <p className="text-sm text-pos-muted">{t('refund.nothingLeft')}</p>}
-        {unconfirmed && (
-          <div className="space-y-2">
-            <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => { confirmedFor.current = trade.current; void submit(unconfirmedRefund, true); }}
-              className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold disabled:opacity-50"
-            >
-              {busy ? t('refund.refunding') : t('refund.retrySame')}
-            </button>
-          </div>
+        {nothingLeft ? (
+          <p className="text-sm text-pos-muted">{t('refund.nothingLeft')}</p>
+        ) : !!read.refunded && (
+          <p className="text-sm text-pos-muted">{t('refund.alreadyRefunded', { amount: money(read.refunded) })}</p>
         )}
         <button
           onClick={askToConfirm}
-          disabled={unconfirmed || giftRefundRefused || busy || nothingLeft || (!fullRefund && typedTotal <= 0) || cashPart === null || (reasonLists && !choiceReady(choice))}
+          disabled={giftRefundRefused || busy || nothingLeft || (!fullRefund && typedTotal <= 0) || cashPart === null || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
           {fullRefund
@@ -528,7 +616,7 @@ const RefundScreen: React.FC = () => {
           if (refundingRef.current) return;
           setConfirm(false);
         }}
-        onConfirm={() => void submit(asked)}
+        onConfirm={submitAsked}
       />
     </ScreenLayout>
   );
