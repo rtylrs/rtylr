@@ -1,0 +1,92 @@
+name: Catch up production
+
+# Ships whatever is released but not live. release.yml deploys only what changed
+# since the previous tag, so without this a deploy that failed, or that GitHub
+# cancelled because another one queued behind it, would stay unshipped.
+on:
+  workflow_run:
+    workflows: [Release, Redeploy release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catch-up
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Compare production with the newest release
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write # starts release.yml when main has unreleased changes
+    outputs:
+      release_tag: ${{ steps.compare.outputs.release_tag }}
+      version: ${{ steps.compare.outputs.version }}
+      pages: ${{ steps.compare.outputs.pages }}
+      ecs: ${{ steps.compare.outputs.ecs }}
+      migrate: ${{ steps.applied.outputs.cache-hit == 'true' && 'false' || 'true' }}
+    steps:
+      - name: Checkout history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-west-1
+
+      - name: Compare live versions
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TRIGGER_EVENT: ${{ github.event.workflow_run.event || github.event_name }}
+        run: python3 .github/scripts/catch_up.py
+
+      # As in release.yml: any failure here means migrating, never skipping.
+      - name: Compute the migration key
+        id: migrations
+        if: steps.compare.outputs.ecs != '' && steps.compare.outputs.ecs != '[]'
+        continue-on-error: true
+        env:
+          RELEASE_TAG: ${{ steps.compare.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          key="$(.github/scripts/migration-key.sh "$RELEASE_TAG")"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Look up whether these migrations are applied
+        id: applied
+        if: steps.migrations.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .migrations-applied
+          key: onion-migrations-applied-${{ steps.migrations.outputs.key }}
+          lookup-only: true
+
+  deploy:
+    name: Ship ${{ needs.plan.outputs.release_tag }}
+    needs: plan
+    if: needs.plan.outputs.release_tag != ''
+    uses: ./.github/workflows/deploy.yml
+    with:
+      release_tag: ${{ needs.plan.outputs.release_tag }}
+      version: ${{ needs.plan.outputs.version }}
+      pages: ${{ needs.plan.outputs.pages }}
+      ecs: ${{ needs.plan.outputs.ecs }}
+      migrate: ${{ needs.plan.outputs.migrate }}
+    secrets: inherit

@@ -80,7 +80,7 @@ async fn insert_history_event(
            (business_id, branch_id, terminal_id, session_id, employee_id, pos_user_id, \
             recorded_by_user_id, action, entity_type, entity_id, details, reason, note, \
             before_state, after_state, corrects_id, history_key, ip_address, created_at) \
-         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL, ?)",
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL, ?)",
     );
     if allow_duplicate {
         statement.push_str(" ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)");
@@ -88,6 +88,7 @@ async fn insert_history_event(
     sqlx::query(sqlx::AssertSqlSafe(statement.as_str()))
         .bind(event.business_id)
         .bind(event.branch_id)
+        .bind(event.terminal_id)
         .bind(event.session_id)
         .bind(event.employee_id)
         .bind(recorded_by)
@@ -258,22 +259,28 @@ async fn open_drawers(
     staff_id: i64,
     lock: bool,
 ) -> Result<Vec<CurrentSession>, SessionError> {
-    let select = "SELECT id, location_id FROM pos_sessions
+    let select = "SELECT id, location_id, CAST(opened_at AS DATETIME) FROM pos_sessions
         WHERE business_id = ? AND staff_id = ? AND status = 'open' ORDER BY id LIMIT 2";
     let query = if lock {
         format!("{select} FOR UPDATE")
     } else {
         select.to_owned()
     };
-    let rows = sqlx::query_as::<_, (i64, Option<i64>)>(sqlx::AssertSqlSafe(query.as_str()))
-        .bind(business_id)
-        .bind(staff_id)
-        .fetch_all(conn)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
+    let rows = sqlx::query_as::<_, (i64, Option<i64>, Option<chrono::NaiveDateTime>)>(
+        sqlx::AssertSqlSafe(query.as_str()),
+    )
+    .bind(business_id)
+    .bind(staff_id)
+    .fetch_all(conn)
+    .await
+    .map_err(|error| SessionError::Other(error.to_string()))?;
     Ok(rows
         .into_iter()
-        .map(|(id, location_id)| CurrentSession { id, location_id })
+        .map(|(id, location_id, opened_at)| CurrentSession {
+            id,
+            location_id,
+            opened_at,
+        })
         .collect())
 }
 
@@ -484,15 +491,26 @@ impl SessionRepository for SqlxSessionRepository {
         if result.rows_affected() == 0 {
             return Err(SessionError::SessionNotFound);
         }
+        // Closing never fails over the register: one that is not the location's is left out.
+        let register: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM pos_terminals WHERE id = ? AND business_id = ? AND branch_id = ?",
+        )
+        .bind(input.terminal_id)
+        .bind(business_id)
+        .bind(location_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
         for count in &counts {
             let counted_value = count.counted.map(CurrencyAmount::string);
             let difference_value = count.difference.map(CurrencyAmount::string);
             let inserted = sqlx::query(
                 "INSERT INTO pos_session_close_counts \
                    (business_id, session_id, currency, expected, counted, difference, \
-                    created_at, history_actor_id, history_branch_id, history_due_at) \
+                    created_at, history_actor_id, history_branch_id, history_due_at, \
+                    history_terminal_id) \
                  SELECT business_id, id, ?, ?, ?, ?, closed_at, ?, location_id, \
-                        IF(location_id > 0, NOW(), NULL) \
+                        IF(location_id > 0, NOW(), NULL), ? \
                  FROM pos_sessions WHERE business_id=? AND id=? \
                    AND status='closed' AND closed_at IS NOT NULL",
             )
@@ -505,6 +523,7 @@ impl SessionRepository for SqlxSessionRepository {
             } else {
                 input.staff_id
             })
+            .bind(register)
             .bind(business_id)
             .bind(input.id)
             .execute(&mut *tx)
@@ -728,12 +747,14 @@ impl SqlxSessionRepository {
                 .map_err(|error| SessionError::Other(error.to_string()))?,
         )?;
 
+        // A refund that does not say how much of it was cash counts as all cash on
+        // a cash order and as none on any other.
         let row = sqlx::query(
-            "SELECT CAST(COALESCE(SUM(r.amount), 0) AS CHAR) \
+            "SELECT CAST(COALESCE(SUM(COALESCE(r.cash_amount, \
+                    CASE WHEN o.payment_method = 'cash' THEN r.amount ELSE 0 END)), 0) AS CHAR) \
              FROM pos_refunds r \
              JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id \
-             WHERE r.business_id = ? AND COALESCE(r.session_id, o.session_id) = ? \
-               AND o.payment_method = 'cash'",
+             WHERE r.business_id = ? AND COALESCE(r.session_id, o.session_id) = ?",
         )
         .bind(business_id)
         .bind(session_id)

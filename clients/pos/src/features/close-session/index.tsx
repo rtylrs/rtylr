@@ -138,6 +138,7 @@ const CloseSessionForm: React.FC = () => {
   const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
   const openedDate =
     openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
+  const openedEarlier = openedDate !== undefined && openedDate !== localDate(new Date());
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
   const [confirmUnsent, setConfirmUnsent] = useState(false);
@@ -346,6 +347,11 @@ const CloseSessionForm: React.FC = () => {
     >
       <div className="p-5 max-w-xl space-y-5">
         {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
+        {openedEarlier && (
+          <p role="status" className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
+            {t('closeSession.openedEarlier', { date: openedDate })}
+          </p>
+        )}
         {(offline || draft) && (
           <div className="rounded-xl bg-pos-card border border-pos-border p-4 text-sm text-pos-text space-y-2">
             <p role="status">

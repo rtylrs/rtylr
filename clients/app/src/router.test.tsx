@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createRouter,
@@ -15,6 +15,19 @@ import { router as appRouter } from './router';
 import { useSettingsModalStore } from './features/settings/settingsModalStore';
 import { modalRouteTree } from './features/settings/SettingsModal';
 
+const flags = vi.hoisted(() => ({ register: false }));
+vi.mock('@voxire/config', async (original) => {
+  const config = await original<typeof import('@voxire/config')>();
+  return {
+    ...config,
+    AppFlagGuard: (props: React.ComponentProps<typeof config.AppFlagGuard>) =>
+      flags.register && props.flag === config.FLAG_KEYS.APP_POS_REGISTER ? (
+        <>{props.children}</>
+      ) : (
+        <config.AppFlagGuard {...props} />
+      ),
+  };
+});
 vi.mock('./shared/utils/BusinessRoute', async () => {
   const { Outlet } = await import('@tanstack/react-router');
   return { BusinessRoute: () => <Outlet /> };
@@ -37,6 +50,9 @@ vi.mock('./modules/flow/features/projects/ProjectBoard', () => ({
   },
 }));
 vi.mock('./modules/flow/features/Start', () => ({ default: () => <h1>Create in Flow</h1> }));
+vi.mock('./features/activity/till/TillHistory', () => ({
+  default: () => <h1>Till lines</h1>,
+}));
 vi.mock('./features/menu/Menu.tsx', () => ({ default: () => <h1>Admin menu</h1> }));
 vi.mock('./modules/public-menu/screens/Public/SlugLanding/SlugLanding', () => ({
   default: () => <h1>Slug landing</h1>,
@@ -44,6 +60,7 @@ vi.mock('./modules/public-menu/screens/Public/SlugLanding/SlugLanding', () => ({
 const locales = path.resolve(import.meta.dirname, 'locales');
 const publicMenuLocales = path.resolve(import.meta.dirname, 'modules/public-menu/locales');
 beforeEach(async () => {
+  flags.register = false;
   await initTestI18nFrom(locales, 'en', [publicMenuLocales]);
   useSettingsModalStore.setState({ path: null });
   useUserStore.setState({
@@ -78,6 +95,23 @@ describe('Portal native app routes', () => {
   it.each(['/security', '/api-keys'])('opens %s in the settings modal', async (url) => {
     await open(url);
     expect(useSettingsModalStore.getState().path).toBe(url);
+  });
+  it('opens the till History only while the business has the POS flag', async () => {
+    await open('/audit/till');
+    expect(await screen.findByRole('heading', { name: 'Coming soon' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Till lines' })).toBeNull();
+    cleanup();
+
+    flags.register = true;
+    // A location manager without any Dash permission.
+    useUserStore.setState({
+      user: {
+        effectiveAccess: createEffectiveAccess('pos', { permissions: ['pos:history:view'] }),
+      },
+    });
+    const router = await open('/audit/till');
+    expect(await screen.findByRole('heading', { name: 'Till lines' })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/audit/till');
   });
   it('keeps Flow project deep links under their native prefix', async () => {
     await open('/flow/p/42');

@@ -96,6 +96,20 @@ describe("SettingsScreen", () => {
     ).toBeTruthy();
   });
 
+  it("offers no tip control and keeps what was saved for tips", async () => {
+    useSettingsStore.getState().setFeature("tips", true);
+    useSettingsStore.getState().setTipPresets([0.05, 0.1, 0.15, 0.2]);
+    render(<SettingsScreen />);
+
+    expect(screen.queryByText("Tips")).toBeNull();
+    expect(screen.queryByText("Tip Presets")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save Business Settings" }));
+
+    await waitFor(() => expect(updatePOSSettings).toHaveBeenCalledOnce());
+    expect(updatePOSSettings.mock.calls[0][0].features.tips).toBe(true);
+    expect(useSettingsStore.getState().tipPresets).toEqual([0.05, 0.1, 0.15, 0.2]);
+  });
+
   it("hints at the workspace name while the till has none of its own", () => {
     useUserStore.setState({ businessId: "7", businessProfile: { id: "7", accountName: "Voxire" } });
     render(<SettingsScreen />);

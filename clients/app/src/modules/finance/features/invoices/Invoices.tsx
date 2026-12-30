@@ -368,7 +368,10 @@ const Invoices: React.FC = () => {
 
   const filtered =
     activeTab === 'All' ? invoices : invoices.filter((inv) => inv.status === activeTab);
-  const totalFiltered = filtered.reduce((s, inv) => s + inv.amount, 0);
+  const totalFiltered = filtered.reduce(
+    (sum, inv) => (inv.status === 'Cancelled' ? sum : sum + inv.amount),
+    0
+  );
 
   const toggle = (id: string): void =>
     setSelected((prev) => {

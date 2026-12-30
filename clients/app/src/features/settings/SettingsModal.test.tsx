@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -115,6 +115,11 @@ describe('the Help button in Settings', () => {
     return dialog;
   }
 
+  // The first load of the section takes minutes on a laptop busy with builds, and
+  // would count into the first test that opens it.
+  beforeAll(async () => {
+    await import('./Settings/components/Account');
+  }, 600_000);
   beforeEach(async () => {
     await initTestI18nFrom(locales);
     useUserStore.setState({

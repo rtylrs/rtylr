@@ -107,6 +107,7 @@
     "draftReviewError": "Could not verify the saved count. Check the queue and your access, then retry and recount the drawer.",
     "title": "Close Session",
     "openedOn": "Opened {{date}}",
+    "openedEarlier": "This is your own drawer, open since {{date}}. Its expected cash counts everything since then. Another person's drawer is closed with their own sign-in.",
     "expectedCash": "Expected cash in drawer",
     "expectedCashOffline": "Expected cash in drawer (this device, offline)",
     "cashSales": "Cash sales, this register",
@@ -247,6 +248,8 @@
       "note": "Note: {{note}}",
       "noItems": "No items were returned for this order.",
       "addPayment": "Add Payment",
+      "part": "Part {{n}} of {{total}}: {{amount}}",
+      "partsChanged": "The order total is now {{total}}, so the parts no longer add up. Enter each amount here.",
       "remove": "Remove",
       "finalize": "Finalize {{amount}}",
       "lineCount_one": "{{count}} line",
@@ -254,7 +257,6 @@
     },
     "split": {
       "currentOrder": "Current order",
-      "onlySeat": "Only seat-based splits can be confirmed right now.",
       "failed": "Failed to split order",
       "mode": {
         "seat": "By seat",
@@ -267,8 +269,12 @@
       "splitN": "Split {{n}}",
       "sum": "Sum: {{sum}} / {{total}}",
       "mustMatch": "(must match the total)",
-      "itemsHint": "Tap items in the Terminal to assign to a split; switch to \"By seat\" for full assignment.",
-      "switchToSeat": "Switch to By seat to confirm the split",
+      "itemsHint": "Each line goes to one split. To share a line, split by amount.",
+      "needsTwo": "Put items in at least two splits to confirm.",
+      "emptyPart": "Every part needs an amount.",
+      "twoDecimals": "An amount can have two decimals at most.",
+      "saved": "Order saved. Take each part, then finalize.",
+      "discounted": "This order has a discount, which a split by seat or items would lose. Split it by amount.",
       "splitting": "Splitting…",
       "confirm": "Confirm Split",
       "done_one": "Split into {{count}} ticket. Opening ticket 1 of {{count}}.",
@@ -288,6 +294,8 @@
       "dueIn": "Total in this currency: {{amount}}",
       "addCurrency": "Add another currency",
       "changeIn": "Change in",
+      "notTaken": "This business no longer takes {{currency}}. Clear that amount or pick another currency.",
+      "unreadable": "The {{currency}} amount cannot be read. Type it without commas or spaces, such as 100000 or 8.50.",
       "tooManyDecimals": "This currency does not take that many decimals.",
       "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
       "stillDue": "Still due: {{amount}}"
@@ -500,10 +508,6 @@
       },
       "guests": "{{guests}}/{{seats}} guests",
       "server": "Server: {{name}}"
-    },
-    "tip": {
-      "title": "Tip",
-      "custom": "Custom"
     },
     "categoryTabs": {
       "all": "All"
@@ -908,6 +912,12 @@
       "cashSalesAllRegisters": "Cash sales, all registers"
     }
   },
+  "drawerCash": {
+    "thisDevice": "Expected cash, this device only",
+    "thisDeviceNote": "The server's figure could not be read. This counts only what was recorded on this device.",
+    "waiting": "Sales and entries still waiting on this device are not in this figure yet.",
+    "reading": "Reading the drawer's cash"
+  },
   "cashDrop": {
     "title": "Cash Drop / Paid Out",
     "openingFloat": "Opening float",
@@ -1166,9 +1176,6 @@
       "title": "Tax",
       "rate": "Tax rate (%)"
     },
-    "tips": {
-      "title": "Tip Presets"
-    },
     "receipt": {
       "title": "Receipt",
       "footer": "Footer message"
@@ -1297,31 +1304,12 @@
   },
   "staff": {
     "title": "Staff",
-    "subtitle": "Manage PINs and permissions for this location",
+    "subtitle": "Manage PINs for this location",
     "managerAction": "manage staff",
     "loadFailed": "Failed to load staff",
     "empty": "No staff have signed in at this location yet. Assign team members to this location in the dashboard; they set their PIN on first sign-in.",
     "inactive": "(inactive)",
-    "editorSubtitle": "Role and permissions at this location",
-    "role": "Role",
-    "roles": {
-      "manager": "Manager",
-      "cashier": "Cashier",
-      "server": "Server",
-      "bartender": "Bartender",
-      "kitchen": "Kitchen"
-    },
-    "capabilities": {
-      "canVoid": "Void orders",
-      "canRefund": "Issue refunds",
-      "canApplyDiscount": "Apply discounts",
-      "canOpenDrawer": "Open drawer"
-    },
-    "on": "On",
-    "off": "Off",
-    "maxDiscount": "Max discount %",
-    "maxDiscountHint": "0 means no discounts.",
-    "zeroLimitWarning": "Discounts are on, but the limit is 0, so this person cannot give any. Set a limit above 0.",
+    "teamHint": "What this person may do, such as refunds and voids, comes from their role in Team.",
     "resetPin": "Reset PIN (optional)",
     "resetPinPlaceholder": "Leave blank to keep current",
     "pinHint": "{{min}} to {{max}} digits",
@@ -1537,6 +1525,8 @@
       "errors": {
         "quantity": "Enter how much of each product arrived, or remove the line.",
         "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "quantityTwoWays": "A quantity such as 1,125 can be read in two ways. Write 1125 for more than a thousand, or 1.125 for a little more than one.",
+        "unitCostTwoWays": "A unit cost such as 1,500 can be read in two ways. Write 1500 for fifteen hundred, or 1.500 for one and a half.",
         "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
         "tooManyLines": "An entry takes at most 100 lines."
       }
@@ -1565,7 +1555,8 @@
         "cash": "Cash",
         "card": "Card",
         "whish": "Whish",
-        "omt": "OMT"
+        "omt": "OMT",
+        "on_account": "On account"
       },
       "printFailed": "The slip could not be printed. Check the printer and try again."
     },
@@ -1754,13 +1745,15 @@
         "swap_out": "Currency given in a swap",
         "swap_in": "Currency taken in a swap",
         "customer_payment": "Customer payment",
-        "customer_deposit": "Customer deposit"
+        "customer_deposit": "Customer deposit",
+        "delivery_on_account": "Delivery on account"
       },
       "payment_method": {
         "cash": "Cash",
         "card": "Card",
         "online": "Online",
-        "split": "Split"
+        "split": "Split",
+        "on_account": "On account"
       },
       "review_status": {
         "none": "Not needed",
@@ -1860,6 +1853,8 @@
       "device_terminal_removed": "Register removed",
       "device_settings_changed": "Settings changed",
       "device_synced_late": "Reached the server late",
+      "sale_cash_rate_flagged": "Exchange rate of a sale flagged for review",
+      "gift_card_settled": "Paid with a gift card",
       "order_changed": "Order changed",
       "order_driver_assigned": "Driver set",
       "order_driver_changed": "Driver changed",

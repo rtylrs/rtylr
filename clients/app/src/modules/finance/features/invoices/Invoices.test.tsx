@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Invoices from './Invoices';
 
@@ -53,7 +53,12 @@ vi.mock('../../shared/hooks/queries/useUnbilledBillableEntries', () => ({
 }));
 
 vi.mock('../../shared/components/PageHeader', () => ({
-  default: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
+  default: ({ actions, subtitle }: { actions?: React.ReactNode; subtitle?: React.ReactNode }) => (
+    <div>
+      <p data-testid="subtitle">{subtitle}</p>
+      {actions}
+    </div>
+  ),
 }));
 
 vi.mock('../../shared/components/MoneyDisplay', () => ({
@@ -91,7 +96,10 @@ describe('Invoices table layout', () => {
     });
     render(<Invoices />);
 
-    expect(screen.getByText('1.235')).toHaveAttribute('data-currency', 'KWD');
+    expect(within(screen.getByRole('table')).getByText('1.235')).toHaveAttribute(
+      'data-currency',
+      'KWD'
+    );
   });
 
   it('names the status with the shared translated badge', () => {
@@ -110,6 +118,25 @@ describe('Invoices table layout', () => {
     expect(scrollContainer).not.toBeNull();
     expect(scrollContainer).toHaveStyle({ overflowX: 'auto' });
     expect(table).toHaveStyle({ minWidth: '720px' });
+  });
+});
+
+describe('Invoices total', () => {
+  it('leaves cancelled invoices out', () => {
+    useInvoicesMock.mockReturnValue({
+      data: {
+        invoices: [
+          invoice,
+          { ...invoice, id: 'INV-101', amount: 40, status: 'Paid' },
+          { ...invoice, id: 'INV-102', amount: 3000, status: 'Cancelled' },
+        ],
+        hasMore: false,
+      },
+      isLoading: false,
+    });
+    render(<Invoices />);
+
+    expect(screen.getByTestId('subtitle')).toHaveTextContent('3 invoices · 1290 total');
   });
 });
 
