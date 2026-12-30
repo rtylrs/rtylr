@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, MySqlConnection, QueryBuilder, Row, Transaction};
@@ -125,6 +125,7 @@ async fn validate_parent_role(
     tx: &mut Transaction<'_, MySql>,
     business_id: i64,
     app_id: &str,
+    role_id: Option<i64>,
     parent_role_id: Option<i64>,
 ) -> Result<(), PermissionError> {
     let Some(parent_role_id) = parent_role_id else {
@@ -142,6 +143,25 @@ async fn validate_parent_role(
     .map_err(|error| PermissionError::from(error.to_string()))?;
     if found.is_none() {
         return Err(PermissionError::RoleNotFound);
+    }
+    let Some(role_id) = role_id else {
+        return Ok(());
+    };
+    let mut seen = HashSet::new();
+    let mut above = Some(parent_role_id);
+    while let Some(id) = above.filter(|id| seen.insert(*id)) {
+        if id == role_id {
+            return Err(PermissionError::ParentCircle);
+        }
+        above = sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT parent_role_id FROM authorization_roles WHERE id = ? AND business_id IN (0, ?)",
+        )
+        .bind(id)
+        .bind(business_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(|error| PermissionError::from(error.to_string()))?
+        .flatten();
     }
     Ok(())
 }
@@ -451,9 +471,7 @@ async fn insert_assignment_scopes(
             .split_once(':')
             .filter(|(scope_type, scope_id)| !scope_type.is_empty() && !scope_id.is_empty())
         else {
-            return Err(PermissionError::Other(
-                "scope must be formatted as type:id".into(),
-            ));
+            return Err(PermissionError::InvalidScope);
         };
         if !scope_exists(&existing, scope_type, scope_id) {
             return Err(PermissionError::InvalidScope);
@@ -629,7 +647,7 @@ impl PermissionRepository {
             .await
             .map_err(|error| PermissionError::from(error.to_string()))?;
         let outcome: Result<i64, PermissionError> = async {
-            validate_parent_role(&mut tx, business_id, &app_id, input.parent_role_id).await?;
+            validate_parent_role(&mut tx, business_id, &app_id, None, input.parent_role_id).await?;
             let role_key =
                 next_role_key(&mut tx, business_id, &app_id, &input.role_key, &input.name).await?;
             let scope_json = serde_json::to_string(&input.scope_rules)
@@ -731,7 +749,14 @@ impl PermissionRepository {
         }
         let outcome: Result<(), PermissionError> = async {
             validate_permissions(&mut tx, &role.app_id, &input.permissions).await?;
-            validate_parent_role(&mut tx, business_id, &role.app_id, input.parent_role_id).await?;
+            validate_parent_role(
+                &mut tx,
+                business_id,
+                &role.app_id,
+                Some(role.id),
+                input.parent_role_id,
+            )
+            .await?;
             let scope_json = serde_json::to_string(&input.scope_rules)
                 .map_err(|error| PermissionError::Other(error.to_string()))?;
             sqlx::query(

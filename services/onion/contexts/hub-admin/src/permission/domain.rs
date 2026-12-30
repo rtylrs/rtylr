@@ -156,6 +156,7 @@ pub enum PermissionError {
     InvalidPermission,
     InvalidAssignmentTarget,
     InvalidScope,
+    ParentCircle,
     DelegationCeiling,
     SchemaUnavailable,
     Other(String),
@@ -172,6 +173,7 @@ impl std::fmt::Display for PermissionError {
                 formatter.write_str("exactly one assignment target is required")
             }
             Self::InvalidScope => formatter.write_str("scope is not owned by the business"),
+            Self::ParentCircle => formatter.write_str("role is above its own parent"),
             Self::DelegationCeiling => {
                 formatter.write_str("authorization exceeds delegation ceiling")
             }

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use onion_platform::backplane::Backplane;
 use onion_platform::tenant::TenantResolver;
 
+use crate::authorization::get_role_grants;
 use crate::permission::domain::{
     AssignRoleInput, AssignmentFilter, AuditFilter, AuditPage, CreateRoleInput, PermissionEntry,
     PermissionError, PermissionImpact, Role, RoleAssignment, RoleAssignmentPage, RoleFilter,
@@ -102,6 +103,25 @@ impl PermissionService {
         role_id: i64,
     ) -> Result<Role, PermissionError> {
         self.repo.get_normalized(business_id, role_id).await
+    }
+
+    /// These rights together with those that come from the parent role.
+    pub async fn full_rights(
+        &self,
+        business_id: i64,
+        own: &[String],
+        parent_role_id: Option<i64>,
+    ) -> Result<Vec<String>, PermissionError> {
+        let mut rights = own.to_vec();
+        if let Some(parent) = parent_role_id {
+            let mut grants = get_role_grants(&self.repo.pool, business_id, &[parent])
+                .await
+                .map_err(PermissionError::from)?;
+            if let Some((_, inherited)) = grants.remove(&parent) {
+                rights.extend(inherited);
+            }
+        }
+        Ok(rights)
     }
 
     pub async fn create_managed_role(
