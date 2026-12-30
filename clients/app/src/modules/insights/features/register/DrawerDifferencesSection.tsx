@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight, Info, Scale } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -180,13 +181,15 @@ const DrawerDifferencesSection: React.FC<DrawerDifferencesSectionProps> = ({
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2
-            id="register-drawer-diff-heading"
-            className="text-base font-semibold"
-            style={{ color: 'var(--hub-text)' }}
-          >
-            {t('insights.register.drawerDifferences.title')}
-          </h2>
+          <GuideBeside guide="insights.register.drawer" className="gap-4 pe-5 min-h-11">
+            <h2
+              id="register-drawer-diff-heading"
+              className="text-base font-semibold"
+              style={{ color: 'var(--hub-text)' }}
+            >
+              {t('insights.register.drawerDifferences.title')}
+            </h2>
+          </GuideBeside>
           <p className="text-xs mt-0.5" style={{ color: 'var(--hub-text-muted)' }}>
             {t('insights.register.drawerDifferences.subtitle')}
           </p>
