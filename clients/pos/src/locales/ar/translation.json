@@ -1808,6 +1808,7 @@
       "description": "الوصف",
       "reason": "السبب",
       "review_status": "المراجعة",
+      "without_pin": "تسجيل الدخول برمز PIN",
       "category": "الفئة",
       "server_exchange_rate": "سعر الخادم",
       "gap_percent": "الفرق عن سعر الخادم",
@@ -1882,6 +1883,9 @@
         "split": "دفع مقسّم",
         "on_account": "على الحساب"
       },
+      "without_pin": {
+        "true": "لا يوجد: لا يظهر اسم أحد على العملية"
+      },
       "review_status": {
         "none": "غير مطلوبة",
         "pending": "بانتظار المراجعة",
@@ -1954,7 +1958,9 @@
       "register_entry_recorded": "سُجّلت عملية في الصندوق",
       "register_entry_receipt_attached": "أُضيفت صورة الإيصال",
       "register_entry_rate_flagged": "أُحيل سعر الصرف إلى المراجعة",
-      "register_entry_reviewed": "راجع مدير المصروف",
+      "register_entry_reviewed": "راجع مدير العملية",
+      "register_entry_safe_flagged": "رصيد الخزنة تحت الصفر",
+      "register_entry_bill_flagged": "أُحيلت الفاتورة إلى المراجعة",
       "cash_legacy_linked": "رُبطت عملية نقدية سابقة",
       "device_legacy_linked": "رُبطت عملية سابقة من الجهاز",
       "register_currency_swapped": "تبديل عملة",
@@ -2008,6 +2014,22 @@
       "register_reviewers": "مراجعو التنبيهات",
       "register_flag_limits": "حدود التنبيهات",
       "other": "إعداد آخر"
+    },
+    "reviewed": {
+      "expense": "راجع مدير المصروف",
+      "cash_in": "راجع مدير الإيداع النقدي",
+      "cash_out": "راجع مدير الصرف النقدي",
+      "drop": "راجع مدير السحب النقدي",
+      "swap": "راجع مدير تبديل العملة",
+      "customer_payment": "راجع مدير دفعة العميل",
+      "customer_deposit": "راجع مدير عربون العميل",
+      "delivery_on_account": "راجع مدير التوريد على الحساب"
+    },
+    "safeFlags": {
+      "safe_below_zero": "استُرجع مبلغ أكبر مما في الخزنة"
+    },
+    "billFlags": {
+      "bill_without_supplier": "الفاتورة بلا مورّد"
     },
     "goodsFlags": {
       "purchase_order_closed": "الطلبية مستلمة بالكامل أو ملغاة",
