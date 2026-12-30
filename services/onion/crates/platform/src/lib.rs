@@ -20,6 +20,7 @@ pub mod feature_flags;
 pub mod github;
 pub mod http;
 pub mod idempotency;
+pub mod invoices;
 pub mod json;
 #[cfg(unix)]
 pub mod media;
