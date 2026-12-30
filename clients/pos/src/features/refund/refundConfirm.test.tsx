@@ -424,6 +424,33 @@ describe('RefundScreen confirm dialog', () => {
     });
   });
 
+  it('asks for the cash part when a cash refund is above the cash of the order', async () => {
+    // Paid 12 with the tip, of which the order's 10 counts as cash.
+    orderClient.getOrderDetail.mockResolvedValue({
+      order: { id: '7', sessionId: '23', total: 10, amountPaid: 12, paymentMethod: 'cash', cashPaid: 10, cashRefunded: 0 },
+    });
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Partial Refund' }));
+    const amount = screen.getByPlaceholderText('0.00');
+    const issue = screen.getByRole('button', { name: /^Issue / });
+    fireEvent.change(amount, { target: { value: '10' } });
+    await waitFor(() => expect(issue).toHaveProperty('disabled', false));
+    expect(screen.queryByLabelText('Cash part')).toBeNull();
+
+    fireEvent.change(amount, { target: { value: '12' } });
+    const field = screen.getByLabelText('Cash part');
+    expect(field).toHaveProperty('value', '');
+    expect(issue).toHaveProperty('disabled', true);
+    expect(screen.getByText(/Up to .*10/)).toBeTruthy();
+    fireEvent.change(field, { target: { value: '10' } });
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(refundClient.processRefund.mock.calls[0][0]).toMatchObject({ amount: 12, cashAmount: 10 });
+    expect(recordCashRefund).toHaveBeenCalledExactlyOnceWith(10, '7');
+  });
+
   it('gives back an order without cash only by card or another way', async () => {
     orderClient.getOrderDetail.mockResolvedValue({
       order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card', cashPaid: 0, cashRefunded: 0 },
