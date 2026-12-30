@@ -32,6 +32,16 @@ export function orderViewStatusQuery(view: OrderView, filter: OrderViewStatus | 
   return filter === 'all' ? orderViewStatuses(view).join(',') : filter;
 }
 
+const isNone = (id: string | undefined): boolean => ['', '0'].includes((id ?? '').trim());
+
+/**
+ * An order a guest placed on the menu. No staff member made it, and it has no
+ * register session until somebody takes its cash into their drawer.
+ */
+export function isOnlineMenuOrder(order: Order): boolean {
+  return isNone(order.sessionId) || isNone(order.staffId);
+}
+
 function createdAtMs(order: Order): number {
   const ms = Date.parse(order.createdAt ?? '');
   return Number.isNaN(ms) ? 0 : ms;
