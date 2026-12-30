@@ -237,18 +237,18 @@ async fn reverse(
         OverrideRefund => "pos:orders:refund:override",
     };
     let mut checks = ContractChecks::default();
-    let (reason, note, amount) = match action {
+    let (reason, note, amount, cash) = match action {
         Void => {
             let req: VoidOrderRequest = contract_body(request).await?;
-            (req.reason, req.note, None)
+            (req.reason, req.note, None, None)
         }
         Refund => {
             let req: ProcessRefundRequest = contract_body(request).await?;
-            (req.reason, req.note, req.amount)
+            (req.reason, req.note, req.amount, req.cash_amount)
         }
         _ => {
             let req: Approval = contract_body(request).await?;
-            (req.reason, None, Some(req.amount))
+            (req.reason, None, Some(req.amount), None)
         }
     };
     let parse = || {
@@ -261,7 +261,10 @@ async fn reverse(
         Void | Refund => {
             let id = checks.positive_path_id("order_id", &path)?;
             if matches!(action, Refund) {
-                checks.required_positive_amount("amount", amount)
+                checks.required_positive_amount("amount", amount);
+                if cash.is_some() {
+                    checks.required_nonnegative("cash_amount", cash)
+                }
             }
             checks.required("reason", &reason);
             checks.length("note", note.as_deref(), 0, 1000);
@@ -310,7 +313,7 @@ async fn reverse(
     let edit = Reversal {
         reason,
         note,
-        refund: refund.then_some(crate::domain::settlement::Refund { amount, key }),
+        refund: refund.then_some(crate::domain::settlement::Refund { amount, cash, key }),
         approval,
         scope,
     };

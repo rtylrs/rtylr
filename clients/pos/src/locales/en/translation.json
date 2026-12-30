@@ -248,6 +248,8 @@
       "note": "Note: {{note}}",
       "noItems": "No items were returned for this order.",
       "addPayment": "Add Payment",
+      "part": "Part {{n}} of {{total}}: {{amount}}",
+      "partsChanged": "The order total is now {{total}}, so the parts no longer add up. Enter each amount here.",
       "remove": "Remove",
       "finalize": "Finalize {{amount}}",
       "lineCount_one": "{{count}} line",
@@ -255,7 +257,6 @@
     },
     "split": {
       "currentOrder": "Current order",
-      "onlySeat": "Only seat-based splits can be confirmed right now.",
       "failed": "Failed to split order",
       "mode": {
         "seat": "By seat",
@@ -268,8 +269,12 @@
       "splitN": "Split {{n}}",
       "sum": "Sum: {{sum}} / {{total}}",
       "mustMatch": "(must match the total)",
-      "itemsHint": "Tap items in the Terminal to assign to a split; switch to \"By seat\" for full assignment.",
-      "switchToSeat": "Switch to By seat to confirm the split",
+      "itemsHint": "Each line goes to one split. To share a line, split by amount.",
+      "needsTwo": "Put items in at least two splits to confirm.",
+      "emptyPart": "Every part needs an amount.",
+      "twoDecimals": "An amount can have two decimals at most.",
+      "saved": "Order saved. Take each part, then finalize.",
+      "discounted": "This order has a discount, which a split by seat or items would lose. Split it by amount.",
       "splitting": "Splitting…",
       "confirm": "Confirm Split",
       "done_one": "Split into {{count}} ticket. Opening ticket 1 of {{count}}.",
@@ -289,6 +294,8 @@
       "dueIn": "Total in this currency: {{amount}}",
       "addCurrency": "Add another currency",
       "changeIn": "Change in",
+      "notTaken": "This business no longer takes {{currency}}. Clear that amount or pick another currency.",
+      "unreadable": "The {{currency}} amount cannot be read. Type it without commas or spaces, such as 100000 or 8.50.",
       "tooManyDecimals": "This currency does not take that many decimals.",
       "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
       "stillDue": "Still due: {{amount}}"
@@ -507,10 +514,6 @@
       },
       "guests": "{{guests}}/{{seats}} guests",
       "server": "Server: {{name}}"
-    },
-    "tip": {
-      "title": "Tip",
-      "custom": "Custom"
     },
     "categoryTabs": {
       "all": "All"
@@ -1179,9 +1182,6 @@
       "title": "Tax",
       "rate": "Tax rate (%)"
     },
-    "tips": {
-      "title": "Tip Presets"
-    },
     "receipt": {
       "title": "Receipt",
       "footer": "Footer message"
@@ -1531,6 +1531,8 @@
       "errors": {
         "quantity": "Enter how much of each product arrived, or remove the line.",
         "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "quantityTwoWays": "A quantity such as 1,125 can be read in two ways. Write 1125 for more than a thousand, or 1.125 for a little more than one.",
+        "unitCostTwoWays": "A unit cost such as 1,500 can be read in two ways. Write 1500 for fifteen hundred, or 1.500 for one and a half.",
         "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
         "tooManyLines": "An entry takes at most 100 lines."
       }

@@ -31,13 +31,14 @@ function makeFixture(files: Record<string, string>) {
 }
 
 describe('check-tenant-storage.mjs', () => {
-  // Scanning the whole workspace takes about 10 s on Windows, past the 5 s default.
+  // Scanning the whole workspace takes about 10 s on Windows, and over 80 s on a
+  // laptop busy with builds.
   it('passes on the repository clients workspace', () => {
     const result = runCheck(CLIENTS_ROOT);
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('0 violations');
-  }, 60_000);
+  }, 300_000);
 
   it('fails when a new unkeyed Zustand persist() store is added', () => {
     const root = makeFixture({

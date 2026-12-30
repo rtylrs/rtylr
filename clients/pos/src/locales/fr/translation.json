@@ -251,6 +251,8 @@
       "note": "Note : {{note}}",
       "noItems": "Aucun article trouvé pour cette commande.",
       "addPayment": "Ajouter un paiement",
+      "part": "Part {{n}} sur {{total}} : {{amount}}",
+      "partsChanged": "Le total de la commande est maintenant de {{total}} : les parts ne correspondent plus. Saisissez chaque montant ici.",
       "remove": "Retirer",
       "finalize": "Valider {{amount}}",
       "lineCount_one": "{{count}} ligne",
@@ -259,7 +261,6 @@
     },
     "split": {
       "currentOrder": "Commande en cours",
-      "onlySeat": "Seuls les partages par place peuvent être confirmés pour le moment.",
       "failed": "Échec du partage de la commande",
       "mode": {
         "seat": "Par place",
@@ -272,8 +273,12 @@
       "splitN": "Part {{n}}",
       "sum": "Somme : {{sum}} / {{total}}",
       "mustMatch": "(doit correspondre au total)",
-      "itemsHint": "Touchez les articles sur l’écran Caisse pour les affecter à une part ; passez à « Par place » pour une affectation complète.",
-      "switchToSeat": "Passez à « Par place » pour confirmer le partage",
+      "itemsHint": "Chaque ligne va dans une seule part. Pour partager une ligne, partagez par montant.",
+      "needsTwo": "Répartissez les articles sur au moins deux parts pour confirmer.",
+      "emptyPart": "Chaque part doit avoir un montant.",
+      "twoDecimals": "Un montant peut avoir deux décimales au maximum.",
+      "saved": "Commande enregistrée. Encaissez chaque part, puis finalisez.",
+      "discounted": "Cette commande a une remise, qu’un partage par place ou par article ferait perdre. Partagez-la par montant.",
       "splitting": "Partage en cours…",
       "confirm": "Confirmer le partage",
       "done_one": "Commande partagée en {{count}} ticket. Ouverture du ticket 1 sur {{count}}.",
@@ -294,6 +299,8 @@
       "dueIn": "Total dans cette devise : {{amount}}",
       "addCurrency": "Ajouter une autre devise",
       "changeIn": "Monnaie rendue en",
+      "notTaken": "Cette entreprise n’accepte plus {{currency}}. Effacez ce montant ou choisissez une autre devise.",
+      "unreadable": "Le montant en {{currency}} est illisible. Saisissez-le sans virgule ni espace, par exemple 100000 ou 8.50.",
       "tooManyDecimals": "Cette devise n’accepte pas autant de décimales.",
       "noRate": "Cette devise n’a pas encore de taux de change. Demandez à un responsable de le définir.",
       "stillDue": "Reste à payer : {{amount}}"
@@ -517,10 +524,6 @@
       },
       "guests": "{{guests}}/{{seats}} couverts",
       "server": "Serveur : {{name}}"
-    },
-    "tip": {
-      "title": "Pourboire",
-      "custom": "Autre montant"
     },
     "categoryTabs": {
       "all": "Tous"
@@ -1197,9 +1200,6 @@
       "title": "Taxes",
       "rate": "Taux de taxe (%)"
     },
-    "tips": {
-      "title": "Pourboires prédéfinis"
-    },
     "receipt": {
       "title": "Reçu",
       "footer": "Message de pied de page"
@@ -1554,6 +1554,8 @@
       "errors": {
         "quantity": "Indiquez la quantité arrivée de chaque produit, ou retirez la ligne.",
         "tooMuch": "Une opération compte au plus 1 000 000 d’un même produit.",
+        "quantityTwoWays": "Une quantité comme 1,125 peut se lire de deux façons. Saisissez 1125 pour mille cent vingt-cinq, ou 1.125 pour un peu plus d’un.",
+        "unitCostTwoWays": "Un coût unitaire comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.500 pour un et demi.",
         "unitCost": "Indiquez un coût unitaire d’au plus 1 000 000 000 avec trois décimales au plus, ou laissez-le vide.",
         "tooManyLines": "Une opération compte au plus 100 lignes."
       }
