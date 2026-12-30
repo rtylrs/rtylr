@@ -143,6 +143,24 @@ fn settlement_failure(error: sqlx::Error) -> Failure {
     Failure::Internal
 }
 
+/// The drawer a person has open at a location. Location 0 is a drawer without one.
+async fn open_drawer(
+    conn: &mut MySqlConnection,
+    business: i64,
+    staff: i64,
+    location: i64,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        "SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open'
+         AND COALESCE(location_id,0)=? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(business)
+    .bind(staff)
+    .bind(location)
+    .fetch_optional(conn)
+    .await
+}
+
 pub(super) async fn settle(
     pool: &MySqlPool,
     business: i64,
@@ -213,7 +231,23 @@ pub(super) async fn settle(
         c.covers(amounts.drawer)?
     }
     let needs_drawer = amounts.drawer > 0.0 || matches!(request, PaymentRequest::WithGift(_));
-    let drawer = if let Some(target) = session.filter(|id| *id != 0 && needs_drawer) {
+    let none = |id: Option<i64>| id.unwrap_or_default() == 0;
+    // No staff member made an online order, so its cash goes to the drawer of whoever
+    // takes it. One that a gift card has begun to pay keeps no drawer, as before.
+    let guest = none(session) && none(row.try_get("staff_id")?);
+    let unplaced = guest
+        && amounts.drawer > 0.0
+        && matches!(request, PaymentRequest::Standard(..))
+        && !has_redemption(&mut tx, business, id)
+            .await
+            .map_err(gift_failure)?;
+    let taker = if unplaced {
+        open_drawer(&mut tx, business, recorder, location).await?
+    } else {
+        None
+    };
+    let till = taker.or(session);
+    let drawer = if let Some(target) = till.filter(|id| *id != 0 && needs_drawer) {
         Some(lock_cash_session(&mut tx, business, target, Some(location)).await?)
     } else {
         None
@@ -288,10 +322,10 @@ pub(super) async fn settle(
                 } else { settlement_failure(error) }
             })?;
     }
-    let updated=sqlx::query("UPDATE pos_orders SET status='paid',payment_status='paid',payment_method=?,amount_paid=?,change_due=?,cash_amount=?,paid_at=?
-        WHERE business_id=? AND id=? AND payment_status<>'paid'")
+    let updated=sqlx::query("UPDATE pos_orders SET status='paid',payment_status='paid',payment_method=?,amount_paid=?,change_due=?,cash_amount=?,paid_at=?,
+        session_id=COALESCE(?,session_id) WHERE business_id=? AND id=? AND payment_status<>'paid'")
         .bind(&p.payment_method).bind(format!("{:.2}",amounts.paid)).bind(format!("{:.2}",amounts.change))
-        .bind(format!("{:.2}",amounts.drawer)).bind(chrono::Utc::now().naive_utc()).bind(business).bind(id).execute(&mut *tx).await?;
+        .bind(format!("{:.2}",amounts.drawer)).bind(chrono::Utc::now().naive_utc()).bind(taker).bind(business).bind(id).execute(&mut *tx).await?;
     if updated.rows_affected() == 0 {
         return Err(Failure::Conflict("Order is already paid"));
     }
@@ -303,7 +337,7 @@ pub(super) async fn settle(
         .filter(|n| *n > 0)
         .unwrap_or(recorder);
     if let Some(c) = &cash {
-        save_cash(&mut tx, business, id, session, c).await?
+        save_cash(&mut tx, business, id, till, c).await?
     }
     if let Some(table) = row
         .try_get::<Option<i64>, _>("table_id")?
@@ -319,6 +353,9 @@ pub(super) async fn settle(
         charge(&mut tx, business, id).await?
     }
     tx.commit().await?;
+    if unplaced && taker.is_none() {
+        eprintln!("cash for online POS order {id} of business {business} is in no drawer");
+    }
     if let Some(cash) = cash {
         let order = (!cash.lines.iter().any(|l| l.code == cash.code))
             .then_some(("order", &cash.code, &cash.rate, None));
@@ -348,13 +385,13 @@ pub(super) async fn settle(
             if sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,action,
                 entity_type,entity_id,details,reason,note,before_state,after_state,history_key)
                 VALUES (?,?,?,?,?,'sale.cash.rate_flagged','order',?,'{}',?,'','{}',?,?) ON DUPLICATE KEY UPDATE id=id")
-                .bind(business).bind(branch).bind(session).bind(employee).bind(recorder).bind(id).bind(flag)
+                .bind(business).bind(branch).bind(till).bind(employee).bind(recorder).bind(id).bind(flag)
                 .bind(state.to_string()).bind(format!("sale.cash.rate_flagged:{id}:{direction}:{code}")).execute(pool).await.is_err(){
                 eprintln!("payment recorded but cash rate history failed")
             }
         }
     }
-    Ok(Settlement::Recorded(session.filter(|n| *n > 0)))
+    Ok(Settlement::Recorded(till.filter(|n| *n > 0)))
 }
 
 pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Result<(), Failure> {
