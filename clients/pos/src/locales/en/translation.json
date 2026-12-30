@@ -161,6 +161,20 @@
     "splitPayment": "Split Payment",
     "processing": "Processing…",
     "paymentFailed": "Payment failed. Please try again.",
+    "failed": {
+      "saleRefused": "The sale was not saved. No payment was recorded.",
+      "saleNotAllowed": "The sale was not saved. You do not have permission to sell here. Ask a manager.",
+      "saleUnconfirmed": "We could not confirm that the sale was saved. No payment was recorded. Look under Orders before you ring it up again.",
+      "changesNotSaved": "The changes to this order could not be saved. No payment was recorded. Try again, or ask a manager.",
+      "paymentRefused": "The order is saved but not paid. Try again, or ask a manager. Do not ring it up again.",
+      "alreadyPaid": "This order is already paid. No second payment was recorded.",
+      "unconfirmed": "We could not confirm the payment. Check the order before taking money again.",
+      "register": "Could not check your register. No payment was recorded. Check your connection, then try again.",
+      "reason": {
+        "register": "The register for this order is closed or at another location. Check that yours is open here.",
+        "notAllowed": "Your account may not take payments at this location."
+      }
+    },
     "totalChanged": "The total of this order has changed. Check the new total, then confirm again.",
     "method": {
       "card": "Card",
