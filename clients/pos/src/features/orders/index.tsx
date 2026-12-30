@@ -26,7 +26,7 @@ import PrintButton from '../../shared/components/PrintButton';
 import type { OrderStatus, Receipt } from '../../shared/types/pos';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { parseOrderNotes } from '../../shared/utils/orderNotes';
-import { isOrderFinalized, isVoidable, orderStatusLabel } from '../../shared/utils/orderStatus';
+import { isOrderFinalized, isRefundable, isVoidable, orderStatusLabel } from '../../shared/utils/orderStatus';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReceiptServiceClient } from '@voxire/voxie/pos/receipt/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
@@ -54,15 +54,6 @@ import {
 /** Orders cannot be charged again once settled ('completed' is a legacy server value). */
 function isSettled(status: string | undefined): boolean {
   return isOrderFinalized((status ?? '') as OrderStatus) || status === 'completed';
-}
-
-/** What the server can still refund: paid, not reversed, and not on a customer's account. */
-function isRefundable(order: Order): boolean {
-  return (
-    order.paymentStatus === 'paid' &&
-    !['voided', 'cancelled', 'refunded'].includes(String(order.status ?? '')) &&
-    order.paymentMethod !== 'on_account'
-  );
 }
 
 const SCOPES = ['all', 'online', 'shift'] as const;
