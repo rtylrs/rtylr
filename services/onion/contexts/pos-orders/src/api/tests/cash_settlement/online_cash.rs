@@ -420,6 +420,13 @@ async fn online_cash_and_a_closing_drawer_wait_for_each_other() -> sqlx::Result<
                 .bind(format!("pos_order_paid:pos_order:{order}"))
                 .execute(&mut *blocker)
                 .await?;
+            // MySQL files the lock of a row that was only inserted under whoever waits
+            // for it, so waiting_on would not find this connection.
+            sqlx::query("SELECT id FROM pos_outbox WHERE business_id=? AND dedupe_key=? FOR UPDATE")
+                .bind(who)
+                .bind(format!("pos_order_paid:pos_order:{order}"))
+                .execute(&mut *blocker)
+                .await?;
         }
         let path = format!("/pos/orders/payments/v1/orders/{order}/payment");
         let payment = tokio::spawn(post(shop.app.clone(), shop.person(who), path, CASH));
