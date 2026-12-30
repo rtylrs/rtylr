@@ -305,6 +305,69 @@ mod tests {
         assert!(tender("pending", "unpaid", 15.0, "cash", 14.99, None).is_err());
     }
     #[test]
+    fn a_payment_is_compared_and_recorded_in_cents() {
+        let sale = |total, method, paid, cash| {
+            tender("pending", "unpaid", total, method, paid, cash)
+                .ok()
+                .map(|t| [t.paid, t.change, t.drawer].map(|n| format!("{n:.2}")))
+        };
+        for (total, method, paid, cash, stored) in [
+            (1.67, "cash", 1.665, None, ["1.67", "0.00", "1.67"]),
+            (1.67, "card", 1.665, None, ["1.67", "0.00", "0.00"]),
+            (
+                8.13,
+                "cash",
+                8.129_999_999_999_999,
+                None,
+                ["8.13", "0.00", "8.13"],
+            ),
+            // The two nearest numbers to 1.005 lie on either side of the half.
+            (1.0, "cash", 1.005, None, ["1.00", "0.00", "1.00"]),
+            (
+                1.01,
+                "cash",
+                1.005_000_000_000_000_1,
+                None,
+                ["1.01", "0.00", "1.01"],
+            ),
+            // An exact half goes to the even cent, as in the stored total.
+            (4.12, "cash", 4.125, None, ["4.12", "0.00", "4.12"]),
+            (4.12, "cash", 4.135, None, ["4.13", "0.01", "4.12"]),
+            // The cash part of a payment in several parts.
+            (
+                1.05,
+                "cash",
+                1.049_999_999_999_999_8,
+                Some(0.689_999_999_999_999_9),
+                ["1.05", "0.00", "0.69"],
+            ),
+            (
+                16650.0,
+                "cash",
+                20000.0,
+                None,
+                ["20000.00", "3350.00", "16650.00"],
+            ),
+        ] {
+            assert_eq!(
+                sale(total, method, paid, cash),
+                Some(stored.map(String::from)),
+                "{paid} for {total}"
+            );
+        }
+        for (total, method, paid, cash) in [
+            (1.67, "cash", 1.664, None),
+            (15.0, "card", 14.99, None),
+            (15.0, "card", 14.994, None),
+            (4.13, "cash", 4.125, None),
+            (1.01, "cash", 1.005, None),
+            (1.67, "cash", 1.67, Some(1.676)),
+            (1.67, "cash", 1.67, Some(-0.001)),
+        ] {
+            assert_eq!(sale(total, method, paid, cash), None, "{paid} for {total}");
+        }
+    }
+    #[test]
     fn refunds_compare_the_stored_cent_amount_against_net_tender() {
         let refund = Refund {
             amount: 0.27,
