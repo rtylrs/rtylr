@@ -1,3 +1,4 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch } from '@voxire/ui';
@@ -400,9 +401,11 @@ export function BusyPanel({
   return (
     <section className="pager-board-drawer space-y-3" aria-label={t('pager.board.busy.heading')}>
       <div>
-        <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
-          {t('pager.board.busy.heading')}
-        </h2>
+        <GuideBeside guide="pager.board.busy" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-sm font-semibold" style={{ color: 'var(--dash-text)' }}>
+            {t('pager.board.busy.heading')}
+          </h2>
+        </GuideBeside>
         <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
           {t('pager.board.busy.hint')}
         </p>
@@ -466,9 +469,15 @@ export function OrderSettings({
           disabled={locked}
           onCheckedChange={(on) => onPatch({ menuOrders: on })}
         />
-        <p id={`${menuId}-hint`} className="mt-1 text-xs" style={{ color: 'var(--dash-text-dim)' }}>
-          {t('pager.board.orderSettings.menuOrdersHint')}
-        </p>
+        <GuideBeside guide="pager.settings.menu" className="gap-4 pe-5 min-h-11">
+          <p
+            id={`${menuId}-hint`}
+            className="mt-1 text-xs"
+            style={{ color: 'var(--dash-text-dim)' }}
+          >
+            {t('pager.board.orderSettings.menuOrdersHint')}
+          </p>
+        </GuideBeside>
       </div>
 
       <fieldset className="space-y-1" aria-describedby={`${typesId}-hint`}>
@@ -516,14 +525,16 @@ export function OrderSettings({
       </div>
 
       <div className="space-y-1">
-        <label
-          id={`${capacityId}-label`}
-          htmlFor={capacityId}
-          className="block text-xs font-semibold"
-          style={{ color: 'var(--dash-text-muted)' }}
-        >
-          {t('pager.board.orderSettings.capacityLabel')}
-        </label>
+        <GuideBeside guide="pager.settings.capacity" className="gap-4 pe-5 min-h-11">
+          <label
+            id={`${capacityId}-label`}
+            htmlFor={capacityId}
+            className="block text-xs font-semibold"
+            style={{ color: 'var(--dash-text-muted)' }}
+          >
+            {t('pager.board.orderSettings.capacityLabel')}
+          </label>
+        </GuideBeside>
         <Dropdown
           id={capacityId}
           labelId={`${capacityId}-label`}

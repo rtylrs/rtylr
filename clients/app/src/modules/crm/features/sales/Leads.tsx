@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { canCrmPermission } from '../../shared/lib/crmPermissions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -141,7 +143,9 @@ const Leads: React.FC = () => {
       <HelmetContainer title={`${t('crmSales.leads.title')} · rtylr`} />
       <header className="sales-header">
         <div>
-          <h1>{t('crmSales.leads.title')}</h1>
+          <GuideBeside guide="crm.leads" className="gap-4 pe-5 min-h-11">
+            <h1>{t('crmSales.leads.title')}</h1>
+          </GuideBeside>
           <p>{t('crmSales.leads.subtitle')}</p>
         </div>
         <div className="sales-actions">
@@ -222,14 +226,20 @@ const Leads: React.FC = () => {
               onChange={(search) => setFilters({ search })}
               placeholder={t('crmSales.leads.searchPlaceholder')}
             />
-            <LeadFilterPopover
-              filters={filters}
-              onChange={(change) => {
-                setFilters(change);
-                clearSelection();
-              }}
-              total={total}
-            />
+            <GuideBeside
+              guide="crm.leads.filters"
+              enabled={selected.size === 0}
+              className="min-h-11 gap-4 pe-4"
+            >
+              <LeadFilterPopover
+                filters={filters}
+                onChange={(change) => {
+                  setFilters(change);
+                  clearSelection();
+                }}
+                total={total}
+              />
+            </GuideBeside>
             <select
               className="sales-select"
               aria-label={t('crmSales.common.sortBy')}
@@ -400,7 +410,13 @@ const Leads: React.FC = () => {
 
       {selected.size > 0 && (
         <div className="sales-bulk" role="region" aria-label={t('crmSales.leads.bulkActions')}>
-          <strong>{t('crmSales.common.selected', { count: selected.size })}</strong>
+          <GuideBeside
+            guide="crm.leads.bulk"
+            enabled={canCrmPermission('crm:customers:edit')}
+            className="gap-4 pe-5 min-h-11"
+          >
+            <strong>{t('crmSales.common.selected', { count: selected.size })}</strong>
+          </GuideBeside>
           <select
             className="sales-select"
             aria-label={t('crmSales.leads.assignTo')}
@@ -453,6 +469,8 @@ const Leads: React.FC = () => {
 
       <LeadFormModal open={creating} onClose={() => setCreating(false)} onCreated={open} />
       <ConfirmModal
+        guide="crm.leads.delete"
+        guideEnabled={canCrmPermission('crm:customers:delete')}
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() =>

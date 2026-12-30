@@ -2,7 +2,6 @@ import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RecipeServiceClient } from '@voxire/voxie/erp/recipe/v1/client';
 import type { Recipe, RecipeLine, SaveRecipeLine } from '@voxire/voxie/erp/recipe/v1/types';
-import { plainDecimal } from '../../../../shared/lib/decimalInput';
 
 const recipeClient = createOneKitClient(RecipeServiceClient, 'erp');
 
@@ -71,14 +70,7 @@ export function recipeSaveErrorKey(error: unknown): string {
 // recipe.MaxQuantity.
 const MAX_RECIPE_QUANTITY = 99_999_999_999.999;
 
-/**
- * Reads a quantity typed by the user: above zero and within the stock
- * columns, with at most the three decimals the stock ledger keeps. Latin or Arabic-Indic digits, and a point,
- * comma or Arabic decimal mark. Returns null when it is not one.
- */
-export function parseRecipeQuantity(text: string): number | null {
-  const latin = plainDecimal(text);
-  if (!/^\d+(\.\d{1,3})?$/.test(latin)) return null;
-  const value = Number(latin);
-  return Number.isFinite(value) && value > 0 && value <= MAX_RECIPE_QUANTITY ? value : null;
+/** Whether the stock columns can hold this much of an ingredient: above zero, up to the largest. */
+export function isRecipeQuantity(value: number | undefined): value is number {
+  return value !== undefined && value > 0 && value <= MAX_RECIPE_QUANTITY;
 }

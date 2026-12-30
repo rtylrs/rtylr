@@ -129,12 +129,6 @@ const APP_STARTERS: Record<string, CaretStarter[]> = {
     starter('Turn this into a quick report', 'analyst'),
     starter('What should I watch next?', 'analyst'),
   ],
-  pos: [
-    starter('What needs attention right now?', 'ask'),
-    starter("Show today's sales and open orders", 'analyst'),
-    starter('Which products are low on stock?', 'analyst'),
-    starter('Summarize the current shift', 'analyst'),
-  ],
 };
 
 const MODULE_STARTERS: Record<string, CaretStarter[]> = {
@@ -429,13 +423,11 @@ function buildContextSignals({
 }
 
 function buildPrimaryAction({
-  appKey,
   moduleKey,
   selectedLabel,
   visibleRows,
   pageContext,
 }: {
-  appKey: string;
   moduleKey: string;
   selectedLabel: string | null;
   visibleRows: number;
@@ -590,15 +582,6 @@ function buildPrimaryAction({
     );
   }
 
-  if (appKey === 'pos') {
-    return starter(
-      'Summarize the current shift and tell me what needs attention',
-      'analyst',
-      'Current shift brief',
-      'Sales, orders, stock, and watchouts.'
-    );
-  }
-
   return starter(
     'Give me a 5-minute owner brief and tell me what to handle first',
     'analyst',
@@ -622,7 +605,6 @@ export function buildCaretEmptyState({
   const firstHint = cleanText(pageContext?.hints?.[0]);
   const contextKey = normalizeKey(`${pageContext?.page ?? ''} ${moduleKey}`);
   const primaryAction = buildPrimaryAction({
-    appKey,
     moduleKey,
     selectedLabel,
     visibleRows,
@@ -707,5 +689,26 @@ export function buildCaretEmptyState({
     primaryAction,
     suggestions,
     composerPlaceholder: buildComposerPlaceholder(page, appName),
+  };
+}
+
+/** The empty chat of a panel that brings its own texts and starters. */
+export function buildChatOnlyEmptyState({
+  title,
+  composerPlaceholder,
+  starters,
+}: {
+  title: string;
+  composerPlaceholder: string;
+  starters: string[];
+}): CaretEmptyStateModel {
+  const [primaryAction, ...suggestions] = starters.map((prompt) => starter(prompt, 'support'));
+  return {
+    title,
+    briefItems: [],
+    contextSignals: [],
+    primaryAction,
+    suggestions,
+    composerPlaceholder,
   };
 }

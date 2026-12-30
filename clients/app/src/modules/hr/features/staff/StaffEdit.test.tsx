@@ -127,7 +127,7 @@ describe('StaffEdit (T-718)', () => {
   it('lets an HR Admin edit all fields including sensitive details and saves with staff id 14', () => {
     render(<StaffEdit />);
 
-    expect(screen.getByLabelText('hrStaff.edit.salary')).toHaveValue(2400);
+    expect(screen.getByLabelText('hrStaff.edit.salary')).toHaveValue('2400');
     fireEvent.change(screen.getByLabelText('hrStaff.edit.role'), {
       target: { value: 'Cafe Lead' },
     });

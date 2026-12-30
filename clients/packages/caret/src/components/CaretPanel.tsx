@@ -17,7 +17,11 @@ import { createMemoryClient } from "../lib/memoryClient";
 import { createRuntimeClient } from "../lib/runtimeClient";
 import type { ReplyRating } from "./MessageActions";
 import { ApiError } from "@voxire/voxie/hub/memory/v1/client";
-import { buildCaretEmptyState, type CaretStarter } from "../lib/suggestions";
+import {
+  buildCaretEmptyState,
+  buildChatOnlyEmptyState,
+  type CaretStarter,
+} from "../lib/suggestions";
 import type { CaretChatSummary, CaretProject } from "../types/chat";
 import type { CaretPageContext } from "../types/context";
 import type { CaretMessage, ToolCallBlock } from "../types/message";
@@ -58,8 +62,17 @@ export interface CaretWorkspaceOptions {
   composerAccessory?: React.ReactNode;
 }
 
+/** What an empty chat shows, in the person's language. */
+export interface CaretChatOnlyOptions {
+  title: string;
+  composerPlaceholder: string;
+  starters: string[];
+}
+
 export interface CaretPanelProps {
   appId: string;
+  /** Shows only the open chat, with the given texts and starters. */
+  chatOnly?: CaretChatOnlyOptions;
   workspace?: CaretWorkspaceOptions;
   shortcutsEnabled?: boolean;
   systemContext?: string;
@@ -142,6 +155,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
   apiBaseUrl,
   variant,
   workspace,
+  chatOnly,
   shortcutsEnabled = true,
 }) => {
   useShortcuts(shortcutsEnabled);
@@ -171,7 +185,8 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
   const { isOpen } = caret;
   const showThinking = useCaretSettingsStore((s) => s.showThinking);
   const panelWidth = useCaretSettingsStore((s) => s.panelWidth);
-  const view = useCaretUIStore((s) => s.view);
+  const storedView = useCaretUIStore((s) => s.view);
+  const view = chatOnly ? "chat" : storedView;
   const setView = useCaretUIStore((s) => s.setView);
   const queryClient = useQueryClient();
   const mode = "agent" as const;
@@ -190,13 +205,13 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
     isLoading: sessionsLoading,
     error: sessionsError,
     refetch: refetchSessions,
-  } = useCaretSessions({ userId, apiBaseUrl });
+  } = useCaretSessions({ userId, apiBaseUrl, enabled: !chatOnly });
   const {
     projects,
     isLoading: projectsLoading,
     error: projectsError,
     refetch: refetchProjects,
-  } = useCaretProjects({ userId, apiBaseUrl });
+  } = useCaretProjects({ userId, apiBaseUrl, enabled: !chatOnly });
   const retrySessions = useCallback((): void => {
     void refetchSessions();
   }, [refetchSessions]);
@@ -220,8 +235,11 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
   const removeRecent = useChatsStore((s) => s.removeRecent);
   const { onMouseDown } = usePanelResize();
   const emptyState = useMemo(
-    () => buildCaretEmptyState({ appId, pageContext }),
-    [appId, pageContext],
+    () =>
+      chatOnly
+        ? buildChatOnlyEmptyState(chatOnly)
+        : buildCaretEmptyState({ appId, pageContext }),
+    [appId, chatOnly, pageContext],
   );
 
   useEffect(() => {
@@ -359,6 +377,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
 
   useEffect(() => {
     if (
+      chatOnly ||
       !activeTab ||
       activeTab.isLoaded ||
       activeTab.isLoading ||
@@ -397,7 +416,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
       })
       .catch(() => applyHistory([]))
       .finally(() => caret.setTabLoading(false, tabId));
-  }, [activeTab, caret, loadChat, pollBackgroundReply]);
+  }, [activeTab, caret, chatOnly, loadChat, pollBackgroundReply]);
 
 
 
@@ -800,6 +819,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
       {workspace?.header ?? (
         <HeaderBar
           onNewChat={newChat}
+          chatOnly={Boolean(chatOnly)}
           hideClose={isFullscreen}
           title={activeTab?.title}
           expanded={!isFullscreen ? expanded : undefined}
@@ -837,6 +857,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
                   : workspace?.welcome) ?? (
                   <WelcomeHero
                     size={isBig ? "lg" : "sm"}
+                    align={chatOnly ? "start" : "left"}
                     emptyState={emptyState}
                     onStarter={sendStarter}
                   />
@@ -871,6 +892,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
                 key={activeTabId}
                 autoFocus={isOpen || isFullscreen}
                 size={isBig ? "lg" : "md"}
+                chatOnly={Boolean(chatOnly)}
                 isStreaming={isStreaming}
                 onSubmit={(t, images) => {
                   void sendMessage(t, "agent", images);
@@ -937,7 +959,7 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
         />
       )}
 
-      {isBig ? (
+      {isBig && !chatOnly ? (
         <div
           style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}
         >

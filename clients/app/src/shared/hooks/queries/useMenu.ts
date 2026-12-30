@@ -157,29 +157,23 @@ export const useCreateMenuItem = () => {
 export const useUpdateMenuItem = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (params: {
+    /** Give only what was changed: the server keeps every field that is left out. */
+    mutationFn: async ({
+      id,
+      ...body
+    }: {
       id: string;
-      name: string;
-      salePrice: number;
-      isActive: boolean;
-      stock: number;
+      name?: string;
+      salePrice?: number;
+      isActive?: boolean;
+      /** Replaces the count, so a copy from an earlier load would undo sales. */
+      stock?: number;
       description?: string;
       imageUrl?: string;
       /** '0' clears the category; undefined keeps it. */
       categoryId?: string;
     }) => {
-      return menuItemClient.updateMenuItem({
-        id: params.id,
-        body: {
-          name: params.name,
-          salePrice: params.salePrice,
-          isActive: params.isActive,
-          stock: params.stock,
-          ...(params.description !== undefined ? { description: params.description } : {}),
-          ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
-          ...(params.categoryId !== undefined ? { categoryId: params.categoryId } : {}),
-        },
-      });
+      return menuItemClient.updateMenuItem({ id, body });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['menus'] });

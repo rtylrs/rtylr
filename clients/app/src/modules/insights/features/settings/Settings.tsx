@@ -1,3 +1,5 @@
+import { GuideBeside } from '../../../../shared/components/GuideBeside';
+import { useTopicAvailable } from '@voxire/guide';
 import React, { useState, useEffect } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { Clock, Loader2, Trash2 } from 'lucide-react';
@@ -18,6 +20,7 @@ import { Button } from '../../../../shared/components/ui';
 
 const Settings: React.FC = (): React.JSX.Element => {
   const { t } = useTranslation();
+  const showPageHelp = useTopicAvailable('insights.settings');
   const access = useUserStore((state) => state.user?.effectiveAccess);
   const canEditSettings = canInsightsPermission('insights:settings:edit', access);
   const canManageReports = canInsightsPermission('insights:reports:create', access);
@@ -72,6 +75,11 @@ const Settings: React.FC = (): React.JSX.Element => {
   return (
     <div className="space-y-6 max-w-3xl">
       <HelmetContainer title={t('insights.settings.metaTitle')} />
+      {showPageHelp && (
+        <GuideBeside guide="insights.settings" className="gap-4 pe-5 min-h-11">
+          <h2 className="text-base font-semibold">{t('common.commandPalette.groups.insights')}</h2>
+        </GuideBeside>
+      )}
 
       <div
         className="rounded-xl p-5 space-y-4"
@@ -82,13 +90,15 @@ const Settings: React.FC = (): React.JSX.Element => {
         ) : (
           <>
             <div>
-              <label
-                htmlFor="insights-default-currency"
-                className="text-xs font-medium"
-                style={{ color: 'var(--hub-text-muted)' }}
-              >
-                {t('insights.settings.defaultCurrency')}
-              </label>
+              <GuideBeside guide="insights.settings.currency" className="gap-4 pe-5 min-h-11">
+                <label
+                  htmlFor="insights-default-currency"
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--hub-text-muted)' }}
+                >
+                  {t('insights.settings.defaultCurrency')}
+                </label>
+              </GuideBeside>
               <input
                 id="insights-default-currency"
                 type="text"
@@ -105,13 +115,15 @@ const Settings: React.FC = (): React.JSX.Element => {
               />
             </div>
             <div>
-              <label
-                htmlFor="insights-fiscal-year"
-                className="text-xs font-medium"
-                style={{ color: 'var(--hub-text-muted)' }}
-              >
-                {t('insights.settings.fiscalYearStart')}
-              </label>
+              <GuideBeside guide="insights.settings.fiscal" className="gap-4 pe-5 min-h-11">
+                <label
+                  htmlFor="insights-fiscal-year"
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--hub-text-muted)' }}
+                >
+                  {t('insights.settings.fiscalYearStart')}
+                </label>
+              </GuideBeside>
               <input
                 id="insights-fiscal-year"
                 type="text"
@@ -129,13 +141,15 @@ const Settings: React.FC = (): React.JSX.Element => {
               />
             </div>
             <div>
-              <label
-                htmlFor="insights-timezone"
-                className="text-xs font-medium"
-                style={{ color: 'var(--hub-text-muted)' }}
-              >
-                {t('insights.settings.timezone')}
-              </label>
+              <GuideBeside guide="insights.settings.timezone" className="gap-4 pe-5 min-h-11">
+                <label
+                  htmlFor="insights-timezone"
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--hub-text-muted)' }}
+                >
+                  {t('insights.settings.timezone')}
+                </label>
+              </GuideBeside>
               <input
                 id="insights-timezone"
                 type="text"
@@ -181,9 +195,15 @@ const Settings: React.FC = (): React.JSX.Element => {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Clock size={14} style={{ color: 'var(--accent)' }} />
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
-                {t('insights.settings.scheduledReports.title')}
-              </h2>
+              <GuideBeside
+                guide="insights.settings.remove"
+                enabled={!schedLoading && scheduledList.length > 0}
+                className="gap-4 pe-5 min-h-11"
+              >
+                <h2 className="text-sm font-semibold" style={{ color: 'var(--hub-text)' }}>
+                  {t('insights.settings.scheduledReports.title')}
+                </h2>
+              </GuideBeside>
             </div>
           </div>
           {schedLoading ? (
