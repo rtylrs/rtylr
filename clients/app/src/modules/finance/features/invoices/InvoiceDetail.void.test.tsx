@@ -37,7 +37,7 @@ vi.mock('../../shared/components/PageHeader', () => ({
 }));
 vi.mock('../../shared/components/InvoicePreview', () => ({ default: () => null }));
 
-const open = async (status: string, amountPaid: number): Promise<void> => {
+const answer = (status: string, amountPaid: number): void => {
   client.getInvoice.mockResolvedValue({
     invoice: {
       id: '7',
@@ -54,6 +54,10 @@ const open = async (status: string, amountPaid: number): Promise<void> => {
     },
     payments: [],
   });
+};
+
+const open = async (status: string, amountPaid: number): Promise<void> => {
+  answer(status, amountPaid);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <InvoiceDetail />
@@ -107,5 +111,16 @@ describe('voiding from the page of an invoice', () => {
     );
     expect(vi.mocked(toast.error).mock.calls).toEqual([[message]]);
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('shows the payment that made the server refuse', async () => {
+    client.updateInvoiceStatus.mockRejectedValue(new Error('Conflict'));
+    await open('sent', 0);
+    fireEvent.click(screen.getByRole('button', { name: 'Void' }));
+    answer('partial', 4);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Void' }));
+    await waitFor(() =>
+      expect(screen.getByText('Balance due').parentElement).toHaveTextContent('6')
+    );
   });
 });

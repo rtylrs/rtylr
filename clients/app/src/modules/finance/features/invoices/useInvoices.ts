@@ -225,7 +225,12 @@ export function useUpdateInvoiceStatus() {
       qc.invalidateQueries({ queryKey: ['finance', 'invoices'] });
       qc.invalidateQueries({ queryKey: ['finance', 'invoice', variables.id] });
     },
-    onError: (error) => toast.error(getOneKitErrorMessage(error, t('financeErrors.generic'))),
+    onError: (error, variables) => {
+      // A refusal can mean that somebody else changed the invoice meanwhile.
+      qc.invalidateQueries({ queryKey: ['finance', 'invoices'] });
+      qc.invalidateQueries({ queryKey: ['finance', 'invoice', variables.id] });
+      toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));
+    },
   });
 }
 
