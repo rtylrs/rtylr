@@ -69,6 +69,14 @@
     "invalidCode": "Saisissez un code valide à six chiffres.",
     "verified": "MFA vérifiée pour cette session."
   },
+  "signedInDevices": {
+    "title": "Appareils connectés",
+    "description": "Connexions avec votre mot de passe ou Google encore ouvertes. Chacune prend fin au plus tard après 30 jours.",
+    "thisDevice": "Cet appareil",
+    "signedIn": "Connecté le {{date}}",
+    "enterCode": "Saisissez votre code pour afficher cette liste.",
+    "none": "Aucune connexion à afficher."
+  },
   "securityPolicy": {
     "organizationTitle": "Politique MFA de l’entreprise",
     "organizationDescription": "Lorsqu’elle est activée, chaque membre de cette entreprise doit configurer la MFA avant d’accéder à Rtylr.",
@@ -373,7 +381,7 @@
   "management": {
     "auditDescription": "Consultez les événements de sécurité et les modifications de votre espace.",
     "exportCsvPage": "Exporter en CSV · page {{page}}",
-    "securityDescription": "Gérez l’authentification, les sessions et les appareils de confiance.",
+    "securityDescription": "Gérez l’authentification et les appareils connectés.",
     "apiKeysDescription": "Gérez l’accès programmatique aux données de votre espace.",
     "webhooksDescription": "Envoyez les événements de votre espace à vos propres points de terminaison.",
     "newKey": "Nouvelle clé",
