@@ -700,7 +700,8 @@
       "registerRequired": "Open a register at this location to refund cash. No money was returned.",
       "tooMuch": "This refund is more than what is left on this order. No money was returned. Check the amount and try again.",
       "twoWays": "An amount such as 1,500 can be read in two ways. Write 1500 for fifteen hundred, or 1.5 for one and a half.",
-      "decimals": "Enter an amount with at most two decimals, such as 1500 or 12.50."
+      "decimals": "Enter an amount with at most two decimals, such as 1500 or 12.50.",
+      "separators": "Write the amount without spaces or separators, such as 1500000."
     }
   },
   "receipts": {
