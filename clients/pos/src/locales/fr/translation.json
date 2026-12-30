@@ -685,9 +685,10 @@
     },
     "method": "Mode de remboursement",
     "cardOther": "Carte / Autre",
-    "nonCashHint": "Les remboursements hors espèces ne modifient pas le tiroir-caisse.",
+    "nonCashHint": "Les remboursements hors espèces ne modifient pas la caisse.",
     "noCashLeft": "Il ne reste pas d’espèces à rendre sur cette commande.",
     "cashPart": "Part en espèces",
+    "nothingLeft": "Le total de cette commande a déjà été remboursé.",
     "cashPartHint": "Jusqu’à {{left}} de cette commande peuvent être rendus en espèces. Le reste est remboursé par carte ou autrement. Saisissez 0 s’il n’y a pas d’espèces.",
     "pickMethod": "Choisissez le mode de remboursement.",
     "issueFull": "Effectuer le remboursement total",
@@ -707,8 +708,11 @@
       "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",
       "amountRequired": "Saisissez un montant de remboursement supérieur à zéro.",
       "cashPart": "Saisissez une part en espèces entre zéro et le remboursement, sans dépasser les espèces restantes de la commande.",
-      "cashLeft": "Il reste moins d’espèces sur cette commande que le montant saisi. Aucun montant n’a été remboursé. Vérifiez la part en espèces et réessayez.",
-      "registerRequired": "Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé."
+      "cashLeft": "Il reste moins d’espèces sur cette commande que n’en demande ce remboursement. Aucun montant n’a été remboursé. Vérifiez la part en espèces et réessayez.",
+      "registerRequired": "Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé.",
+      "tooMuch": "Ce remboursement dépasse ce qu’il reste sur cette commande. Aucun montant n’a été remboursé. Vérifiez le montant et réessayez.",
+      "twoWays": "Un montant comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.5 pour un et demi.",
+      "decimals": "Saisissez un montant avec deux décimales au plus, par exemple 1500 ou 12.50."
     }
   },
   "receipts": {
