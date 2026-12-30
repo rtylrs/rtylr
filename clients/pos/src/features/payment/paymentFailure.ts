@@ -113,8 +113,11 @@ export function showPaymentError(error: unknown, t: Translate, sale: FailedSale 
     toast.error(key ? t(key) : errorText(error, t, 'payment.paymentFailed'));
     return;
   }
-  const taken = sale.methods?.some((method) => method === 'card' || method === 'qr');
-  const twice = key === 'payment.failed.paymentRefused' || (taken && NOT_RECORDED.has(key));
+  const { methods = [] } = sale;
+  const taken = methods.some((method) => method === 'card' || method === 'qr');
+  // Nobody hands over money for these.
+  const noMoney = methods.length > 0 && methods.every((method) => method === 'on_account' || method === 'gift_card');
+  const twice = (key === 'payment.failed.paymentRefused' && !noMoney) || (taken && NOT_RECORDED.has(key));
   const reasonKey = error instanceof PaymentFailure && !sale.charged ? error.reasonKey : undefined;
   toast.error(twice ? `${t('payment.failed.notTwice')} ${t(key)}` : t(key), {
     // The text for a seller who may not sell here says so already.
