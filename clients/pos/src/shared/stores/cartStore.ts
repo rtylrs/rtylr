@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { posLocationStorage } from "../services/storage/posTenantStorage";
+import { roundTotal } from "../utils/orderCalc";
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -247,7 +248,8 @@ function computeItemTotal(item: CartItem): number {
   const basePrice = (item.unitPrice + modifierTotal) * item.quantity;
   const discountedPrice =
     item.discountPct > 0
-      ? basePrice * (1 - item.discountPct / 100)
+      ? // In the server's order of steps, so both end on the same cent.
+        basePrice - basePrice * (item.discountPct / 100)
       : basePrice - item.discountAmount;
   return Math.max(0, discountedPrice);
 }
@@ -670,7 +672,7 @@ export const useCartStore = create<CartState & CartServerTotals & CartActions>()
             disc.type === "percentage" ? sub * (disc.value / 100) : disc.value;
         }
 
-        return Math.max(0, sub - orderDiscountAmount + tax + tip);
+        return roundTotal(Math.max(0, sub - orderDiscountAmount + tax)) + tip;
       },
 
       amountPaid: () => get().payments.reduce((sum, p) => sum + p.amount, 0),

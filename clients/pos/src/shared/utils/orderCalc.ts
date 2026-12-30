@@ -13,11 +13,14 @@ export function roundCents(amount: number): number {
 }
 
 /**
- * A total in cents: 4.995 is 5.00, as on the server, where roundCents gives
- * 4.99. Only an exact half can differ: 4.125 is 4.13 here and 4.12 there.
+ * A total in cents, as the server writes it: 4.995 is 5.00, where roundCents
+ * gives 4.99. An exact half goes to the even cent: 4.125 is 4.12.
  */
 export function roundTotal(total: number): number {
-  return Number(total.toFixed(2));
+  // toFixed goes by the exact value too, but takes an exact half up. A half
+  // cent is only exact in eighths: .125, .375, .625 and .875.
+  const half = Number.isInteger(total * 8) && !Number.isInteger(total * 4);
+  return half ? (2 * Math.round(total * 50)) / 100 : Number(total.toFixed(2));
 }
 
 /** Calculate tax amount from a subtotal and a tax rate (0-1). */

@@ -21,7 +21,7 @@ function quantities(lines: Array<[key: string, quantity: number]>): string {
 
 /** Whether the cart still is what was paid: the same lines for the same money. */
 export function isCartOfOrder(order: Order, items: readonly CartItem[], total: number): boolean {
-  // The server rounds each amount to a cent, the cart does not round at all.
+  // The server rounds each amount to a cent, the cart only its total.
   const rounding = 0.005 * (items.length + 1);
   return (
     quantities(

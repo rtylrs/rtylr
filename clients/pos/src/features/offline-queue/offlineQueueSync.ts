@@ -9,6 +9,7 @@ import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import type { OfflineQueueEntryMeta } from '../../shared/stores/offlineQueueStore';
 import type { OfflineQueuedOrder } from '../../shared/types/pos';
 import { isKeyAlreadyUsed } from '../../shared/utils/errorClassify';
+import { roundTotal } from '../../shared/utils/orderCalc';
 import { syncQueuedOrders, type SyncOrder } from './syncOfflineQueue';
 import { runExclusiveDrain } from './drainGuard';
 import { oldestFirst } from './queueOrder';
@@ -51,9 +52,8 @@ function isAlreadyPaid(error: unknown): boolean {
  * because CreateOrderItemInput carries no discount_amount, so that branch is
  * unreachable for this payload.
  *
- * The server persists the total as DECIMAL after two-decimal formatting, so the
- * figure is converted to a 2-decimal number the same way rather than by
- * Math.round(x * 100), whose double rounding can land a cent away.
+ * The server persists the total as DECIMAL after two-decimal formatting, and
+ * roundTotal gives the same cents.
  */
 function payloadOrderTotal(order: CreateOrderRequest): number {
   let subtotal = 0;
@@ -64,7 +64,7 @@ function payloadOrderTotal(order: CreateOrderRequest): number {
     subtotal += lineAfterPercentage;
     taxAmount += lineAfterPercentage * ((item.taxRate ?? 0) / 100);
   }
-  return Number((subtotal + taxAmount).toFixed(2));
+  return roundTotal(subtotal + taxAmount);
 }
 
 /**
