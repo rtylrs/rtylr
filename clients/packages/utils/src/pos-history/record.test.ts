@@ -7,6 +7,7 @@ import {
   personName,
   reasonList,
   recordRows,
+  reviewedKey,
   valueKey,
   withPeopleFrom,
 } from './record';
@@ -538,5 +539,62 @@ describe('stock used without a sale', () => {
     expect(reasonList({ action: line.action, after: null })).toBeNull();
     expect(isTillAccount(line)).toBe(true);
     expect(isTillAccount({ after: {} })).toBe(false);
+  });
+});
+
+describe('a reviewed entry', () => {
+  const action = 'register.entry.reviewed';
+
+  it('has its own words for each type, and shared ones for a type without any', () => {
+    const key = (state: Record<string, unknown>) =>
+      reviewedKey(lineSummary({ action, before: null, after: state }));
+    expect(['expense', 'cash_in', 'drop', 'swap_out'].map((type) => key({ type }))).toEqual([
+      'reviewed.expense',
+      'reviewed.cash_in',
+      'reviewed.drop',
+      'reviewed.swap',
+    ]);
+    expect(
+      key({ out: { amount: '100', currency: 'USD' }, in: { amount: '90', currency: 'EUR' } })
+    ).toBe('reviewed.swap');
+    expect(key({ type: 'not_known_yet' })).toBeNull();
+    expect(key({})).toBeNull();
+  });
+
+  it('picks the reason of a confirmed entry from the cash list', () => {
+    expect(reasonList({ action })).toBe('cash');
+  });
+
+  it('says when the entry was made without a PIN, and nothing when it was not', () => {
+    const rows = (without_pin?: boolean) =>
+      recordRows({ before: { without_pin }, after: { without_pin } });
+    expect(rows(true)).toEqual([{ field: 'without_pin', before: 'true', after: 'true' }]);
+    expect(rows(false)).toEqual([]);
+    expect(rows()).toEqual([]);
+    expect(valueKey('without_pin', 'true')).toBe('values.without_pin.true');
+  });
+});
+
+describe('a line that asks for a look', () => {
+  it('marks a safe below zero, and names its reason', () => {
+    const line = {
+      action: 'register.entry.safe_flagged',
+      before: null,
+      after: { flags: ['safe_below_zero'], currency: 'USD', amount: '-20.00' },
+    };
+    expect(lineSummary(line)).toMatchObject({
+      amount: -20,
+      currency: 'USD',
+      direction: null,
+      badges: ['flagged'],
+    });
+    expect(codedReasonKey(line, 'safe_below_zero')).toBe('safeFlags.safe_below_zero');
+    expect(codedReasonKey(line, 'Something else')).toBeNull();
+  });
+
+  it('names the reason of a flagged bill', () => {
+    const line = { action: 'register.entry.bill_flagged' };
+    expect(codedReasonKey(line, 'bill_without_supplier')).toBe('billFlags.bill_without_supplier');
+    expect(codedReasonKey(line, 'Something else')).toBeNull();
   });
 });

@@ -710,6 +710,29 @@ describe('HistoryScreen', () => {
     expect(within(detail).queryByText('approved')).toBeNull();
   });
 
+  it.each([
+    ['en', 'Paid in reviewed by a manager', 'None: nobody is named on the entry'],
+    ['fr', 'Entrée de caisse vérifiée par un responsable', 'Aucune : personne'],
+    ['ar', 'راجع مدير الإيداع النقدي', 'لا يظهر اسم أحد على العملية'],
+  ] as const)('names a review by the type of the entry in %s', async (language, title, noPin) => {
+    await switchLanguage(language);
+    const state = { type: 'cash_in', amount: '12.00', currency: 'USD', without_pin: true };
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          action: 'register.entry.reviewed',
+          reason: null,
+          before: { ...state, review_status: 'pending' },
+          after: { ...state, review_status: 'approved', reviewed_by: 'Nadia' },
+        }),
+      ])
+    );
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(title) }));
+    const detail = screen.getByRole('region', { name: title });
+    expect(within(detail).getByText(new RegExp(noPin))).toBeTruthy();
+  });
+
   it('keeps the loaded lines when Show more fails, and asks for the same page again', async () => {
     fetchHistoryPage.mockResolvedValueOnce(page([line({})], 'location', 'cursor-2'));
     fetchHistoryPage.mockRejectedValueOnce(new Error('offline'));
