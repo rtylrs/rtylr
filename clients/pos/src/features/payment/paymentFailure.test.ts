@@ -41,7 +41,7 @@ const NOT_ALLOWED = 'The sale was not saved. You do not have permission to sell 
 const NOT_SURE_SAVED =
   'We could not confirm that the sale was saved. No payment was recorded. Look under Orders before you ring it up again.';
 const NOT_PAID = 
-  'The order is saved, but its payment was not recorded. Try again, or ask a manager. Do not take the money twice, and do not ring it up again.';
+  'Do not take the money twice. The order is saved, but its payment is not recorded. Try again or ask a manager, and do not enter the order again.';
 const NOT_SURE_PAID = 'We could not confirm the payment. Check the order before taking money again.';
 const PAID = 'This order is already paid. No second payment was recorded.';
 const REGISTER = 'Could not check your register. No payment was recorded. Check your connection, then try again.';

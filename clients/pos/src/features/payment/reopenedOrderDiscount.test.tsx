@@ -319,7 +319,7 @@ it('charges lira less their discount', async () => {
 });
 
 const NOT_PAID =
-  'The order is saved, but its payment was not recorded. Try again, or ask a manager. Do not take the money twice, and do not ring it up again.';
+  'Do not take the money twice. The order is saved, but its payment is not recorded. Try again or ask a manager, and do not enter the order again.';
 const refusal = (statusCode: number, message: string) =>
   Object.assign(new Error(`unexpected status ${statusCode}`), { statusCode, body: JSON.stringify({ message }) });
 
@@ -375,7 +375,7 @@ it.each([
     await waitFor(() => expect(confirmButton()).toHaveProperty('disabled', false));
     fireEvent.click(confirmButton());
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(times));
-    expect(toast.error).toHaveBeenLastCalledWith(NOT_PAID, expect.objectContaining({ description }));
+    expect(toast.error).toHaveBeenLastCalledWith(NOT_PAID, expect.objectContaining({ description, position: 'top-center' }));
   }
   expect(createOrder.mock.calls.length + post.mock.calls.length).toBe(1);
   expect(processPayment.mock.calls.map(([request]) => request.orderId)).toEqual(['31', '31']);
@@ -406,7 +406,7 @@ it('says the same of an order paid from Orders, and is not sure once the payment
     return {};
   });
   await finalize(3);
-  expect(toast.error).toHaveBeenLastCalledWith(notSure);
+  expect(toast.error).toHaveBeenLastCalledWith(notSure, expect.anything());
   expect(recordSplitCash).not.toHaveBeenCalled();
 });
 
@@ -474,6 +474,7 @@ it.each([
   await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
   expect(toast.error).toHaveBeenCalledWith(
     'Could not check your register. No payment was recorded. Check your connection, then try again.',
+    expect.objectContaining({ position: 'top-center' }),
   );
   expect(createOrder).not.toHaveBeenCalled();
   expect(processPayment).not.toHaveBeenCalled();
