@@ -124,6 +124,8 @@ interface ProcessCheckoutParams {
   /** Saves the cart to its order and gives the total the server has for it now. */
   persistExistingOrder?: () => Promise<number>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
+  /** Set to false for a cart the offline queue cannot hold: combos and extras. */
+  queueable?: boolean;
   settle?: (post: () => Promise<void>, mode?: 'offline') => Promise<void>;
   recordCashSale: (amount: number, orderId: string) => void;
   /**
@@ -263,6 +265,7 @@ export async function processCheckout({
   chargeOrder,
   persistExistingOrder,
   enqueueOffline,
+  queueable = true,
   settle = post => post(),
   recordCashSale,
   saleCash,
@@ -304,7 +307,7 @@ export async function processCheckout({
         throw new UnresolvedPriceError(unresolvedIds);
       }
       if (scope) throw new GiftOrderUnconfirmed();
-      if (queuesOffline(method) && isRetryableCheckoutFailure(error)) {
+      if (queueable && queuesOffline(method) && isRetryableCheckoutFailure(error)) {
         // The caller stores the tender with the entry, in one write, so the
         // drain can never find a queued sale it cannot charge.
         await settle(async () => { enqueueOffline(payload); }, "offline");
