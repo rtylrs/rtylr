@@ -147,6 +147,7 @@
     "removeFailed": "Impossible de retirer la devise.",
     "rateSaved": "Taux de {{code}} enregistré",
     "rateFailed": "Impossible d’enregistrer le taux.",
+    "rateForbidden": "Vous n’avez pas l’autorisation de modifier les taux de change.",
     "overrideCleared": "{{code}} utilise de nouveau le taux automatique"
   },
   "reasons": {
