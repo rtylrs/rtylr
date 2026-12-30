@@ -32,16 +32,15 @@ describe('cashLimit', () => {
 
 describe('leftToRefund', () => {
   it.each([
-    ['an order never refunded', { total: 100, refunded: 0 }, 30, 100],
-    ['an order refunded in part', { total: 100, refunded: 30.1 }, 100, 69.9],
-    ['an order refunded in full', { total: 100, refunded: 100 }, 100, 0],
-    ['a tip refunded on top of the total', { total: 10, refunded: 12 }, 10, 0],
-    ['a server that does not say', { total: 100 }, 30, 100],
-    ['an order without a total', { total: 0 }, 30, 30],
-    ['an order that is not read', null, 30, 30],
-    ['no order and no receipt', null, undefined, 0],
-  ] as const)('reads %s', (_name, order, receipt, left) => {
-    expect(leftToRefund(order, receipt)).toBe(left);
+    ['an order never refunded', { total: 100, refunded: 0 }, 100],
+    ['an order refunded in part', { total: 100, refunded: 30.1 }, 69.9],
+    ['an order refunded in full', { total: 100, refunded: 100 }, 0],
+    ['a tip refunded on top of the total', { total: 10, refunded: 12 }, 0],
+    ['a server that does not say', { total: 100 }, 100],
+    ['an order without a total', { total: 0 }, 0],
+    ['an order that is not read', null, 0],
+  ] as const)('reads %s', (_name, order, left) => {
+    expect(leftToRefund(order)).toBe(left);
   });
 });
 

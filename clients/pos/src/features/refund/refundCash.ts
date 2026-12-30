@@ -42,11 +42,10 @@ export function cashLimit(choice: CashChoice, inCash: boolean, refund: number): 
 
 /**
  * What a full refund gives back: the order's total less what went back before.
- * The receipt on this till stands in for an order that is not read; 0 when
- * neither has a total or nothing is left.
+ * 0 when the order is not read, has no total or has nothing left.
  */
-export function leftToRefund(order: Pick<Order, 'total' | 'refunded'> | null, receiptTotal = 0): number {
-  if (!order?.total) return receiptTotal;
+export function leftToRefund(order: Pick<Order, 'total' | 'refunded'> | null): number {
+  if (!order?.total) return 0;
   return Math.max(toCents(order.total) - toCents(order.refunded ?? 0), 0) / 100;
 }
 

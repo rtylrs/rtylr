@@ -23,7 +23,6 @@ import ManagerRequired from '../../shared/components/ManagerRequired';
 import ReadAs from '../../shared/components/ReadAs';
 import { useCapabilities } from '../../shared/hooks/useCapabilities';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
-import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { formatExactCurrency } from '../../shared/utils/format';
 import { cashChoice, cashFits, cashLimit, leftToRefund, readMoney, type CashPart, type TypedMoney } from './refundCash';
@@ -102,54 +101,48 @@ const RefundScreen: React.FC = () => {
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
   const refundingRef = useRef(false);
-  // Once a refund for this order is sent and not settled, its total and method
-  // stay as sent: a late order detail must not change what the retry resends.
+  // Set while a refund of this order is sent and not settled: reading the order
+  // again after a refusal must not change the screen under it.
   const sentFor = useRef<string | undefined>(undefined);
-  const heldDetail = useRef<{ orderId: string; order: Order | null } | undefined>(undefined);
-  const receipt = useReceiptsStore((s) => (orderId ? s.byOrder(orderId) : undefined));
   const recordCashRefund = useCashDrawerStore((s) => s.recordCashRefund);
   const { canRefund } = useCapabilities();
-  // Server order data backs the full-refund total and the default refund
-  // tender; local receipts rarely exist for server order ids.
+  // The order says how much can go back and in which way, so nothing is offered
+  // until it is read.
   const [order, setOrder] = useState<Order | null>(null);
-  // Nothing is picked until the order is read or the cashier picks: a refund
-  // that was not cash must not leave the drawer because nobody looked.
+  const [unreadOrderId, setUnreadOrderId] = useState<string>();
+  const [readAttempt, setReadAttempt] = useState(0);
   const [picked, setPicked] = useState<{ orderId?: string; method: 'cash' | 'other' }>();
   const refundMethod = picked && picked.orderId === orderId ? picked.method : undefined;
   const [typedCash, setTypedCash] = useState<{ orderId?: string; full: boolean; value: string }>();
-  const applyDetail = (detail: Order | null) => {
+  const applyDetail = (detail: Order) => {
     setOrder(detail);
-    if (!detail) return;
     if (detail.paymentMethod && detail.paymentMethod !== 'cash') setPicked({ orderId, method: 'other' });
     else setPicked((kept) => (kept && kept.orderId === orderId ? kept : { orderId, method: 'cash' }));
   };
 
+  // A sale that is not on the server yet has no number the server knows.
+  const onServer = Number.isInteger(Number(orderId)) && Number(orderId) > 0;
   useEffect(() => {
-    const id = Number(orderId);
-    if (!orderId || !Number.isInteger(id) || id <= 0) return;
+    if (!onServer) return;
     let active = true;
     orderClient
-      .getOrderDetail({ orderId: String(id) })
+      .getOrderDetail({ orderId: String(Number(orderId)) })
       .then((res) => {
         if (!active) return;
-        if (sentFor.current === orderId) {
-          heldDetail.current = { orderId, order: res.order ?? null };
-          return;
-        }
-        applyDetail(res.order ?? null);
+        if (res.order && res.order.id === orderId) applyDetail(res.order);
+        else setUnreadOrderId(orderId);
       })
       .catch(() => {
-        // Total falls back to the local receipt; the workflow throws an
-        // honest error when neither source has a total.
+        if (active) setUnreadOrderId(orderId);
       });
     return () => {
       active = false;
     };
-  }, [orderId]);
+  }, [orderId, onServer, readAttempt]);
 
   const read = order?.id === orderId ? order : null;
   const cash = cashChoice(read);
-  const left = leftToRefund(read, receipt?.total);
+  const left = leftToRefund(read);
   const nothingLeft = fullRefund && !!read?.refunded && left === 0;
   const typedAmount = readMoney(amount, locale);
   const typedTotal = 'value' in typedAmount ? typedAmount.value : 0;
@@ -172,11 +165,9 @@ const RefundScreen: React.FC = () => {
         ? 'value' in typedCashPart && cashFits(typedCashPart.value, refundTotal, limit)
           ? typedCashPart.value
           : null
-        : refundMethod === undefined
-          ? null
-          : refundMethod === 'cash'
-            ? 'all'
-            : 'none';
+        : refundMethod === 'cash'
+          ? 'all'
+          : 'none';
 
   // The server knows of a refund this screen does not: show what is left now.
   const reloadOrder = () => {
@@ -247,13 +238,7 @@ const RefundScreen: React.FC = () => {
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
-      if (!dispatched) {
-        sentFor.current = undefined;
-        // Nothing was sent, so a detail that came in meanwhile applies now.
-        const held = heldDetail.current;
-        heldDetail.current = undefined;
-        if (held && held.orderId === orderId) applyDetail(held.order);
-      }
+      if (!dispatched) sentFor.current = undefined;
       const known = error instanceof ApiError ? REFUSALS[getOneKitErrorMessage(error, '')] : undefined;
       // A lost acknowledgement can still mean money moved: only the same key may retry.
       if (dispatched) {
@@ -302,6 +287,47 @@ const RefundScreen: React.FC = () => {
     return (
       <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
         <ManagerRequired action={t('refund.managerAction')} />
+      </ScreenLayout>
+    );
+  }
+
+  const retrySent = unconfirmed && (
+    <div className="space-y-2">
+      <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => { confirmedFor.current = trade.current; void submit(unconfirmedRefund, true); }}
+        className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold disabled:opacity-50"
+      >
+        {busy ? t('refund.refunding') : t('refund.retrySame')}
+      </button>
+    </div>
+  );
+
+  if (!read) {
+    const failed = unreadOrderId === orderId;
+    return (
+      <ScreenLayout title={t('refund.title')} subtitle={subtitle}>
+        <div className="p-5 max-w-xl space-y-5">
+          {retrySent}
+          {!onServer && (
+            <p role="alert" className="font-medium text-destructive">{t('refund.errors.selectOrder')}</p>
+          )}
+          {onServer && !failed && <p role="status" className="text-pos-muted">{t('refund.loadingOrder')}</p>}
+          {onServer && failed && (
+            <div className="space-y-2">
+              <p role="alert" className="font-medium text-destructive">{t('refund.orderUnread')}</p>
+              <button
+                type="button"
+                onClick={() => { setUnreadOrderId(undefined); setReadAttempt((n) => n + 1); }}
+                className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold"
+              >
+                {t('refund.readAgain')}
+              </button>
+            </div>
+          )}
+        </div>
       </ScreenLayout>
     );
   }
@@ -404,9 +430,6 @@ const RefundScreen: React.FC = () => {
               {t('refund.cardOther')}
             </button>
           </div>
-          {refundMethod === undefined && (
-            <p className="text-[11px] text-pos-muted">{t('refund.pickMethod')}</p>
-          )}
           {refundMethod === 'other' && (
             <p className="text-[11px] text-pos-muted">
               {t('refund.nonCashHint')}
@@ -456,19 +479,7 @@ const RefundScreen: React.FC = () => {
           </p>
         )}
         {nothingLeft && <p className="text-sm text-pos-muted">{t('refund.nothingLeft')}</p>}
-        {unconfirmed && (
-          <div className="space-y-2">
-            <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => { confirmedFor.current = trade.current; void submit(unconfirmedRefund, true); }}
-              className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold disabled:opacity-50"
-            >
-              {busy ? t('refund.refunding') : t('refund.retrySame')}
-            </button>
-          </div>
-        )}
+        {retrySent}
         <button
           onClick={askToConfirm}
           disabled={unconfirmed || giftRefundRefused || busy || nothingLeft || (!fullRefund && typedTotal <= 0) || cashPart === null || (reasonLists && !choiceReady(choice))}
