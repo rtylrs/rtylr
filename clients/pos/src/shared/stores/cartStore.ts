@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { posLocationStorage } from "../services/storage/posTenantStorage";
-import { roundTotal } from "../utils/orderCalc";
+import { lineBeforeDiscount, roundTotal } from "../utils/orderCalc";
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -622,10 +622,7 @@ export const useCartStore = create<CartState & CartServerTotals & CartActions>()
       discountTotal: () => {
         const { items, orderDiscount } = get();
         const itemDiscounts = items.reduce((sum, item) => {
-          const modTotal = item.modifiers.reduce((s, m) => s + m.priceDelta, 0);
-          const gross = (item.unitPrice + modTotal) * item.quantity;
-          const net = computeItemTotal(item);
-          return sum + (gross - net);
+          return sum + (lineBeforeDiscount(item) - computeItemTotal(item));
         }, 0);
 
         let orderDiscountAmount = 0;
