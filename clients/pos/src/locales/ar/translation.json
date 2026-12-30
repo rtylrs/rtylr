@@ -366,6 +366,12 @@
       "unavailable": "غير متاح"
     }
   },
+  "caret": {
+    "title": "كيف يمكنني مساعدتك؟",
+    "placeholder": "اسأل عن طريقة القيام بأمر ما…",
+    "refundStarter": "كيف أسترد مبلغ طلب؟",
+    "holdStarter": "كيف أعلّق طلبًا؟"
+  },
   "layout": {
     "toggleTheme": "تبديل المظهر",
     "endSession": "تسجيل الخروج",
