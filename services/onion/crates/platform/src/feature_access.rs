@@ -534,6 +534,18 @@ fn pos_feature_permission(method: &str, is_get: bool, path: &str) -> Option<&'st
     if is_get && path == "/pos/menu-item/v1/catalog" {
         return Some("pos:orders:create");
     }
+    for list in ["/pos/table/v1/tables", "/pos/floor/v1/floors"] {
+        if path == list || path.starts_with(&format!("{list}/")) {
+            return Some(if is_get {
+                "pos:orders:view"
+            } else {
+                "pos:terminals:manage"
+            });
+        }
+    }
+    if path.starts_with("/pos/receipt/v1/") || path.starts_with("/pos/kds/v1/") {
+        return Some("pos:orders:view");
+    }
     if method == "POST"
         && (path == "/pos/cash/v1/entries"
             || path == "/pos/cash/v1/entries/receipt"
@@ -758,6 +770,32 @@ mod tests {
                 feature_permission_for_request(&method, path),
                 Some((APP_POS, "pos:orders:view")),
                 "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn receipts_tables_floors_and_the_kitchen_have_their_pos_right() {
+        let view = "pos:orders:view";
+        let manage = "pos:terminals:manage";
+        for (method, path, permission) in [
+            (Method::GET, "/pos/receipt/v1/receipts", view),
+            (Method::POST, "/pos/receipt/v1/receipts/7/email", view),
+            (Method::GET, "/pos/table/v1/tables", view),
+            (Method::POST, "/pos/table/v1/tables", manage),
+            (Method::PUT, "/pos/table/v1/tables/7", manage),
+            (Method::DELETE, "/pos/table/v1/tables/7", manage),
+            (Method::GET, "/pos/floor/v1/floors", view),
+            (Method::POST, "/pos/floor/v1/floors", manage),
+            (Method::PUT, "/pos/floor/v1/floors/7", manage),
+            (Method::DELETE, "/pos/floor/v1/floors/7", manage),
+            (Method::GET, "/pos/kds/v1/orders", view),
+            (Method::PUT, "/pos/kds/v1/7/items/8", view),
+        ] {
+            assert_eq!(
+                feature_permission_for_request(&method, path),
+                Some((APP_POS, permission)),
+                "{method} {path}"
             );
         }
     }
