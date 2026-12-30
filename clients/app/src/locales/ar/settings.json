@@ -122,6 +122,7 @@
     "fetchedAt": "جُلب في {{when}}",
     "automaticBeside": "السعر التلقائي:",
     "overrideLabel": "السعر: عدد {{code}} مقابل {{base}} واحد",
+    "readAs": "سيُحفظ على أنه",
     "invalidRate": "أدخل رقمًا أكبر من 0 بعشر خانات عشرية على الأكثر.",
     "save": "حفظ",
     "override": "تحديد سعر يدوي",
