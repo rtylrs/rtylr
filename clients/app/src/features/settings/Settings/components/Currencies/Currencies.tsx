@@ -30,7 +30,7 @@ import {
   useSupportedCurrencies,
 } from '../../../../../shared/hooks/queries/useCurrencies';
 import { useUserStore } from '../../../../../shared/stores/userStore';
-import { currencyName, formatRate, normalizeRate, normalizeRateGap } from './rate';
+import { currencyName, describeRate, formatRate, normalizeRate, normalizeRateGap } from './rate';
 
 /** Who may change the accepted currencies, and override rates, from Dash. */
 export const MANAGE_PERMISSION = 'hub:business:settings:manage';
@@ -479,12 +479,27 @@ const RateRow: React.FC<RateRowProps> = ({ base, rate, canManage, locale }) => {
               autoComplete="off"
               value={draft}
               aria-invalid={invalid}
-              aria-describedby={invalid ? `${inputId}-error` : undefined}
+              aria-describedby={
+                invalid ? `${inputId}-error` : normalized ? `${inputId}-read` : undefined
+              }
               onChange={(event) => setDraft(event.target.value)}
             />
             {invalid ? (
               <p id={`${inputId}-error`} className="text-xs" role="alert">
                 {t('settings.currencies.invalidRate')}
+              </p>
+            ) : null}
+            {normalized ? (
+              <p id={`${inputId}-read`} className="text-xs text-[var(--dash-text-dim)]">
+                {t('settings.currencies.readAs')}
+                {describeRate(normalized, base, rate.code, locale).map((line) => (
+                  <React.Fragment key={line}>
+                    {' '}
+                    <span dir="ltr" className="me-2 inline-block">
+                      {line}
+                    </span>
+                  </React.Fragment>
+                ))}
               </p>
             ) : null}
           </div>
