@@ -91,6 +91,8 @@ pub(super) fn within(scope: &PosLocationScope, location: i64) -> Result<(), Fail
 }
 pub struct Refund {
     pub amount: f64,
+    /// The part handed back in cash; `None` when the till does not say.
+    pub cash: Option<f64>,
     /// The till's Idempotency-Key: a retry with it returns the refund already recorded.
     pub key: Option<String>,
 }
@@ -119,9 +121,31 @@ pub fn refundable(status: &str, payment: &str, method: &str) -> Result<(), Failu
     }
     Ok(())
 }
+pub const CASH_LEFT: &str = "The cash part is more than the cash left to refund on this order";
 impl Refund {
     pub fn cents(&self) -> i64 {
         (self.amount * 100.0).round() as i64
+    }
+    pub fn cash_cents(&self) -> Option<i64> {
+        self.cash.map(|cash| (cash * 100.0).round() as i64)
+    }
+    /// Cash leaves a drawer, so one must be open.
+    pub fn needs_drawer(&self, method: &str) -> bool {
+        self.cash_cents().map_or(method == "cash", |cash| cash > 0)
+    }
+    /// Cash goes back only for cash the order took. A card order took none, so
+    /// none of it is refunded in cash, while a cash order can go back another way.
+    pub fn check_cash(&self, paid: i64, refunded: i64) -> Result<(), Failure> {
+        let Some(cash) = self.cash_cents() else {
+            return Ok(());
+        };
+        if cash < 0 || cash > self.cents() {
+            return Err(Failure::Invalid("Cash part is more than the refund"));
+        }
+        if cash > paid.saturating_sub(refunded).max(0) {
+            return Err(Failure::Conflict(CASH_LEFT));
+        }
+        Ok(())
     }
     pub fn check(
         &self,
@@ -275,6 +299,7 @@ mod tests {
     fn refunds_compare_the_stored_cent_amount_against_net_tender() {
         let refund = Refund {
             amount: 0.27,
+            cash: None,
             key: None,
         };
         assert_eq!(refund.check(30, 100, 70, 3).ok(), Some((27, true)));
@@ -282,10 +307,47 @@ mod tests {
         assert!(refund.check(30, 100, 70, 4).is_err());
         assert!(Refund {
             amount: 0.004,
+            cash: None,
             key: None,
         }
         .check(30, 30, 0, 0)
         .is_err());
+    }
+    #[test]
+    fn the_cash_part_stays_within_the_refund_and_the_cash_left() {
+        let refund = |cash| Refund {
+            amount: 100.0,
+            cash,
+            key: None,
+        };
+        assert!(refund(None).check_cash(0, 0).is_ok());
+        assert!(refund(Some(0.0)).check_cash(0, 0).is_ok());
+        assert!(refund(Some(40.0)).check_cash(4000, 0).is_ok());
+        for (cash, paid, refunded) in [(40.01, 4000, 0), (40.0, 4000, 1), (0.01, 4000, 9000)] {
+            assert!(matches!(
+                refund(Some(cash)).check_cash(paid, refunded),
+                Err(Failure::Conflict(CASH_LEFT))
+            ));
+        }
+        for cash in [-1.0, 100.01, f64::MAX] {
+            assert!(matches!(
+                refund(Some(cash)).check_cash(i64::MAX, 0),
+                Err(Failure::Invalid(_))
+            ));
+        }
+    }
+    #[test]
+    fn only_a_refund_that_pays_cash_needs_a_drawer() {
+        let needs = |cash, method| {
+            Refund {
+                amount: 10.0,
+                cash,
+                key: None,
+            }
+            .needs_drawer(method)
+        };
+        assert!(needs(None, "cash") && !needs(None, "card"));
+        assert!(needs(Some(4.0), "card") && !needs(Some(0.0), "cash"));
     }
     #[test]
     fn closed_orders_cannot_be_paid_out_twice() {

@@ -94,6 +94,7 @@ async fn register_gift_settlement_blocks_refunds_on_every_route() -> sqlx::Resul
             note: String::new(),
             refund: Some(Refund {
                 amount: 5.,
+                cash: None,
                 key: None,
             }),
             approval: "",

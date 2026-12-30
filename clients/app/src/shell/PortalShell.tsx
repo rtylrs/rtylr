@@ -312,6 +312,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                     ? t(`common.nav.${pageKey}`)
                     : t('common.portal.home');
   const shownInsights = useFlagShownItems(insightsNavItems);
+  const shownWorkspace = useFlagShownItems(rawNavItems);
   const nav = (
     isInsights
       ? shownInsights
@@ -336,7 +337,10 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                   : isMenuApp
                     ? [...menuNavItems]
                     : arrangeItems(
-                        rawNavItems.map((item) => ({ ...item, id: item.key ?? item.path })),
+                        shownWorkspace.map((item) => ({
+                          ...item,
+                          id: item.key ?? item.path,
+                        })),
                         portalLayout?.workspace
                       ).top
   ).filter((item) => canAccessPortalPath(user, item.path));

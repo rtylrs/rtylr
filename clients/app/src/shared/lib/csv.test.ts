@@ -12,12 +12,27 @@ describe('csvField', () => {
     expect(csvField(2.5)).toBe('"2.5"');
   });
 
-  it.each(['=HYPERLINK("x")', '+1+1', '-2', '@SUM(A1)', '\tTAB', '\rCR'])(
-    'keeps %j as text rather than a formula',
-    (value) => {
-      expect(csvField(value).startsWith(`"'`)).toBe(true);
-    }
-  );
+  it.each([
+    '=HYPERLINK("x")',
+    '+1+1',
+    '-2',
+    '@SUM(A1)',
+    '\tTAB',
+    '\rCR',
+    '\nLF',
+    '  =1+1',
+    '\uFF1D1+1',
+    '\uFF0B1',
+    '\uFF0D1',
+    '\uFF20A1',
+  ])('keeps %j as text rather than a formula', (value) => {
+    expect(csvField(value).startsWith(`"'`)).toBe(true);
+  });
+
+  it('keeps a number a number, below zero too', () => {
+    expect(csvField(-2.5)).toBe('"-2.5"');
+    expect(csvField('-2.5')).toBe(`"'-2.5"`);
+  });
 
   it('leaves a value that only contains those characters alone', () => {
     expect(csvField('a=b')).toBe('"a=b"');

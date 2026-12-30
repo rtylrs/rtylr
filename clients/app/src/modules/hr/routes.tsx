@@ -508,7 +508,7 @@ export function createHrRoutes<TParent extends AnyRoute>(parent: TParent) {
         <Suspense fallback={<PageLoader />}>
           <OneOnOnes />
         </Suspense>,
-        'hr:employees:view'
+        'hr:employees:manage'
       ),
   });
 
