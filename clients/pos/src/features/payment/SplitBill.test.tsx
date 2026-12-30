@@ -309,6 +309,29 @@ describe('SplitBill new order confirm flow', () => {
     cartState.total = () => 25;
   });
 
+  it('splits an order that was saved again by its new item numbers', async () => {
+    cartState.serverOrderId = 300;
+    const before = await getOrderDetail();
+    getOrderDetail.mockClear();
+    persist.mockImplementation(async () => {
+      // Saving an order gives its items new numbers.
+      getOrderDetail.mockResolvedValue({
+        order: {
+          ...before.order,
+          items: before.order.items.map((item: { id: string }) => ({ ...item, id: `1${item.id}` })),
+        },
+      });
+    });
+    confirm();
+    await waitFor(() => expect(splitOrder).toHaveBeenCalledOnce());
+    expect(persist).toHaveBeenCalledOnce();
+    expect(splitOrder.mock.calls[0][0]).toEqual({
+      orderId: '300',
+      splits: [{ itemIds: ['1901'] }, { itemIds: ['1902'] }],
+    });
+    persist.mockReset();
+  });
+
   it('splits by items the same way, naming the splits', async () => {
     render(<SplitBillScreen />);
     fireEvent.click(screen.getByText('By items'));
