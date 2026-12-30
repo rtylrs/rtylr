@@ -117,6 +117,15 @@ fn failure(e: Failure) -> Response {
             StatusCode::CONFLICT,
             "Expenses and deliveries on account are not available at this till",
         ),
+        Failure::OwnDrawer => {
+            return json_response(
+                StatusCode::FORBIDDEN,
+                &serde_json::json!({
+                    "code": "register_drawer_own",
+                    "message": "Someone else has to adjust a drawer you run",
+                }),
+            )
+        }
         Failure::Storage | Failure::Duplicate => {
             ApiError::internal("Failed to record register entry")
         }

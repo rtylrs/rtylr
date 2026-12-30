@@ -1,0 +1,82 @@
+.till-history-print {
+  display: none;
+}
+
+@page till-history {
+  size: landscape;
+  margin: 12mm;
+}
+
+@media print {
+  html.till-history-printing,
+  html.till-history-printing body {
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  html.till-history-printing body > :not(.till-history-print) {
+    display: none !important;
+  }
+  html.till-history-printing .till-history-print {
+    page: till-history;
+    display: block;
+    color: black;
+    font-size: 8.5pt;
+    line-height: 1.35;
+  }
+  .till-history-print h1 {
+    margin: 0 0 4pt;
+    font-size: 16pt;
+    font-weight: 700;
+  }
+  .till-history-print p {
+    margin: 0 0 3pt;
+    color: dimgray;
+  }
+  .till-history-print .is-incomplete {
+    margin: 6pt 0;
+    padding: 6pt;
+    border: 1.5pt solid black;
+    color: black;
+    font-weight: 700;
+  }
+  .till-history-print table {
+    width: 100%;
+    margin-top: 8pt;
+    border-collapse: collapse;
+  }
+  .till-history-print thead {
+    display: table-header-group;
+  }
+  .till-history-print tr {
+    break-inside: avoid;
+  }
+  .till-history-print th,
+  .till-history-print td {
+    padding: 3pt 4pt;
+    border-bottom: 0.5pt solid silver;
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .till-history-print th {
+    font-weight: 600;
+    overflow-wrap: normal;
+  }
+  .till-history-print th:nth-child(-n + 2) {
+    min-width: 58pt;
+  }
+  .till-history-print .is-amount {
+    text-align: end;
+    white-space: nowrap;
+  }
+  /* Reads the first letter outside the names and amounts a sentence sets apart. */
+  .till-history-print bdi:not([dir]) {
+    unicode-bidi: plaintext;
+  }
+  .till-history-print small {
+    display: block;
+    color: dimgray;
+    font-size: 7.5pt;
+  }
+}
