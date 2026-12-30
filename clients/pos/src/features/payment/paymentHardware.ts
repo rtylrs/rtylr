@@ -63,6 +63,11 @@ export async function printReceiptAndOpenDrawer(
   return { kind: 'ok' };
 }
 
+/** Windows opens the drawer with a command of its own. Serial and network send it on the printer's line. */
+export function drawerHasOwnCommand(printer: PrinterSettings): boolean {
+  return resolveTransport(printer).type === 'windows';
+}
+
 /** Open cash drawer only (no receipt), routing through the correct transport. */
 export async function openDrawer(printer: PrinterSettings): Promise<PrintOutcome> {
   if (!printer.cashDrawerKick) return { kind: 'ok' };
