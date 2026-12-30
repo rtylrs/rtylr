@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  codedReasonKey,
   isTillAccount,
+  reasonCodes,
   lineSummary,
   personName,
-  reasonKey,
+  reasonList,
   recordRows,
   valueKey,
   withPeopleFrom,
-} from './historyRecord';
+} from './record';
 
 describe('recordRows', () => {
   it('shows a new record as it became, amounts with their currency', () => {
@@ -60,11 +62,11 @@ describe('recordRows', () => {
 
 describe('valueKey', () => {
   it('names the codes the server writes', () => {
-    expect(valueKey('type', 'cash_out')).toBe('history.values.type.cash_out');
-    expect(valueKey('review_status', 'pending')).toBe('history.values.review_status.pending');
-    expect(valueKey('rate_flag', 'no_server_rate')).toBe('history.values.rate_flag.no_server_rate');
-    for (const status of ['rejected', 'settled', 'written_off'])
-      expect(valueKey('review_status', status)).toBe(`history.values.review_status.${status}`);
+    expect(valueKey('type', 'cash_out')).toBe('values.type.cash_out');
+    expect(valueKey('review_status', 'pending')).toBe('values.review_status.pending');
+    expect(valueKey('rate_flag', 'no_server_rate')).toBe('values.rate_flag.no_server_rate');
+    for (const status of ['rejected', 'settled', 'written_off', 'voided'])
+      expect(valueKey('review_status', status)).toBe(`values.review_status.${status}`);
   });
 
   it('leaves free text and unknown codes as they are', () => {
@@ -123,7 +125,7 @@ describe('lineSummary', () => {
     expect(
       lineSummary({ action: 'register.entry.created', before: null, after: { type: 'expense', amount: '12.50' } })
     ).toMatchObject({ direction: 'out', amount: 12.5, type: 'expense' });
-    expect(valueKey('type', 'expense')).toBe('history.values.type.expense');
+    expect(valueKey('type', 'expense')).toBe('values.type.expense');
   });
 
   it('reads the supplier an expense paid, and none on an expense without one', () => {
@@ -173,28 +175,37 @@ describe('a flagged rate line', () => {
       ['gap_percent', '10.61%'],
       ['flag', 'gap'],
     ]);
-    expect(valueKey('flag', 'gap')).toBe('history.values.rate_flag.gap');
+    expect(valueKey('flag', 'gap')).toBe('values.rate_flag.gap');
     expect(lineSummary(flagged).badges).toEqual(['rate']);
   });
 
   it('names its coded reason, and leaves other reasons as written', () => {
-    expect(reasonKey(flagged, 'no_server_rate')).toBe('history.values.rate_flag.no_server_rate');
-    expect(reasonKey({ action: 'register.entry.recorded' }, 'gap')).toBeNull();
-    expect(reasonKey(flagged, 'typed by hand')).toBeNull();
+    expect(codedReasonKey(flagged, 'no_server_rate')).toBe('values.rate_flag.no_server_rate');
+    expect(codedReasonKey({ action: 'sale.cash.rate_flagged' }, 'gap')).toBe('values.rate_flag.gap');
+    expect(codedReasonKey({ action: 'register.entry.recorded' }, 'gap')).toBeNull();
+    expect(codedReasonKey(flagged, 'typed by hand')).toBeNull();
   });
 
-  it("names an order change's built-in reason from its own list only", () => {
-    expect(reasonKey({ action: 'order.voided' }, 'customer_left')).toBe('reasons.void.customer_left');
-    expect(reasonKey({ action: 'order.refunded' }, 'wrong_item')).toBe('reasons.refund.wrong_item');
-    expect(reasonKey({ action: 'order.discounted' }, 'other')).toBe('reasons.other');
-    // A refund code on a void, and an owner's own words, are shown as written.
-    expect(reasonKey({ action: 'order.voided' }, 'wrong_item')).toBeNull();
-    expect(reasonKey({ action: 'order.discounted' }, 'Spilled drink')).toBeNull();
-    expect(reasonKey({ action: 'order.item_voided' }, 'customer_left')).toBeNull();
-    expect(reasonKey({ action: 'register.entry.recorded' }, 'small_purchase')).toBe('reasons.cash.small_purchase');
-    expect(reasonKey({ action: 'register.entry.receipt_attached' }, 'other')).toBe('reasons.other');
-    expect(reasonKey({ action: 'register.currency.swapped' }, 'small_purchase')).toBeNull();
-    expect(reasonKey({ action: 'register.entry.voided' }, 'wrong_amount')).toBe('reasons.correction.wrong_amount');
+  it('names each flag of goods that arrived', () => {
+    const goods = { action: 'register.entry.goods_flagged' };
+    expect(
+      reasonCodes(goods, 'purchase_order_exceeded,a_newer_flag').map((code) =>
+        codedReasonKey(goods, code)
+      )
+    ).toEqual(['goodsFlags.purchase_order_exceeded', null]);
+    expect(reasonCodes({ action: 'order.voided' }, 'Spilled, then remade')).toEqual([
+      'Spilled, then remade',
+    ]);
+  });
+
+  it('knows which list an order change or cash entry picked its reason from', () => {
+    expect(reasonList({ action: 'order.voided' })).toBe('void');
+    expect(reasonList({ action: 'order.refunded' })).toBe('refund');
+    expect(reasonList({ action: 'order.discounted' })).toBe('discount');
+    expect(reasonList({ action: 'register.entry.receipt_attached' })).toBe('cash');
+    expect(reasonList({ action: 'order.item_voided' })).toBeNull();
+    expect(reasonList({ action: 'register.currency.swapped' })).toBeNull();
+    expect(reasonList({ action: 'register.entry.voided' })).toBe('correction');
   });
 });
 
@@ -278,8 +289,8 @@ describe('swap legs', () => {
       before: null,
       after: { type, amount: '100.00', currency: 'USD' },
     });
-    expect(valueKey('type', 'swap_out')).toBe('history.values.type.swap_out');
-    expect(valueKey('type', 'swap_in')).toBe('history.values.type.swap_in');
+    expect(valueKey('type', 'swap_out')).toBe('values.type.swap_out');
+    expect(valueKey('type', 'swap_in')).toBe('values.type.swap_in');
     expect(lineSummary(leg('swap_out')).direction).toBe('out');
     expect(lineSummary(leg('swap_in')).direction).toBe('in');
   });
@@ -391,9 +402,9 @@ describe('order lines', () => {
   });
 
   it('names order codes in the record', () => {
-    expect(valueKey('status', 'voided')).toBe('history.values.status.voided');
-    expect(valueKey('approval', 'override')).toBe('history.values.approval.override');
-    expect(valueKey('discount_type', 'percentage')).toBe('history.values.discount_type.percentage');
+    expect(valueKey('status', 'voided')).toBe('values.status.voided');
+    expect(valueKey('approval', 'override')).toBe('values.approval.override');
+    expect(valueKey('discount_type', 'percentage')).toBe('values.discount_type.percentage');
   });
 });
 
@@ -453,7 +464,7 @@ describe('a reviewed till expense', () => {
       before: 'Cleaning',
       after: 'Food',
     });
-    expect(valueKey('review_status', 'approved')).toBe('history.values.review_status.approved');
+    expect(valueKey('review_status', 'approved')).toBe('values.review_status.approved');
   });
 
   it('names a manager who is not on the location staff', () => {
@@ -491,7 +502,7 @@ describe('stock used without a sale', () => {
       { field: 'cost', before: null, after: '13.000 KWD' },
       { field: 'cost_state', before: null, after: 'partial' },
     ]);
-    expect(valueKey('cost_state', 'none')).toBe('history.values.cost_state.none');
+    expect(valueKey('cost_state', 'none')).toBe('values.cost_state.none');
   });
 
   it('does not say a full cost is full', () => {
@@ -499,12 +510,13 @@ describe('stock used without a sale', () => {
     expect(rows.map((row) => row.field)).not.toContain('cost_state');
   });
 
-  it('names the item on the list line and translates its reason', () => {
-    const line = { action: 'stock.wasted', before: null, after } as unknown as Parameters<typeof lineSummary>[0];
+  it('names the item on the list line and the list its reason is from', () => {
+    const line = { action: 'stock.wasted', before: null, after };
     expect(lineSummary(line).description).toBe('3 l Milk');
     expect(lineSummary(line).amount).toBeNull();
-    expect(reasonKey({ action: 'stock.wasted' }, 'expired')).toBe('reasons.waste.expired');
-    expect(reasonKey({ action: 'stock.staff_meal' }, 'shift_meal')).toBe('reasons.staff_meal.shift_meal');
+    expect(reasonList({ action: 'stock.wasted' })).toBe('waste');
+    expect(reasonList({ action: 'stock.staff_meal' })).toBe('staff_meal');
+    expect(reasonList({ action: 'stock.used_in_service' })).toBeNull();
   });
 
   it('says who discarded a refused entry, whose it was and why', () => {
@@ -528,9 +540,11 @@ describe('stock used without a sale', () => {
       'name', 'quantity', 'actor_state', 'claimed_by', 'use_kind', 'made_by', 'made_by_state',
       'discarded_at', 'refusal', 'entry_state',
     ]);
-    expect(valueKey('entry_state', 'recorded')).toBe('history.values.entry_state.recorded');
-    expect(reasonKey(line, 'shift_meal')).toBe('reasons.staff_meal.shift_meal');
-    expect(reasonKey({ ...line, after: { use_kind: 'waste' } }, 'expired')).toBe('reasons.waste.expired');
+    expect(valueKey('entry_state', 'recorded')).toBe('values.entry_state.recorded');
+    expect(reasonList(line)).toBe('staff_meal');
+    expect(reasonList({ ...line, after: { use_kind: 'waste' } })).toBe('waste');
+    expect(reasonList({ ...line, after: { use_kind: 'used_in_service' } })).toBeNull();
+    expect(reasonList({ action: line.action, after: null })).toBeNull();
     expect(isTillAccount(line)).toBe(true);
     expect(isTillAccount({ after: {} })).toBe(false);
   });

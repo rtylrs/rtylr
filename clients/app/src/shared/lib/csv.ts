@@ -10,19 +10,20 @@
 import { downloadTextFile } from './download';
 
 /**
- * Characters that make a spreadsheet read a cell as a formula (or, for tab
- * and carriage return, that some of them strip before doing so). A value
+ * Characters that make a spreadsheet read a cell as a formula, also in their
+ * full width form and after white space that some of them strip first. A value
  * such as `=HYPERLINK(...)` must arrive as text, not run.
  */
-const FORMULA_START = /^[=+\-@\t\r]/;
+const FORMULA_START = /^(\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|[\t\r\n])/;
 
 /**
  * One CSV field: always quoted, quotes doubled, and a value that would start
- * a formula prefixed with an apostrophe so it stays text.
+ * a formula prefixed with an apostrophe so it stays text. A number is written
+ * as it is, below zero too, so that a spreadsheet can use it.
  */
 export function csvField(value: string | number | null | undefined): string {
   let text = value == null ? '' : String(value);
-  if (FORMULA_START.test(text)) text = `'${text}`;
+  if (typeof value !== 'number' && FORMULA_START.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 

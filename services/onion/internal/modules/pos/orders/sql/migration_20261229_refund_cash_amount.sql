@@ -3,7 +3,10 @@
 --
 -- Safe to re-run: the column is added only when missing. Refunds recorded
 -- before it existed, or sent without it, keep NULL: how much of them was cash
--- is unknown, and the close counts them as it always did.
+-- is unknown, and the close counts them as it always did. Waiting behind a long
+-- transaction stops after 10 seconds instead of holding up the till.
+
+SET SESSION lock_wait_timeout = 10;
 
 SET @sql := IF(
     EXISTS (

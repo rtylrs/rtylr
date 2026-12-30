@@ -107,6 +107,7 @@
     "draftReviewError": "Could not verify the saved count. Check the queue and your access, then retry and recount the drawer.",
     "title": "Close Session",
     "openedOn": "Opened {{date}}",
+    "openedEarlier": "This is your own drawer, open since {{date}}. Its expected cash counts everything since then. Another person's drawer is closed with their own sign-in.",
     "expectedCash": "Expected cash in drawer",
     "expectedCashOffline": "Expected cash in drawer (this device, offline)",
     "cashSales": "Cash sales, this register",
@@ -288,6 +289,8 @@
       "dueIn": "Total in this currency: {{amount}}",
       "addCurrency": "Add another currency",
       "changeIn": "Change in",
+      "notTaken": "This business no longer takes {{currency}}. Clear that amount or pick another currency.",
+      "unreadable": "The {{currency}} amount cannot be read. Type it without commas or spaces, such as 100000 or 8.50.",
       "tooManyDecimals": "This currency does not take that many decimals.",
       "noRate": "There is no exchange rate for this currency yet. Ask a manager to set one.",
       "stillDue": "Still due: {{amount}}"
@@ -915,6 +918,12 @@
       "cashSalesAllRegisters": "Cash sales, all registers"
     }
   },
+  "drawerCash": {
+    "thisDevice": "Expected cash, this device only",
+    "thisDeviceNote": "The server's figure could not be read. This counts only what was recorded on this device.",
+    "waiting": "Sales and entries still waiting on this device are not in this figure yet.",
+    "reading": "Reading the drawer's cash"
+  },
   "cashDrop": {
     "title": "Cash Drop / Paid Out",
     "openingFloat": "Opening float",
@@ -1525,6 +1534,8 @@
       "errors": {
         "quantity": "Enter how much of each product arrived, or remove the line.",
         "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "quantityTwoWays": "A quantity such as 1,125 can be read in two ways. Write 1125 for more than a thousand, or 1.125 for a little more than one.",
+        "unitCostTwoWays": "A unit cost such as 1,500 can be read in two ways. Write 1500 for fifteen hundred, or 1.500 for one and a half.",
         "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
         "tooManyLines": "An entry takes at most 100 lines."
       }
@@ -1752,7 +1763,8 @@
         "cash": "Cash",
         "card": "Card",
         "online": "Online",
-        "split": "Split"
+        "split": "Split",
+        "on_account": "On account"
       },
       "review_status": {
         "none": "Not needed",
@@ -1852,6 +1864,8 @@
       "device_terminal_removed": "Register removed",
       "device_settings_changed": "Settings changed",
       "device_synced_late": "Reached the server late",
+      "sale_cash_rate_flagged": "Exchange rate of a sale flagged for review",
+      "gift_card_settled": "Paid with a gift card",
       "order_changed": "Order changed",
       "order_driver_assigned": "Driver set",
       "order_driver_changed": "Driver changed",

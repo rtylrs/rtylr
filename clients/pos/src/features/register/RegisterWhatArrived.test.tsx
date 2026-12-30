@@ -17,7 +17,7 @@ vi.mock('../../layouts/ScreenLayout', () => ({
     </div>
   ),
 }));
-vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: vi.fn(async () => ({})) }));
+vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))) }));
 vi.mock('../close-session/closeSessionWorkflow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../close-session/closeSessionWorkflow')>()),
   resolveOpenSessionId: vi.fn(async () => 10),
@@ -166,7 +166,101 @@ describe('Register what arrived', () => {
     ]);
     expect(sent()).not.toHaveProperty('purchase_order_id');
     // Ready for the next payment.
-    expect(screen.queryByText('Sugar')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Sugar')).toBeNull());
+  });
+
+  it('sends lira and large quantities typed with commas at their full value', async () => {
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    const sugar = lineOf('Sugar');
+    fireEvent.change(within(sugar).getByLabelText('Quantity'), { target: { value: '1,000' } });
+    fireEvent.change(within(sugar).getByLabelText('Unit cost'), { target: { value: '1,500' } });
+    save();
+
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    expect(sent().items).toEqual([{ product_id: '52', quantity: '1000', unit_cost: '1500' }]);
+  });
+
+  it.each([
+    ['en', 'Save', null],
+    ['ar', 'حفظ', null],
+    ['fr', 'Enregistrer', 'Un coût unitaire comme 1,500 peut se lire de deux façons. Saisissez 1500 pour mille cinq cents, ou 1.500 pour un et demi.'],
+  ] as const)('sends a unit cost of 1,500 only when it reads one way (%s)', async (language, saveLabel, refused) => {
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    fireEvent.change(within(lineOf('Sugar')).getByLabelText('Unit cost'), { target: { value: '1,500' } });
+    await switchLanguage(language);
+    fireEvent.click(screen.getByRole('button', { name: saveLabel }));
+
+    if (refused) {
+      expect(toastMock.error).toHaveBeenCalledWith(refused);
+      expect(syncMovement).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+      expect(sent().items).toEqual([{ product_id: '52', quantity: '1', unit_cost: '1500' }]);
+    }
+  });
+
+  it.each([
+    ['en', 'Save', null],
+    ['ar', 'حفظ', null],
+    ['fr', 'Enregistrer', 'Une quantité comme 1,125 peut se lire de deux façons. Saisissez 1125 pour mille cent vingt-cinq, ou 1.125 pour un peu plus d’un.'],
+  ] as const)('sends a quantity of 1,000 only when it reads one way (%s)', async (language, saveLabel, refused) => {
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    fireEvent.change(within(lineOf('Sugar')).getByLabelText('Quantity'), { target: { value: '1,000' } });
+    await switchLanguage(language);
+    fireEvent.click(screen.getByRole('button', { name: saveLabel }));
+
+    if (refused) {
+      expect(toastMock.error).toHaveBeenCalledWith(refused);
+      expect(syncMovement).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+      expect(sent().items).toEqual([{ product_id: '52', quantity: '1000' }]);
+    }
+  });
+
+  it('shows each typed value as the till reads it, once it holds a comma or a point', () => {
+    useTillCurrencyStore.setState({ drawerCurrency: 'KWD' });
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    const sugar = lineOf('Sugar');
+    const quantity = within(sugar).getByLabelText('Quantity');
+    const cost = within(sugar).getByLabelText('Unit cost');
+    const readAs = (field: HTMLElement) =>
+      (field.getAttribute('aria-describedby') ?? '').split(' ')
+        .map((id) => document.getElementById(id)).find((el) => el?.getAttribute('role') === 'status')
+        ?.textContent?.replace(/\u00a0/g, ' ');
+    expect(readAs(quantity)).toBe('');
+
+    for (const [typed, shown] of [
+      ['1.125', '= 1.125 kg'], ['1,125', '= 1125 kg'], ['2,5', '= 2.5 kg'], ['12', ''], ['1,50,000', ''],
+    ]) {
+      fireEvent.change(quantity, { target: { value: typed } });
+      expect(readAs(quantity)).toBe(shown);
+    }
+    for (const [typed, shown] of [
+      ['1,500', '= 1500 KWD'], ['1.500', '= 1.5 KWD'], ['89,500,000', '= 89 500 000 KWD'], ['', ''],
+    ]) {
+      fireEvent.change(cost, { target: { value: typed } });
+      expect(readAs(cost)).toBe(shown);
+    }
+  });
+
+  it('keeps an order quantity with three decimals in French', async () => {
+    listOrders.mockResolvedValue({
+      purchaseOrders: [{ ...ORDER, items: [{ ...ORDER.items[0], quantityExpected: '10.125' }] }],
+      hasMore: false,
+    });
+    openPaySupplier();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick an open order' }));
+    fireEvent.click(await screen.findByRole('button', { name: /PO-0077/ }));
+    await switchLanguage('fr');
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    expect(sent().items).toEqual([expect.objectContaining({ product_id: '51', quantity: '10.125' })]);
   });
 
   it('sends no goods when nothing arrived', async () => {

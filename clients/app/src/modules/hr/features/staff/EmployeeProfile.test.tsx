@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   useStaffById: vi.fn(),
   useDocuments: vi.fn(),
   useMyEmployeeId: vi.fn(),
-  useListEmployees: vi.fn(),
+  useAllEmployees: vi.fn(),
   useListLeaveBalances: vi.fn(),
   useListLeaveTypes: vi.fn(),
 }));
@@ -64,7 +64,7 @@ vi.mock('../../shared/hooks/useHrExtras', () => ({
 }));
 
 vi.mock('../../shared/hooks/queries/useEmployees', () => ({
-  useListEmployees: mocks.useListEmployees,
+  useAllEmployees: mocks.useAllEmployees,
 }));
 
 vi.mock('../../shared/hooks/queries/useLeave', () => ({
@@ -97,13 +97,13 @@ describe('EmployeeProfile empty states', () => {
     mocks.useStaffById.mockReset();
     mocks.useDocuments.mockReset();
     mocks.useMyEmployeeId.mockReset();
-    mocks.useListEmployees.mockReset();
+    mocks.useAllEmployees.mockReset();
     mocks.useListLeaveBalances.mockReset();
     mocks.useListLeaveTypes.mockReset();
 
     mocks.useDocuments.mockReturnValue({ data: [] });
     mocks.useMyEmployeeId.mockReturnValue({ data: undefined });
-    mocks.useListEmployees.mockReturnValue({ data: { employees: [] } });
+    mocks.useAllEmployees.mockReturnValue({ data: [] });
     mocks.useListLeaveBalances.mockReturnValue({
       data: [],
       isLoading: false,
@@ -138,6 +138,7 @@ describe('EmployeeProfile empty states', () => {
       data: { ...STAFF, assignments: { courseNames: [], benefitNames: [] } },
       isLoading: false,
     });
+    mocks.effectiveAccess = createEffectiveAccess('hr', { isOwner: true });
 
     render(<EmployeeProfile />);
 
@@ -162,31 +163,58 @@ describe('EmployeeProfile empty states', () => {
     expect(screen.queryByText('hrStaff.profile.benefits')).not.toBeInTheDocument();
   });
 
-  it('does not show the documents empty state once documents exist for this staff member', () => {
+  // The staff record is 1 and the employee record 41: documents use the second.
+  const documentFor = (staffId: number, name: string) => ({
+    id: staffId,
+    staffId,
+    name,
+    type: 'Contract',
+    sizeKb: 120,
+    uploadedAt: '2026-01-01',
+  });
+
+  it.each([['hr:employees:manage'], ['hr:employees:sensitive_view']])(
+    'shows the documents filed under the employee record to a holder of %s',
+    (permission) => {
+      mocks.useStaffById.mockReturnValue({ data: STAFF, isLoading: false });
+      mocks.effectiveAccess = createEffectiveAccess('hr', {
+        permissions: ['hr:employees:view', permission],
+      });
+      mocks.useAllEmployees.mockReturnValue({ data: [{ id: '41', email: 'alex@rtylr.com' }] });
+      mocks.useDocuments.mockReturnValue({
+        data: [documentFor(41, 'Contract.pdf'), documentFor(1, 'Somebody else.pdf')],
+      });
+
+      render(<EmployeeProfile />);
+
+      expect(screen.queryByText('hrStaff.profile.noDocuments')).not.toBeInTheDocument();
+      expect(screen.getByText('Contract.pdf')).toBeInTheDocument();
+      expect(screen.queryByText('Somebody else.pdf')).not.toBeInTheDocument();
+    }
+  );
+
+  it('shows an employee their own documents and says no access on a colleague', () => {
     mocks.useStaffById.mockReturnValue({ data: STAFF, isLoading: false });
-    mocks.useDocuments.mockReturnValue({
-      data: [
-        {
-          id: 1,
-          staffId: 1,
-          name: 'Contract.pdf',
-          type: 'PDF',
-          sizeKb: 120,
-          uploadedAt: '2026-01-01',
-        },
-      ],
-    });
+    mocks.effectiveAccess = createEffectiveAccess('hr', { permissions: ['hr:employees:view'] });
+    mocks.useAllEmployees.mockReturnValue({ data: [{ id: '41', email: 'alex@rtylr.com' }] });
+    mocks.useDocuments.mockReturnValue({ data: [documentFor(41, 'Contract.pdf')] });
+    mocks.useMyEmployeeId.mockReturnValue({ data: 41 });
 
-    render(<EmployeeProfile />);
-
-    expect(screen.queryByText('hrStaff.profile.noDocuments')).not.toBeInTheDocument();
+    const { rerender } = render(<EmployeeProfile />);
     expect(screen.getByText('Contract.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('hrErrors.unauthorized')).not.toBeInTheDocument();
+
+    mocks.useMyEmployeeId.mockReturnValue({ data: 42 });
+    rerender(<EmployeeProfile />);
+    expect(screen.getByText('hrErrors.unauthorized')).toBeInTheDocument();
+    expect(screen.queryByText('Contract.pdf')).not.toBeInTheDocument();
+    expect(screen.queryByText('hrStaff.profile.noDocuments')).not.toBeInTheDocument();
   });
 
   it('shows leave balances on the profile for HR approvers and hides them otherwise', () => {
     mocks.useStaffById.mockReturnValue({ data: STAFF, isLoading: false });
-    mocks.useListEmployees.mockReturnValue({
-      data: { employees: [{ id: '41', email: 'alex@rtylr.com' }] },
+    mocks.useAllEmployees.mockReturnValue({
+      data: [{ id: '41', email: 'alex@rtylr.com' }],
     });
     mocks.useListLeaveTypes.mockReturnValue({
       data: [{ id: '10', name: 'Annual Leave' }],
@@ -233,13 +261,13 @@ describe('EmployeeProfile contact details', () => {
     mocks.useStaffById.mockReset();
     mocks.useDocuments.mockReset();
     mocks.useMyEmployeeId.mockReset();
-    mocks.useListEmployees.mockReset();
+    mocks.useAllEmployees.mockReset();
     mocks.useListLeaveBalances.mockReset();
     mocks.useListLeaveTypes.mockReset();
 
     mocks.useDocuments.mockReturnValue({ data: [] });
     mocks.useMyEmployeeId.mockReturnValue({ data: undefined });
-    mocks.useListEmployees.mockReturnValue({ data: { employees: [] } });
+    mocks.useAllEmployees.mockReturnValue({ data: [] });
     mocks.useListLeaveBalances.mockReturnValue({
       data: [],
       isLoading: false,
@@ -283,7 +311,7 @@ describe('EmployeeProfile edit access (T-718)', () => {
     mocks.effectiveAccess = undefined;
     mocks.useDocuments.mockReturnValue({ data: [] });
     mocks.useMyEmployeeId.mockReturnValue({ data: undefined });
-    mocks.useListEmployees.mockReturnValue({ data: { employees: [] } });
+    mocks.useAllEmployees.mockReturnValue({ data: [] });
     mocks.useListLeaveBalances.mockReturnValue({
       data: [],
       isLoading: false,
