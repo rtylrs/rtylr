@@ -62,6 +62,17 @@ describe('openRegisterSession', () => {
     }
   );
 
+  it('learns from the server when a drawer it finds open was opened', async () => {
+    const openedAt = '2026-12-11T12:09:05Z';
+    current.mockResolvedValue({
+      hasOpenSession: true,
+      session: { id: '42', locationId: '4', openedAt },
+    });
+    const openSession = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    await openRegisterSession({ floatInput: '50', openSession });
+    expect(useRegisterSessionStore.getState().activeSession).toMatchObject({ id: 42, openedAt });
+  });
+
   it('ignores an acknowledgment after another drawer was selected', async () => {
     const openSession = vi.fn(async () => {
       useRegisterSessionStore.getState().setActiveSession({ id: 19, openingFloat: 11 });
