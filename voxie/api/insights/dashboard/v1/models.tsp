@@ -285,7 +285,7 @@ model ProjectInvoices {
   @encode(string)
   outstanding: int64;
 
-  /** overdue is the amount still due on invoices that are marked overdue or past their due date, in minor units. */
+  /** overdue is the amount still due on invoices past their due date, in minor units. */
   @encode(string)
   overdue: int64;
 
