@@ -407,12 +407,22 @@ model GetNotificationProfileRequest {}
 model GetNotificationProfileResponse {
   /** The language the caller's emails and pushes are written in: en, ar or fr. */
   language: string;
+
+  /** The caller picked this language themselves, so every sign-in opens in it. */
+  chosen?: boolean;
 }
 
 model UpdateNotificationProfileRequest {
   /** en, ar or fr. */
   @Onkt.required
   language: string;
+
+  /**
+   * True when the caller picked the language. Without it the language is only
+   * the one on their screen: it is kept until they pick one, and never replaces
+   * a pick.
+   */
+  chosen?: boolean;
 }
 
 model UpdateNotificationProfileResponse {

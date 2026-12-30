@@ -18,8 +18,8 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     sqlx::raw_sql("CREATE TABLE hub_notification_preferences(business_id BIGINT,user_id BIGINT,event_type VARCHAR(100),channel VARCHAR(16),enabled BOOLEAN,PRIMARY KEY(business_id,user_id,event_type,channel));
         CREATE TABLE hub_notification_defaults(business_id BIGINT,event_type VARCHAR(100),channel VARCHAR(16),enabled BOOLEAN,updated_by BIGINT,PRIMARY KEY(business_id,event_type,channel));
         CREATE TABLE hub_notification_settings(business_id BIGINT,user_id BIGINT,email_mode VARCHAR(16),digest_time CHAR(5),timezone VARCHAR(64),quiet_enabled BOOLEAN,quiet_start CHAR(5),quiet_end CHAR(5),quiet_days SMALLINT,paused_until TIMESTAMP NULL,PRIMARY KEY(business_id,user_id));
-        CREATE TABLE hub_notification_profiles(user_id BIGINT,language CHAR(2));
-        INSERT INTO hub_notification_profiles VALUES(5,'ar');
+        CREATE TABLE hub_notification_profiles(user_id BIGINT PRIMARY KEY,language CHAR(2),chosen_at TIMESTAMP NULL);
+        INSERT INTO hub_notification_profiles(user_id,language) VALUES(5,'ar');
         CREATE TABLE hub_notification_unsubscribe_tokens(token_hash CHAR(64),business_id BIGINT,user_id BIGINT,event_type VARCHAR(100),created_at TIMESTAMP);
         INSERT INTO hub_notification_unsubscribe_tokens VALUES(SHA2('fixture',256),1,5,'flow.task.assigned',CURRENT_TIMESTAMP);").execute(&pool).await?;
     let recipient = Recipient {

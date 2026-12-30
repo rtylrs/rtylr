@@ -421,8 +421,10 @@ pub trait ProfileStore: Send + Sync {
         sub: onion_platform::webpush::Subscription,
     ) -> sqlx::Result<()>;
     async fn unsubscribe(&self, user: i64, endpoint: &str) -> sqlx::Result<()>;
-    async fn language(&self, user: i64) -> Result<Option<String>, ProfileError>;
-    async fn save(&self, user: i64, language: &str) -> Result<(), ProfileError>;
+    /// The saved language, and whether the person picked it themselves.
+    async fn language(&self, user: i64) -> Result<Option<(String, bool)>, ProfileError>;
+    /// A language that was not picked never replaces one that was.
+    async fn save(&self, user: i64, language: &str, chosen: bool) -> Result<(), ProfileError>;
 }
 
 #[derive(Clone)]
@@ -460,19 +462,24 @@ impl Profiles {
     pub fn new(store: Arc<dyn ProfileStore>, push_key: String) -> Self {
         Self { store, push_key }
     }
-    pub async fn language(&self, user: i64) -> Result<String, ProfileError> {
+    pub async fn language(&self, user: i64) -> Result<(String, bool), ProfileError> {
         Ok(self
             .store
             .language(user)
             .await?
-            .filter(|value| supported_language(value))
-            .unwrap_or_else(|| "en".into()))
+            .filter(|(language, _)| supported_language(language))
+            .unwrap_or_else(|| ("en".into(), false)))
     }
-    pub async fn set_language(&self, user: i64, language: &str) -> Result<(), ProfileError> {
+    pub async fn set_language(
+        &self,
+        user: i64,
+        language: &str,
+        chosen: bool,
+    ) -> Result<(), ProfileError> {
         if !supported_language(language) {
             return Err(ProfileError::UnknownLanguage);
         }
-        self.store.save(user, language).await
+        self.store.save(user, language, chosen).await
     }
 }
 pub enum PushError {
