@@ -4,12 +4,15 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useProducts, type Product } from '../useProducts';
 import {
-  parseRecipeQuantity,
+  isRecipeQuantity,
   recipeSaveErrorKey,
   useRecipe,
   useSaveRecipe,
   type Recipe,
 } from '../useRecipe';
+import NumberField from '../../../../../shared/components/NumberField';
+import { useTypedNumber } from '../../../../../shared/hooks/useTypedNumber';
+import { readsTwoWays } from '../../../../../shared/lib/amountText';
 import { Skeleton } from '../../../shared/components/Skeleton';
 
 const ACCENT = 'var(--erp-accent)';
@@ -27,6 +30,26 @@ const fieldStyle: React.CSSProperties = {
   outline: 'none',
   boxSizing: 'border-box',
 };
+
+type ReadQuantity = { value: number; problem?: undefined } | { value?: undefined; problem: string };
+
+/**
+ * Reads a quantity as typed, with the three decimals the stock keeps, or says why it cannot.
+ *
+ * Recipes used to take every comma for a decimal mark, so "1,500" was one and a half in every
+ * language. Reading it as 1500 now would take a thousand times more from the stock.
+ */
+function useRecipeQuantity(): (typed: string) => ReadQuantity {
+  const { t } = useTranslation();
+  const readNumber = useTypedNumber();
+  return (typed) => {
+    if (readsTwoWays(typed, ',')) return { problem: t('common.typedNumber.twoWays') };
+    const read = readNumber(typed, { decimals: 3 });
+    return 'value' in read && isRecipeQuantity(read.value)
+      ? { value: read.value }
+      : { problem: t('erp.products.recipe.errors.invalidQuantity') };
+  };
+}
 
 interface DraftLine {
   ingredientProductId: string;
@@ -135,14 +158,15 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
   const errorKey = conflict ? CONFLICT_KEY : refusalKey;
   const saveRecipe = useSaveRecipe(productId);
 
-  const quantities = lines.map((line) => parseRecipeQuantity(line.quantity));
-  const allValid = quantities.every((quantity) => quantity !== null);
+  const readQuantity = useRecipeQuantity();
+  const quantities = lines.map((line) => readQuantity(line.quantity));
+  const allValid = quantities.every((quantity) => quantity.problem === undefined);
   const dirty =
     lines.length !== saved.length ||
     lines.some(
       (line, i) =>
         line.ingredientProductId !== saved[i]?.ingredientProductId ||
-        quantities[i] !== parseRecipeQuantity(saved[i]?.quantity ?? '')
+        quantities[i]?.value !== recipe.lines?.[i]?.quantity
     );
 
   const edit = (change: (prev: DraftLine[]) => DraftLine[]) => {
@@ -162,7 +186,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
         baseVersion: recipe.version ?? 0,
         lines: lines.map((line, i) => ({
           ingredientProductId: line.ingredientProductId,
-          quantity: quantities[i] ?? 0,
+          quantity: quantities[i]?.value ?? 0,
         })),
       },
       {
@@ -194,7 +218,7 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
         <ul className="space-y-2">
           {lines.map((line, index) => {
             const name = line.name || t('erp.products.recipe.deletedIngredient');
-            const invalid = quantities[index] === null;
+            const problem = quantities[index]?.problem;
             return (
               <li
                 key={line.ingredientProductId}
@@ -212,18 +236,17 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
                   )}
                 </div>
                 {canEdit ? (
-                  <input
-                    type="text"
-                    inputMode="decimal"
+                  <NumberField
                     dir="ltr"
                     value={line.quantity}
-                    onChange={(e) => updateQuantity(index, e.target.value)}
+                    onChange={(text) => updateQuantity(index, text)}
                     aria-label={t('erp.products.recipe.quantityOf', { name })}
-                    aria-invalid={invalid}
+                    aria-invalid={false}
+                    error={problem}
                     style={{
                       ...fieldStyle,
                       width: '7rem',
-                      borderColor: invalid ? 'var(--erp-danger)' : 'var(--hub-border)',
+                      borderColor: problem ? 'var(--erp-danger)' : 'var(--hub-border)',
                     }}
                   />
                 ) : (
@@ -253,11 +276,6 @@ const RecipeEditor: React.FC<RecipeEditorProps> = ({
             );
           })}
         </ul>
-      )}
-      {canEdit && !allValid && (
-        <p className="text-xs" style={{ color: 'var(--erp-danger)' }}>
-          {t('erp.products.recipe.errors.invalidQuantity')}
-        </p>
       )}
       {canEdit && (
         <>
@@ -328,11 +346,12 @@ const AddIngredient: React.FC<AddIngredientProps> = ({ productId, taken, onAdd }
     (product: Product) => product.id && product.id !== productId && !taken.includes(product.id)
   );
   const selected = options.find((product) => product.id === selectedId);
-  const parsed = parseRecipeQuantity(quantity);
-  const quantityInvalid = quantity.trim() !== '' && parsed === null;
+  const readQuantity = useRecipeQuantity();
+  const { problem } = readQuantity(quantity);
+  const shownProblem = quantity.trim() === '' ? undefined : problem;
 
   const handleAdd = () => {
-    if (!selected?.id || parsed === null) return;
+    if (!selected?.id || problem) return;
     onAdd({
       ingredientProductId: selected.id,
       name: selected.name ?? '',
@@ -385,31 +404,30 @@ const AddIngredient: React.FC<AddIngredientProps> = ({ productId, taken, onAdd }
             </option>
           ))}
         </select>
-        <input
-          type="text"
-          inputMode="decimal"
+        <NumberField
           dir="ltr"
           value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
+          onChange={setQuantity}
           placeholder={t('erp.products.recipe.quantity')}
           aria-label={t('erp.products.recipe.quantity')}
-          aria-invalid={quantityInvalid}
+          aria-invalid={false}
+          error={shownProblem}
           style={{
             ...fieldStyle,
             width: '7rem',
-            borderColor: quantityInvalid ? 'var(--erp-danger)' : 'var(--hub-border)',
+            borderColor: shownProblem ? 'var(--erp-danger)' : 'var(--hub-border)',
           }}
         />
         <button
           type="button"
           onClick={handleAdd}
-          disabled={!selected || parsed === null}
+          disabled={!selected || problem !== undefined}
           className="flex items-center gap-1.5 px-4 rounded-lg text-sm font-medium"
           style={{
             minHeight: '44px',
             border: `1px solid ${ACCENT}`,
             color: ACCENT,
-            opacity: !selected || parsed === null ? 0.6 : 1,
+            opacity: !selected || problem !== undefined ? 0.6 : 1,
           }}
         >
           <Plus size={14} aria-hidden="true" />
