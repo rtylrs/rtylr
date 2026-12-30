@@ -14,9 +14,11 @@ impl Branch {
     async fn open(currency: &str) -> sqlx::Result<Self> {
         let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
         let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
-        sqlx::query("INSERT INTO businesses(id,owner_id,name,currency) VALUES(?,?,'Cents',?)")
+        sqlx::query("INSERT INTO businesses(id,owner_id,name,currency) VALUES(?,?,?,?)")
             .bind(business)
             .bind(business)
+            // Business names are unique.
+            .bind(format!("Cents {business}"))
             .bind(currency)
             .execute(&pool)
             .await?;
