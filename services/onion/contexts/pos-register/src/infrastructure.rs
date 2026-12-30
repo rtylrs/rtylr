@@ -4,7 +4,10 @@ mod menu;
 mod menu_tests;
 pub use menu::MenuWriteError;
 mod stock;
-use onion_platform::money::CurrencyAmount;
+use onion_platform::{
+    invoices::{today, LATE, OPEN},
+    money::CurrencyAmount,
+};
 use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
 use std::collections::HashMap;
 use voxie_contracts::contracts::pos::{
@@ -135,10 +138,9 @@ impl Catalog {
         })
     }
     pub async fn invoices(&self, p: Page) -> sqlx::Result<ListRegisterOpenInvoicesResponse> {
-        let rows=sqlx::query("SELECT id,invoice_number,CAST(amount_due AS CHAR) due,COALESCE(currency,'USD') currency,due_date,status FROM finance_invoices
-            WHERE business_id=? AND customer_id=? AND status IN ('sent','viewed','partial','overdue') AND amount_due>0 ORDER BY due_date,id LIMIT ? OFFSET ?")
-            .bind(p.business).bind(p.party).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?;
-        let today = chrono::Utc::now().date_naive();
+        let rows=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT id,invoice_number,CAST(amount_due AS CHAR) due,COALESCE(currency,'USD') currency,due_date,{LATE} late FROM finance_invoices
+            WHERE business_id=? AND customer_id=? AND {OPEN} ORDER BY due_date,id LIMIT ? OFFSET ?")))
+            .bind(today(p.business)).bind(p.business).bind(p.party).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?;
         let mut invoices = Vec::new();
         for r in rows {
             let date: chrono::NaiveDate = r.try_get("due_date")?;
@@ -148,7 +150,7 @@ impl Catalog {
                 amount_due: money(r.try_get("due")?)?,
                 currency: r.try_get("currency")?,
                 due_date: date.to_string(),
-                overdue: overdue(r.try_get("status")?, date, today),
+                overdue: r.try_get("late")?,
             });
         }
         let has_more = p.trim(&mut invoices);
