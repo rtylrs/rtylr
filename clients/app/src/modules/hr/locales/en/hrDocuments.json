@@ -8,6 +8,13 @@
   "filterEmployee": "Employee",
   "filterSelect": "Select",
   "filterType": "Type",
+  "offerLetter": "Offer Letter",
+  "drop": {
+    "here": "Drag and drop file here",
+    "browse": "or click to browse ({{types}})",
+    "uploading": "Uploading file...",
+    "failed": "Upload failed"
+  },
   "emptyTitle": "No documents yet",
   "emptyDescription": "Upload I-9, W4, contracts, and other files.",
   "table": {
