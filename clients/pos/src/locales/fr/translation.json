@@ -729,6 +729,7 @@
     "orderPlaced": "Commande passée",
     "print": "Imprimer",
     "newOrder": "Nouvelle commande",
+    "stillPrinting": "Le reçu est en cours d’impression. Vous pourrez ensuite imprimer une copie.",
     "printed": "Reçu imprimé",
     "printFailed": "Échec de l’impression : {{error}}"
   },
