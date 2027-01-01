@@ -135,7 +135,11 @@ describe('FocusToday lists what is due today (#1035)', () => {
   });
 
   it('leaves out a task that is neither pinned nor due today', () => {
-    myIssuesState.data = [task({ id: '3', title: 'Some other week', dueDate: '2027-01-01' })];
+    const nextWeek = new Date(isoToday());
+    nextWeek.setDate(nextWeek.getDate() + 7);
+    myIssuesState.data = [
+      task({ id: '3', title: 'Some other week', dueDate: nextWeek.toISOString().slice(0, 10) }),
+    ];
 
     render(<FocusToday />);
 

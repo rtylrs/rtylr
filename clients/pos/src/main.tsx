@@ -18,7 +18,7 @@ import { sendOperatorTokenOnOrderChanges } from './shared/services/api/operatorT
 if (window.location.origin === 'https://pos.rtylr.com') {
   const fonts = document.createElement('link');
   fonts.rel = 'stylesheet';
-  fonts.href = 'https://cdn.overbuilt.sh/fonts/v1/font.css';
+  fonts.href = 'https://cdn.overbuilt.sh/fonts/v1/font.css?rev=1.010';
   document.head.appendChild(fonts);
   document.documentElement.classList.add('hosted-pos');
 }
