@@ -1,21 +1,14 @@
 import type { Tool } from '../types.js';
-import { ok, apiErr, qs } from '../types.js';
+import { ok, apiErr, found } from '../types.js';
 
 export const listSessions: Tool = {
   name: 'pos_list_sessions',
-  description: 'List POS sessions. Supports filtering by location and status.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      location_id: { type: 'string', description: 'Filter by location ID' },
-      status: { type: 'string', description: 'Filter by status (open or closed)', enum: ['open', 'closed'] },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
-    },
-  },
-  handler: async (input, api) => {
+  description: 'List POS sessions.',
+  readOnly: true,
+  inputSchema: { type: 'object', properties: {} },
+  handler: async (_input, api) => {
     try {
-      const res = await api.get(`/pos/sessions${qs(input, ['location_id', 'status', 'limit', 'offset'])}`);
+      const res = await api.get('/pos/session/v1/sessions');
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -26,6 +19,7 @@ export const listSessions: Tool = {
 export const getSession: Tool = {
   name: 'pos_get_session',
   description: 'Get a POS session by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -35,8 +29,8 @@ export const getSession: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/pos/sessions/${encodeURIComponent(String(input.session_id))}`);
-      return ok(res.data);
+      const res = await api.get('/pos/session/v1/sessions');
+      return found(res.data?.sessions, input.session_id, 'Session');
     } catch (e) {
       return apiErr(e);
     }

@@ -66,6 +66,26 @@ describe('OAuthConsent', () => {
     expect(screen.getByText('auth.oauth.scopeUnknown:bogus:scope')).toBeInTheDocument();
   });
 
+  it.each(['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'])(
+    'accepts the Claude connector callback %s',
+    (callback) => {
+      openAuthorize(callback, 'flow:read');
+      render(<OAuthConsent />);
+      expect(screen.queryByText('auth.oauth.errInvalidRedirect')).not.toBeInTheDocument();
+    }
+  );
+
+  it.each([
+    'https://claude.ai/',
+    'https://claude.ai/api/mcp/auth_callback/other',
+    'https://claude.ai.evil.example/api/mcp/auth_callback',
+    'http://claude.ai/api/mcp/auth_callback',
+  ])('refuses the Claude lookalike %s', (callback) => {
+    openAuthorize(callback, 'flow:read');
+    render(<OAuthConsent />);
+    expect(screen.getByText('auth.oauth.errInvalidRedirect')).toBeInTheDocument();
+  });
+
   it('refuses a redirect outside rtylr and loopback', () => {
     openAuthorize('https://evil.example.com/callback', 'flow:read');
     render(<OAuthConsent />);

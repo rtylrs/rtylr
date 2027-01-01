@@ -261,6 +261,7 @@ pub const AUTH_ROUTE_LIMITS: &[(&str, &str)] = &[
     ("/common/oauth/v1/token", "30/m"),
     ("/common/oauth/v1/revoke", "30/m"),
     ("/oauth/authorize", "30/m"),
+    ("/oauth/register", "30/m"),
     ("/hub/user/v1/users/password", "5/m"),
     ("/common/auth/v1/verify-email", "3/m"),
     ("/pos/user/v1/users/verify-pin", "5/m"),

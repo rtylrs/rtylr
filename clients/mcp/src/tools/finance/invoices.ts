@@ -5,18 +5,23 @@ const STATUS_ENUM = ['draft', 'sent', 'paid', 'overdue', 'cancelled'];
 
 export const listInvoices: Tool = {
   name: 'finance_list_invoices',
-  description: 'List finance invoices. Filter by status.',
+  description: 'List finance invoices. Supports search and filtering by status, customer and date.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      status: { type: 'string', enum: STATUS_ENUM, description: 'draft | sent | paid | overdue | cancelled' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      status: { type: 'string', description: 'Filter by status' },
+      search: { type: 'string', description: 'Search invoices' },
+      customer_id: { type: 'string', description: 'Filter by customer ID' },
+      date_from: { type: 'string', description: 'Start date (YYYY-MM-DD)' },
+      date_to: { type: 'string', description: 'End date (YYYY-MM-DD)' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/finance/invoices${qs(input, ['status', 'limit', 'offset'])}`);
+      const res = await api.get(`/finance/invoices/v1/invoices${qs(input, ['status', 'search', 'customer_id', 'date_from', 'date_to', 'page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -27,6 +32,7 @@ export const listInvoices: Tool = {
 export const getInvoice: Tool = {
   name: 'finance_get_invoice',
   description: 'Get a single invoice by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -36,7 +42,7 @@ export const getInvoice: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/finance/invoices/${encodeURIComponent(String(input.invoice_id))}`);
+      const res = await api.get(`/finance/invoices/v1/invoices/${encodeURIComponent(String(input.invoice_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

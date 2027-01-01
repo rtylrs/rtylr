@@ -9,9 +9,17 @@ use crate::security::{base64_url_no_pad, constant_time_eq, issued_token_epoch, r
 
 const AUTH_CODE_TTL_SECONDS: i64 = 10 * 60;
 const ACCESS_TOKEN_TTL_SECONDS: i64 = 24 * 60 * 60;
+const CONNECTOR_REFRESH_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
 const OAUTH_ACCESS_TOKEN_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// The seeded, read-only client every hosted MCP connection signs in through.
+pub const CONNECTOR_CLIENT_ID: &str = "rtylr-connector";
+
 impl IdentityService {
+    pub async fn oauth_client(&self, client_id: &str) -> Result<OAuthClient, OAuthError> {
+        self.repository.get_oauth_client(client_id).await
+    }
+
     pub async fn validate_auth_request(
         &self,
         client_id: &str,
@@ -202,7 +210,7 @@ impl IdentityService {
         .map_err(|error| OAuthError::other(error.message()))?;
         let refresh_token = random_hex(32).map_err(|error| OAuthError::other(error.message()))?;
         let expires_at =
-            (Utc::now() + chrono::Duration::seconds(ACCESS_TOKEN_TTL_SECONDS)).naive_utc();
+            (Utc::now() + chrono::Duration::seconds(refresh_ttl_seconds(client_id))).naive_utc();
         self.repository
             .save_oauth_token(
                 &access_token,
@@ -220,6 +228,23 @@ impl IdentityService {
             scope: scope.to_string(),
         })
     }
+}
+
+/// A refresh token that dies with its access token would make people reconnect
+/// Claude every day.
+fn refresh_ttl_seconds(client_id: &str) -> i64 {
+    if client_id == CONNECTOR_CLIENT_ID {
+        CONNECTOR_REFRESH_TTL_SECONDS
+    } else {
+        ACCESS_TOKEN_TTL_SECONDS
+    }
+}
+
+pub fn redirects_allowed(client: &OAuthClient, requested: &[String]) -> bool {
+    !requested.is_empty()
+        && requested
+            .iter()
+            .all(|uri| is_allowed_redirect_uri(&client.redirect_uris, uri))
 }
 
 fn verify_pkce(verifier: &str, challenge: &str, method: &str) -> bool {

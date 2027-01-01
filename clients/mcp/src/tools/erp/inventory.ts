@@ -4,10 +4,17 @@ import { ok, apiErr, qs } from '../types.js';
 export const inventoryReport: Tool = {
   name: 'erp_inventory_report',
   description: 'Get current inventory levels and stock report.',
-  inputSchema: { type: 'object', properties: {} },
-  handler: async (_input, api) => {
+  readOnly: true,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      limit: { type: 'string', description: 'Max results' },
+      offset: { type: 'string', description: 'Pagination offset' },
+    },
+  },
+  handler: async (input, api) => {
     try {
-      const res = await api.get('/api/erp/inventory/v1/report');
+      const res = await api.get(`/erp/inventory/v1/report${qs(input, ['limit', 'offset'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -18,10 +25,17 @@ export const inventoryReport: Tool = {
 export const listPriceLists: Tool = {
   name: 'erp_list_price_lists',
   description: 'List ERP price lists.',
-  inputSchema: { type: 'object', properties: {} },
-  handler: async (_input, api) => {
+  readOnly: true,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      limit: { type: 'string', description: 'Max results' },
+      offset: { type: 'string', description: 'Pagination offset' },
+    },
+  },
+  handler: async (input, api) => {
     try {
-      const res = await api.get('/api/erp/price-list/v1/price-lists');
+      const res = await api.get(`/erp/price-list/v1/price-lists${qs(input, ['limit', 'offset'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -54,17 +68,17 @@ export const createPriceList: Tool = {
 export const listStockTransfers: Tool = {
   name: 'erp_list_stock_transfers',
   description: 'List stock transfers between locations.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      status: { type: 'string', description: 'pending | in_transit | completed | cancelled' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/api/erp/stock-transfer/v1/stock-transfers${qs(input, ['status', 'limit', 'offset'])}`);
+      const res = await api.get(`/erp/stock-transfer/v1/stock-transfers${qs(input, ['page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -75,17 +89,17 @@ export const listStockTransfers: Tool = {
 export const listStockTakes: Tool = {
   name: 'erp_list_stock_takes',
   description: 'List stock take / physical inventory count sessions.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      status: { type: 'string', description: 'open | completed' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/api/erp/stock-take/v1/stock-takes${qs(input, ['status', 'limit', 'offset'])}`);
+      const res = await api.get(`/erp/stock-take/v1/stock-takes${qs(input, ['page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

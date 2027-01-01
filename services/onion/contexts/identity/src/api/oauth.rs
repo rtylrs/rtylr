@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::response::Response;
@@ -15,6 +16,7 @@ use voxie_contracts::contracts::hub::user::v1::types::{
     PermissionScope, PermissionScopeGrant,
 };
 
+use crate::api::connector;
 use crate::api::validation::{
     auth_user_from, bad, error, internal, json_ok, permission_denied, plain_error, read_body,
     validate_uri_field, validation_error,
@@ -24,6 +26,8 @@ use crate::domain::{OAuthError, TokenGrant};
 use crate::security::{
     encode_query, parse_query, raw_url_query, raw_url_with_query, set_query_value,
 };
+
+const MAX_TOKEN_FORM_BYTES: usize = 64 << 10;
 
 pub async fn issue(
     State(service): State<Arc<IdentityService>>,
@@ -91,7 +95,7 @@ pub async fn issue(
     if !req.state.is_empty() {
         set_query_value(&mut pairs, "state", &req.state);
     }
-    set_query_value(&mut pairs, "iss", "rtylr");
+    set_query_value(&mut pairs, "iss", service.issuer());
     Ok(json_ok(&IssueResponse {
         redirect_url: raw_url_with_query(&req.redirect_uri, &pairs),
     }))
@@ -101,7 +105,10 @@ pub async fn token(
     State(service): State<Arc<IdentityService>>,
     request: Request,
 ) -> Result<Response, Response> {
-    let (_parts, body) = request.into_parts();
+    let (parts, body) = request.into_parts();
+    if connector::is_form(&parts.headers) {
+        return form_token(&service, body).await;
+    }
     let req: TokenRequest = read_body(body).await?;
     let mut violations = Vec::new();
     if req.grant_type.is_empty() {
@@ -136,6 +143,37 @@ pub async fn token(
         _ => return Err(bad("unsupported grant_type")),
     };
     Ok(json_ok(&token_response(&grant)))
+}
+
+async fn form_token(service: &IdentityService, body: Body) -> Result<Response, Response> {
+    let bytes = axum::body::to_bytes(body, MAX_TOKEN_FORM_BYTES)
+        .await
+        .map_err(|_| connector::oauth_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let req = connector::token_request(&bytes);
+    let refused = |code| Err(connector::oauth_error(StatusCode::BAD_REQUEST, code));
+    if req.grant_type.is_empty() || req.client_id.is_empty() {
+        return refused("invalid_request");
+    }
+    let grant = match req.grant_type.as_str() {
+        "authorization_code" => {
+            service
+                .exchange_code(
+                    &req.client_id,
+                    &req.code,
+                    &req.code_verifier,
+                    &req.redirect_uri,
+                )
+                .await
+        }
+        "refresh_token" => {
+            service
+                .refresh_tokens(&req.client_id, &req.refresh_token)
+                .await
+        }
+        _ => return refused("unsupported_grant_type"),
+    }
+    .map_err(|error| connector::token_error(&error))?;
+    Ok(connector::no_store(json_ok(&token_response(&grant))))
 }
 
 fn token_response(grant: &TokenGrant) -> TokenResponse {

@@ -6,7 +6,7 @@ use onion_platform::authorization::{
     resolve, EffectiveAccess, ProvisioningState, ProvisioningStatus, RequestBusiness,
 };
 use onion_platform::backplane::Backplane;
-use onion_platform::config::AUTH_APP_URL;
+use onion_platform::config::{env_or_default, AUTH_APP_URL, DEFAULT_API_URL};
 use onion_platform::tenant::membership_verified;
 
 use crate::infrastructure::{IdentityRepository, UserAccessState, UserAuthRow};
@@ -14,6 +14,8 @@ use crate::infrastructure::{IdentityRepository, UserAccessState, UserAuthRow};
 mod auth;
 mod batch;
 mod oauth;
+
+pub use oauth::{redirects_allowed, CONNECTOR_CLIENT_ID};
 
 /// What one access check read about a request.
 pub struct RequestAccess {
@@ -35,6 +37,7 @@ pub struct IdentityService {
     session_jwt: JwtHelper,
     oauth_jwt: JwtHelper,
     auth_app_url: String,
+    issuer: String,
     backplane: Option<Arc<Backplane>>,
 }
 
@@ -68,8 +71,16 @@ impl IdentityService {
             session_jwt: JwtHelper::new(secret.clone(), "onion-platform", jwt_duration),
             oauth_jwt: JwtHelper::new(secret, "rtylr", jwt_duration),
             auth_app_url,
+            issuer: env_or_default("PUBLIC_API_URL", DEFAULT_API_URL)
+                .trim_end_matches('/')
+                .to_string(),
             backplane: None,
         }
+    }
+
+    /// The URL OAuth clients know this server by (RFC 8414 `issuer`).
+    pub fn issuer(&self) -> &str {
+        &self.issuer
     }
 
     pub fn with_backplane(mut self, backplane: Arc<Backplane>) -> Self {

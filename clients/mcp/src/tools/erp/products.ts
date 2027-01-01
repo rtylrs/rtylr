@@ -6,18 +6,19 @@ const productsBase = '/api/erp/product/v1/products';
 export const listProducts: Tool = {
   name: 'erp_list_products',
   description: 'List ERP products / inventory items.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
       search: { type: 'string', description: 'Search by name or SKU' },
-      category_id: { type: 'string' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      category_id: { type: 'string', description: 'Filter by category ID' },
+      limit: { type: 'string', description: 'Max results' },
+      offset: { type: 'string', description: 'Pagination offset' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`${productsBase}${qs(input, ['search', 'category_id', 'limit', 'offset'])}`);
+      const res = await api.get(`/erp/product/v1/products${qs(input, ['search', 'category_id', 'limit', 'offset'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -28,6 +29,7 @@ export const listProducts: Tool = {
 export const getProduct: Tool = {
   name: 'erp_get_product',
   description: 'Get a single ERP product by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -37,7 +39,7 @@ export const getProduct: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`${productsBase}/${encodeURIComponent(String(input.product_id))}`);
+      const res = await api.get(`/erp/product/v1/products/${encodeURIComponent(String(input.product_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -48,6 +50,7 @@ export const getProduct: Tool = {
 export const getProductByBarcode: Tool = {
   name: 'erp_get_product_by_barcode',
   description: 'Look up an ERP product by barcode.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -57,7 +60,7 @@ export const getProductByBarcode: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`${productsBase}/barcode/${encodeURIComponent(String(input.barcode))}`);
+      const res = await api.get(`/erp/product/v1/barcodes/${encodeURIComponent(String(input.barcode))}/product`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

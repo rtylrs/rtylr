@@ -6,22 +6,22 @@ const PRIORITY_ENUM = ['none', 'low', 'medium', 'high', 'urgent'];
 
 export const listTasks: Tool = {
   name: 'flow_list_tasks',
-  description: 'List tasks in a project or workspace. Supports filtering by status and priority.',
+  description: 'List tasks, optionally in one project. Supports filtering by status, priority and assignee.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
       project_id: { type: 'string', description: 'Filter by project ID' },
-      workspace_id: { type: 'string', description: 'Filter by workspace ID' },
-      status: { type: 'string', description: 'todo | in_progress | in_review | done', enum: STATUS_ENUM },
+      status: { type: 'string', description: 'Filter by status' },
       priority: { type: 'string', description: 'none | low | medium | high | urgent', enum: PRIORITY_ENUM },
-      assignee: { type: 'string', description: 'Filter by assignee name' },
-      limit: { type: 'string', description: 'Max results (default 50)' },
-      offset: { type: 'string', description: 'Pagination offset' },
+      assignee_id: { type: 'string', description: 'Filter by assignee ID' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      limit: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/flow/tasks${qs(input, ['project_id', 'workspace_id', 'status', 'priority', 'assignee', 'limit', 'offset'])}`);
+      const res = await api.get(`/flow/task/v2/tasks${qs(input, ['project_id', 'status', 'priority', 'assignee_id', 'page', 'limit'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -32,6 +32,7 @@ export const listTasks: Tool = {
 export const getTask: Tool = {
   name: 'flow_get_task',
   description: 'Get a single task by ID, including its description, labels, subtasks, and comments.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -41,7 +42,7 @@ export const getTask: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/flow/tasks/${encodeURIComponent(String(input.task_id))}`);
+      const res = await api.get(`/flow/task/v2/tasks/${encodeURIComponent(String(input.task_id))}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

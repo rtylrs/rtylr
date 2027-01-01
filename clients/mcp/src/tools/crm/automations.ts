@@ -4,6 +4,7 @@ import { ok, apiErr } from '../types.js';
 export const listAutomations: Tool = {
   name: 'crm_list_automations',
   description: 'List CRM automations (triggered workflows like welcome emails, re-engagement sequences).',
+  readOnly: true,
   inputSchema: { type: 'object', properties: {} },
   handler: async (_input, api) => {
     try {

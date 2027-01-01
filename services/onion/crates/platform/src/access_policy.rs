@@ -43,7 +43,9 @@ const ANONYMOUS_EXACT_ROUTES: &[&str] = &[
     "/hub/subscription/v1/plans",
     "/hub/team/invitations/v1/invitations/verify",
     "/hub/team/invitations/v1/invitations/accept",
+    "/.well-known/oauth-authorization-server",
     "/oauth/authorize",
+    "/oauth/register",
     "/oauth/token",
     "/oauth/revoke",
     "/common/oauth/v1/token",
@@ -239,6 +241,11 @@ mod tests {
         assert!(is_anonymous_route("/recruit/public/resume-upload"));
         assert!(is_anonymous_route("/voxhire/admin/cv-jobs/careers/7/retry"));
         assert!(!is_anonymous_route("/voxhire/admin/unknown"));
+        assert!(is_anonymous_route(
+            "/.well-known/oauth-authorization-server"
+        ));
+        assert!(is_anonymous_route("/oauth/register"));
+        assert!(!is_anonymous_route("/common/oauth/v1/me"));
     }
 
     #[test]

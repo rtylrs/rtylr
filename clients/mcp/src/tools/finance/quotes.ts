@@ -6,17 +6,17 @@ const STATUS_ENUM = ['draft', 'sent', 'accepted', 'rejected', 'expired', 'conver
 export const listQuotes: Tool = {
   name: 'finance_list_quotes',
   description: 'List finance quotes / estimates.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      status: { type: 'string', enum: STATUS_ENUM, description: 'draft | sent | accepted | rejected | expired | converted' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      page: { type: 'string', description: 'Page number, from 1' },
+      page_size: { type: 'string', description: 'Results per page' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/finance/quotes${qs(input, ['status', 'limit', 'offset'])}`);
+      const res = await api.get(`/finance/quote/v1/quotes${qs(input, ['page', 'page_size'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);

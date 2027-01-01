@@ -4,6 +4,7 @@ import { ok, apiErr, qs } from '../types.js';
 export const listLoyaltyTiers: Tool = {
   name: 'crm_list_loyalty_tiers',
   description: 'List loyalty program tiers (Bronze, Silver, Gold, etc.).',
+  readOnly: true,
   inputSchema: { type: 'object', properties: {} },
   handler: async (_input, api) => {
     try {
@@ -41,17 +42,17 @@ export const createLoyaltyTier: Tool = {
 export const listLoyaltyMembers: Tool = {
   name: 'crm_list_loyalty_members',
   description: 'List customers enrolled in the loyalty program.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
-      tier_id: { type: 'string', description: 'Filter by tier ID' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
+      limit: { type: 'string', description: 'Max results' },
+      offset: { type: 'string', description: 'Pagination offset' },
     },
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/crm/loyalty/members${qs(input, ['tier_id', 'limit', 'offset'])}`);
+      const res = await api.get(`/crm/loyalty/members${qs(input, ['limit', 'offset'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -83,6 +84,7 @@ export const assignLoyaltyTier: Tool = {
 export const listLoyaltyRewards: Tool = {
   name: 'crm_list_loyalty_rewards',
   description: 'List redeemable loyalty rewards.',
+  readOnly: true,
   inputSchema: { type: 'object', properties: {} },
   handler: async (_input, api) => {
     try {

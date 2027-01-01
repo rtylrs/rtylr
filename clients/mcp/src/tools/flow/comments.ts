@@ -4,6 +4,7 @@ import { ok, apiErr } from '../types.js';
 export const listComments: Tool = {
   name: 'flow_list_comments',
   description: 'List all comments on a task.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -13,8 +14,8 @@ export const listComments: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/flow/tasks/${encodeURIComponent(String(input.task_id))}/comments`);
-      return ok(res.data);
+      const res = await api.get(`/flow/task/v2/tasks/${encodeURIComponent(String(input.task_id))}`);
+      return ok(res.data?.comments ?? []);
     } catch (e) {
       return apiErr(e);
     }

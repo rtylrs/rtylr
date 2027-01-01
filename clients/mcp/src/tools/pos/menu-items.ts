@@ -1,21 +1,14 @@
 import type { Tool } from '../types.js';
-import { ok, apiErr, qs } from '../types.js';
+import { ok, apiErr, found } from '../types.js';
 
 export const listMenuItems: Tool = {
   name: 'pos_list_menu_items',
-  description: 'List POS menu items. Supports filtering by category and search.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      category_id: { type: 'string', description: 'Filter by category ID' },
-      search: { type: 'string', description: 'Search by name' },
-      limit: { type: 'string' },
-      offset: { type: 'string' },
-    },
-  },
-  handler: async (input, api) => {
+  description: 'List POS menu items.',
+  readOnly: true,
+  inputSchema: { type: 'object', properties: {} },
+  handler: async (_input, api) => {
     try {
-      const res = await api.get(`/pos/menu-items${qs(input, ['category_id', 'search', 'limit', 'offset'])}`);
+      const res = await api.get('/pos/menu-item/v1/menu-items');
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
@@ -26,6 +19,7 @@ export const listMenuItems: Tool = {
 export const getMenuItem: Tool = {
   name: 'pos_get_menu_item',
   description: 'Get a POS menu item by ID.',
+  readOnly: true,
   inputSchema: {
     type: 'object',
     properties: {
@@ -35,8 +29,8 @@ export const getMenuItem: Tool = {
   },
   handler: async (input, api) => {
     try {
-      const res = await api.get(`/pos/menu-items/${encodeURIComponent(String(input.item_id))}`);
-      return ok(res.data);
+      const res = await api.get('/pos/menu-item/v1/menu-items');
+      return found(res.data?.items, input.item_id, 'Menu item');
     } catch (e) {
       return apiErr(e);
     }

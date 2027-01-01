@@ -10,6 +10,8 @@ export interface ToolResult {
 export interface Tool {
   name: string;
   description: string;
+  /** Set only on tools that never change data; anything unmarked counts as a write. */
+  readOnly?: true;
   inputSchema: {
     type: 'object';
     properties: Record<string, { type: string; description?: string; enum?: string[] }>;
@@ -58,6 +60,12 @@ export function apiErr(e: unknown): ToolResult {
     return err(axiosErr.message);
   }
   return err(String(e));
+}
+
+/** The API has no single-record route for some lists, so pick the record out of the list. */
+export function found(rows: unknown, id: unknown, label: string): ToolResult {
+  const row = Array.isArray(rows) ? rows.find((item) => String(item?.id) === String(id)) : undefined;
+  return row ? ok(row) : err(`${label} not found.`);
 }
 
 export function qs(input: Record<string, unknown>, keys: string[]): string {

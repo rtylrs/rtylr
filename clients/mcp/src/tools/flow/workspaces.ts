@@ -1,13 +1,20 @@
 import type { Tool } from '../types.js';
-import { ok, apiErr } from '../types.js';
+import { ok, apiErr, qs } from '../types.js';
 
 export const listWorkspaces: Tool = {
   name: 'flow_list_workspaces',
   description: 'List all Flow workspaces the authenticated user has access to.',
-  inputSchema: { type: 'object', properties: {} },
-  handler: async (_input, api) => {
+  readOnly: true,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      page: { type: 'string', description: 'Page number, from 1' },
+      limit: { type: 'string', description: 'Results per page' },
+    },
+  },
+  handler: async (input, api) => {
     try {
-      const res = await api.get('/flow/workspaces');
+      const res = await api.get(`/flow/workspace/v1/workspaces${qs(input, ['page', 'limit'])}`);
       return ok(res.data);
     } catch (e) {
       return apiErr(e);
