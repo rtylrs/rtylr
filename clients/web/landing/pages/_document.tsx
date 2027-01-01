@@ -74,7 +74,7 @@ export default function Document({ htmlLang, dir }: DocProps) {
           href="/favicon/android-chrome-512x512.png"
         />
 
-        <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css" />
+        <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css?rev=1.010" />
       </Head>
       <body>
         <Main />

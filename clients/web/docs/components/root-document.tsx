@@ -47,7 +47,7 @@ export function RootDocument({ language, children }: RootDocumentProps) {
       className={language === 'ar' ? arabicFont.variable : undefined}
     >
       <head>
-        <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css" />
+        <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css?rev=1.010" />
       </head>
       <body>
         <SiteHeader
